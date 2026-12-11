@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Roma — banco di prova sul Palatino</title>
+<meta name="claude:search" content="Banco di prova 3D di un gioco di strategia sulla Roma antica: il terreno di 3x3 km intorno al Palatino com'era nel 753 a.C., con Tevere, isola Tiberina e paludi del Foro. Si muove la telecamera col dito o col mouse, si scava e si alza il terreno, si salva e si ricarica, e un contatore mostra fps e memoria per misurare le prestazioni sul telefono.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: strumento di misura da cantiere, asciutto e leggibile sopra la scena.
+IDEA: la tavoletta cerata del geometra romano poggiata sul paesaggio.
+PICTURE: il terreno 3D a tutto schermo; i comandi sono tasselli scuri ai bordi.
+COLOUR and TYPE: terra di Siena scura #2a2118 con bordo ocra #c9a56a; numeri in Atkinson Hyperlegible.
+LAYOUT: misure in alto a sinistra, comandi in colonna a destra, modalità in basso.
+*/
+:root{color-scheme:dark;--bg:#2a2118;--ink:#f3eadb;--ochre:#c9a56a;--panel:rgba(32,25,18,.82)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#9fb3bf;color:var(--ink);font:14px/1.35 "Atkinson Hyperlegible",system-ui,sans-serif;touch-action:none;-webkit-user-select:none;user-select:none}
+canvas#scene{position:fixed;inset:0;width:100%;height:100%;display:block}
+.panel{position:fixed;background:var(--panel);border:1px solid rgba(201,165,106,.45);border-radius:10px;backdrop-filter:blur(4px)}
+#stats{top:max(8px,env(safe-area-inset-top));left:max(8px,env(safe-area-inset-left));padding:8px 10px;font-variant-numeric:tabular-nums;min-width:170px;pointer-events:none}
+#stats b{font-size:22px;color:var(--ochre)}
+#stats .row{display:flex;justify-content:space-between;gap:10px;font-size:13px}
+#stats .row span:first-child{opacity:.75}
+#side{top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right));padding:6px;display:grid;grid-template-columns:repeat(2,44px);gap:6px}
+#modes{bottom:max(8px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);padding:6px;display:flex;gap:6px}
+button{min-width:44px;height:44px;border-radius:8px;border:1px solid rgba(201,165,106,.5);background:#3a2e22;color:var(--ink);font:inherit;font-size:14px;padding:0 10px;cursor:pointer}
+#side button{padding:0;font-size:18px}
+#menu{top:max(8px,env(safe-area-inset-top));right:calc(max(8px,env(safe-area-inset-right)) + 112px);padding:6px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;width:min(300px,60vw);max-height:calc(100vh - 16px);overflow-y:auto}
+#menu[hidden]{display:none}
+#menu button{font-size:13px;padding:0 6px}
+button[aria-pressed=true]{background:var(--ochre);color:#1d160f;font-weight:700}
+button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#toast{left:50%;top:max(8px,env(safe-area-inset-top));transform:translateX(-50%);padding:8px 14px;display:none;max-width:70vw;text-align:center}
+#loading{position:fixed;inset:0;display:grid;place-items:center;background:var(--bg);color:var(--ink);font-size:18px;text-align:center;padding:20px}
+#loading small{display:block;opacity:.7;font-size:13px;margin-top:8px}
+#credit{position:fixed;left:max(8px,env(safe-area-inset-left));bottom:max(4px,env(safe-area-inset-bottom));font-size:10px;line-height:1.25;color:#1d160f;background:rgba(243,234,219,.6);padding:2px 5px;border-radius:4px;max-width:min(26vw,260px);pointer-events:none}
+@media (max-height:420px){#stats{padding:5px 8px;min-width:150px}#stats b{font-size:18px}#stats .row{font-size:12px}}
+</style>
+</head>
+<body>
+<div id="loading">Carico il terreno del Palatino…<small id="loadinfo">0 kB</small></div>
+<canvas id="scene"></canvas>
+<div id="stats" class="panel" aria-live="off">
+  <div class="row"><span>fps</span><b id="fps">–</b></div>
+  <div class="row"><span>peggiore 5 s</span><span id="fpsmin">–</span></div>
+  <div class="row"><span>fotogramma</span><span id="ms">–</span></div>
+  <div class="row"><span>triangoli</span><span id="tris">–</span></div>
+  <div class="row"><span>chiamate</span><span id="calls">–</span></div>
+  <div class="row"><span>memoria JS</span><span id="heap">–</span></div>
+  <div class="row"><span>geometrie</span><span id="geo">–</span></div>
+  <div class="row"><span>nucleo</span><span id="core">–</span></div>
+  <div class="row"><span>data</span><span id="date">–</span></div>
+</div>
+<div id="side" class="panel">
+  <button id="rotl" title="Ruota a sinistra" aria-label="Ruota a sinistra">⟲</button>
+  <button id="rotr" title="Ruota a destra" aria-label="Ruota a destra">⟳</button>
+  <button id="tiltu" title="Più dall'alto" aria-label="Più dall'alto">▲</button>
+  <button id="tiltd" title="Più radente" aria-label="Più radente">▼</button>
+  <button id="pause" title="Pausa" aria-label="Pausa" aria-pressed="false">❚❚</button>
+  <button id="menubtn" title="Altri comandi" aria-label="Altri comandi" aria-expanded="false">☰</button>
+</div>
+<div id="menu" class="panel" hidden>
+  <button id="save">Salva file</button>
+  <button id="load">Carica file</button>
+  <button id="qsave">Salva rapido</button>
+  <button id="qload">Carica rapido</button>
+  <button id="figs" aria-pressed="false">120 figure</button>
+  <button id="res">Risoluzione</button>
+  <button id="hash">Impronta</button>
+  <button id="stathide" aria-pressed="false">Nascondi misure</button>
+</div>
+<div id="modes" class="panel" role="group" aria-label="Modalità">
+  <button data-mode="guarda" aria-pressed="true">Guarda</button>
+  <button data-mode="scava" aria-pressed="false">Scava</button>
+  <button data-mode="alza" aria-pressed="false">Alza</button>
+</div>
+<div id="toast" class="panel" role="status"></div>
+<div id="credit">Rilievo: Copernicus DEM GLO-30 © DLR e.V. 2010-2014, © Airbus D&amp;S 2014-2018 (UE, ESA). Correzioni 753 a.C.: ipotesi.</div>
+<input id="file" type="file" accept=".json,application/json" hidden>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

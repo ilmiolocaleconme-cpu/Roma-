@@ -1,0 +1,25 @@
+{
+  "name": "roma-banco-di-prova",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "scripts": {
+    "pack-terrain": "node tools/pack-terrain.mjs",
+    "predev": "node tools/pack-terrain.mjs",
+    "dev": "vite",
+    "prebuild": "node tools/pack-terrain.mjs",
+    "build": "tsc --noEmit && vite build",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "three": "0.170.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.10.1",
+    "@types/three": "0.170.0",
+    "typescript": "5.6.3",
+    "vite": "5.4.11",
+    "vitest": "2.1.8"
+  }
+}
