@@ -22,7 +22,7 @@ Aggiornato: 2026-12-11
 - Il salvataggio in JSON cresce con le modifiche: per il terraforming esteso (fase 2) servirà un formato binario compresso.
 - Il salvataggio su file dentro l'app Claude per Android potrebbe non essere permesso: c'è il salvataggio rapido nel browser come ripiego.
 
-## Prova di percorsi e folle — Recast (2026-12-12, non ancora approvata per il commit)
+## Prova di percorsi e folle — Recast (2026-12-12, nel commit 2)
 
 - Libreria: recast-navigation 0.44.0 (MIT; Recast/Detour originale zlib). Circa 730 kB in un file caricato solo quando si accende la folla.
 - Navmesh: zona di 1 km intorno al Palatino, campionata ogni 4 m, acqua più profonda di 30 cm esclusa. Si costruisce in 0,6 s sul server.
@@ -42,3 +42,21 @@ Aggiornato: 2026-12-11
 - I cali a 45 fps nella vista ampia vengono probabilmente dalla costruzione dei blocchi di terreno quando cambia il dettaglio: da controllare prima di aggiungere altri sistemi.
 - La folla costa circa 5 ms per passo sul telefono, cioè il 5% del tempo a 10 passi al secondo. Due eserciti da 500 dovrebbero stare intorno a 10 ms [Ipotesi].
 - Il contatore rosso dei soldati copre in parte la riga "soldati" delle misure: da spostare.
+
+## Fase 1 — acqua che scorre e fossati tracciati (versione 4, 2026-12-12, in prova)
+
+Stato: **in lavorazione**. Test automatici superati; controllo sul telefono del proprietario non ancora fatto.
+
+- Acqua naturale sulla griglia in millimetri (`src/core/water.ts`): livellamento tra celle vicine, 12 giri ogni 5 tick, solo nei riquadri da 100 m dove qualcosa si muove. Tevere con livello per mese, evaporazione per mese, fonte di Giuturna nel Foro (`data/terrain/palatino_acque.json`). Valori di portata e livelli: **[Ipotesi]**.
+- Fossato tracciato (comando `fossato`): fino a 64 punti, largo 2/4/6 m, fondo 1/1,5/2 m, che scende verso l'ultimo punto. Ogni fossato diventa una catena di tratti della rete costruita (un nodo ogni ~20 m) che porta l'acqua dal lato alto a quello basso.
+- Terreno di base v2: soglia alluvionale alla foce del Velabro (8,6 m) che trattiene la palude del Foro (pelo a 8,5 m). **[Ipotesi]**.
+- Salvataggio versione 2: contiene canali e riquadri d'acqua attivi; i salvataggi della fase 0 sono rifiutati con un messaggio.
+
+Test (14/14 superati):
+- palude del Foro: senza canale resta (6.553 celle bagnate); con un fossato fino al Tevere, dopo 20 giorni il volume scende al 32% e le celle bagnate all'80%.
+- salvataggio e ricaricamento a metà con acqua in movimento e fossato: stessa impronta della partita continua.
+- costo: ~8 ms per passo d'acqua sul server (un passo ogni 5 tick).
+
+Difetti trovati e corretti durante il lavoro: ricaricamento non identico (mancavano i riquadri attivi nel salvataggio); un canale versava acqua del fiume sugli argini, che ricadeva nella palude (ora versa solo nelle celle del canale).
+
+Limiti noti: la palude ha il fondo quasi piano, quindi prima si abbassa e solo dopo la riva si ritira; il passo d'acqua sul telefono non è ancora misurato; la superficie dell'acqua si aggiorna in grafica 2-3 volte al secondo.

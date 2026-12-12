@@ -83,6 +83,19 @@ export class TerrainRenderer {
     for (let cy = r0; cy <= r1; cy++) for (let cx = c0; cx <= c1; cx++) this.invalidate(this.chunks[cy * this.n + cx]);
   }
 
+  /** Solo l'acqua è cambiata: si rifà la superficie dell'acqua dei blocchi toccati, non il terreno. */
+  waterPatch(x0: number, y0: number, w: number, h: number, water: Uint16Array) {
+    const S = this.s.size;
+    for (let y = 0; y < h; y++) this.s.water.set(water.subarray(y * w, y * w + w), (y0 + y) * S + x0);
+    const c0 = Math.max(0, Math.floor((x0 - 1) / CHUNK)), c1 = Math.min(this.n - 1, Math.floor((x0 + w) / CHUNK));
+    const r0 = Math.max(0, Math.floor((y0 - 1) / CHUNK)), r1 = Math.min(this.n - 1, Math.floor((y0 + h) / CHUNK));
+    for (let cy = r0; cy <= r1; cy++) for (let cx = c0; cx <= c1; cx++) {
+      const c = this.chunks[cy * this.n + cx];
+      if (c.water) { this.geometryBytes -= bytesOf(c.water); c.water.dispose(); c.water = null; }
+      this.scanChunk(c);
+    }
+  }
+
   private invalidate(c: Chunk) {
     for (let i = 0; i < c.geos.length; i++) { const g = c.geos[i]; if (g) { this.geometryBytes -= bytesOf(g); g.dispose(); c.geos[i] = null; } }
     if (c.water) { this.geometryBytes -= bytesOf(c.water); c.water.dispose(); c.water = null; }
@@ -96,10 +109,10 @@ export class TerrainRenderer {
     for (let y = c.cy * CHUNK; y <= Math.min(S - 1, c.cy * CHUNK + CHUNK); y++)
       for (let x = c.cx * CHUNK; x <= Math.min(S - 1, c.cx * CHUNK + CHUNK); x++) {
         const i = y * S + x;
-        const top = this.s.height[i] + this.s.water[i];
+        const top = this.s.height[i] + this.s.water[i] / 10;
         if (top > mx) mx = top;
         if (this.s.height[i] < mn) mn = this.s.height[i];
-        if (this.s.water[i] >= 5) wet = true;
+        if (this.s.water[i] >= 50) wet = true;
       }
     c.minY = mn / 100 - SKIRT_M; c.maxY = mx / 100; c.hasWater = wet;
   }
@@ -175,7 +188,7 @@ export class TerrainRenderer {
         let [r, gg, b] = SOIL_RGB[So[idx]] ?? SOIL_RGB[0];
         const v = VEG_RGB[V[idx]];
         if (v) { r = r * 0.25 + v[0] * 0.75; gg = gg * 0.25 + v[1] * 0.75; b = b * 0.25 + v[2] * 0.75; }
-        if (W[idx] >= 5) { r *= 0.7; gg *= 0.75; b *= 0.7; }
+        if (W[idx] >= 50) { r *= 0.7; gg *= 0.75; b *= 0.7; }
         const t = Math.min(1, Math.max(0, (y - 10) / 60)) * 0.12; // le alture un po' più chiare
         col[k * 3] = r + t; col[k * 3 + 1] = gg + t; col[k * 3 + 2] = b + t * 0.7;
       }
@@ -238,10 +251,10 @@ export class TerrainRenderer {
         const idx = cl(gy0 + j * step) * S + cl(gx0 + i * step);
         const w = W[idx];
         const [x, z] = this.toScene(gx0 + i * step, gy0 + j * step);
-        wet[k] = w >= 5 ? 1 : 0;
-        pos[k * 3] = x; pos[k * 3 + 1] = w >= 5 ? (H[idx] + w) / 100 : H[idx] / 100 - 0.6; pos[k * 3 + 2] = z;
+        wet[k] = w >= 50 ? 1 : 0; // acqua in mm
+        pos[k * 3] = x; pos[k * 3 + 1] = w >= 50 ? H[idx] / 100 + w / 1000 : H[idx] / 100 - 0.6; pos[k * 3 + 2] = z;
         nor[k * 3 + 1] = 1;
-        const deep = Math.min(1, w / 150);
+        const deep = Math.min(1, w / 1500);
         col[k * 3] = 0.36 - 0.18 * deep; col[k * 3 + 1] = 0.45 - 0.08 * deep; col[k * 3 + 2] = 0.38 + 0.2 * deep;
       }
     const idx: number[] = [];

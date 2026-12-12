@@ -40,7 +40,7 @@ export interface Grid {
   size: number; // celle per lato
   cellCm: number;
   height: Int32Array; // quota in cm
-  water: Uint16Array; // profondità acqua in cm
+  water: Uint16Array; // profondità acqua in millimetri (il file di base la tiene in cm)
   soil: Uint8Array;
   veg: Uint8Array;
 }
@@ -90,7 +90,7 @@ export function expandBase(base: BaseFile, fineCellCm: number): Grid {
       const near = (fy * 2 < den ? y0 : y0 + 1) * n + (fx * 2 < den ? x0 : x0 + 1);
       const wet = w >= 5;
       height[i] = wet ? h : h + ((hash2(x, y) % 25) - 12);
-      water[i] = wet ? w : 0;
+      water[i] = wet ? Math.min(65535, w * 10) : 0;
       soil[i] = base.soil[near];
       veg[i] = base.veg[near];
     }

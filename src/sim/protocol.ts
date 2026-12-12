@@ -7,7 +7,9 @@ export type ToWorker =
   | { t: "load"; json: string }
   | { t: "hash" }
   | { t: "crowd"; count: number }
-  | { t: "crowdGo"; x: number; z: number };
+  | { t: "crowdGo"; x: number; z: number }
+  | { t: "fossato"; punti: [number, number][]; larghezzaCm: number; profonditaCm: number }
+  | { t: "speed"; x: number };
 
 export interface FullState {
   size: number; cellCm: number;
@@ -17,7 +19,9 @@ export interface FullState {
 export type FromWorker =
   | ({ t: "ready" | "loaded" } & FullState)
   | { t: "patch"; x0: number; y0: number; w: number; h: number; height: Int32Array; water: Uint16Array; veg: Uint8Array }
-  | { t: "status"; tick: number; anno: number; giorno: number; stepMs: number; memBytes: number; paused: boolean }
+  | { t: "water"; x0: number; y0: number; w: number; h: number; water: Uint16Array }
+  | { t: "status"; tick: number; anno: number; giorno: number; stepMs: number; memBytes: number; paused: boolean;
+      acquaMs: number; zone: number; tratti: number; tevereCm: number; speed: number }
   | { t: "saved"; json: string; bytes: number }
   | { t: "hash"; hash: string; tick: number }
   | { t: "error"; msg: string }

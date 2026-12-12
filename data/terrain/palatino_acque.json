@@ -1,0 +1,11 @@
+{
+  "sorgenti": [
+    {
+      "nome": "Fonte di Giuturna (Foro)",
+      "x": 874,
+      "y": 883,
+      "raggio": 4,
+      "mmPerPasso": 8
+    }
+  ]
+}

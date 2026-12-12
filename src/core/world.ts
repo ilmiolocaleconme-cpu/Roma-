@@ -4,9 +4,12 @@ import { Grid } from "./base";
 import { EraData } from "./era";
 import { fnv1a, hex } from "./hash";
 import { Rng } from "./rng";
+import { AcqueData, WaterSim } from "./water";
 
 export type Command =
-  | { tick: number; kind: "scava" | "alza"; x: number; y: number; raggio: number; cm: number };
+  | { tick: number; kind: "scava" | "alza"; x: number; y: number; raggio: number; cm: number }
+  /** Fossato lungo una linea: fondo in leggera discesa dal primo all'ultimo punto. */
+  | { tick: number; kind: "fossato"; punti: [number, number][]; larghezzaCm: number; profonditaCm: number };
 
 export interface EventoRegistro { tick: number; testo: string }
 
@@ -25,8 +28,9 @@ export class World {
   private pending: Command[] = [];
   /** zone modificate dall'ultimo prelievo, per la grafica */
   private dirty: DirtyRect[] = [];
+  readonly waterSim: WaterSim;
 
-  constructor(readonly base: Grid, readonly era: EraData, readonly seed: number) {
+  constructor(readonly base: Grid, readonly era: EraData, readonly seed: number, readonly acque: AcqueData = { sorgenti: [] }) {
     this.size = base.size;
     this.cellCm = base.cellCm;
     this.height = base.height.slice();
@@ -34,6 +38,14 @@ export class World {
     this.soil = base.soil.slice();
     this.veg = base.veg.slice();
     this.rng = new Rng(seed);
+    this.waterSim = new WaterSim(this.size, this.height, this.water, base.water, era, acque);
+    this.waterSim.setRiverLevelFor(this.calendar().giorno);
+  }
+
+  /** Dopo aver ripristinato uno stato salvato. */
+  afterLoad(attivi?: number[]) {
+    this.waterSim.setRiverLevelFor(this.calendar().giorno);
+    if (attivi) this.waterSim.setActive(attivi); else this.waterSim.wakeAllWet();
   }
 
   /** Accoda un comando; viene eseguito all'inizio del suo tick, in ordine di arrivo. */
@@ -54,12 +66,14 @@ export class World {
       this.pending = later;
       for (const c of now) this.apply(c);
     }
-    // Sistemi lenti (acqua, fertilità, boschi) arriveranno nelle fasi successive.
-    // Il generatore avanza comunque a ogni tick, così il determinismo è verificato anche su di lui.
+    if (this.tick % this.era.tickPerGiorno === 0) this.waterSim.onNewDay(this.calendar().giorno);
+    if (this.tick % this.era.acqua.tickPerPasso === 0) this.waterSim.step();
+    // Il generatore avanza a ogni tick, così il determinismo è verificato anche su di lui.
     this.rng.nextU32();
   }
 
   private apply(c: Command): void {
+    if (c.kind === "fossato") { this.applyDitch(c); return; }
     const r = Math.max(1, Math.min(40, c.raggio | 0));
     const amount = Math.max(1, Math.min(500, c.cm | 0)) * (c.kind === "scava" ? -1 : 1);
     const r2 = r * r;
@@ -76,12 +90,82 @@ export class World {
         const i = y * this.size + x;
         this.height[i] += dh;
         // acqua statica: la superficie resta dov'era
-        if (this.water[i] > 0) this.water[i] = Math.max(0, Math.min(65535, this.water[i] - dh));
+        if (this.water[i] > 0) this.water[i] = Math.max(0, Math.min(65535, this.water[i] - dh * 10));
         if (c.kind === "scava" && this.veg[i] !== 0) this.veg[i] = 0;
       }
     }
     this.dirty.push({ x0, y0, x1, y1 });
+    this.waterSim.wakeRect(x0, y0, x1, y1);
     this.registro.push({ tick: this.tick, testo: `${c.kind} a (${c.x}, ${c.y}) r=${r} ${Math.abs(amount)} cm` });
+  }
+
+  private applyDitch(c: Extract<Command, { kind: "fossato" }>): void {
+    const S = this.size;
+    const pts = c.punti.slice(0, 64).map(([x, y]) => [Math.max(0, Math.min(S - 1, x | 0)), Math.max(0, Math.min(S - 1, y | 0))] as [number, number]);
+    if (pts.length < 2) return;
+    const halfW = Math.max(1, Math.min(10, Math.round(c.larghezzaCm / this.cellCm / 2))); // in celle
+    const depth = Math.max(20, Math.min(400, c.profonditaCm | 0));
+    // lunghezza progressiva (in celle, intera approssimata)
+    const acc = [0];
+    for (let k = 1; k < pts.length; k++) acc.push(acc[k - 1] + Math.round(Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1])));
+    const len = Math.max(1, acc[acc.length - 1]);
+    const bedStart = this.height[pts[0][1] * S + pts[0][0]] - depth;
+    const last = pts[pts.length - 1];
+    // il fondo scende almeno di 1 cm ogni 10 m (5 celle) verso l'ultimo punto
+    const bedEnd = Math.min(this.height[last[1] * S + last[0]] - depth, bedStart - Math.ceil(len / 5));
+    let x0 = S, y0 = S, x1 = 0, y1 = 0;
+    for (let k = 1; k < pts.length; k++) {
+      const [ax, ay] = pts[k - 1], [bx, by] = pts[k];
+      const ex = Math.min(ax, bx) - halfW, fx = Math.max(ax, bx) + halfW, ey = Math.min(ay, by) - halfW, fy = Math.max(ay, by) + halfW;
+      const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1;
+      for (let y = Math.max(0, ey); y <= Math.min(S - 1, fy); y++)
+        for (let x = Math.max(0, ex); x <= Math.min(S - 1, fx); x++) {
+          // proiezione sul segmento in millesimi, tutto intero
+          let t = Math.floor((((x - ax) * dx + (y - ay) * dy) * 1000) / l2);
+          if (t < 0) t = 0; else if (t > 1000) t = 1000;
+          const px = ax * 1000 + dx * t, py = ay * 1000 + dy * t;
+          const ddx = x * 1000 - px, ddy = y * 1000 - py;
+          const rr = halfW * 1000 + 500;
+          if (ddx * ddx + ddy * ddy > rr * rr) continue;
+          const along = acc[k - 1] * 1000 + Math.floor((acc[k] - acc[k - 1]) * t);
+          const bed = bedStart + Math.floor(((bedEnd - bedStart) * along) / (len * 1000));
+          const i = y * S + x;
+          if (this.height[i] > bed) {
+            const dh = this.height[i] - bed;
+            this.height[i] = bed;
+            if (this.water[i] > 0) this.water[i] = Math.min(65535, this.water[i] + dh * 10);
+            this.veg[i] = 0;
+            if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y;
+          }
+        }
+    }
+    if (x1 < x0) return;
+    this.dirty.push({ x0, y0, x1, y1 });
+    this.waterSim.wakeRect(x0, y0, x1, y1);
+    // ogni fossato diventa una catena di tratti della rete costruita, con un nodo ogni ~20 m:
+    // l'acqua entra nel fossato lungo tutto il percorso e lo percorre in un passo, in discesa
+    const PASSO = 10; // celle tra due nodi
+    const nodes: { p: [number, number]; bed: number }[] = [];
+    for (let k = 1; k < pts.length; k++) {
+      const [ax, ay] = pts[k - 1], [bx, by] = pts[k];
+      const segLen = acc[k] - acc[k - 1];
+      const n = Math.max(1, Math.round(segLen / PASSO));
+      for (let j = k === 1 ? 0 : 1; j <= n; j++) {
+        const x = ax + Math.round(((bx - ax) * j) / n), y = ay + Math.round(((by - ay) * j) / n);
+        const along = acc[k - 1] + Math.floor((segLen * j) / n);
+        nodes.push({ p: [x, y], bed: bedStart + Math.floor(((bedEnd - bedStart) * along) / len) });
+      }
+    }
+    const pend = Math.floor(((bedStart - bedEnd) * 10) / (len * (this.cellCm / 100)));
+    for (let k = 1; k < nodes.length; k++) {
+      this.waterSim.canali.push({
+        id: this.waterSim.canali.length + 1,
+        a: nodes[k - 1].p, b: nodes[k].p, raggio: halfW + 2,
+        fondoA: nodes[k - 1].bed, fondoB: nodes[k].bed, larghezza: 2 * halfW + 1,
+        pendenzaPerMille: pend,
+      });
+    }
+    this.registro.push({ tick: this.tick, testo: `fossato di ${pts.length} punti, largo ${c.larghezzaCm} cm, profondo ${depth} cm` });
   }
 
   takeDirty(): DirtyRect[] { const d = this.dirty; this.dirty = []; return d; }
@@ -97,11 +181,14 @@ export class World {
 
   /** Impronta dell'intero stato: uguale se e solo se (salvo collisioni) lo stato è uguale. */
   stateHash(): string {
-    const meta = new Int32Array([this.tick, this.rng.state | 0, this.pending.length]);
-    return hex(fnv1a([meta, this.height, this.water, this.soil, this.veg]));
+    const can: number[] = [];
+    for (const c of this.waterSim.canali) can.push(c.id, c.a[0], c.a[1], c.b[0], c.b[1], c.raggio, c.fondoA, c.fondoB, c.larghezza, c.pendenzaPerMille);
+    const meta = new Int32Array([this.tick, this.rng.state | 0, this.pending.length, ...can]);
+    return hex(fnv1a([meta, this.waterSim.active, this.height, this.water, this.soil, this.veg]));
   }
 
   memoryBytes(): number {
-    return this.height.byteLength + this.water.byteLength + this.soil.byteLength + this.veg.byteLength;
+    return this.height.byteLength + this.water.byteLength + this.soil.byteLength + this.veg.byteLength
+      + this.waterSim.river.byteLength + this.size * this.size * 4;
   }
 }

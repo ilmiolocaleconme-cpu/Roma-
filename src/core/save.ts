@@ -3,10 +3,11 @@
 import { Grid } from "./base";
 import { EraData } from "./era";
 import { fnv1a, hex } from "./hash";
+import { AcqueData } from "./water";
 import { Command, EventoRegistro, World } from "./world";
 
 export const FORMATO = "roma-salvataggio";
-export const VERSIONE = 1;
+export const VERSIONE = 2; // 2: acqua in mm (fase 1)
 
 /** Sequenze di celle cambiate: [inizio, v1, v2, ...] con valori assoluti. */
 type Runs = number[][];
@@ -21,6 +22,9 @@ export interface SaveFile {
   rng: number;
   delta: { quota: Runs; acqua: Runs; suolo: Runs; vegetazione: Runs };
   comandiInSospeso: Command[];
+  canali: import("./water").Canale[];
+  /** riquadri d'acqua da calcolare al prossimo passo: senza, il ricaricamento non darebbe lo stesso risultato */
+  acquaAttiva: number[];
   registro: EventoRegistro[];
   improntaStato: string;
 }
@@ -65,6 +69,8 @@ export function saveWorld(w: World, baseId: string): SaveFile {
       vegetazione: diffRuns(w.base.veg, w.veg),
     },
     comandiInSospeso: w.pendingCommands().map((c) => ({ ...c })),
+    canali: w.waterSim.canali.map((c) => ({ ...c, a: [...c.a] as [number, number], b: [...c.b] as [number, number] })),
+    acquaAttiva: w.waterSim.activeList(),
     registro: w.registro.map((e) => ({ ...e })),
     improntaStato: w.stateHash(),
   };
@@ -76,17 +82,19 @@ export function migrate(raw: unknown): SaveFile {
   if (!o || o.formato !== FORMATO) throw new Error("Non è un salvataggio di Roma");
   if (typeof o.versione !== "number") throw new Error("Salvataggio senza versione");
   if (o.versione > VERSIONE) throw new Error(`Salvataggio di una versione più recente (${o.versione})`);
-  // versione 1: formato attuale. Le migrazioni future vanno aggiunte qui, una per versione.
+  // versione 1 (fase 0): acqua in cm, senza flussi. Non si converte: la fase 1 ha cambiato
+  // anche il terreno di base (soglia del Velabro), quindi l'impronta non coinciderebbe comunque.
+  if (o.versione < 2) throw new Error("Salvataggio della fase 0: non compatibile con l'acqua della fase 1");
   return o as SaveFile;
 }
 
-export function loadWorld(raw: unknown, base: Grid, era: EraData, baseId: string): World {
+export function loadWorld(raw: unknown, base: Grid, era: EraData, baseId: string, acque?: AcqueData): World {
   const s = migrate(raw);
   if (s.base.id !== baseId || s.base.impronta !== baseFingerprint(base)) {
     throw new Error("Il salvataggio è stato fatto su un terreno di base diverso");
   }
   if (s.era !== era.id) throw new Error(`Era del salvataggio non disponibile: ${s.era}`);
-  const w = new World(base, era, s.seme);
+  const w = new World(base, era, s.seme, acque);
   applyRuns(w.height, s.delta.quota);
   applyRuns(w.water, s.delta.acqua);
   applyRuns(w.soil, s.delta.suolo);
@@ -95,6 +103,8 @@ export function loadWorld(raw: unknown, base: Grid, era: EraData, baseId: string
   w.rng.state = s.rng >>> 0;
   for (const c of s.comandiInSospeso) w.enqueue(c);
   w.registro.push(...s.registro);
+  w.waterSim.canali.push(...(s.canali ?? []));
+  w.afterLoad(s.acquaAttiva);
   const got = w.stateHash();
   if (got !== s.improntaStato) throw new Error(`Salvataggio danneggiato: impronta ${got} invece di ${s.improntaStato}`);
   return w;

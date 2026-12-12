@@ -1,4 +1,4 @@
-// Interfaccia della fase 0: grafica, telecamera, misure. Nessuna regola di gioco qui:
+// Interfaccia del banco di prova (fasi 0-1): grafica, telecamera, misure. Nessuna regola di gioco qui:
 // tutto ciò che cambia il mondo passa come comando al nucleo nel Web Worker.
 import * as THREE from "three";
 import { AgentsRenderer } from "./render/agents";
@@ -55,11 +55,14 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     case "ready": start(m); break;
     case "loaded": terrain?.setState(m); toast("Salvataggio caricato"); break;
     case "patch": terrain?.patch(m.x0, m.y0, m.w, m.h, m.height, m.water, m.veg); break;
+    case "water": terrain?.waterPatch(m.x0, m.y0, m.w, m.h, m.water); break;
     case "status": {
       coreMem = m.memBytes;
       const anno = m.anno < 0 ? `${-m.anno} a.C.` : `${m.anno} d.C.`;
       $("date").textContent = `g. ${m.giorno}, ${anno}${m.paused ? " ⏸" : ""}`;
       $("core").textContent = `${mb(coreMem)} · ${m.stepMs.toFixed(2)} ms/tick`;
+      $("acqua").textContent = `${m.acquaMs.toFixed(1)} ms/passo · ${m.zone} zone · ${m.tratti} tratti`;
+      $("tevere").textContent = `${(m.tevereCm / 100).toFixed(2).replace(".", ",")} m${m.speed > 1 ? ` · tempo ×${m.speed}` : ""}`;
       break;
     }
     case "saved": onSaved(m.json); break;
@@ -179,7 +182,7 @@ function frame(now: number) {
 void lastFrame;
 
 // ---------- input: mouse e dita ----------
-type Mode = "guarda" | "scava" | "alza" | "soldati";
+type Mode = "guarda" | "scava" | "alza" | "fossato" | "soldati";
 let mode: Mode = "guarda";
 const pts = new Map<number, { x: number; y: number }>();
 let gesture: { kind: "none" | "pan" | "tool" | "pinch" | "rotate" | "mouserot"; cx: number; cy: number; d: number; lastTool: number } =
@@ -199,8 +202,62 @@ function regroup(mouseButton = 0) {
   gesture = { kind, cx: c.x, cy: c.y, d: spread(), lastTool: gesture.lastTool };
 }
 
+// ---------- fossato: si disegna col dito, poi si conferma ----------
+let ditch: [number, number][] = [];
+let ditchLine: THREE.Line | null = null;
+const DITCH_W = [200, 400, 600], DITCH_D = [100, 150, 200];
+let ditchW = 1, ditchD = 1;
+const metri = (cm: number) => `${(cm / 100).toLocaleString("it-IT")} m`;
+function groundAt(px: number, py: number): [number, number] | null {
+  if (!terrain) return null;
+  const ndc = new THREE.Vector2((px / window.innerWidth) * 2 - 1, -(py / window.innerHeight) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+  const hit = raycaster.intersectObjects(terrain.meshes().filter((m) => m.visible), false)[0];
+  if (!hit) return null;
+  const [gx, gy] = terrain.toGrid(hit.point.x, hit.point.z);
+  return gx < 0 || gy < 0 || gx >= gridSize || gy >= gridSize ? null : [gx, gy];
+}
+function ditchLength() { let l = 0; for (let k = 1; k < ditch.length; k++) l += Math.hypot(ditch[k][0] - ditch[k - 1][0], ditch[k][1] - ditch[k - 1][1]); return l * 2; }
+function drawDitch() {
+  if (!terrain) return;
+  if (ditchLine) { scene.remove(ditchLine); ditchLine.geometry.dispose(); ditchLine = null; }
+  if (ditch.length < 2) return;
+  // un vertice ogni 2 m lungo il tracciato, appoggiato sul terreno
+  const v: number[] = [];
+  for (let k = 1; k < ditch.length; k++) {
+    const [ax, ay] = ditch[k - 1], [bx, by] = ditch[k];
+    const n = Math.max(1, Math.round(Math.hypot(bx - ax, by - ay)));
+    for (let j = k === 1 ? 0 : 1; j <= n; j++) {
+      const [x, z] = terrain.toScene(ax + ((bx - ax) * j) / n, ay + ((by - ay) * j) / n);
+      v.push(x, terrain.heightAt(x, z) + 0.8, z);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(v, 3));
+  ditchLine = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0xffd23a, depthTest: false }));
+  ditchLine.renderOrder = 3;
+  scene.add(ditchLine);
+}
+function showDitchBar(show: boolean) {
+  $("ditchbar").hidden = !show;
+  $("ditchlen").textContent = `${Math.round(ditchLength())} m`;
+  $("ditchw").textContent = `Largo ${metri(DITCH_W[ditchW])}`;
+  $("ditchd").textContent = `Fondo ${metri(DITCH_D[ditchD])}`;
+}
+function clearDitch() { ditch = []; drawDitch(); showDitchBar(false); }
+function ditchPoint(px: number, py: number, first: boolean) {
+  const g = groundAt(px, py);
+  if (!g) return;
+  if (first) { ditch = [g]; showDitchBar(false); return; }
+  const l = ditch[ditch.length - 1];
+  if (!l || Math.hypot(g[0] - l[0], g[1] - l[1]) < 4 || ditch.length >= 64) return; // un punto ogni 8 m
+  ditch.push(g);
+  drawDitch();
+}
+
 function useTool(px: number, py: number) {
   if (!terrain || mode === "guarda") return;
+  if (mode === "fossato") { ditchPoint(px, py, false); return; }
   if (mode === "soldati") {
     const ndc = new THREE.Vector2((px / window.innerWidth) * 2 - 1, -(py / window.innerHeight) * 2 + 1);
     raycaster.setFromCamera(ndc, camera);
@@ -225,7 +282,7 @@ canvas.addEventListener("pointerdown", (e) => {
   canvas.setPointerCapture(e.pointerId);
   pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
   regroup(e.pointerType === "mouse" ? e.button : 0);
-  if (gesture.kind === "tool") useTool(e.clientX, e.clientY);
+  if (gesture.kind === "tool") { if (mode === "fossato") ditchPoint(e.clientX, e.clientY, true); else useTool(e.clientX, e.clientY); }
 });
 canvas.addEventListener("pointermove", (e) => {
   const p = pts.get(e.pointerId);
@@ -247,7 +304,14 @@ canvas.addEventListener("pointermove", (e) => {
   }
   gesture.cx = c.x; gesture.cy = c.y;
 });
-const up = (e: PointerEvent) => { pts.delete(e.pointerId); regroup(); };
+const up = (e: PointerEvent) => {
+  const wasTool = gesture.kind === "tool";
+  pts.delete(e.pointerId); regroup();
+  if (wasTool && mode === "fossato") {
+    if (ditch.length >= 2) showDitchBar(true);
+    else { clearDitch(); toast("Trascina il dito lungo il percorso del fossato"); }
+  }
+};
 canvas.addEventListener("pointerup", up);
 canvas.addEventListener("pointercancel", up);
 canvas.addEventListener("wheel", (e) => { e.preventDefault(); orbit?.zoom(Math.exp(e.deltaY * 0.0012)); }, { passive: false });
@@ -266,11 +330,13 @@ for (const b of document.querySelectorAll<HTMLButtonElement>("#modes button")) {
   b.addEventListener("click", () => {
     mode = b.dataset.mode as Mode;
     for (const o of document.querySelectorAll("#modes button")) o.setAttribute("aria-pressed", String(o === b));
-    if (mode === "soldati") {
+    if (mode !== "fossato") clearDitch();
+    if (mode === "fossato") toast("Trascina un dito dal punto più alto al più basso; poi scegli larghezza e profondità e premi Scava. Due dita muovono la telecamera", 6000);
+    else if (mode === "soldati") {
       if (!crowdActive && crowdIdx === 0) setCrowd(1);
       toast("Tocca il terreno: i soldati ci vanno scansandosi. Due dita muovono la telecamera", 4000);
     }
-    else if (mode !== "guarda") toast("Tocca o trascina con un dito per modificare; due dita muovono la telecamera");
+    else if (mode === "scava" || mode === "alza") toast("Tocca o trascina con un dito per modificare; due dita muovono la telecamera");
   });
 }
 let paused = false;
@@ -297,6 +363,27 @@ function setCrowd(idx: number) {
   if (n && orbit) { orbit.target.set(370, 0, 0); orbit.dist = 75; orbit.pitch = 0.55; }
 }
 $("crowdbtn").addEventListener("click", () => setCrowd(crowdIdx + 1));
+$("ditchw").addEventListener("click", () => { ditchW = (ditchW + 1) % DITCH_W.length; showDitchBar(true); });
+$("ditchd").addEventListener("click", () => { ditchD = (ditchD + 1) % DITCH_D.length; showDitchBar(true); });
+$("ditchno").addEventListener("click", clearDitch);
+$("ditchok").addEventListener("click", () => {
+  if (ditch.length < 2) return;
+  send({ t: "fossato", punti: ditch, larghezzaCm: DITCH_W[ditchW], profonditaCm: DITCH_D[ditchD] });
+  toast(`Fossato di ${Math.round(ditchLength())} m scavato: il fondo scende verso l'ultimo punto`, 4000);
+  clearDitch();
+});
+$("foro").addEventListener("click", () => {
+  if (!orbit || !terrain) return;
+  const [x, z] = terrain.toScene(874, 883); // fonte di Giuturna, nel Foro
+  orbit.target.set(x - 250, 0, z + 120); orbit.dist = 1000; orbit.pitch = 1.15; // Foro, Velabro e Tevere insieme
+});
+let speed = 1;
+$("speed").addEventListener("click", () => {
+  speed = speed === 1 ? 5 : 1;
+  send({ t: "speed", x: speed });
+  $("speed").textContent = `Velocità ${speed}×`;
+  $("speed").setAttribute("aria-pressed", String(speed > 1));
+});
 for (const b of document.querySelectorAll("#menu button")) b.addEventListener("click", () => {
   $("menu").hidden = true; $("menubtn").setAttribute("aria-expanded", "false");
 });
@@ -311,7 +398,7 @@ $("stathide").addEventListener("click", () => {
 });
 
 // ---------- salvataggi ----------
-const QUICK_KEY = "roma.fase0.salvataggioRapido";
+const QUICK_KEY = "roma.fase1.salvataggioRapido";
 let saveTarget: "file" | "quick" = "file";
 $("save").addEventListener("click", () => { saveTarget = "file"; send({ t: "save" }); });
 $("qsave").addEventListener("click", () => { saveTarget = "quick"; send({ t: "save" }); });
@@ -335,7 +422,7 @@ async function onSaved(json: string) {
     catch { toast("Questo browser non permette il salvataggio rapido: usa Salva file"); }
     return;
   }
-  const name = `roma-fase0-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.json`;
+  const name = `roma-fase1-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.json`;
   const host = (window as unknown as { claude?: { use(n: string): Promise<unknown> } }).claude;
   if (host?.use) {
     try {

@@ -26,7 +26,7 @@ export function buildNavMesh(
       const gx = Math.min(size - 1, r.gx0 + i * r.step), gy = Math.min(size - 1, r.gy0 + j * r.step);
       const idx = gy * size + gx;
       pos[k * 3] = gx * cellM - half; pos[k * 3 + 1] = height[idx] / 100; pos[k * 3 + 2] = half - gy * cellM;
-      wet[k] = water[idx] >= 30 ? 1 : 0;
+      wet[k] = water[idx] >= 300 ? 1 : 0; // acqua in mm
     }
   const idx: number[] = [];
   for (let j = 0; j < n - 1; j++)

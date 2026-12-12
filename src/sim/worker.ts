@@ -2,11 +2,14 @@
 import { expandBase, Grid, parseBase } from "../core/base";
 import { ETA_REGIA } from "../core/era";
 import { loadWorld, saveWorld } from "../core/save";
+import { TILE, type AcqueData } from "../core/water";
 import { World } from "../core/world";
+import acqueJson from "../../data/terrain/palatino_acque.json";
 import type { FromWorker, ToWorker } from "./protocol";
 import type * as Nav from "./nav";
 
-export const BASE_ID = "palatino_base_v1";
+export const BASE_ID = "palatino_base_v2";
+const ACQUE = acqueJson as AcqueData;
 const FINE_CELL_CM = 200;
 
 const ctx = self as unknown as { postMessage(m: FromWorker, t?: Transferable[]): void; onmessage: ((e: MessageEvent<ToWorker>) => void) | null };
@@ -19,6 +22,9 @@ let acc = 0;
 let stepMsAvg = 0;
 let timer: ReturnType<typeof setInterval> | null = null;
 let lastStatus = 0;
+let lastWater = 0;
+let speed = 1;
+let waterMsAvg = 0;
 
 // ---- prova di folla (Recast), caricata solo quando serve ----
 // zona di 1 km intorno al Palatino, campionata ogni 4 m
@@ -73,17 +79,32 @@ function flushDirty() {
   }
 }
 
+/** Invia alla grafica solo l'acqua dei riquadri che si sono mossi (al massimo 2-3 volte al secondo). */
+function flushWater() {
+  const w = world!;
+  for (const t of w.waterSim.takeChangedTiles()) {
+    const x0 = (t % w.waterSim.tiles) * TILE, y0 = Math.floor(t / w.waterSim.tiles) * TILE;
+    const bw = Math.min(TILE, w.size - x0), bh = Math.min(TILE, w.size - y0);
+    const water = new Uint16Array(bw * bh);
+    for (let y = 0; y < bh; y++) { const src = (y0 + y) * w.size + x0; water.set(w.water.subarray(src, src + bw), y * bw); }
+    post({ t: "water", x0, y0, w: bw, h: bh, water }, [water.buffer]);
+  }
+}
+
 function loop() {
   const w = world;
   if (!w) return;
   const now = performance.now();
-  const tickMs = 1000 / w.era.tickPerSecondo;
+  const tickMs = 1000 / (w.era.tickPerSecondo * speed);
   if (!paused) {
     acc += now - last;
     let n = 0;
-    while (acc >= tickMs && n < 5) {
+    const max = 5 * speed;
+    while (acc >= tickMs && n < max) {
       const t0 = performance.now();
+      const pass = w.tick % w.era.acqua.tickPerPasso === w.era.acqua.tickPerPasso - 1;
       w.step();
+      if (pass) waterMsAvg = waterMsAvg * 0.9 + w.waterSim.lastMs * 0.1;
       if (crowd) {
         crowd.step(1 / w.era.tickPerSecondo);
         const data = crowd.snapshot();
@@ -92,15 +113,17 @@ function loop() {
       stepMsAvg = stepMsAvg * 0.95 + (performance.now() - t0) * 0.05;
       acc -= tickMs; n++;
     }
-    if (acc > tickMs * 5) acc = 0; // non recuperare all'infinito dopo una pausa del browser
+    if (acc > tickMs * max) acc = 0; // non recuperare all'infinito dopo una pausa del browser
   }
   last = now;
   flushDirty();
+  if (now - lastWater > 400) { lastWater = now; flushWater(); }
   if (now - lastStatus > 500) {
     lastStatus = now;
     const c = w.calendar();
     if (crowd) sendCrowdInfo();
-    post({ t: "status", tick: w.tick, anno: c.anno, giorno: c.giorno, stepMs: stepMsAvg, memBytes: w.memoryBytes() * 2, paused });
+    post({ t: "status", tick: w.tick, anno: c.anno, giorno: c.giorno, stepMs: stepMsAvg, memBytes: w.memoryBytes() * 2, paused,
+      acquaMs: waterMsAvg, zone: w.waterSim.lastActive, tratti: w.waterSim.canali.length, tevereCm: w.waterSim.riverLevel, speed });
   }
 }
 
@@ -110,7 +133,8 @@ ctx.onmessage = (e) => {
     switch (m.t) {
       case "init": {
         grid = expandBase(parseBase(m.base), FINE_CELL_CM);
-        world = new World(grid, ETA_REGIA, m.seed);
+        world = new World(grid, ETA_REGIA, m.seed, ACQUE);
+        world.waterSim.takeChangedTiles();
         sendFull("ready");
         last = performance.now();
         if (!timer) timer = setInterval(loop, 25);
@@ -121,6 +145,17 @@ ctx.onmessage = (e) => {
         world.enqueue({ tick: world.tick + 1, kind: m.kind, x: m.x | 0, y: m.y | 0, raggio: m.raggio | 0, cm: m.cm | 0 });
         if (paused) { world.step(); flushDirty(); }
         break;
+      case "fossato": {
+        if (!world) return;
+        const punti = (Array.isArray(m.punti) ? m.punti : []).slice(0, 64)
+          .filter((p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]))
+          .map((p) => [p[0] | 0, p[1] | 0] as [number, number]);
+        if (punti.length < 2) { post({ t: "error", msg: "Il fossato ha bisogno di almeno due punti" }); return; }
+        world.enqueue({ tick: world.tick + 1, kind: "fossato", punti, larghezzaCm: m.larghezzaCm | 0, profonditaCm: m.profonditaCm | 0 });
+        if (paused) { world.step(); flushDirty(); }
+        break;
+      }
+      case "speed": speed = m.x === 5 ? 5 : 1; acc = 0; break;
       case "pause": paused = m.paused; last = performance.now(); acc = 0; break;
       case "save": {
         if (!world) return;
@@ -130,8 +165,9 @@ ctx.onmessage = (e) => {
       }
       case "load": {
         if (!grid) return;
-        world = loadWorld(JSON.parse(m.json), grid, ETA_REGIA, BASE_ID);
+        world = loadWorld(JSON.parse(m.json), grid, ETA_REGIA, BASE_ID, ACQUE);
         world.takeDirty();
+        world.waterSim.takeChangedTiles();
         navDirty = true;
         sendFull("loaded");
         break;

@@ -79,12 +79,30 @@ def main():
         w = np.clip(1 - d / fe, 0, 1)  # 1 dentro, 0 oltre la sfumatura
         w = w * w * (3 - 2 * w)
         target = f["quota_m"]
-        h = np.where(w > 0, h * (1 - w) + np.minimum(h, target) * w, h)
+        alza = f.get("modo") == "alza"
+        shaped = np.maximum(h, target) if alza else np.minimum(h, target)
+        h = np.where(w > 0, h * (1 - w) + shaped * w, h)
         inside = d <= 0
+        if alza:
+            water = np.where(w > 0.5, 0, water)
+        if f.get("superficie_acqua_m"):
+            # palude piena fino alla soglia: profondità = livello dell'acqua - quota del fondo
+            lvl = np.maximum(0, f["superficie_acqua_m"] - h)
+            water = np.where(inside & ~river, np.maximum(water, lvl), water)
         if f.get("acqua_m", 0) > 0:
             water = np.where(inside & ~river, np.maximum(water, f["acqua_m"]), water)
         soil[inside & ~river] = SOIL[f["suolo"]]
         veg[inside & ~river] = VEG[f["vegetazione"]]
+
+    # sorgenti: coordinate di griglia fine (2 m) per il nucleo
+    fine = area["cella_m"]
+    src = []
+    for so in corr.get("sorgenti", []):
+        x, y = geo_to_local(*so["punto"])
+        src.append({"nome": so["nome"], "x": int(x // fine), "y": int(y // fine),
+                    "raggio": max(1, int(round(so["raggio_m"] / fine))), "mmPerPasso": so["mm_per_passo"]})
+    acque_path = out_path.rsplit("/", 1)[0] + "/palatino_acque.json"
+    json.dump({"sorgenti": src}, open(acque_path, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 
     hc = np.round(h * 100).astype(np.int32)
     wc = np.round(water * 100).astype(np.int32)

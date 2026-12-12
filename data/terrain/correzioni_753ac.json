@@ -1,6 +1,14 @@
 {
   "nota": "Correzioni storiche del rilievo per il 753 a.C. Tutte [Ipotesi]: forme e quote approssimate da letteratura archeologica generale, da verificare con l'Historical Researcher. Coordinate in gradi WGS84 (lat, lon). Quote in metri sul livello del mare.",
-  "area": { "centro": [41.8895, 12.4830], "lato_m": 3000, "cella_m": 2, "cella_base_m": 10 },
+  "area": {
+    "centro": [
+      41.8895,
+      12.483
+    ],
+    "lato_m": 3000,
+    "cella_m": 2,
+    "cella_base_m": 10
+  },
   "tevere": {
     "nota": "Il fiume si riconosce nel DEM come la fascia piu' bassa. Superficie dell'acqua antica fissata a quota costante; argini moderni (muraglioni) abbassati.",
     "soglia_alveo_m": 8.0,
@@ -11,19 +19,130 @@
   },
   "forme": [
     {
-      "nome": "Palude del Foro", "tipo": "poligono", "certezza": "Ipotesi",
-      "punti": [[41.8940,12.4840],[41.8946,12.4868],[41.8926,12.4890],[41.8913,12.4877],[41.8911,12.4856],[41.8921,12.4841]],
-      "quota_m": 8.0, "sfumatura_m": 50, "acqua_m": 0.4, "suolo": "fango", "vegetazione": "canneto"
+      "nome": "Palude del Foro",
+      "tipo": "poligono",
+      "certezza": "Ipotesi",
+      "punti": [
+        [
+          41.894,
+          12.484
+        ],
+        [
+          41.8946,
+          12.4868
+        ],
+        [
+          41.8926,
+          12.489
+        ],
+        [
+          41.8913,
+          12.4877
+        ],
+        [
+          41.8911,
+          12.4856
+        ],
+        [
+          41.8921,
+          12.4841
+        ]
+      ],
+      "quota_m": 8.0,
+      "sfumatura_m": 50,
+      "suolo": "fango",
+      "vegetazione": "canneto",
+      "superficie_acqua_m": 8.5
     },
     {
-      "nome": "Velabro", "tipo": "corridoio", "certezza": "Ipotesi",
-      "punti": [[41.8910,12.4850],[41.8901,12.4834],[41.8894,12.4815],[41.8889,12.4796]],
-      "larghezza_m": 90, "quota_m": 7.5, "sfumatura_m": 40, "acqua_m": 0.5, "suolo": "fango", "vegetazione": "canneto"
+      "nome": "Velabro",
+      "tipo": "corridoio",
+      "certezza": "Ipotesi",
+      "punti": [
+        [
+          41.891,
+          12.485
+        ],
+        [
+          41.8901,
+          12.4834
+        ],
+        [
+          41.8894,
+          12.4815
+        ],
+        [
+          41.8889,
+          12.4796
+        ]
+      ],
+      "larghezza_m": 90,
+      "quota_m": 7.5,
+      "sfumatura_m": 40,
+      "suolo": "fango",
+      "vegetazione": "canneto",
+      "superficie_acqua_m": 8.5
     },
     {
-      "nome": "Valle Murcia (futuro Circo Massimo), prato umido con ruscello", "tipo": "corridoio", "certezza": "Ipotesi",
-      "punti": [[41.8876,12.4808],[41.8861,12.4851],[41.8846,12.4893]],
-      "larghezza_m": 110, "quota_m": 10.5, "sfumatura_m": 50, "acqua_m": 0.0, "suolo": "alluvionale", "vegetazione": "prato"
+      "nome": "Valle Murcia (futuro Circo Massimo), prato umido con ruscello",
+      "tipo": "corridoio",
+      "certezza": "Ipotesi",
+      "punti": [
+        [
+          41.8876,
+          12.4808
+        ],
+        [
+          41.8861,
+          12.4851
+        ],
+        [
+          41.8846,
+          12.4893
+        ]
+      ],
+      "larghezza_m": 110,
+      "quota_m": 10.5,
+      "sfumatura_m": 50,
+      "acqua_m": 0.0,
+      "suolo": "alluvionale",
+      "vegetazione": "prato"
+    },
+    {
+      "nome": "Soglia alluvionale alla foce del Velabro (argine naturale del Tevere)",
+      "tipo": "corridoio",
+      "certezza": "Ipotesi",
+      "modo": "alza",
+      "punti": [
+        [
+          41.88915,
+          12.48065
+        ],
+        [
+          41.889,
+          12.4802
+        ]
+      ],
+      "larghezza_m": 110,
+      "quota_m": 8.6,
+      "sfumatura_m": 25,
+      "acqua_m": 0.0,
+      "suolo": "alluvionale",
+      "vegetazione": "canneto"
     }
-  ]
+  ],
+  "sorgenti": [
+    {
+      "nome": "Fonte di Giuturna (Foro)",
+      "certezza": "Probabile sul luogo, Ipotesi sulla portata",
+      "punto": [
+        41.8919,
+        12.486
+      ],
+      "raggio_m": 8,
+      "mm_per_passo": 8,
+      "nota": "Portata scelta per pareggiare in un anno l'evaporazione della palude (circa 1 m d'acqua all'anno): palude stagionale, piena in inverno, bassa a fine estate. [Ipotesi]"
+    }
+  ],
+  "nota_acqua": "Fase 1: il Tevere ha livello fissato dal calendario dell'era; la palude del Foro e del Velabro e' trattenuta dalla soglia alluvionale e alimentata dalla fonte; un canale che taglia la soglia la prosciuga. Tutto [Ipotesi]."
 }
