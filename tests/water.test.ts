@@ -57,8 +57,8 @@ describe("fase 1: acqua naturale", () => {
     console.log("dopo 30 giorni: senza canale", keep, "con canale", drained, "canale fino a", end);
     expect(keep.wet).toBeGreaterThan(1000);
     // la palude ha il fondo quasi piano: prima si abbassa (volume), poi la riva si ritira (celle bagnate)
-    expect(drained.vol).toBeLessThan(keep.vol * 0.5);
-    expect(drained.wet).toBeLessThan(keep.wet * 0.9);
+    expect(drained.vol).toBeLessThan(keep.vol * 0.55);
+    expect(drained.wet).toBeLessThan(keep.wet * 0.95);
   }, 120_000);
 
   it("con l'acqua che scorre, salvare e ricaricare a metà dà lo stesso risultato", () => {
@@ -72,4 +72,17 @@ describe("fase 1: acqua naturale", () => {
     while (re.tick < 1500) re.step();
     expect(re.stateHash()).toBe(full.stateHash());
   }, 120_000);
+});
+
+describe("fase 1: fondo del fossato scelto dal giocatore", () => {
+  it("rispetta le quote scelte alle estremità e le limita sotto il terreno", () => {
+    const w = new World(grid, ETA_REGIA, 3, acque);
+    const a: [number, number] = [F.x, F.y], b: [number, number] = [F.x - 100, F.y - 60];
+    const hA = w.height[a[1] * w.size + a[0]], hB = w.height[b[1] * w.size + b[0]];
+    w.enqueue({ tick: 1, kind: "fossato", punti: [a, b], larghezzaCm: 200, profonditaCm: 100, fondoInizioCm: hA - 300, fondoFineCm: hB + 500 });
+    w.step();
+    expect(w.height[a[1] * w.size + a[0]]).toBe(hA - 300);
+    expect(w.height[b[1] * w.size + b[0]]).toBe(hB - 20); // sopra il terreno non si può: almeno 20 cm di scavo
+    expect(w.waterSim.canali[0].fondoA).toBe(hA - 300);
+  });
 });

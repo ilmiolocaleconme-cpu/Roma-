@@ -35,11 +35,32 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 #toast{left:50%;top:max(8px,env(safe-area-inset-top));transform:translateX(-50%);padding:8px 14px;display:none;max-width:70vw;text-align:center}
 #crowdbadge{left:50%;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 66px);transform:translateX(-50%);padding:6px 14px;font-weight:700;font-size:16px;color:#fff;background:rgba(150,30,20,.88);white-space:nowrap}
 #crowdbadge[hidden]{display:none}
-#ditchbar{left:50%;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 66px);transform:translateX(-50%);padding:6px;display:flex;gap:6px;align-items:center;white-space:nowrap}
+#ditchbar{left:50%;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 66px);transform:translateX(-50%);padding:6px;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;align-items:center;width:max-content;max-width:96vw}
 #ditchbar[hidden]{display:none}
+#foro{left:50%;top:calc(max(8px,env(safe-area-inset-top)) + 48px);transform:translateX(-50%);padding:5px 12px;font-weight:700;color:#cfe3ff;pointer-events:none}
+@media (orientation:portrait){#foro{top:auto;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 120px)}}
 #ditchbar:not([hidden]) ~ #crowdbadge{display:none}
 #ditchbar span{padding:0 6px;font-variant-numeric:tabular-nums}
 #ditchok{background:#5c7a3a}
+#ditchnext{left:50%;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 66px);transform:translateX(-50%);background:#3a2e22}
+#ditchnext[hidden]{display:none}
+#ditchbar:not([hidden]) ~ #foro{display:none}
+@media (orientation:portrait){body #ditchprof{bottom:calc(max(8px,env(safe-area-inset-bottom)) + 250px)}}
+#ditchprof{left:50%;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 122px);transform:translateX(-50%);padding:6px 8px;width:min(540px,92vw)}
+#ditchprof[hidden]{display:none}
+#ditchsvg{display:block;width:100%;height:96px}
+#ditchsvg .g line{stroke:rgba(243,234,219,.18);stroke-width:1;vector-effect:non-scaling-stroke}
+#ditchsvg .g text{fill:rgba(243,234,219,.7);font-size:10px}
+#ditchsvg .t{fill:#7a6346;stroke:#b8956a;stroke-width:1.5;vector-effect:non-scaling-stroke}
+#ditchsvg .w{fill:none;stroke:#6fb3ff;stroke-width:3;vector-effect:non-scaling-stroke}
+#ditchsvg .b{fill:none;stroke:#ffd23a;stroke-width:2;stroke-dasharray:6 4;vector-effect:non-scaling-stroke}
+#ditchsvg{touch-action:none;cursor:ns-resize}
+#ditchsvg .h circle{fill:#ffd23a;stroke:#1d160f;stroke-width:2;vector-effect:non-scaling-stroke}
+#ditchsvg .h text{fill:#ffd23a;font-size:12px;font-weight:700;paint-order:stroke;stroke:#1d160f;stroke-width:3px}
+#ditchprof .legend{display:flex;gap:12px;font-size:11px;margin:2px 0}
+#ditchprof .lt{color:#d2b58c}#ditchprof .lw{color:#6fb3ff}#ditchprof .lb{color:#ffd23a}
+#ditchinfo{font-size:12px;line-height:1.3}
+@media (max-height:420px){#ditchsvg{height:60px}#ditchinfo{font-size:11px}}
 #loading{position:fixed;inset:0;display:grid;place-items:center;background:var(--bg);color:var(--ink);font-size:18px;text-align:center;padding:20px}
 #loading small{display:block;opacity:.7;font-size:13px;margin-top:8px}
 #credit{position:fixed;left:max(8px,env(safe-area-inset-left));bottom:max(4px,env(safe-area-inset-bottom));font-size:10px;line-height:1.25;color:#1d160f;background:rgba(243,234,219,.6);padding:2px 5px;border-radius:4px;max-width:min(26vw,260px);pointer-events:none}
@@ -50,7 +71,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 <div id="loading">Carico il terreno del Palatino…<small id="loadinfo">0 kB</small></div>
 <canvas id="scene"></canvas>
 <div id="stats" class="panel" aria-live="off">
-  <div class="row"><span>fps · versione 4</span><b id="fps">–</b></div>
+  <div class="row"><span>fps · versione 8</span><b id="fps">–</b></div>
   <div class="row"><span>peggiore 5 s</span><span id="fpsmin">–</span></div>
   <div class="row"><span>fotogramma</span><span id="ms">–</span></div>
   <div class="row"><span>triangoli</span><span id="tris">–</span></div>
@@ -80,8 +101,9 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <button id="res">Risoluzione</button>
   <button id="hash">Impronta</button>
   <button id="crowdbtn">Soldati: nessuno</button>
-  <button id="foro">Vai al Foro</button>
+  <button id="foroBtn">Vai al Foro</button>
   <button id="speed" aria-pressed="false">Velocità 1×</button>
+  <button id="contour" aria-pressed="false">Curve di livello</button>
   <button id="stathide" aria-pressed="false">Nascondi misure</button>
 </div>
 <div id="modes" class="panel" role="group" aria-label="Modalità">
@@ -91,13 +113,21 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <button data-mode="fossato" aria-pressed="false">Fossato</button>
   <button data-mode="soldati" aria-pressed="false">Soldati</button>
 </div>
+<button id="ditchnext" class="panel" hidden>Prosegui l'ultimo fossato</button>
+<div id="ditchprof" class="panel" hidden>
+  <svg id="ditchsvg" viewBox="0 0 520 120" preserveAspectRatio="none" aria-label="Profilo delle quote lungo il fossato"></svg>
+  <div class="legend"><span class="lt">terreno</span><span class="lw">acqua</span><span class="lb">fondo del fossato: trascina i pallini gialli in su o in giù</span></div>
+  <div id="ditchinfo"></div>
+</div>
 <div id="ditchbar" class="panel" role="group" aria-label="Fossato da confermare" hidden>
   <span id="ditchlen">–</span>
   <button id="ditchw">Largo 4 m</button>
   <button id="ditchd">Fondo 1,5 m</button>
+  <button id="ditchmore">Continua</button>
   <button id="ditchok">Scava</button>
   <button id="ditchno">Annulla</button>
 </div>
+<div id="foro" class="panel" role="status">Palude del Foro: –</div>
 <div id="toast" class="panel" role="status"></div>
 <div id="crowdbadge" class="panel" role="status" hidden></div>
 <div id="credit">Rilievo: Copernicus DEM GLO-30 © DLR e.V. 2010-2014, © Airbus D&amp;S 2014-2018 (UE, ESA). Correzioni 753 a.C.: ipotesi.</div>

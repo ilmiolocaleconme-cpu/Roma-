@@ -60,3 +60,26 @@ Test (14/14 superati):
 Difetti trovati e corretti durante il lavoro: ricaricamento non identico (mancavano i riquadri attivi nel salvataggio); un canale versava acqua del fiume sugli argini, che ricadeva nella palude (ora versa solo nelle celle del canale).
 
 Limiti noti: la palude ha il fondo quasi piano, quindi prima si abbassa e solo dopo la riva si ritira; il passo d'acqua sul telefono non è ancora misurato; la superficie dell'acqua si aggiorna in grafica 2-3 volte al secondo.
+
+### Versione 5 — acqua più leggera (2026-12-12)
+
+Misura sul telefono della v4 (5×, con fossato): 87 fps, peggiore 45, ma acqua 43 ms/passo (circa 5 volte il server) e nucleo 8,7 ms/tick. Su richiesta del proprietario ("l'acqua non deve essere perfetta") il calcolo è stato diradato:
+- un passo ogni 10 tick invece di 5, 8 giri invece di 12, l'acqua si ferma sotto 4 mm di dislivello invece di 2;
+- nei giri successivi al primo si ricalcolano solo i riquadri che si sono mossi;
+- fonti e canali scalati per versare e portare la stessa acqua a parità di tempo di gioco.
+Server: lavoro dell'acqua al secondo da ~40 ms a ~8 ms. Prezzo: con un fossato la palude dopo 20 giorni scende al 46% del volume (prima 32%). Nuovo indicatore in pagina: "Palude del Foro: N%" rispetto al terreno di partenza. Test 14/14. Misura sul telefono da rifare.
+
+### Versione 6 — acqua spalmata nei tick (2026-12-12)
+
+Misura sul telefono della v5 (5×, giorno 197, due fossati, 116 tratti): acqua 59 ms per passo, palude al 54%. Causa: il passo arrivava tutto in un tick (lavoro sul telefono circa 4-5 volte il server, più zone e più tratti di canale che nella prova del server).
+Correzione: il passo (10 tick) è diviso in 8 giri, uno per tick, più 2 tick liberi; il salvataggio contiene anche i riquadri del giro in corso. Server con due fossati: picco per tick da ~14 a ~5 ms, lavoro totale invariato. La pagina mostra ora "ms/tick (max)". Test 15/15 (incluso ricaricamento a metà passo).
+
+### Versione 7 — leggere le quote (2026-12-12)
+
+Richiesta del proprietario: "il livello altezza non si percepisce". Aggiunti: curve di livello sul terreno (una ogni metro, marcate ogni 5 m; menu ☰ "Curve di livello", si accendono da sole in modalità Fossato) e profilo delle quote sopra la barra del fossato (terreno, acqua, fondo previsto con la stessa regola del nucleo) con frasi che avvisano se l'acqua non entrerà o non uscirà. Solo interfaccia: nucleo e test invariati (14/14).
+
+### Versione 8 — fondo a mano e fossati lunghi (2026-12-13)
+
+Richieste del proprietario: scegliere la pendenza con "leve" alle estremità del profilo; riprendere il tracciato per scavi grandi.
+- Nucleo: il comando `fossato` accetta `fondoInizioCm`/`fondoFineCm` (quote assolute), limitate fra 20 cm e 15 m sotto il terreno di ciascuna estremità; tracciato fino a 256 punti (~2 km). Test nuovo: quote scelte rispettate e limitate (15/15).
+- Interfaccia: due pallini gialli sul profilo da trascinare in verticale (passi di 10 cm); avviso se il fondo non scende; "Continua" allunga il tracciato prima di scavare; "Prosegui l'ultimo fossato" riparte dalla fine dell'ultimo scavato alla quota del suo fondo.

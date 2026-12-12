@@ -32,11 +32,18 @@ export class WaterSim {
   private delta: Int32Array;
   private touched: number[] = [];
   private changed!: Uint8Array; // riquadri cambiati per la grafica
+  private sub!: Uint8Array; // riquadri cambiati nel giro corrente: solo questi si ricalcolano al giro dopo
+  /** riquadri·giri calcolati nell'ultimo passo (misura del lavoro) */
+  lastWork = 0;
   lastActive = 0;
   readonly canali: Canale[] = [];
   /** acqua spostata dai canali nell'ultimo passo, in mm·cella */
   lastCanalFlow = 0;
-  lastMs = 0;
+  lastMs = 0; // durata dell'ultimo passo completo (somma dei suoi giri)
+  tickMs = 0; // durata dell'ultimo giro
+  private passMs = 0; private passWork = 0; private passCanalMs = 0; private passCanalFlow = 0;
+  /** di cui nei canali */
+  lastCanalMs = 0;
   riverLevel = 0;
 
   constructor(
@@ -50,6 +57,7 @@ export class WaterSim {
     this.tiles = Math.ceil(size / TILE);
     this.active = new Uint8Array(this.tiles * this.tiles);
     this.changed = new Uint8Array(this.tiles * this.tiles);
+    this.sub = new Uint8Array(this.tiles * this.tiles);
     this.river = new Uint8Array(size * size);
     const rt = new Set<number>();
     for (let i = 0; i < baseWater.length; i++)
@@ -66,11 +74,12 @@ export class WaterSim {
     const S = this.size, T = this.tiles;
     const x = i % S, y = (i / S) | 0;
     const t = this.tileOf(x, y);
-    this.active[t] = 1; this.changed[t] = 1;
-    if (x % TILE === 0 && x > 0) this.active[t - 1] = 1;
-    if (x % TILE === TILE - 1 && x < S - 1) this.active[t + 1] = 1;
-    if (y % TILE === 0 && y > 0) this.active[t - T] = 1;
-    if (y % TILE === TILE - 1 && y < S - 1) this.active[t + T] = 1;
+    const A = this.active, B = this.sub;
+    A[t] = 1; B[t] = 1; this.changed[t] = 1;
+    if (x % TILE === 0 && x > 0) { A[t - 1] = 1; B[t - 1] = 1; }
+    if (x % TILE === TILE - 1 && x < S - 1) { A[t + 1] = 1; B[t + 1] = 1; }
+    if (y % TILE === 0 && y > 0) { A[t - T] = 1; B[t - T] = 1; }
+    if (y % TILE === TILE - 1 && y < S - 1) { A[t + T] = 1; B[t + T] = 1; }
   }
 
   wakeRect(x0: number, y0: number, x1: number, y1: number) {
@@ -86,11 +95,11 @@ export class WaterSim {
       if (this.water[i] > 0) this.active[this.tileOf(i % S, (i / S) | 0)] = 1;
   }
 
-  activeList(): number[] { const l: number[] = []; for (let t = 0; t < this.active.length; t++) if (this.active[t]) l.push(t); return l; }
-  setActive(list: number[]) {
-    this.active.fill(0);
-    for (const t of list) { if (!Number.isInteger(t) || t < 0 || t >= this.active.length) throw new Error("Riquadro d'acqua fuori dalla griglia"); this.active[t] = 1; }
-  }
+  activeList(): number[] { return flags(this.active); }
+  subList(): number[] { return flags(this.sub); }
+  setActive(list: number[], sub: number[]) { setFlags(this.active, list); setFlags(this.sub, sub); }
+  /** stato che decide il lavoro futuro: entra nell'impronta */
+  get flagsForHash(): Uint8Array[] { return [this.active, this.sub]; }
 
   /** Riquadri cambiati dall'ultimo prelievo, per la grafica. */
   takeChangedTiles(): number[] { const t: number[] = []; for (let k = 0; k < this.changed.length; k++) if (this.changed[k]) { t.push(k); this.changed[k] = 0; } return t; }
@@ -126,71 +135,96 @@ export class WaterSim {
    * i flussi si calcolano dallo stato vecchio e si applicano insieme (l'ordine non conta).
    * Niente slancio: l'acqua non oscilla e i riquadri fermi si addormentano presto.
    */
-  step() {
+  /**
+   * Un tick d'acqua. Un passo completo dura `tickPerPasso` tick ed è diviso in giri, uno per tick
+   * (`giro` = tick % tickPerPasso): il lavoro è spalmato nel tempo invece di arrivare tutto insieme.
+   * Giro 0: fonti e riquadri attivi dal passo prima; giri successivi: solo i riquadri che si sono mossi.
+   * Ogni cella cede al massimo metà del dislivello verso i vicini più bassi, in proporzione;
+   * i flussi si calcolano dallo stato vecchio e si applicano insieme (l'ordine non conta).
+   */
+  tickStep(giro: number) {
+    if (giro >= this.era.acqua.sottopassi) return;
     const t0 = typeof performance !== "undefined" ? performance.now() : 0;
     const S = this.size, H = this.height, W = this.water, D = this.delta, T = this.tiles;
     const minD = this.era.acqua.pendenzaMinimaMm;
-    for (const s of this.data.sorgenti) {
-      for (let y = s.y - s.raggio; y <= s.y + s.raggio; y++)
-        for (let x = s.x - s.raggio; x <= s.x + s.raggio; x++) {
-          if (x < 0 || y < 0 || x >= S || y >= S) continue;
-          const i = y * S + x;
-          W[i] = Math.min(65535, W[i] + s.mmPerPasso);
-          this.markChanged(i);
-        }
-    }
-    const list: number[] = [];
-    for (let t = 0; t < this.active.length; t++) if (this.active[t]) list.push(t);
-    this.lastActive = list.length;
-    this.active.fill(0);
-    const lvl = this.riverLevel;
-    const touched = this.touched;
-    this.lastCanalFlow = 0;
-    for (let k = 0; k < this.era.acqua.sottopassi; k++) {
-      touched.length = 0;
-      for (const t of list) {
-        const tx = t % T, ty = (t / T) | 0;
-        const x0 = tx * TILE, y0 = ty * TILE, x1 = Math.min(S, x0 + TILE), y1 = Math.min(S, y0 + TILE);
-        for (let y = y0; y < y1; y++)
-          for (let x = x0; x < x1; x++) {
+    const tp = this.era.acqua.tickPerPasso;
+    let list: number[] = [];
+    if (giro === 0) {
+      // le portate dei dati sono per 5 tick: con passi più lunghi la fonte versa di più a ogni passo
+      for (const s of this.data.sorgenti) {
+        const add = Math.floor((s.mmPerPasso * tp) / 5);
+        for (let y = s.y - s.raggio; y <= s.y + s.raggio; y++)
+          for (let x = s.x - s.raggio; x <= s.x + s.raggio; x++) {
+            if (x < 0 || y < 0 || x >= S || y >= S) continue;
             const i = y * S + x;
-            if (this.river[i]) {
-              const want = (lvl - H[i]) * 10; const v = want > 0 ? (want < 65535 ? want : 65535) : 0;
-              if (W[i] !== v) { W[i] = v; this.markChanged(i); }
-            }
-            const w = W[i];
-            if (w === 0) continue;
-            const s = H[i] * 10 + w;
-            let d0 = 0, d1 = 0, d2 = 0, d3 = 0, max = 0;
-            if (x > 0) { d0 = s - H[i - 1] * 10 - W[i - 1]; if (d0 < minD) d0 = 0; else if (d0 > max) max = d0; }
-            if (x < S - 1) { d1 = s - H[i + 1] * 10 - W[i + 1]; if (d1 < minD) d1 = 0; else if (d1 > max) max = d1; }
-            if (y > 0) { d2 = s - H[i - S] * 10 - W[i - S]; if (d2 < minD) d2 = 0; else if (d2 > max) max = d2; }
-            if (y < S - 1) { d3 = s - H[i + S] * 10 - W[i + S]; if (d3 < minD) d3 = 0; else if (d3 > max) max = d3; }
-            if (max === 0) continue;
-            const sum = d0 + d1 + d2 + d3;
-            let out = max >> 1; if (out > w) out = w;
-            if (out === 0) continue;
-            let gone = 0;
-            if (d0) { const f = Math.floor((out * d0) / sum); if (f) { D[i - 1] += f; gone += f; touched.push(i - 1); } }
-            if (d1) { const f = Math.floor((out * d1) / sum); if (f) { D[i + 1] += f; gone += f; touched.push(i + 1); } }
-            if (d2) { const f = Math.floor((out * d2) / sum); if (f) { D[i - S] += f; gone += f; touched.push(i - S); } }
-            if (d3) { const f = Math.floor((out * d3) / sum); if (f) { D[i + S] += f; gone += f; touched.push(i + S); } }
-            if (gone) { D[i] -= gone; touched.push(i); }
+            W[i] = Math.min(65535, W[i] + add);
+            this.markChanged(i);
           }
       }
-      for (const i of touched) {
-        const d = D[i];
-        if (d === 0) continue;
-        D[i] = 0;
-        let w = W[i] + d;
-        if (w < 0) w = 0; else if (w > 65535) w = 65535;
-        W[i] = w;
-        this.markChanged(i);
-      }
-      // i canali lavorano a ogni giro: l'acqua che entra in un tratto può uscire dal successivo
-      for (const c of this.canali) this.lastCanalFlow += this.flowCanal(c);
+      for (let t = 0; t < this.active.length; t++) if (this.active[t]) list.push(t);
+      this.active.fill(0);
+      this.lastActive = list.length;
+      this.lastMs = this.passMs; this.passMs = 0;
+      this.lastWork = this.passWork; this.passWork = 0;
+      this.lastCanalMs = this.passCanalMs; this.passCanalMs = 0;
+      this.lastCanalFlow = this.passCanalFlow; this.passCanalFlow = 0;
+    } else {
+      for (let t = 0; t < this.sub.length; t++) if (this.sub[t]) list.push(t);
     }
-    if (t0) this.lastMs = performance.now() - t0;
+    this.sub.fill(0);
+    this.passWork += list.length;
+    const lvl = this.riverLevel;
+    const touched = this.touched;
+    touched.length = 0;
+    for (const t of list) {
+      const tx = t % T, ty = (t / T) | 0;
+      const x0 = tx * TILE, y0 = ty * TILE, x1 = Math.min(S, x0 + TILE), y1 = Math.min(S, y0 + TILE);
+      for (let y = y0; y < y1; y++)
+        for (let x = x0; x < x1; x++) {
+          const i = y * S + x;
+          if (this.river[i]) {
+            const want = (lvl - H[i]) * 10; const v = want > 0 ? (want < 65535 ? want : 65535) : 0;
+            if (W[i] !== v) { W[i] = v; this.markChanged(i); }
+          }
+          const w = W[i];
+          if (w === 0) continue;
+          const s = H[i] * 10 + w;
+          let d0 = 0, d1 = 0, d2 = 0, d3 = 0, max = 0;
+          if (x > 0) { d0 = s - H[i - 1] * 10 - W[i - 1]; if (d0 < minD) d0 = 0; else if (d0 > max) max = d0; }
+          if (x < S - 1) { d1 = s - H[i + 1] * 10 - W[i + 1]; if (d1 < minD) d1 = 0; else if (d1 > max) max = d1; }
+          if (y > 0) { d2 = s - H[i - S] * 10 - W[i - S]; if (d2 < minD) d2 = 0; else if (d2 > max) max = d2; }
+          if (y < S - 1) { d3 = s - H[i + S] * 10 - W[i + S]; if (d3 < minD) d3 = 0; else if (d3 > max) max = d3; }
+          if (max === 0) continue;
+          const sum = d0 + d1 + d2 + d3;
+          let out = max >> 1; if (out > w) out = w;
+          if (out === 0) continue;
+          let gone = 0;
+          if (d0) { const f = Math.floor((out * d0) / sum); if (f) { D[i - 1] += f; gone += f; touched.push(i - 1); } }
+          if (d1) { const f = Math.floor((out * d1) / sum); if (f) { D[i + 1] += f; gone += f; touched.push(i + 1); } }
+          if (d2) { const f = Math.floor((out * d2) / sum); if (f) { D[i - S] += f; gone += f; touched.push(i - S); } }
+          if (d3) { const f = Math.floor((out * d3) / sum); if (f) { D[i + S] += f; gone += f; touched.push(i + S); } }
+          if (gone) { D[i] -= gone; touched.push(i); }
+        }
+    }
+    for (const i of touched) {
+      const d = D[i];
+      if (d === 0) continue;
+      D[i] = 0;
+      let w = W[i] + d;
+      if (w < 0) w = 0; else if (w > 65535) w = 65535;
+      W[i] = w;
+      this.markChanged(i);
+    }
+    // i canali lavorano a ogni giro; a parità di tempo di gioco fanno sempre lo stesso numero di giri (12 ogni 5 tick)
+    const rip = Math.max(1, Math.ceil((12 * tp) / (5 * this.era.acqua.sottopassi)));
+    const tc = t0 ? performance.now() : 0;
+    for (let r = 0; r < rip; r++) for (const c of this.canali) this.passCanalFlow += this.flowCanal(c);
+    if (t0) {
+      const now = performance.now();
+      this.passCanalMs += now - tc;
+      this.tickMs = now - t0;
+      this.passMs += this.tickMs;
+    }
   }
 
   /** livello medio dell'acqua (mm assoluti, solo celle bagnate; fondo se asciutto) e acqua disponibile sopra il fondo */
@@ -256,3 +290,9 @@ export class WaterSim {
   }
 }
 
+
+function flags(a: Uint8Array): number[] { const l: number[] = []; for (let t = 0; t < a.length; t++) if (a[t]) l.push(t); return l; }
+function setFlags(a: Uint8Array, list: number[]) {
+  a.fill(0);
+  for (const t of list) { if (!Number.isInteger(t) || t < 0 || t >= a.length) throw new Error("Riquadro d'acqua fuori dalla griglia"); a[t] = 1; }
+}

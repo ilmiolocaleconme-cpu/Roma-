@@ -25,6 +25,7 @@ let lastStatus = 0;
 let lastWater = 0;
 let speed = 1;
 let waterMsAvg = 0;
+let waterMsMax = 0;
 
 // ---- prova di folla (Recast), caricata solo quando serve ----
 // zona di 1 km intorno al Palatino, campionata ogni 4 m
@@ -91,6 +92,17 @@ function flushWater() {
   }
 }
 
+/** Acqua nella palude del Foro (quadrato di 160 m intorno alla fonte) rispetto al terreno di partenza, in %. */
+function foroPct(): number {
+  const w = world!, f = ACQUE.sorgenti[0];
+  if (!f) return 0;
+  let now = 0, base = 0;
+  for (let y = f.y - 40; y <= f.y + 40; y++) for (let x = f.x - 40; x <= f.x + 40; x++) {
+    const i = y * w.size + x; now += w.water[i]; base += w.base.water[i];
+  }
+  return base ? Math.round((now * 100) / base) : 0;
+}
+
 function loop() {
   const w = world;
   if (!w) return;
@@ -102,9 +114,9 @@ function loop() {
     const max = 5 * speed;
     while (acc >= tickMs && n < max) {
       const t0 = performance.now();
-      const pass = w.tick % w.era.acqua.tickPerPasso === w.era.acqua.tickPerPasso - 1;
       w.step();
-      if (pass) waterMsAvg = waterMsAvg * 0.9 + w.waterSim.lastMs * 0.1;
+      waterMsAvg = waterMsAvg * 0.95 + w.waterSim.tickMs * 0.05;
+      if (w.waterSim.tickMs > waterMsMax) waterMsMax = w.waterSim.tickMs;
       if (crowd) {
         crowd.step(1 / w.era.tickPerSecondo);
         const data = crowd.snapshot();
@@ -123,7 +135,8 @@ function loop() {
     const c = w.calendar();
     if (crowd) sendCrowdInfo();
     post({ t: "status", tick: w.tick, anno: c.anno, giorno: c.giorno, stepMs: stepMsAvg, memBytes: w.memoryBytes() * 2, paused,
-      acquaMs: waterMsAvg, zone: w.waterSim.lastActive, tratti: w.waterSim.canali.length, tevereCm: w.waterSim.riverLevel, speed });
+      acquaMs: waterMsAvg, acquaMax: waterMsMax, zone: w.waterSim.lastActive, tratti: w.waterSim.canali.length, tevereCm: w.waterSim.riverLevel, speed, foro: foroPct() });
+    waterMsMax = 0;
   }
 }
 
@@ -147,11 +160,12 @@ ctx.onmessage = (e) => {
         break;
       case "fossato": {
         if (!world) return;
-        const punti = (Array.isArray(m.punti) ? m.punti : []).slice(0, 64)
+        const punti = (Array.isArray(m.punti) ? m.punti : []).slice(0, 256)
           .filter((p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]))
           .map((p) => [p[0] | 0, p[1] | 0] as [number, number]);
         if (punti.length < 2) { post({ t: "error", msg: "Il fossato ha bisogno di almeno due punti" }); return; }
-        world.enqueue({ tick: world.tick + 1, kind: "fossato", punti, larghezzaCm: m.larghezzaCm | 0, profonditaCm: m.profonditaCm | 0 });
+        world.enqueue({ tick: world.tick + 1, kind: "fossato", punti, larghezzaCm: m.larghezzaCm | 0, profonditaCm: m.profonditaCm | 0,
+          ...(Number.isFinite(m.fondoInizioCm) && Number.isFinite(m.fondoFineCm) ? { fondoInizioCm: Math.round(m.fondoInizioCm!), fondoFineCm: Math.round(m.fondoFineCm!) } : {}) });
         if (paused) { world.step(); flushDirty(); }
         break;
       }

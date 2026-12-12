@@ -8,7 +8,7 @@ export type ToWorker =
   | { t: "hash" }
   | { t: "crowd"; count: number }
   | { t: "crowdGo"; x: number; z: number }
-  | { t: "fossato"; punti: [number, number][]; larghezzaCm: number; profonditaCm: number }
+  | { t: "fossato"; punti: [number, number][]; larghezzaCm: number; profonditaCm: number; fondoInizioCm?: number; fondoFineCm?: number }
   | { t: "speed"; x: number };
 
 export interface FullState {
@@ -21,7 +21,7 @@ export type FromWorker =
   | { t: "patch"; x0: number; y0: number; w: number; h: number; height: Int32Array; water: Uint16Array; veg: Uint8Array }
   | { t: "water"; x0: number; y0: number; w: number; h: number; water: Uint16Array }
   | { t: "status"; tick: number; anno: number; giorno: number; stepMs: number; memBytes: number; paused: boolean;
-      acquaMs: number; zone: number; tratti: number; tevereCm: number; speed: number }
+      acquaMs: number; acquaMax: number; zone: number; tratti: number; tevereCm: number; speed: number; foro: number }
   | { t: "saved"; json: string; bytes: number }
   | { t: "hash"; hash: string; tick: number }
   | { t: "error"; msg: string }

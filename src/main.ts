@@ -61,7 +61,8 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
       const anno = m.anno < 0 ? `${-m.anno} a.C.` : `${m.anno} d.C.`;
       $("date").textContent = `g. ${m.giorno}, ${anno}${m.paused ? " ⏸" : ""}`;
       $("core").textContent = `${mb(coreMem)} · ${m.stepMs.toFixed(2)} ms/tick`;
-      $("acqua").textContent = `${m.acquaMs.toFixed(1)} ms/passo · ${m.zone} zone · ${m.tratti} tratti`;
+      $("acqua").textContent = `${m.acquaMs.toFixed(1)} ms/tick (max ${m.acquaMax.toFixed(0)}) · ${m.zone} zone · ${m.tratti} tratti`;
+      $("foro").textContent = `Palude del Foro: ${m.foro}%`;
       $("tevere").textContent = `${(m.tevereCm / 100).toFixed(2).replace(".", ",")} m${m.speed > 1 ? ` · tempo ×${m.speed}` : ""}`;
       break;
     }
@@ -207,6 +208,14 @@ let ditch: [number, number][] = [];
 let ditchLine: THREE.Line | null = null;
 const DITCH_W = [200, 400, 600], DITCH_D = [100, 150, 200];
 let ditchW = 1, ditchD = 1;
+/** quote del fondo scelte con le maniglie del profilo (cm); null = automatico dalla profondità */
+let bedA: number | null = null, bedB: number | null = null;
+/** il prossimo trascinamento allunga il tracciato invece di ricominciare */
+let appendNext = false;
+/** fine dell'ultimo fossato scavato, per proseguirlo */
+let lastDug: { end: [number, number]; bedCm: number } | null = null;
+const MAX_SCAVO_CM = 1500;
+const clampBed = (b: number, h: number) => Math.max(h - MAX_SCAVO_CM, Math.min(h - 20, Math.round(b)));
 const metri = (cm: number) => `${(cm / 100).toLocaleString("it-IT")} m`;
 function groundAt(px: number, py: number): [number, number] | null {
   if (!terrain) return null;
@@ -238,19 +247,120 @@ function drawDitch() {
   ditchLine.renderOrder = 3;
   scene.add(ditchLine);
 }
+/** Quote lungo il tracciato e fondo previsto, con la stessa regola del nucleo (world.applyDitch). */
+function ditchProfile() {
+  const depth = DITCH_D[ditchD];
+  const acc = [0];
+  for (let k = 1; k < ditch.length; k++) acc.push(acc[k - 1] + Math.round(Math.hypot(ditch[k][0] - ditch[k - 1][0], ditch[k][1] - ditch[k - 1][1])));
+  const len = Math.max(1, acc[acc.length - 1]);
+  const c0 = terrain!.cell(ditch[0][0], ditch[0][1]), last = ditch[ditch.length - 1], c1 = terrain!.cell(last[0], last[1]);
+  const chosen = bedA !== null;
+  const bedStart = chosen ? clampBed(bedA!, c0.h) : c0.h - depth;
+  const bedEnd = bedB !== null ? clampBed(bedB, c1.h) : clampBed(Math.min(c1.h - depth, bedStart - Math.ceil(len / 5)), c1.h);
+  const pts: { d: number; h: number; s: number | null; bed: number }[] = [];
+  for (let k = 1; k < ditch.length; k++) {
+    const [ax, ay] = ditch[k - 1], [bx, by] = ditch[k];
+    const seg = acc[k] - acc[k - 1], n = Math.max(1, seg);
+    for (let j = k === 1 ? 0 : 1; j <= n; j++) {
+      const c = terrain!.cell(Math.round(ax + ((bx - ax) * j) / n), Math.round(ay + ((by - ay) * j) / n));
+      const along = acc[k - 1] + (seg * j) / n;
+      pts.push({ d: along * 2, h: c.h / 100, s: c.w >= 50 ? c.h / 100 + c.w / 1000 : null, bed: Math.min(c.h, bedStart + ((bedEnd - bedStart) * along) / len) / 100 });
+    }
+  }
+  return { pts, bedStart: bedStart / 100, bedEnd: bedEnd / 100, bedStartCm: bedStart, bedEndCm: bedEnd, c0, c1, lenM: len * 2, chosen };
+}
+const num = (m: number) => m.toLocaleString("it-IT", { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+function drawProfile() {
+  if (!terrain || ditch.length < 2) return;
+  const p = ditchProfile();
+  const Wd = 520, Hd = 120, pad = 4;
+  let lo = Infinity, hi = -Infinity;
+  for (const q of p.pts) { lo = Math.min(lo, q.bed, q.h); hi = Math.max(hi, q.h, q.s ?? -Infinity); }
+  lo -= 2; hi += 0.5;
+  if (dragRange) { lo = Math.min(lo, dragRange.lo); hi = Math.max(hi, dragRange.hi); }
+  profRange = { lo, hi, Hd, pad };
+  const X = (d: number) => pad + ((Wd - 2 * pad) * d) / Math.max(1, p.lenM);
+  const Y = (z: number) => pad + ((Hd - 2 * pad) * (hi - z)) / (hi - lo);
+  const line = (f: (q: (typeof p.pts)[number]) => number) => p.pts.map((q, i) => `${i ? "L" : "M"}${X(q.d).toFixed(1)},${Y(f(q)).toFixed(1)}`).join("");
+  let water = "";
+  let open = false;
+  for (const q of p.pts) {
+    if (q.s !== null) { water += `${open ? "L" : "M"}${X(q.d).toFixed(1)},${Y(q.s).toFixed(1)}`; open = true; } else open = false;
+  }
+  // linee orizzontali ogni metro (ogni 5 m se il dislivello è grande)
+  const step = hi - lo > 25 ? 5 : 1;
+  let grid = "";
+  for (let z = Math.ceil(lo / step) * step; z <= hi; z += step) grid += `<line x1="0" x2="${Wd}" y1="${Y(z).toFixed(1)}" y2="${Y(z).toFixed(1)}"/>${z % (step * 5) === 0 || step === 5 ? `<text x="2" y="${(Y(z) - 2).toFixed(1)}">${z} m</text>` : ""}`;
+  const ground = `${line((q) => q.h)}L${X(p.lenM)},${Hd}L${X(0)},${Hd}Z`;
+  const yA = Y(p.bedStart), yB = Y(p.bedEnd), xA = X(0), xB = X(p.lenM);
+  const handles = `<g class="h"><circle cx="${xA}" cy="${yA}" r="9"/><circle cx="${xB}" cy="${yB}" r="9"/>`
+    + `<text x="${xA + 12}" y="${yA + 4}">${num(p.bedStart)} m</text><text x="${xB - 12}" y="${yB + 4}" text-anchor="end">${num(p.bedEnd)} m</text></g>`;
+  $("ditchsvg").innerHTML = `<g class="g">${grid}</g><path class="t" d="${ground}"/><path class="w" d="${water}"/><path class="b" d="${line((q) => q.bed)}"/>${handles}`;
+  // spiegazione in parole
+  const s0 = p.c0.w >= 50 ? p.c0.h / 100 + p.c0.w / 1000 : null, s1 = p.c1.w >= 50 ? p.c1.h / 100 + p.c1.w / 1000 : null;
+  let cut = 0; for (const q of p.pts) cut = Math.max(cut, q.h - q.bed);
+  const msgs: string[] = [];
+  const slope = Math.round(((p.bedStart - p.bedEnd) * 1000) / p.lenM);
+  msgs.push(`Fondo da ${num(p.bedStart)} m a ${num(p.bedEnd)} m (${slope > 0 ? `scende di ${slope}` : slope < 0 ? `sale di ${-slope}` : "piano, 0"} cm ogni 10 m). Scavo più profondo: ${num(cut)} m.`);
+  if (slope <= 0) msgs.push("⚠ Il fondo non scende verso l'arrivo: l'acqua andrà verso l'inizio o resterà ferma.");
+  if (s0 === null) msgs.push("Inizio su terreno asciutto: il fossato raccoglie solo l'acqua che gli arriva.");
+  else if (s0 <= p.bedStart) msgs.push(`⚠ L'acqua all'inizio è a ${num(s0)} m, sotto il fondo: non entrerà. Scegli un fondo più profondo.`);
+  else msgs.push(`Prende l'acqua all'inizio (pelo a ${num(s0)} m, ${num(s0 - p.bedStart)} m sopra il fondo).`);
+  if (s1 === null) msgs.push("⚠ Finisce su terreno asciutto: l'acqua si fermerà in fondo al fossato.");
+  else if (s1 >= (s0 ?? Infinity)) msgs.push(`⚠ All'arrivo l'acqua è a ${num(s1)} m, non più bassa dell'inizio: non scorrerà.`);
+  else msgs.push(`Scarica nell'acqua all'arrivo (pelo a ${num(s1)} m).`);
+  $("ditchinfo").textContent = msgs.join(" ");
+  $("ditchd").textContent = bedA !== null ? "Fondo: a mano" : `Fondo ${metri(DITCH_D[ditchD])}`;
+}
+
+// maniglie: si trascina in verticale il fondo all'inizio (metà sinistra del grafico) o alla fine (metà destra)
+let profRange: { lo: number; hi: number; Hd: number; pad: number } | null = null;
+let dragRange: { lo: number; hi: number } | null = null;
+let dragEnd: "a" | "b" | null = null;
+function profDrag(e: PointerEvent) {
+  if (!dragEnd || !profRange || !terrain || ditch.length < 2) return;
+  const svg = $("ditchsvg").getBoundingClientRect();
+  const r = profRange;
+  const yv = ((e.clientY - svg.top) / svg.height) * r.Hd;
+  const z = r.hi - ((yv - r.pad) * (r.hi - r.lo)) / (r.Hd - 2 * r.pad); // metri
+  const cm = Math.round(z * 10) * 10; // passi di 10 cm
+  const p = ditchProfile();
+  if (bedA === null || bedB === null) { bedA = p.bedStartCm; bedB = p.bedEndCm; }
+  const last = ditch[ditch.length - 1];
+  if (dragEnd === "a") bedA = clampBed(cm, terrain.cell(ditch[0][0], ditch[0][1]).h);
+  else bedB = clampBed(cm, terrain.cell(last[0], last[1]).h);
+  drawProfile();
+}
+$("ditchsvg").addEventListener("pointerdown", (e) => {
+  if (!profRange) return;
+  const svg = $("ditchsvg").getBoundingClientRect();
+  dragEnd = e.clientX - svg.left < svg.width / 2 ? "a" : "b";
+  dragRange = { lo: profRange.lo, hi: profRange.hi };
+  $("ditchsvg").setPointerCapture(e.pointerId);
+  profDrag(e);
+});
+$("ditchsvg").addEventListener("pointermove", profDrag);
+for (const ev of ["pointerup", "pointercancel"]) $("ditchsvg").addEventListener(ev, () => { dragEnd = null; dragRange = null; drawProfile(); });
+
 function showDitchBar(show: boolean) {
   $("ditchbar").hidden = !show;
+  $("ditchprof").hidden = !show;
+  if (show) $("ditchnext").hidden = true;
+  if (show) drawProfile();
   $("ditchlen").textContent = `${Math.round(ditchLength())} m`;
   $("ditchw").textContent = `Largo ${metri(DITCH_W[ditchW])}`;
-  $("ditchd").textContent = `Fondo ${metri(DITCH_D[ditchD])}`;
+  $("ditchd").textContent = bedA !== null ? "Fondo: a mano" : `Fondo ${metri(DITCH_D[ditchD])}`;
 }
-function clearDitch() { ditch = []; drawDitch(); showDitchBar(false); }
+function clearDitch() { ditch = []; appendNext = false; drawDitch(); showDitchBar(false); $("ditchnext").hidden = true; }
 function ditchPoint(px: number, py: number, first: boolean) {
   const g = groundAt(px, py);
   if (!g) return;
-  if (first) { ditch = [g]; showDitchBar(false); return; }
+  if (first) {
+    if (appendNext && ditch.length >= 1) { appendNext = false; bedB = null; showDitchBar(false); $("ditchprof").hidden = true; }
+    else { ditch = [g]; bedA = bedB = null; showDitchBar(false); return; }
+  }
   const l = ditch[ditch.length - 1];
-  if (!l || Math.hypot(g[0] - l[0], g[1] - l[1]) < 4 || ditch.length >= 64) return; // un punto ogni 8 m
+  if (!l || Math.hypot(g[0] - l[0], g[1] - l[1]) < 4 || ditch.length >= 256) return; // un punto ogni 8 m
   ditch.push(g);
   drawDitch();
 }
@@ -331,6 +441,7 @@ for (const b of document.querySelectorAll<HTMLButtonElement>("#modes button")) {
     mode = b.dataset.mode as Mode;
     for (const o of document.querySelectorAll("#modes button")) o.setAttribute("aria-pressed", String(o === b));
     if (mode !== "fossato") clearDitch();
+    if (mode === "fossato" && terrain && terrain.contour.value < 0.5) { terrain.contour.value = 1; $("contour").setAttribute("aria-pressed", "true"); }
     if (mode === "fossato") toast("Trascina un dito dal punto più alto al più basso; poi scegli larghezza e profondità e premi Scava. Due dita muovono la telecamera", 6000);
     else if (mode === "soldati") {
       if (!crowdActive && crowdIdx === 0) setCrowd(1);
@@ -364,15 +475,36 @@ function setCrowd(idx: number) {
 }
 $("crowdbtn").addEventListener("click", () => setCrowd(crowdIdx + 1));
 $("ditchw").addEventListener("click", () => { ditchW = (ditchW + 1) % DITCH_W.length; showDitchBar(true); });
-$("ditchd").addEventListener("click", () => { ditchD = (ditchD + 1) % DITCH_D.length; showDitchBar(true); });
+$("ditchd").addEventListener("click", () => { ditchD = (ditchD + 1) % DITCH_D.length; bedA = bedB = null; showDitchBar(true); });
 $("ditchno").addEventListener("click", clearDitch);
+$("ditchmore").addEventListener("click", () => {
+  appendNext = true;
+  $("ditchprof").hidden = true; $("ditchbar").hidden = true; // lascia libero lo schermo per tracciare
+  toast("Trascina di nuovo: il tracciato riparte dal suo ultimo punto", 3500);
+});
+$("ditchnext").addEventListener("click", () => {
+  if (!lastDug) return;
+  ditch = [lastDug.end]; bedA = lastDug.bedCm; bedB = null; appendNext = true;
+  $("ditchnext").hidden = true;
+  toast("Trascina dalla fine del fossato: il nuovo tratto parte alla stessa quota del fondo", 4000);
+});
+$("contour").addEventListener("click", () => {
+  if (!terrain) return;
+  const on = terrain.contour.value < 0.5;
+  terrain.contour.value = on ? 1 : 0;
+  $("contour").setAttribute("aria-pressed", String(on));
+});
 $("ditchok").addEventListener("click", () => {
   if (ditch.length < 2) return;
-  send({ t: "fossato", punti: ditch, larghezzaCm: DITCH_W[ditchW], profonditaCm: DITCH_D[ditchD] });
-  toast(`Fossato di ${Math.round(ditchLength())} m scavato: il fondo scende verso l'ultimo punto`, 4000);
+  const pr = ditchProfile();
+  send({ t: "fossato", punti: ditch, larghezzaCm: DITCH_W[ditchW], profonditaCm: DITCH_D[ditchD],
+    ...(bedA !== null || bedB !== null ? { fondoInizioCm: pr.bedStartCm, fondoFineCm: pr.bedEndCm } : {}) });
+  lastDug = { end: ditch[ditch.length - 1], bedCm: pr.bedEndCm };
+  toast(`Fossato di ${Math.round(ditchLength())} m scavato. "Prosegui" lo allunga dalla sua fine`, 4000);
   clearDitch();
+  $("ditchnext").hidden = false;
 });
-$("foro").addEventListener("click", () => {
+$("foroBtn").addEventListener("click", () => {
   if (!orbit || !terrain) return;
   const [x, z] = terrain.toScene(874, 883); // fonte di Giuturna, nel Foro
   orbit.target.set(x - 250, 0, z + 120); orbit.dist = 1000; orbit.pitch = 1.15; // Foro, Velabro e Tevere insieme

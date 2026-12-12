@@ -7,7 +7,7 @@ export interface EraData {
   tickPerGiorno: number; // 1 anno = 1,5 ore reali => ~15 s per giorno
   giorniPerAnno: number;
   acqua: {
-    tickPerPasso: number; // ogni quanti tick si calcola lo scorrimento (sistema lento)
+    tickPerPasso: number; // durata di un passo di scorrimento in tick: un giro per tick (lavoro spalmato)
     sottopassi: number; // giri di livellamento per passo: più giri, acqua più veloce, più calcolo
     pendenzaMinimaMm: number; // sotto questa differenza di livello (mm) l'acqua resta ferma
     livelloTevereCm: number[]; // livello del Tevere per mese, gennaio..dicembre [Ipotesi]
@@ -23,9 +23,9 @@ export const ETA_REGIA: EraData = {
   tickPerGiorno: 148, // 54.000 tick per anno (1,5 h a 10 tick/s) / 365 giorni
   giorniPerAnno: 365,
   acqua: {
-    tickPerPasso: 5,
-    sottopassi: 12,
-    pendenzaMinimaMm: 2,
+    tickPerPasso: 10,
+    sottopassi: 8,
+    pendenzaMinimaMm: 4,
     // piene in inverno e primavera, magra d'estate; valori indicativi, non misurati
     livelloTevereCm: [650, 700, 680, 640, 610, 590, 580, 580, 590, 610, 650, 680],
     evaporazioneMmGiorno: [0, 0, 1, 2, 4, 6, 7, 6, 4, 2, 1, 0], // circa 1 m all'anno, ordine di grandezza del clima di Roma

@@ -9,11 +9,18 @@ import { AcqueData, WaterSim } from "./water";
 export type Command =
   | { tick: number; kind: "scava" | "alza"; x: number; y: number; raggio: number; cm: number }
   /** Fossato lungo una linea: fondo in leggera discesa dal primo all'ultimo punto. */
-  | { tick: number; kind: "fossato"; punti: [number, number][]; larghezzaCm: number; profonditaCm: number };
+  | { tick: number; kind: "fossato"; punti: [number, number][]; larghezzaCm: number; profonditaCm: number;
+      /** quote del fondo scelte dal giocatore (cm); se mancano, il fondo parte a `profonditaCm` sotto l'inizio e scende */
+      fondoInizioCm?: number; fondoFineCm?: number };
 
 export interface EventoRegistro { tick: number; testo: string }
 
 export interface DirtyRect { x0: number; y0: number; x1: number; y1: number } // estremi inclusi
+
+/** scavo massimo di un fossato sotto il terreno alle estremità (cm) */
+export const MAX_SCAVO_CM = 1500;
+/** punti di un tracciato (uno ogni ~8 m: circa 2 km) */
+export const MAX_PUNTI_FOSSATO = 256;
 
 export class World {
   readonly size: number;
@@ -43,9 +50,9 @@ export class World {
   }
 
   /** Dopo aver ripristinato uno stato salvato. */
-  afterLoad(attivi?: number[]) {
+  afterLoad(attivi?: number[], giro?: number[]) {
     this.waterSim.setRiverLevelFor(this.calendar().giorno);
-    if (attivi) this.waterSim.setActive(attivi); else this.waterSim.wakeAllWet();
+    if (attivi) this.waterSim.setActive(attivi, giro ?? []); else this.waterSim.wakeAllWet();
   }
 
   /** Accoda un comando; viene eseguito all'inizio del suo tick, in ordine di arrivo. */
@@ -67,7 +74,7 @@ export class World {
       for (const c of now) this.apply(c);
     }
     if (this.tick % this.era.tickPerGiorno === 0) this.waterSim.onNewDay(this.calendar().giorno);
-    if (this.tick % this.era.acqua.tickPerPasso === 0) this.waterSim.step();
+    this.waterSim.tickStep(this.tick % this.era.acqua.tickPerPasso);
     // Il generatore avanza a ogni tick, così il determinismo è verificato anche su di lui.
     this.rng.nextU32();
   }
@@ -101,7 +108,7 @@ export class World {
 
   private applyDitch(c: Extract<Command, { kind: "fossato" }>): void {
     const S = this.size;
-    const pts = c.punti.slice(0, 64).map(([x, y]) => [Math.max(0, Math.min(S - 1, x | 0)), Math.max(0, Math.min(S - 1, y | 0))] as [number, number]);
+    const pts = c.punti.slice(0, MAX_PUNTI_FOSSATO).map(([x, y]) => [Math.max(0, Math.min(S - 1, x | 0)), Math.max(0, Math.min(S - 1, y | 0))] as [number, number]);
     if (pts.length < 2) return;
     const halfW = Math.max(1, Math.min(10, Math.round(c.larghezzaCm / this.cellCm / 2))); // in celle
     const depth = Math.max(20, Math.min(400, c.profonditaCm | 0));
@@ -109,10 +116,14 @@ export class World {
     const acc = [0];
     for (let k = 1; k < pts.length; k++) acc.push(acc[k - 1] + Math.round(Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1])));
     const len = Math.max(1, acc[acc.length - 1]);
-    const bedStart = this.height[pts[0][1] * S + pts[0][0]] - depth;
-    const last = pts[pts.length - 1];
-    // il fondo scende almeno di 1 cm ogni 10 m (5 celle) verso l'ultimo punto
-    const bedEnd = Math.min(this.height[last[1] * S + last[0]] - depth, bedStart - Math.ceil(len / 5));
+    const h0 = this.height[pts[0][1] * S + pts[0][0]];
+    const hEnd = this.height[pts[pts.length - 1][1] * S + pts[pts.length - 1][0]];
+    const scelto = Number.isInteger(c.fondoInizioCm) && Number.isInteger(c.fondoFineCm);
+    // fondo scelto: almeno 20 cm e al massimo 15 m sotto il terreno di ciascuna estremità
+    const clampBed = (b: number, h: number) => Math.max(h - MAX_SCAVO_CM, Math.min(h - 20, b));
+    const bedStart = scelto ? clampBed(c.fondoInizioCm!, h0) : h0 - depth;
+    // senza scelta il fondo scende almeno di 1 cm ogni 10 m (5 celle) verso l'ultimo punto
+    const bedEnd = scelto ? clampBed(c.fondoFineCm!, hEnd) : Math.min(hEnd - depth, bedStart - Math.ceil(len / 5));
     let x0 = S, y0 = S, x1 = 0, y1 = 0;
     for (let k = 1; k < pts.length; k++) {
       const [ax, ay] = pts[k - 1], [bx, by] = pts[k];
@@ -165,7 +176,7 @@ export class World {
         pendenzaPerMille: pend,
       });
     }
-    this.registro.push({ tick: this.tick, testo: `fossato di ${pts.length} punti, largo ${c.larghezzaCm} cm, profondo ${depth} cm` });
+    this.registro.push({ tick: this.tick, testo: `fossato di ${pts.length} punti, largo ${c.larghezzaCm} cm, ${scelto ? `fondo da ${bedStart} a ${bedEnd} cm` : `profondo ${depth} cm`}` });
   }
 
   takeDirty(): DirtyRect[] { const d = this.dirty; this.dirty = []; return d; }
@@ -184,7 +195,7 @@ export class World {
     const can: number[] = [];
     for (const c of this.waterSim.canali) can.push(c.id, c.a[0], c.a[1], c.b[0], c.b[1], c.raggio, c.fondoA, c.fondoB, c.larghezza, c.pendenzaPerMille);
     const meta = new Int32Array([this.tick, this.rng.state | 0, this.pending.length, ...can]);
-    return hex(fnv1a([meta, this.waterSim.active, this.height, this.water, this.soil, this.veg]));
+    return hex(fnv1a([meta, ...this.waterSim.flagsForHash, this.height, this.water, this.soil, this.veg]));
   }
 
   memoryBytes(): number {

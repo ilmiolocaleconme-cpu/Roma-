@@ -7,7 +7,7 @@ import { AcqueData } from "./water";
 import { Command, EventoRegistro, World } from "./world";
 
 export const FORMATO = "roma-salvataggio";
-export const VERSIONE = 2; // 2: acqua in mm (fase 1)
+export const VERSIONE = 3; // 2: acqua in mm (fase 1); 3: passo d'acqua diviso in giri (versione 6 della pagina)
 
 /** Sequenze di celle cambiate: [inizio, v1, v2, ...] con valori assoluti. */
 type Runs = number[][];
@@ -25,6 +25,8 @@ export interface SaveFile {
   canali: import("./water").Canale[];
   /** riquadri d'acqua da calcolare al prossimo passo: senza, il ricaricamento non darebbe lo stesso risultato */
   acquaAttiva: number[];
+  /** riquadri da ricalcolare al prossimo giro del passo in corso */
+  acquaGiro: number[];
   registro: EventoRegistro[];
   improntaStato: string;
 }
@@ -71,6 +73,7 @@ export function saveWorld(w: World, baseId: string): SaveFile {
     comandiInSospeso: w.pendingCommands().map((c) => ({ ...c })),
     canali: w.waterSim.canali.map((c) => ({ ...c, a: [...c.a] as [number, number], b: [...c.b] as [number, number] })),
     acquaAttiva: w.waterSim.activeList(),
+    acquaGiro: w.waterSim.subList(),
     registro: w.registro.map((e) => ({ ...e })),
     improntaStato: w.stateHash(),
   };
@@ -85,6 +88,7 @@ export function migrate(raw: unknown): SaveFile {
   // versione 1 (fase 0): acqua in cm, senza flussi. Non si converte: la fase 1 ha cambiato
   // anche il terreno di base (soglia del Velabro), quindi l'impronta non coinciderebbe comunque.
   if (o.versione < 2) throw new Error("Salvataggio della fase 0: non compatibile con l'acqua della fase 1");
+  if (o.versione < 3) throw new Error("Salvataggio delle versioni 4-5 della pagina: l'acqua ora si calcola a giri, non si può continuare");
   return o as SaveFile;
 }
 
@@ -104,7 +108,7 @@ export function loadWorld(raw: unknown, base: Grid, era: EraData, baseId: string
   for (const c of s.comandiInSospeso) w.enqueue(c);
   w.registro.push(...s.registro);
   w.waterSim.canali.push(...(s.canali ?? []));
-  w.afterLoad(s.acquaAttiva);
+  w.afterLoad(s.acquaAttiva, s.acquaGiro);
   const got = w.stateHash();
   if (got !== s.improntaStato) throw new Error(`Salvataggio danneggiato: impronta ${got} invece di ${s.improntaStato}`);
   return w;

@@ -42,12 +42,31 @@ export class TerrainRenderer {
   private cellM: number;
   private half: number;
   geometryBytes = 0;
+  readonly contour = { value: 0 };
 
   constructor(private s: FullState) {
     this.cellM = s.cellCm / 100;
     this.half = (s.size * this.cellM) / 2;
     this.n = Math.ceil(s.size / CHUNK);
     this.mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    // curve di livello: una linea ogni metro, più marcata ogni 5 m (si accendono e spengono)
+    const contour = this.contour;
+    this.mat.onBeforeCompile = (sh) => {
+      sh.uniforms.uContour = contour;
+      sh.vertexShader = sh.vertexShader
+        .replace("#include <common>", "#include <common>\nvarying float vQuota;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvQuota = (modelMatrix * vec4(transformed, 1.0)).y;");
+      sh.fragmentShader = sh.fragmentShader
+        .replace("#include <common>", "#include <common>\nvarying float vQuota;\nuniform float uContour;")
+        .replace("#include <dithering_fragment>", `#include <dithering_fragment>
+if (uContour > 0.5) {
+  float f = vQuota;
+  float d = abs(fract(f - 0.5) - 0.5) / max(fwidth(f), 1e-4);
+  float line = 1.0 - min(d, 1.0);
+  float major = abs(mod(floor(f + 0.5), 5.0)) < 0.5 ? 1.0 : 0.0;
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.12, 0.08, 0.04), line * (0.3 + 0.45 * major));
+}`);
+    };
     this.waterMat = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.82, depthWrite: false });
     for (let cy = 0; cy < this.n; cy++)
       for (let cx = 0; cx < this.n; cx++) {
@@ -120,6 +139,13 @@ export class TerrainRenderer {
   /** Coordinate di scena del vertice di griglia (gx, gy). y cresce verso nord, z verso sud. */
   toScene(gx: number, gy: number): [number, number] { return [gx * this.cellM - this.half, this.half - gy * this.cellM]; }
   toGrid(x: number, z: number): [number, number] { return [Math.round((x + this.half) / this.cellM), Math.round((this.half - z) / this.cellM)]; }
+
+  /** quota del terreno (cm) e acqua (mm) di una cella della griglia */
+  cell(gx: number, gy: number): { h: number; w: number } {
+    const S = this.s.size;
+    const i = Math.min(S - 1, Math.max(0, gy | 0)) * S + Math.min(S - 1, Math.max(0, gx | 0));
+    return { h: this.s.height[i], w: this.s.water[i] };
+  }
 
   heightAt(x: number, z: number): number {
     const S = this.s.size;
