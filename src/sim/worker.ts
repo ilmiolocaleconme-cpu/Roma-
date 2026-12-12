@@ -4,6 +4,7 @@ import { ETA_REGIA } from "../core/era";
 import { loadWorld, saveWorld } from "../core/save";
 import { World } from "../core/world";
 import type { FromWorker, ToWorker } from "./protocol";
+import type * as Nav from "./nav";
 
 export const BASE_ID = "palatino_base_v1";
 const FINE_CELL_CM = 200;
@@ -19,6 +20,35 @@ let stepMsAvg = 0;
 let timer: ReturnType<typeof setInterval> | null = null;
 let lastStatus = 0;
 
+// ---- prova di folla (Recast), caricata solo quando serve ----
+// zona di 1 km intorno al Palatino, campionata ogni 4 m
+const NAV_REGION = { gx0: 685, gy0: 500, cells: 500, step: 2 };
+let nav: typeof Nav | null = null;
+let navMesh: import("recast-navigation").NavMesh | null = null;
+let navStats = { buildMs: 0, tris: 0, tiles: 0 };
+let navDirty = false;
+let crowd: Nav.CrowdTest | null = null;
+
+async function setCrowd(count: number) {
+  if (!world) return;
+  if (crowd) { crowd.destroy(); crowd = null; }
+  if (count <= 0) { post({ t: "agents", data: new Float32Array(0), count: 0 }); sendCrowdInfo(); return; }
+  post({ t: "crowdInfo", count, buildMs: 0, tris: 0, tiles: 0, stepMs: 0, loading: true });
+  nav ??= await import("./nav");
+  await nav.initNav();
+  if (!navMesh || navDirty) {
+    navMesh?.destroy();
+    const r = nav.buildNavMesh(world.size, world.cellCm, world.height, world.water, NAV_REGION);
+    if (!r.navMesh) throw new Error(`navmesh non costruita: ${r.stats.error}`);
+    navMesh = r.navMesh; navStats = r.stats; navDirty = false;
+  }
+  crowd = new nav.CrowdTest(navMesh, count, { x: 370, z: 0 }, 80, 753);
+  sendCrowdInfo();
+}
+function sendCrowdInfo() {
+  post({ t: "crowdInfo", count: crowd?.agents.length ?? 0, ...navStats, stepMs: crowd?.stepMs ?? 0 });
+}
+
 function post(m: FromWorker, tr: Transferable[] = []) { ctx.postMessage(m, tr); }
 
 function sendFull(t: "ready" | "loaded") {
@@ -30,6 +60,7 @@ function sendFull(t: "ready" | "loaded") {
 function flushDirty() {
   const w = world!;
   for (const r of w.takeDirty()) {
+    navDirty = true; // la navmesh si ricostruisce alla prossima folla (prova: niente aggiornamento per blocchi)
     const bw = r.x1 - r.x0 + 1, bh = r.y1 - r.y0 + 1;
     const height = new Int32Array(bw * bh), water = new Uint16Array(bw * bh), veg = new Uint8Array(bw * bh);
     for (let y = 0; y < bh; y++) {
@@ -53,6 +84,11 @@ function loop() {
     while (acc >= tickMs && n < 5) {
       const t0 = performance.now();
       w.step();
+      if (crowd) {
+        crowd.step(1 / w.era.tickPerSecondo);
+        const data = crowd.snapshot();
+        post({ t: "agents", data, count: crowd.agents.length }, [data.buffer]);
+      }
       stepMsAvg = stepMsAvg * 0.95 + (performance.now() - t0) * 0.05;
       acc -= tickMs; n++;
     }
@@ -63,6 +99,7 @@ function loop() {
   if (now - lastStatus > 500) {
     lastStatus = now;
     const c = w.calendar();
+    if (crowd) sendCrowdInfo();
     post({ t: "status", tick: w.tick, anno: c.anno, giorno: c.giorno, stepMs: stepMsAvg, memBytes: w.memoryBytes() * 2, paused });
   }
 }
@@ -95,9 +132,16 @@ ctx.onmessage = (e) => {
         if (!grid) return;
         world = loadWorld(JSON.parse(m.json), grid, ETA_REGIA, BASE_ID);
         world.takeDirty();
+        navDirty = true;
         sendFull("loaded");
         break;
       }
+      case "crowd":
+        setCrowd(m.count).catch((err) => post({ t: "error", msg: `Folla: ${err instanceof Error ? err.message : String(err)}` }));
+        break;
+      case "crowdGo":
+        crowd?.moveAll(m.x, m.z);
+        break;
       case "hash":
         if (world) post({ t: "hash", hash: world.stateHash(), tick: world.tick });
         break;

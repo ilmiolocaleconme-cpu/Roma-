@@ -2,7 +2,7 @@
 
 Aggiornato: 2026-12-11
 
-## Fase 0 — banco di prova sul Palatino (in verifica)
+## Fase 0 — banco di prova sul Palatino (controllo superato il 2026-12-12)
 
 | Elemento | Stato | Verifica |
 | --- | --- | --- |
@@ -13,7 +13,7 @@ Aggiornato: 2026-12-11
 | Grafica Three.js, livelli di dettaglio, bordi anti-fessura | Fatto | Visivo in emulazione telefono (rendering software) |
 | Telecamera: dito, due dita, tre dita, pulsanti, mouse | Fatto | Prova automatica tocco e pizzico |
 | Contatore fps, triangoli, chiamate, memoria | Fatto | — |
-| **Controllo di fase: ≥30 fps sul telefono del proprietario** | **Da misurare** | Serve la prova sul telefono reale |
+| **Controllo di fase: ≥30 fps sul telefono del proprietario** | **Superato** | Misure sotto |
 
 ## Problemi aperti
 
@@ -21,3 +21,24 @@ Aggiornato: 2026-12-11
 - Three.js scelto senza confronto diretto con Babylon.js: da rivedere solo se il controllo fps fallisce.
 - Il salvataggio in JSON cresce con le modifiche: per il terraforming esteso (fase 2) servirà un formato binario compresso.
 - Il salvataggio su file dentro l'app Claude per Android potrebbe non essere permesso: c'è il salvataggio rapido nel browser come ripiego.
+
+## Prova di percorsi e folle — Recast (2026-12-12, non ancora approvata per il commit)
+
+- Libreria: recast-navigation 0.44.0 (MIT; Recast/Detour originale zlib). Circa 730 kB in un file caricato solo quando si accende la folla.
+- Navmesh: zona di 1 km intorno al Palatino, campionata ogni 4 m, acqua più profonda di 30 cm esclusa. Si costruisce in 0,6 s sul server.
+- Folla: 473 persone su 500 richieste (le altre cadevano in acqua o fuori zona), 1,1–1,4 ms per passo a 10 passi al secondo, nel Web Worker. In Node due esecuzioni danno posizioni identiche.
+- Limiti: la navmesh non si aggiorna quando si scava, si ricostruisce solo alla folla successiva; le persone non sono nel salvataggio; manca la misura sul telefono.
+- Mura percorribili: [Probabile] Recast gestisce già superfici sovrapposte (camminamento sopra, strada sotto) se le mura entrano nella geometria con scale o rampe. Scale a pioli e porte si fanno con collegamenti fuori dalla navmesh. Le costruzioni richiederanno di ricostruire solo i riquadri toccati.
+
+## Misure sul telefono del proprietario (2026-12-12, versione 3, risoluzione 1,5×)
+
+| Scena | fps | peggiore 5 s | Triangoli | Chiamate | Memoria JS | Geometrie | Nucleo ms/tick | Folla ms/passo |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 500 soldati, vista ampia | 90 | 45 | 257.530 | 86 | 45,2 MB | 18,5 MB | 6,09 | 4,82 |
+| 500 soldati, vista media | 89 | 45 | 259.772 | 73 | 45,2 MB | 16,8 MB | 5,22 | 5,12 |
+| 500 soldati, da vicino | 90 | 88 | 168.268 | 13 | 45,2 MB | 18,5 MB | 4,98 | 4,56 |
+
+- [Probabile] 90 fps è il limite dello schermo del telefono (90 Hz), non della grafica: c'è margine.
+- I cali a 45 fps nella vista ampia vengono probabilmente dalla costruzione dei blocchi di terreno quando cambia il dettaglio: da controllare prima di aggiungere altri sistemi.
+- La folla costa circa 5 ms per passo sul telefono, cioè il 5% del tempo a 10 passi al secondo. Due eserciti da 500 dovrebbero stare intorno a 10 ms [Ipotesi].
+- Il contatore rosso dei soldati copre in parte la riga "soldati" delle misure: da spostare.

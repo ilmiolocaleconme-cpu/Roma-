@@ -1,6 +1,7 @@
 // Interfaccia della fase 0: grafica, telecamera, misure. Nessuna regola di gioco qui:
 // tutto ciò che cambia il mondo passa come comando al nucleo nel Web Worker.
 import * as THREE from "three";
+import { AgentsRenderer } from "./render/agents";
 import { OrbitCam } from "./render/camera";
 import { TerrainRenderer } from "./render/terrain";
 import type { FromWorker, FullState, ToWorker } from "./sim/protocol";
@@ -45,6 +46,8 @@ let terrain: TerrainRenderer | null = null;
 let orbit: OrbitCam | null = null;
 let coreMem = 0;
 let gridSize = 0;
+let agents: AgentsRenderer | null = null;
+let crowdActive = false;
 
 worker.onmessage = (e: MessageEvent<FromWorker>) => {
   const m = e.data;
@@ -61,7 +64,24 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     }
     case "saved": onSaved(m.json); break;
     case "hash": toast(`Impronta dello stato al tick ${m.tick}: ${m.hash}`, 5000); break;
-    case "error": toast(`Errore: ${m.msg}`, 6000); break;
+    case "agents":
+      if (!agents) { agents = new AgentsRenderer(500); scene.add(agents.group); }
+      agents.setSnapshot(m.data, m.count, performance.now());
+      break;
+    case "crowdInfo": {
+      $("crowd").textContent = m.loading ? "carico i percorsi…" : m.count
+        ? `${m.count} · ${m.stepMs.toFixed(2)} ms/passo · navmesh ${(m.buildMs / 1000).toFixed(1)} s`
+        : "nessuno";
+      const badge = $("crowdbadge");
+      badge.hidden = !m.loading && !m.count;
+      badge.textContent = m.loading ? "Preparo i percorsi dei soldati…" : `Soldati in campo: ${m.count}`;
+      crowdActive = !m.loading && m.count > 0;
+      break;
+    }
+    case "error":
+      toast(`Errore: ${m.msg}`, 8000);
+      if (m.msg.startsWith("Folla")) { const b = $("crowdbadge"); b.hidden = false; b.textContent = `Soldati non disponibili: ${m.msg}`; }
+      break;
   }
 };
 worker.onerror = (e) => toast(`Errore nel nucleo: ${e.message}`, 8000);
@@ -115,7 +135,7 @@ function toggleFigures(on: boolean) {
       figures.add(m);
     }
     scene.add(figures);
-    toast("120 figure da circa 7.000 triangoli intorno al centro della vista");
+    toast("Prova di peso: 120 sagome da 7.000 triangoli, non sono soldati", 4000);
   } else if (!on && figures) {
     scene.remove(figures);
     (figures.children[0] as THREE.Mesh).geometry.dispose();
@@ -152,13 +172,14 @@ function frame(now: number) {
   if (heldRot) orbit.rotate(heldRot[0], heldRot[1]);
   orbit.apply();
   terrain.update(camera.position);
+  agents?.update(now);
   renderer.render(scene, camera);
   updateStats(now);
 }
 void lastFrame;
 
 // ---------- input: mouse e dita ----------
-type Mode = "guarda" | "scava" | "alza";
+type Mode = "guarda" | "scava" | "alza" | "soldati";
 let mode: Mode = "guarda";
 const pts = new Map<number, { x: number; y: number }>();
 let gesture: { kind: "none" | "pan" | "tool" | "pinch" | "rotate" | "mouserot"; cx: number; cy: number; d: number; lastTool: number } =
@@ -180,6 +201,13 @@ function regroup(mouseButton = 0) {
 
 function useTool(px: number, py: number) {
   if (!terrain || mode === "guarda") return;
+  if (mode === "soldati") {
+    const ndc = new THREE.Vector2((px / window.innerWidth) * 2 - 1, -(py / window.innerHeight) * 2 + 1);
+    raycaster.setFromCamera(ndc, camera);
+    const hit = raycaster.intersectObjects(terrain.meshes().filter((m) => m.visible), false)[0];
+    if (hit) { send({ t: "crowdGo", x: hit.point.x, z: hit.point.z }); toast("Soldati in marcia verso quel punto"); }
+    return;
+  }
   const now = performance.now();
   if (now - gesture.lastTool < 120) return;
   gesture.lastTool = now;
@@ -238,7 +266,11 @@ for (const b of document.querySelectorAll<HTMLButtonElement>("#modes button")) {
   b.addEventListener("click", () => {
     mode = b.dataset.mode as Mode;
     for (const o of document.querySelectorAll("#modes button")) o.setAttribute("aria-pressed", String(o === b));
-    if (mode !== "guarda") toast("Tocca o trascina con un dito per modificare; due dita muovono la telecamera");
+    if (mode === "soldati") {
+      if (!crowdActive && crowdIdx === 0) setCrowd(1);
+      toast("Tocca il terreno: i soldati ci vanno scansandosi. Due dita muovono la telecamera", 4000);
+    }
+    else if (mode !== "guarda") toast("Tocca o trascina con un dito per modificare; due dita muovono la telecamera");
   });
 }
 let paused = false;
@@ -255,6 +287,16 @@ $("res").addEventListener("click", () => {
   toast(`Risoluzione ${RES[resIdx]}× (schermo ${dpr}×)`);
 });
 $("hash").addEventListener("click", () => send({ t: "hash" }));
+const CROWD_STEPS = [0, 100, 250, 500];
+let crowdIdx = 0;
+function setCrowd(idx: number) {
+  crowdIdx = idx % CROWD_STEPS.length;
+  const n = CROWD_STEPS[crowdIdx];
+  $("crowdbtn").textContent = `Soldati: ${n || "nessuno"}`;
+  send({ t: "crowd", count: n });
+  if (n && orbit) { orbit.target.set(370, 0, 0); orbit.dist = 75; orbit.pitch = 0.55; }
+}
+$("crowdbtn").addEventListener("click", () => setCrowd(crowdIdx + 1));
 for (const b of document.querySelectorAll("#menu button")) b.addEventListener("click", () => {
   $("menu").hidden = true; $("menubtn").setAttribute("aria-expanded", "false");
 });

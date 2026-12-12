@@ -5,7 +5,9 @@ export type ToWorker =
   | { t: "pause"; paused: boolean }
   | { t: "save" }
   | { t: "load"; json: string }
-  | { t: "hash" };
+  | { t: "hash" }
+  | { t: "crowd"; count: number }
+  | { t: "crowdGo"; x: number; z: number };
 
 export interface FullState {
   size: number; cellCm: number;
@@ -18,4 +20,6 @@ export type FromWorker =
   | { t: "status"; tick: number; anno: number; giorno: number; stepMs: number; memBytes: number; paused: boolean }
   | { t: "saved"; json: string; bytes: number }
   | { t: "hash"; hash: string; tick: number }
-  | { t: "error"; msg: string };
+  | { t: "error"; msg: string }
+  | { t: "agents"; data: Float32Array; count: number }
+  | { t: "crowdInfo"; count: number; buildMs: number; tris: number; tiles: number; stepMs: number; loading?: boolean };
