@@ -223,6 +223,8 @@ if (uContour > 0.5) {
         else if (op === 6) { r = 0.55; gg = 0.46; b = 0.3; } // diga: terra compattata
         else if (op === 2 || op === 4 || op === 5 || op === 7 || op === 8 || op === 11 || op === 12) { r = 0.36; gg = 0.25; b = 0.15; } // legno
         else if (op === 3 || op === 9 || op === 10) { r = 0.55; gg = 0.53; b = 0.49; } // pietra
+        else if (op === 15) { r = 0.33; gg = 0.27; b = 0.2; } // canaletto: fondo scavato, terra bagnata
+        else if (op === 13 || op === 14) { r = 0.62; gg = 0.5; b = 0.33; } // uscita della bocca: terra dell'argine
         const t = Math.min(1, Math.max(0, (y - 10) / 60)) * 0.12; // le alture un po' più chiare
         col[k * 3] = r + t; col[k * 3 + 1] = gg + t; col[k * 3 + 2] = b + t * 0.7;
       }

@@ -111,3 +111,34 @@ Versione 12 (stesso giorno): su indicazione del proprietario la botola sta sull'
 - Si colloca nella prima cella costruita lungo la linea, partendo dal primo punto tracciato (il margine scelto dal giocatore).
 - Tocco in modalità Opere: apre/chiude; l'asse sale di luce+0,2 m. Stato e codice nell'impronta e nel salvataggio v4.
 - Test: 20/20 (nuovo: materiale ospite). Controllo visivo locale: pietra e palizzata visibili.
+
+## Versione 14 (2026-12-13) — botola nella terra alzata
+- Senza opere sulla linea, la botola va al piede del rialzo dal lato del primo punto (prima cella che sale di almeno max(50 cm, metà bocca) sopra la soglia); se il dosso è più basso, nella cella più alta. Prima andava sempre in cima.
+- Test nuovo (21 in tutto): dosso di 3 m, botola sulla prima riga del dosso, codice 7.
+
+## Versione 15 (2026-12-13) — botola esattamente nel punto toccato
+- Regola utente: ogni oggetto si colloca esattamente dove lo mette il giocatore. La botola va nella cella del primo tocco (aggancio solo se a ≤2 celle da muro/palizzata, larghi una cella); il trascinamento dà solo la direzione dell'acqua.
+- La bocca si estende da sola da entrambi i lati fino a uscire dall'opera o dal fianco di terra alzata (piede: il terreno smette di scendere ed è entro 50 cm dal minimo dei 4 metri successivi), max 20 celle; soglia = lato più basso.
+- Botola di terra disegnata nella sua cella, pali piantati nel terrapieno, orientata verso la massima pendenza (prima stava al piede, staccata dall'argine).
+- Limite: un dosso con cima piatta più larga di ~8 m può fermare la bocca sulla cima. Test 21/21.
+
+## Versione 16 (2026-12-13) — bocca rivestita e canaletti (DECISO utente su scheda)
+- Nella terra (argine, diga, terra alzata): canaletto largo una cella scavato dal piede fino alla faccia della botola e, dall'altro lato, fino all'uscita (stessa quota del fianco); prosegue 3 celle oltre i piedi; fondo 40 cm sotto la soglia. Cima sopra la bocca intatta.
+- Nuovi codici opera: 13/14 uscita chiusa/aperta (cambia con la botola), 15 canaletto. Chiavica.uscita salvata e nell'impronta.
+- Grafica: muro di testa in tavole verso il canaletto, vano buio, stipiti, tavola che sale; aperta = filo d'acqua che esce.
+- Corretto errore di orientamento della botola di terra (era girata verso l'interno, sembrava dietro l'argine).
+- Test 21/21 (esteso: canaletti, uscita, apertura).
+
+## Versione 17 (2026-12-13) — botola con anteprima (DECISO utente su scheda)
+- Nuova modalità "Botola": si sceglie prima di toccare; il tocco mostra un'anteprima agganciata all'opera più vicina (entro 8 m), girata di traverso da sola (asse principale delle celle dell'opera; nei terrapieni la massima pendenza). Il trascinamento la sposta restando agganciata; ⇄ inverte il lato della tavola; Bocca 1/2/3 m; Costruisci. Tocco breve su una botola esistente = apri/chiudi.
+- La botola è stata tolta dall'elenco delle opere tracciate (un solo modo di farla).
+- Corretto il menu delle modalità che andava a capo (width:max-content).
+
+## Passo 1 economia (2026-12-13) — modulo separato, non ancora collegato al gioco
+- src/core/economy.ts + data/economia/eta_regia.json (tutti i numeri [Ipotesi]). Famiglie aggregate, granaio comune + scorte di casa, farro/fave/legna, nascite, morti, invecchiamento, fame e freddo; 30 passi per anno; impronta e salvataggio.
+- Test (6): scorte finite alla data prevista, fame e freddo uccidono, crescita lenta con cibo infinito (~1%/anno), 100 anni deterministici (3 partite in ~0,2 s), salva/ricarica identico, salvataggio non valido rifiutato.
+
+## Versione 18 (2026-12-13) — botola visibile in palude, aperta/chiusa riconoscibile
+- Telaio della botola di terra sempre 0,5 m sopra il pelo dell'acqua intorno; guide alte con traversa; tavola alta quanto il telaio: chiusa a filo, aperta tutta sollevata nelle guide.
+- In modalità Botola un segnale sopra ogni botola (verde aperta, rosso chiusa), visibile anche attraverso l'acqua e il terreno.
+- Limite noto: il telaio si ridisegna solo quando cambia l'opera; se l'acqua sale molto dopo, può coprirlo (i segnali restano visibili).

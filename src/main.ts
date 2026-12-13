@@ -126,7 +126,7 @@ function start(s: FullState) {
   orbit.dist = 1100;
   $("loading").style.display = "none";
   // solo per i controlli automatici: pagina aperta con #debug
-  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain };
+  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, get works() { return works; } };
   requestAnimationFrame(frame);
 }
 
@@ -190,7 +190,7 @@ function frame(now: number) {
 void lastFrame;
 
 // ---------- input: mouse e dita ----------
-type Mode = "guarda" | "scava" | "alza" | "fossato" | "opere" | "soldati";
+type Mode = "guarda" | "scava" | "alza" | "fossato" | "opere" | "botola" | "soldati";
 let mode: Mode = "guarda";
 const pts = new Map<number, { x: number; y: number }>();
 let gesture: { kind: "none" | "pan" | "tool" | "pinch" | "rotate" | "mouserot"; cx: number; cy: number; d: number; lastTool: number } =
@@ -365,7 +365,6 @@ let tapStart: { x: number; y: number } | null = null;
 const WORK_T = [
   { tipo: "argine", nome: "Argine di terra" }, { tipo: "palizzata", nome: "Palizzata" },
   { tipo: "muro", nome: "Muro in pietra" }, { tipo: "paratoia", nome: "Paratoia" }, { tipo: "diga", nome: "Diga" },
-  { tipo: "chiavica", nome: "Bocca con botola" },
 ] as const;
 /** quota della cima della diga scelta con la maniglia (cm); null = la sponda più bassa */
 let damTop: number | null = null;
@@ -418,7 +417,7 @@ function gateNear(gx: number, gy: number): boolean {
   if (!terrain) return false;
   const st = terrain.state, S = st.size;
   for (let y = Math.max(0, gy - 4); y <= Math.min(S - 1, gy + 4); y++)
-    for (let x = Math.max(0, gx - 4); x <= Math.min(S - 1, gx + 4); x++) { const o = st.opera[y * S + x]; if (o === 4 || o === 5 || (o >= 7 && o <= 12)) return true; }
+    for (let x = Math.max(0, gx - 4); x <= Math.min(S - 1, gx + 4); x++) { const o = st.opera[y * S + x]; if (o === 4 || o === 5 || (o >= 7 && o <= 14)) return true; }
   return false;
 }
 function showWorkBar(show: boolean) {
@@ -429,9 +428,7 @@ function showWorkBar(show: boolean) {
   else if (mode === "opere") $("ditchprof").hidden = true;
   $("worklen").textContent = `${Math.round(ditchLength())} m`;
   $("workt").textContent = WORK_T[workT].nome;
-  const bocca = WORK_T[workT].tipo === "chiavica";
-  $("workh").textContent = bocca ? `Bocca ${metri(WORK_H[workH])}` : `Alto ${metri(WORK_H[workH])}`;
-  $("workhint").hidden = !bocca;
+  $("workh").textContent = `Alto ${metri(WORK_H[workH])}`;
 }
 $("workt").addEventListener("click", () => { workT = (workT + 1) % WORK_T.length; showWorkBar(true); });
 $("workh").addEventListener("click", () => { workH = (workH + 1) % WORK_H.length; showWorkBar(true); });
@@ -439,12 +436,101 @@ $("workno").addEventListener("click", () => clearDitch());
 $("workok").addEventListener("click", () => {
   if (ditch.length < 2) return;
   const t = WORK_T[workT];
-  send({ t: "opera", punti: ditch, tipo: t.tipo, altezzaCm: WORK_H[workH], ...(t.tipo === "diga" ? { cimaCm: damProfile().top } : {}),
-    ...(t.tipo === "chiavica" ? { boccaCm: WORK_H[workH] } : {}) });
+  send({ t: "opera", punti: ditch, tipo: t.tipo, altezzaCm: WORK_H[workH], ...(t.tipo === "diga" ? { cimaCm: damProfile().top } : {}) });
   toast(t.tipo === "paratoia" ? "Paratoia costruita, chiusa. Toccala per aprirla"
-    : t.tipo === "chiavica" ? "Bocca costruita con la botola chiusa. Tocca la botola per aprirla o chiuderla"
     : `${t.nome} di ${Math.round(ditchLength())} m costruito`, 4000);
   clearDitch();
+});
+
+// ---------- botola: scelta prima, anteprima agganciata all'opera, poi conferma ----------
+/** botola in anteprima: cella, direzione dell'acqua (dalla tavola verso l'uscita) */
+let hatch: { x: number; y: number; dx: number; dy: number } | null = null;
+let hatchGhost: THREE.Group | null = null;
+let hatchW = 1;
+const HATCH_W = [100, 200, 300];
+const terra = (o: number) => o === 1 || o === 6; // argine, diga
+const costruitaUI = (o: number) => o === 1 || o === 2 || o === 3 || o === 6;
+function hatchPlace(px: number, py: number) {
+  const g = groundAt(px, py);
+  if (!g || !terrain) return;
+  const st = terrain.state, S = st.size, O = st.opera, H = st.height;
+  // aggancio: la cella costruita più vicina entro 4 celle (8 m); se non c'è, terra alzata nel punto toccato
+  let best = -1, bd = 17;
+  for (let y = Math.max(0, g[1] - 4); y <= Math.min(S - 1, g[1] + 4); y++)
+    for (let x = Math.max(0, g[0] - 4); x <= Math.min(S - 1, g[0] + 4); x++) {
+      const d = (x - g[0]) ** 2 + (y - g[1]) ** 2;
+      if (costruitaUI(O[y * S + x]) && d < bd) { bd = d; best = y * S + x; }
+    }
+  const cx = best >= 0 ? best % S : g[0], cy = best >= 0 ? (best / S) | 0 : g[1];
+  let nx = 0, ny = 0;
+  if (best >= 0) {
+    // direzione dell'opera: asse principale delle celle dello stesso tipo intorno; la bocca va di traverso
+    const o = O[best], same = (v: number) => (terra(o) ? terra(v) : v === o);
+    let sxx = 0, syy = 0, sxy = 0, n = 0;
+    for (let y = cy - 4; y <= cy + 4; y++) for (let x = cx - 4; x <= cx + 4; x++) {
+      if (x < 0 || y < 0 || x >= S || y >= S || !same(O[y * S + x])) continue;
+      const ddx = x - cx, ddy = y - cy; sxx += ddx * ddx; syy += ddy * ddy; sxy += ddx * ddy; n++;
+    }
+    const ang = 0.5 * Math.atan2(2 * sxy, sxx - syy); // asse lungo l'opera
+    nx = -Math.sin(ang); ny = Math.cos(ang);
+    if (terra(o) && n > 0) {
+      // in un terrapieno largo la direzione di traverso è quella in cui il terreno scende di più
+      const gx = H[cy * S + Math.min(S - 1, cx + 1)] - H[cy * S + Math.max(0, cx - 1)];
+      const gy = H[Math.min(S - 1, cy + 1) * S + cx] - H[Math.max(0, cy - 1) * S + cx];
+      if (Math.hypot(gx, gy) > 30) { const l = Math.hypot(gx, gy); nx = gx / l; ny = gy / l; }
+    }
+  } else {
+    const gx = H[cy * S + Math.min(S - 1, cx + 1)] - H[cy * S + Math.max(0, cx - 1)];
+    const gy = H[Math.min(S - 1, cy + 1) * S + cx] - H[Math.max(0, cy - 1) * S + cx];
+    const l = Math.hypot(gx, gy);
+    if (l < 1) { toast("Qui non c'è un'opera né un rialzo: avvicinati a un argine, una diga, un muro o una palizzata"); return; }
+    nx = gx / l; ny = gy / l;
+  }
+  // verso: la tavola guarda la telecamera (dx, dy va dalla tavola verso l'uscita); ⇄ lo inverte
+  const [camGx, camGy] = terrain.toGrid(camera.position.x, camera.position.z);
+  if ((camGx - cx) * nx + (camGy - cy) * ny > 0) { nx = -nx; ny = -ny; }
+  if (hatch && hatch.x === cx && hatch.y === cy) return;
+  const keep = hatch ? Math.sign(hatch.dx * nx + hatch.dy * ny) || 1 : 1;
+  hatch = { x: cx, y: cy, dx: nx * keep, dy: ny * keep };
+  drawHatch();
+}
+function drawHatch() {
+  if (hatchGhost) { scene.remove(hatchGhost); hatchGhost.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); }); hatchGhost = null; }
+  if (!hatch || !terrain) return;
+  const [x, z] = terrain.toScene(hatch.x, hatch.y);
+  const y = terrain.state.height[hatch.y * terrain.state.size + hatch.x] / 100;
+  // direzione in scena: x cresce con gx, z cala con gy
+  const sx = hatch.dx, sz = -hatch.dy;
+  const yaw = Math.atan2(sx, sz);
+  const g = new THREE.Group();
+  const mat = (c: number, o: number) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthTest: false });
+  const w = HATCH_W[hatchW] / 100 + 0.6;
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(w, 2.2, 0.4), mat(0x8a5a2b, 0.75)); frame.position.set(0, 1.1, 0); g.add(frame);
+  const board = new THREE.Mesh(new THREE.BoxGeometry(w - 0.4, 1.4, 0.2), mat(0xffd23a, 0.85)); board.position.set(0, 0.7, -0.35); g.add(board);
+  // freccia dell'acqua: entra dal lato della tavola, esce dall'altra parte
+  const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.15, 7), mat(0x6fb6e8, 0.9)); shaft.position.set(0, 0.3, 0); g.add(shaft);
+  const head = new THREE.Mesh(new THREE.ConeGeometry(0.7, 1.4, 4), mat(0x6fb6e8, 0.9)); head.rotation.x = Math.PI / 2; head.position.set(0, 0.3, 4.1); g.add(head);
+  g.position.set(x, y, z); g.rotation.y = yaw; g.renderOrder = 4;
+  for (const c of g.children) c.renderOrder = 4;
+  hatchGhost = g; scene.add(g);
+  $("hatchw").textContent = `Bocca ${metri(HATCH_W[hatchW])}`;
+}
+function botolaVicina(gx: number, gy: number): boolean {
+  const st = terrain!.state, S = st.size;
+  for (let y = Math.max(0, gy - 2); y <= Math.min(S - 1, gy + 2); y++)
+    for (let x = Math.max(0, gx - 2); x <= Math.min(S - 1, gx + 2); x++) { const o = st.opera[y * S + x]; if (o >= 7 && o <= 14) return true; }
+  return false;
+}
+function clearHatch() { hatch = null; drawHatch(); $("hatchbar").hidden = true; }
+$("hatchflip").addEventListener("click", () => { if (hatch) { hatch.dx = -hatch.dx; hatch.dy = -hatch.dy; drawHatch(); } });
+$("hatchw").addEventListener("click", () => { hatchW = (hatchW + 1) % HATCH_W.length; drawHatch(); });
+$("hatchno").addEventListener("click", () => clearHatch());
+$("hatchok").addEventListener("click", () => {
+  if (!hatch) return;
+  const b: [number, number] = [Math.round(hatch.x + hatch.dx * 8), Math.round(hatch.y + hatch.dy * 8)];
+  send({ t: "opera", punti: [[hatch.x, hatch.y], b], tipo: "chiavica", altezzaCm: 0, boccaCm: HATCH_W[hatchW] });
+  toast("Botola costruita, chiusa. Toccala per aprirla o chiuderla", 4000);
+  clearHatch();
 });
 
 function clearDitch() { ditch = []; appendNext = false; drawDitch(); showDitchBar(false); showWorkBar(false); $("ditchnext").hidden = true; }
@@ -464,6 +550,7 @@ function ditchPoint(px: number, py: number, first: boolean) {
 function useTool(px: number, py: number) {
   if (!terrain || mode === "guarda") return;
   if (mode === "fossato" || mode === "opere") { ditchPoint(px, py, false); return; }
+  if (mode === "botola") { hatchPlace(px, py); return; }
   if (mode === "soldati") {
     const ndc = new THREE.Vector2((px / window.innerWidth) * 2 - 1, -(py / window.innerHeight) * 2 + 1);
     raycaster.setFromCamera(ndc, camera);
@@ -490,6 +577,7 @@ canvas.addEventListener("pointerdown", (e) => {
   regroup(e.pointerType === "mouse" ? e.button : 0);
   if (gesture.kind === "tool") {
     if (mode === "fossato" || mode === "opere") { tapStart = { x: e.clientX, y: e.clientY }; ditchPoint(e.clientX, e.clientY, true); }
+    else if (mode === "botola") { tapStart = { x: e.clientX, y: e.clientY }; hatchPlace(e.clientX, e.clientY); }
     else useTool(e.clientX, e.clientY);
   }
 });
@@ -520,6 +608,13 @@ const up = (e: PointerEvent) => {
     if (ditch.length >= 2) showDitchBar(true);
     else { clearDitch(); toast("Trascina il dito lungo il percorso del fossato"); }
   }
+  if (wasTool && mode === "botola") {
+    // tocco breve su una botola già costruita: la apre o la chiude invece di metterne un'altra
+    const moved = tapStart ? Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y) : 99;
+    const g = tapStart ? groundAt(tapStart.x, tapStart.y) : null;
+    if (moved < 10 && g && terrain && botolaVicina(g[0], g[1])) { clearHatch(); send({ t: "paratoia", x: g[0], y: g[1] }); toast("Apro o chiudo la botola"); }
+    else if (hatch) $("hatchbar").hidden = false;
+  }
   if (wasTool && mode === "opere") {
     if (ditch.length >= 2) showWorkBar(true);
     else {
@@ -549,8 +644,11 @@ for (const b of document.querySelectorAll<HTMLButtonElement>("#modes button")) {
   b.addEventListener("click", () => {
     mode = b.dataset.mode as Mode;
     for (const o of document.querySelectorAll("#modes button")) o.setAttribute("aria-pressed", String(o === b));
-    clearDitch();
-    if (mode === "opere") toast("Trascina un dito per tracciare argine, palizzata, muro o paratoia; poi scegli tipo e altezza. Tocca una paratoia per aprirla o chiuderla", 6000);
+    clearDitch(); clearHatch();
+    if (works) works.segnali = mode === "botola";
+    if (mode === "botola") toast("Tocca vicino a un argine, una diga, un muro o una palizzata: la botola si aggancia e si gira da sola. Trascinala per spostarla, poi Costruisci. Toccane una costruita per aprirla o chiuderla", 7000);
+    if ((mode as Mode) === "botola" && terrain && terrain.contour.value < 0.5) { terrain.contour.value = 1; $("contour").setAttribute("aria-pressed", "true"); }
+    if (mode === "opere") toast("Trascina un dito per tracciare argine, palizzata, muro, paratoia o diga; poi scegli tipo e altezza. Tocca una paratoia per aprirla o chiuderla", 6000);
     if ((mode === "fossato" || mode === "opere") && terrain && terrain.contour.value < 0.5) { terrain.contour.value = 1; $("contour").setAttribute("aria-pressed", "true"); }
     if (mode === "fossato") toast("Trascina un dito dal punto più alto al più basso; poi scegli larghezza e profondità e premi Scava. Due dita muovono la telecamera", 6000);
     else if (mode === "soldati") {

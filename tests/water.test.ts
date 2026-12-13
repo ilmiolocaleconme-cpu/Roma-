@@ -148,12 +148,38 @@ describe("fase 1: chiavica (bocca con botola)", () => {
     const w = new World(grid, ETA_REGIA, 13, acque);
     w.enqueue({ tick: 1, kind: "opera", tipo: "muro", punti: [[F.x - 20, F.y + 30], [F.x + 20, F.y + 30]], altezzaCm: 200 });
     w.enqueue({ tick: 1, kind: "opera", tipo: "palizzata", punti: [[F.x - 20, F.y + 50], [F.x + 20, F.y + 50]], altezzaCm: 200 });
-    w.enqueue({ tick: 2, kind: "opera", tipo: "chiavica", punti: [[F.x, F.y + 26], [F.x, F.y + 34]], altezzaCm: 0, boccaCm: 100 });
-    w.enqueue({ tick: 2, kind: "opera", tipo: "chiavica", punti: [[F.x, F.y + 46], [F.x, F.y + 54]], altezzaCm: 0, boccaCm: 100 });
+    w.enqueue({ tick: 2, kind: "opera", tipo: "chiavica", punti: [[F.x, F.y + 30], [F.x, F.y + 34]], altezzaCm: 0, boccaCm: 100 });
+    w.enqueue({ tick: 2, kind: "opera", tipo: "chiavica", punti: [[F.x, F.y + 49], [F.x, F.y + 54]], altezzaCm: 0, boccaCm: 100 }); // una cella fuori: si aggancia
     w.enqueue({ tick: 3, kind: "paratoia", x: F.x, y: F.y + 30 });
     while (w.tick < 4) w.step();
     expect(w.opera[(F.y + 30) * w.size + F.x]).toBe(10); // muro, aperta
     expect(w.opera[(F.y + 50) * w.size + F.x]).toBe(11); // palizzata, chiusa
+  });
+
+  it("nella terra alzata sta esattamente dove si tocca e la bocca attraversa tutto il rialzo", () => {
+    const w = new World(grid, ETA_REGIA, 14, acque);
+    const S = w.size, x = F.x, y0 = F.y + 60;
+    // dosso di terra alzata (come l'attrezzo Alza): 3 m su 6 righe, nessuna opera
+    for (let y = y0; y < y0 + 6; y++) for (let dx = -10; dx <= 10; dx++) w.height[y * S + x + dx] += 300;
+    w.enqueue({ tick: 1, kind: "opera", tipo: "chiavica", punti: [[x, y0 + 2], [x, y0 + 10]], altezzaCm: 0, boccaCm: 100 });
+    while (w.tick < 2) w.step();
+    const c = w.waterSim.canali.find((k) => k.chiavica)!;
+    expect(c.chiavica!.cella).toBe((y0 + 2) * S + x);
+    expect(w.opera[c.chiavica!.cella]).toBe(7);
+    // gli imbocchi sono fuori dal dosso, ai due piedi
+    expect(c.a[1]).toBeLessThan(y0);
+    expect(c.b[1]).toBeGreaterThanOrEqual(y0 + 6);
+    // canaletti scavati ai due piedi, sotto la soglia; uscita visibile sull'altro fianco
+    const ia = c.a[1] * S + c.a[0], ib = c.b[1] * S + c.b[0];
+    expect(w.opera[ia]).toBe(15); expect(w.opera[ib]).toBe(15);
+    expect(w.height[ia]).toBeLessThan(w.height[(c.a[1] - 6) * S + x]);
+    const u = c.chiavica!.uscita!;
+    expect(u).toBeGreaterThan(c.chiavica!.cella);
+    expect(w.opera[u]).toBe(13);
+    w.enqueue({ tick: 3, kind: "paratoia", x, y: y0 + 2 });
+    while (w.tick < 4) w.step();
+    expect(w.opera[c.chiavica!.cella]).toBe(8);
+    expect(w.opera[u]).toBe(14);
   });
 
   it("chiusa la diga trattiene, aperta l'acqua passa dalla bocca; salva e ricarica identico", () => {
@@ -163,13 +189,16 @@ describe("fase 1: chiavica (bocca con botola)", () => {
       w.enqueue({ tick: 1, kind: "fossato", punti: [[F.x, F.y], [F.x - 60, F.y - 40], [F.x - 130, F.y - 80], end], larghezzaCm: 400, profonditaCm: 150 });
       const mx = F.x - 60, my = F.y - 40;
       w.enqueue({ tick: 2, kind: "opera", tipo: "diga", punti: [[mx - 12, my + 16], [mx + 12, my - 16]], altezzaCm: 200, cimaCm: 950 });
-      w.enqueue({ tick: 3, kind: "opera", tipo: "chiavica", punti: [[mx + 9, my + 6], [mx - 9, my - 6]], altezzaCm: 0, boccaCm: 200 });
-      while (w.tick < 3) w.step();
+      while (w.tick < 2) w.step();
+      // il giocatore tocca un punto sul fianco della diga: la botola va esattamente lì
+      let px = mx + 9, py = my + 6;
+      for (let k = 0; k <= 18 && w.opera[py * w.size + px] !== 6; k++) { px = Math.round(mx + 9 - k); py = Math.round(my + 6 - k * 6 / 9); }
+      w.enqueue({ tick: 3, kind: "opera", tipo: "chiavica", punti: [[px, py], [mx - 9, my - 6]], altezzaCm: 0, boccaCm: 200 });
+      while (w.tick < 4) w.step();
       const ch = w.waterSim.canali.find((c) => c.chiavica)!.chiavica!;
-      // la botola sta sul bordo della diga dal lato del primo punto, non in mezzo
-      expect([1, 6]).not.toContain(w.opera[ch.cella]);
+      expect(ch.cella).toBe(py * w.size + px);
       expect(w.opera[ch.cella]).toBe(7);
-      if (apri) w.enqueue({ tick: 4, kind: "paratoia", x: ch.cella % w.size, y: (ch.cella / w.size) | 0 });
+      if (apri) w.enqueue({ tick: 5, kind: "paratoia", x: ch.cella % w.size, y: (ch.cella / w.size) | 0 });
       while (w.tick < 12 * DAY) w.step();
       return w;
     };

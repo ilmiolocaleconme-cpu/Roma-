@@ -3,8 +3,8 @@
 import * as THREE from "three";
 import type { FullState } from "../sim/protocol";
 
-const OP = { argine: 1, palizzata: 2, muro: 3, chiusa: 4, aperta: 5, diga: 6, bocca: 7, boccaAperta: 8, boccaMuro: 9, boccaMuroAperta: 10, boccaPalo: 11, boccaPaloAperta: 12 };
-const oggetto = (o: number) => (o >= OP.palizzata && o <= OP.aperta) || (o >= OP.bocca && o <= OP.boccaPaloAperta); // argini e dighe sono terreno
+const OP = { argine: 1, palizzata: 2, muro: 3, chiusa: 4, aperta: 5, diga: 6, bocca: 7, boccaAperta: 8, boccaMuro: 9, boccaMuroAperta: 10, boccaPalo: 11, boccaPaloAperta: 12, uscita: 13, uscitaAperta: 14 };
+const oggetto = (o: number) => (o >= OP.palizzata && o <= OP.aperta) || (o >= OP.bocca && o <= OP.uscitaAperta); // argini e dighe sono terreno
 const isMuro = (o: number) => o === OP.muro || o === OP.boccaMuro || o === OP.boccaMuroAperta;
 const isPalo = (o: number) => o === OP.palizzata || o === OP.boccaPalo || o === OP.boccaPaloAperta;
 
@@ -54,8 +54,11 @@ function stoneTexture(): THREE.Texture {
 export class WorksRenderer {
   readonly group = new THREE.Group();
   private cells = new Set<number>();
-  private meshes: Record<"palo" | "punta" | "traversa" | "pietra" | "paratoia" | "telaio", THREE.InstancedMesh>;
+  private meshes: Record<"palo" | "punta" | "traversa" | "pietra" | "paratoia" | "telaio" | "segnale", THREE.InstancedMesh>;
   private dirty = false;
+  private _segnali = false;
+  /** in modalità Botola: un segnale sopra ogni botola, verde se aperta, rosso se chiusa (visibile anche attraverso l'acqua) */
+  set segnali(v: boolean) { if (v !== this._segnali) { this._segnali = v; this.dirty = true; } }
 
   constructor(private s: FullState, private toScene: (gx: number, gy: number) => [number, number], private cellM: number) {
     const wood = woodTexture(), stone = stoneTexture();
@@ -82,6 +85,10 @@ export class WorksRenderer {
     this.meshes = {
       palo: mk(post, 0xffffff, 18000, wood), punta: mk(tip, 0xd9c2a0, 18000, wood), traversa: mk(rail, 0xc8a880, 12000, wood),
       pietra: mk(rock, 0xffffff, 16000, stone), paratoia: mk(box, 0x9a7b5a, 2000, wood), telaio: mk(post, 0x7a5a3a, 4000, wood),
+      segnale: (() => {
+        const m = new THREE.InstancedMesh(new THREE.SphereGeometry(0.9, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true, opacity: 0.9 }), 500);
+        m.count = 0; m.frustumCulled = false; m.renderOrder = 5; this.group.add(m); return m;
+      })(),
     };
     for (let i = 0; i < s.opera.length; i++) if (oggetto(s.opera[i])) this.cells.add(i);
     this.dirty = true;
@@ -108,7 +115,7 @@ export class WorksRenderer {
     this.dirty = false;
     const S = this.s.size, H = this.s.height, O = this.s.opera;
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3();
-    const n = { palo: 0, punta: 0, traversa: 0, pietra: 0, paratoia: 0, telaio: 0 };
+    const n = { palo: 0, punta: 0, traversa: 0, pietra: 0, paratoia: 0, telaio: 0, segnale: 0 };
     const col = new THREE.Color();
     const e = new THREE.Euler();
     const put = (k: keyof typeof n, x: number, y: number, z: number, sx: number, sy: number, sz: number, rot?: [number, number, number], tint?: number) => {
@@ -129,6 +136,12 @@ export class WorksRenderer {
       const top = H[i] / 100, bot = Math.min(base / 100, top - 0.3) - 0.2;
       const [x, z] = this.toScene(gx, gy);
       const ht = top - bot;
+      if (this._segnali && O[i] >= OP.bocca && O[i] <= OP.boccaPaloAperta) {
+        let pelo = H[i];
+        for (const j of [i - 1, i + 1, i - S, i + S]) if (j >= 0 && j < H.length && this.s.water[j] >= 50) pelo = Math.max(pelo, H[j] + this.s.water[j] / 10);
+        const aperta = O[i] === OP.boccaAperta || O[i] === OP.boccaMuroAperta || O[i] === OP.boccaPaloAperta;
+        put("segnale", x, pelo / 100 + 4.5, z, 1, 1, 1, undefined, aperta ? 0x3ad04a : 0xe0412f);
+      }
       switch (O[i]) {
         case OP.palizzata: {
           // tre pali per cella, di altezza e inclinazione un po' diverse, legati da due traverse
@@ -181,24 +194,57 @@ export class WorksRenderer {
           put("telaio", x, bot, z, 1.2, ht + 0.6, 1.2);
           break;
         case OP.bocca:
-        case OP.boccaAperta: {
-          // botola sull'imbocco, al piede della diga: telaio di due pali e tavola che chiude la bocca
-          // (abbassata) o sollevata nelle guide (aperta). Orientata come la faccia della diga.
-          const aperta = O[i] === OP.boccaAperta;
-          let fx = 0, fz = 0; // verso l'esterno: il vicino non costruito più basso
-          let low = Infinity;
-          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
-            const j = (gy + dy) * S + gx + dx;
-            if (j >= 0 && j < O.length && O[j] === 0 && H[j] < low) { low = H[j]; fx = dx; fz = -dy; }
+        case OP.boccaAperta:
+        case OP.uscita:
+        case OP.uscitaAperta: {
+          // bocca nella terra (argine, diga, terra alzata): imbocco stretto e netto sul fianco, rivestito di legno.
+          // Dal lato della botola: telaio con tavola che chiude (abbassata) o sale nelle guide (aperta).
+          // Sull'altro fianco (uscita): stesso telaio senza tavola. Aperta: un filo d'acqua esce dall'imbocco.
+          const botola = O[i] === OP.bocca || O[i] === OP.boccaAperta;
+          const aperta = O[i] === OP.boccaAperta || O[i] === OP.uscitaAperta;
+          let fx = 0, fz = 0, drop = -Infinity, low = H[i];
+          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]] as const) {
+            const nx = gx + dx, ny = gy + dy;
+            if (nx < 0 || ny < 0 || nx >= S || ny >= S) continue;
+            const d = (H[i] - H[ny * S + nx]) / Math.hypot(dx, dy);
+            if (d > drop) { drop = d; fx = dx / Math.hypot(dx, dy); fz = -dy / Math.hypot(dx, dy); low = H[ny * S + nx]; }
           }
-          const ang = Math.atan2(fz, fx) + Math.PI / 2;
-          const piede = Math.min(bot + 0.2, (isFinite(low) ? low : H[i]) / 100);
-          const ox = Math.cos(ang) * cm * 0.5, oz = -Math.sin(ang) * cm * 0.5;
-          const px = x + fx * cm * 0.35, pz = z - fz * cm * 0.35; // sporge un po' sulla faccia
-          put("telaio", px - ox, piede - 0.3, pz + oz, 1.3, 3.4, 1.3);
-          put("telaio", px + ox, piede - 0.3, pz - oz, 1.3, 3.4, 1.3);
-          put("traversa", px, piede + 3.0, pz, cm * 1.15, 1.6, 1.6, [0, ang, 0]);
-          put("paratoia", px, aperta ? piede + 1.7 : piede - 0.2, pz, cm * 0.95, 1.7, 0.35, [0, ang, 0]);
+          // (fx, fz) è la direzione in scena verso il canaletto; l'asse x dei pezzi va lungo la faccia, perpendicolare
+          const ang = Math.atan2(fx, fz);
+          // la faccia è verso il canaletto scavato: muro di testa in tavole dal fondo fino alla terra sopra la bocca
+          const yb = low / 100 - 0.02; // fondo del canaletto
+          // la cima del telaio sta sempre sopra l'acqua intorno (in palude la botola deve restare visibile)
+          const Wt = this.s.water;
+          let pelo = 0;
+          for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+            const j = (gy + dy) * S + gx + dx;
+            if (j >= 0 && j < H.length && Wt[j] >= 50) pelo = Math.max(pelo, (H[j] + Wt[j] / 10) / 100);
+          }
+          const yt = Math.max(H[i] / 100 + 0.15, pelo + 0.5);
+          const off = (k: number): [number, number] => [x + fx * cm * k, z + fz * cm * k];
+          const ox = Math.cos(ang), oz = -Math.sin(ang);
+          const luce = Math.min(1.3, Math.max(0.7, yt - yb - 0.3)), largo = cm * 0.55;
+          const [hx, hz] = off(0.72);
+          // tavole del muro di testa sopra la bocca
+          for (let y = yb + luce; y < yt; y += 0.32) put("traversa", hx, y, hz, cm * 1.25, 2.2, 2.2, [0, ang, 0]);
+          put("pietra", hx, yb, hz, largo, luce, cm * 0.25, [0, ang, 0], 0x0d0906); // vano buio della bocca
+          for (const side of [-1, 1]) {
+            put("telaio", hx + side * ox * (largo / 2 + 0.18), yb - 0.4, hz + side * oz * (largo / 2 + 0.18), 1.3, yt - yb + 0.6, 1.3); // stipiti
+            put("telaio", hx + side * ox * cm * 0.62, yb - 0.4, hz + side * oz * cm * 0.62, 1.3, yt - yb + 0.4, 1.3); // pali d'angolo
+          }
+          if (botola) {
+            // tavola alta quanto il telaio: chiusa, la sua cima è a filo del telaio; aperta, è tutta sollevata sopra,
+            // nelle guide (due pali più alti): si riconosce da lontano e sopra l'acqua
+            const [bx, bz] = off(0.8);
+            const bh = Math.min(2.5, Math.max(1, yt - yb));
+            for (const side of [-1, 1]) put("telaio", bx + side * ox * (largo / 2 + 0.35), yt - 1, bz + side * oz * (largo / 2 + 0.35), 1.1, bh + 1.6, 1.1); // guide
+            put("traversa", bx, yt + bh + 0.5, bz, largo + 1.2, 2.2, 2.2, [0, ang, 0]); // traversa in cima alle guide
+            put("paratoia", bx, aperta ? yt + 0.4 : yt + 0.1 - bh, bz, largo + 0.35, bh, 0.28, [0, ang, 0]);
+          }
+          if (aperta) {
+            const [wx, wz] = off(1.15);
+            put("pietra", wx, yb + 0.02, wz, largo * 0.9, 0.1, cm * 0.85, [0, ang, 0], 0x4f86a6); // acqua che passa
+          }
           break;
         }
         case OP.boccaMuro:

@@ -23,7 +23,7 @@ export interface Canale {
   larghezza: number; // celle
   pendenzaPerMille: number;
   /** bocca con botola attraverso una diga o un muro: passa anche se l'opera è più alta; ferma se chiusa */
-  chiavica?: { aperta: boolean; cella: number; /** codice della botola chiusa (dipende dal materiale dell'opera) */ codice?: number };
+  chiavica?: { aperta: boolean; cella: number; /** codice della botola chiusa (dipende dal materiale dell'opera) */ codice?: number; /** cella dell'uscita sull'altro fianco (solo terra) */ uscita?: number };
 }
 
 export class WaterSim {

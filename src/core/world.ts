@@ -257,24 +257,79 @@ export class World {
    * costruita con il fondo alla soglia (la quota più bassa delle due estremità); nasce chiusa.
    */
   private applyCulvert(pts: [number, number][], boccaCm: number): void {
-    const S = this.size, H = this.height;
-    const a = pts[0], b = pts[pts.length - 1];
-    const line = lineCells([a, b], S);
-    const soglia = Math.min(H[a[1] * S + a[0]], H[b[1] * S + b[0]]);
-    // la botola chiude l'imbocco: sta sul bordo dell'opera dal lato del primo punto tracciato
-    // (la prima cella costruita che la linea incontra); senza opere, la cella più alta
-    let cella = -1;
-    for (const i of line) if (this.opera[i] === OPERA.argine || this.opera[i] === OPERA.muro || this.opera[i] === OPERA.diga || this.opera[i] === OPERA.palizzata) { cella = i; break; }
-    if (cella < 0) { cella = line[0]; for (const i of line) if (H[i] > H[cella]) cella = i; }
+    const S = this.size, H = this.height, O = this.opera;
+    // la botola va ESATTAMENTE nel punto toccato per primo; il trascinamento dice solo verso dove passa l'acqua.
+    // Tolleranza: se il punto toccato è appena fuori da un'opera costruita (muro o palizzata larghi una cella),
+    // si aggancia alla prima opera entro 2 celle lungo il trascinamento.
+    const p0 = pts[0], pl = pts[pts.length - 1];
+    let ux = pl[0] - p0[0], uy = pl[1] - p0[1];
+    const n = Math.hypot(ux, uy) || 1; ux /= n; uy /= n;
+    const costruita = (i: number) => O[i] === OPERA.argine || O[i] === OPERA.muro || O[i] === OPERA.diga || O[i] === OPERA.palizzata;
+    const at = (k: number): number => {
+      const x = Math.round(p0[0] + ux * k), y = Math.round(p0[1] + uy * k);
+      return x < 0 || y < 0 || x >= S || y >= S ? -1 : y * S + x;
+    };
+    let cella = at(0);
+    if (!costruita(cella)) for (let k = 1; k <= 2; k++) { const j = at(k); if (j >= 0 && costruita(j)) { cella = j; break; } }
+    const kc = Math.round(Math.hypot((cella % S) - p0[0], ((cella / S) | 0) - p0[1]));
+    // la bocca attraversa tutto lo sbarramento: da ogni lato prosegue finché è dentro un'opera costruita
+    // o il terreno scende ancora (fianco di terra alzata); si ferma al piede, al massimo 20 celle
+    const lato = (dir: 1 | -1): number => {
+      let last = cella;
+      for (let k = 1; k <= 20; k++) {
+        const j = at(kc + dir * k);
+        if (j < 0) break;
+        last = j;
+        if (costruita(j)) continue;
+        // piede raggiunto: il terreno non scende più ed è vicino al più basso dei prossimi 8 m di quel lato
+        let lo = H[j];
+        for (let q = 1; q <= 4; q++) { const t = at(kc + dir * (k + q)); if (t >= 0) lo = Math.min(lo, H[t]); }
+        const nx = at(kc + dir * (k + 1));
+        if (nx < 0 || (H[nx] > H[j] - 20 && H[j] < lo + 50)) break;
+      }
+      return last;
+    };
+    const ia = lato(-1), ib = lato(1);
+    const a: [number, number] = [ia % S, (ia / S) | 0], b: [number, number] = [ib % S, (ib / S) | 0];
     const larghezza = Math.max(1, Math.min(3, Math.round(boccaCm / this.cellCm)));
-    const codice = codiceBotola(this.opera[cella]);
+    const codice = codiceBotola(O[cella]);
+    // la bocca è netta e stretta: dal piede fino alla faccia della botola si scava un canaletto largo una cella
+    // (anche dentro il fianco dell'argine); la cima sopra la bocca resta intera. Dall'altro lato lo stesso fino
+    // all'uscita, alla stessa altezza del fianco. Oltre i piedi il canaletto prosegue 3 celle. Fondo 40 cm sotto la soglia.
+    const soglia = Math.min(H[ia], H[ib]);
+    const fondo = soglia - 40;
+    const kA = -Math.round(Math.hypot(a[0] - p0[0], a[1] - p0[1])), kB = Math.round(Math.hypot(b[0] - p0[0], b[1] - p0[1]));
+    // uscita (solo nella terra): oltre il punto più alto, la prima cella che scende alla quota della botola
+    let uscita: number | undefined;
+    let kU = kc;
+    if (codice === OPERA.chiavicaChiusa) {
+      let kMax = kc;
+      for (let k = kc + 1; k < kB; k++) { const j = at(k); if (j >= 0 && H[j] > H[at(kMax)]) kMax = k; }
+      kU = kB - 1;
+      for (let k = kMax + 1; k < kB; k++) { const j = at(k); if (j >= 0 && H[j] <= H[cella]) { kU = k; break; } }
+      if (kU > kc) uscita = at(kU); else kU = kc;
+    }
+    const scavabile = (j: number) => O[j] === 0 || O[j] === OPERA.argine || O[j] === OPERA.diga || O[j] === OPERA.canaletto;
+    const scavate: number[] = [];
+    const scava = (k: number) => {
+      const j = at(k);
+      if (j < 0 || j === cella || j === uscita || !scavabile(j)) return;
+      if (H[j] > fondo) H[j] = fondo;
+      O[j] = OPERA.canaletto; this.veg[j] = 0; scavate.push(j);
+    };
+    for (let k = kc - 1; k >= kA - 3; k--) scava(k);
+    for (let k = kU + 1; k <= kB + 3; k++) scava(k);
     this.waterSim.canali.push({
-      id: this.waterSim.canali.length + 1, a, b, raggio: 2, fondoA: soglia, fondoB: soglia,
-      larghezza, pendenzaPerMille: 1, chiavica: { aperta: false, cella, codice },
+      id: this.waterSim.canali.length + 1, a, b, raggio: 1, fondoA: fondo, fondoB: fondo,
+      larghezza, pendenzaPerMille: 1, chiavica: { aperta: false, cella, codice, ...(uscita !== undefined ? { uscita } : {}) },
     });
-    this.opera[cella] = codice;
-    const x = cella % S, y = (cella / S) | 0;
-    this.dirty.push({ x0: x, y0: y, x1: x, y1: y });
+    O[cella] = codice;
+    if (uscita !== undefined) O[uscita] = OPERA.uscitaChiusa;
+    for (const j of [cella, ...scavate, ...(uscita !== undefined ? [uscita] : [])]) {
+      const x = j % S, y = (j / S) | 0;
+      this.dirty.push({ x0: x, y0: y, x1: x, y1: y });
+    }
+    this.waterSim.wakeRect(Math.min(a[0], b[0]) - 2, Math.min(a[1], b[1]) - 2, Math.max(a[0], b[0]) + 2, Math.max(a[1], b[1]) + 2);
     this.registro.push({ tick: this.tick, testo: `chiavica da (${a[0]}, ${a[1]}) a (${b[0]}, ${b[1]}), soglia ${soglia} cm, bocca ${larghezza} celle` });
   }
 
@@ -298,8 +353,11 @@ export class World {
       ch.aperta = !ch.aperta;
       const base = ch.codice ?? OPERA.chiavicaChiusa;
       this.opera[ch.cella] = ch.aperta ? base + 1 : base;
-      const cx = ch.cella % S, cy = (ch.cella / S) | 0;
-      this.dirty.push({ x0: cx, y0: cy, x1: cx, y1: cy });
+      for (const j of [ch.cella, ...(ch.uscita !== undefined ? [ch.uscita] : [])]) {
+        if (j === ch.uscita) this.opera[j] = ch.aperta ? OPERA.uscitaAperta : OPERA.uscitaChiusa;
+        const cx = j % S, cy = (j / S) | 0;
+        this.dirty.push({ x0: cx, y0: cy, x1: cx, y1: cy });
+      }
       this.waterSim.wakeRect(culvert.a[0], culvert.a[1], culvert.a[0], culvert.a[1]);
       this.waterSim.wakeRect(culvert.b[0], culvert.b[1], culvert.b[0], culvert.b[1]);
       this.registro.push({ tick: this.tick, testo: `chiavica ${culvert.id} ${ch.aperta ? "aperta" : "chiusa"}` });
@@ -336,7 +394,7 @@ export class World {
   stateHash(): string {
     const can: number[] = [];
     for (const c of this.waterSim.canali) can.push(c.id, c.a[0], c.a[1], c.b[0], c.b[1], c.raggio, c.fondoA, c.fondoB, c.larghezza, c.pendenzaPerMille,
-      c.chiavica ? (c.chiavica.aperta ? 2 : 1) : 0, c.chiavica?.cella ?? -1, c.chiavica?.codice ?? 0);
+      c.chiavica ? (c.chiavica.aperta ? 2 : 1) : 0, c.chiavica?.cella ?? -1, c.chiavica?.codice ?? 0, c.chiavica?.uscita ?? -1);
     const gates: number[] = [];
     for (const g of this.paratoie) gates.push(g.id, g.cima, g.aperta ? 1 : 0, g.celle.length, ...g.celle, ...g.orig);
     const meta = new Int32Array([this.tick, this.rng.state | 0, this.pending.length, ...can, ...gates]);

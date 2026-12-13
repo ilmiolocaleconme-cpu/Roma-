@@ -1,0 +1,27 @@
+{
+  "_nota": "Età regia, primo giro. TUTTI i numeri sono [Ipotesi] di ordine di grandezza, da far controllare al ricercatore storico prima del bilanciamento finale.",
+  "passiPerAnno": 30,
+  "giornoInizio": 110,
+  "kcalGiorno": { "uomini": 2700, "donne": 2200, "anziani": 2000, "bambini": 1500 },
+  "kcalKg": { "farro": 3350, "fave": 3400 },
+  "quotaDieta": { "farro": 0.65, "fave": 0.35 },
+  "legnaKgFamigliaGiorno": [14, 13, 10, 6, 4, 3, 3, 3, 4, 7, 10, 13],
+  "mesiFreddi": [0, 1, 11],
+  "tassiAnnui": {
+    "nascitePerDonna": 0.2,
+    "morteBambini": 0.06,
+    "morteAdulti": 0.015,
+    "morteAnziani": 0.1,
+    "bambiniDiventanoAdulti": 0.07,
+    "adultiDiventanoAnziani": 0.033
+  },
+  "fame": { "morteExtraFragili": 0.6, "morteExtraAdulti": 0.3, "nasciteConFame": 0.3 },
+  "freddo": { "morteExtraFragili": 0.2, "morteExtraAdulti": 0.05 },
+  "inizio": {
+    "famiglie": 40,
+    "uomini": [1, 2], "donne": [1, 2], "anziani": [0, 1], "bambini": [1, 4],
+    "giorniDiCibo": 150,
+    "giorniDiLegna": 150,
+    "quotaNelleCase": 0.7
+  }
+}

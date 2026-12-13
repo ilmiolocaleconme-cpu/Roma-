@@ -8,7 +8,9 @@ export type TipoOpera = "argine" | "palizzata" | "muro" | "paratoia" | "diga" | 
 
 /** valori dello strato `opera` */
 export const OPERA = { nessuna: 0, argine: 1, palizzata: 2, muro: 3, paratoiaChiusa: 4, paratoiaAperta: 5, diga: 6, chiavicaChiusa: 7, chiavicaAperta: 8,
-  chiavicaMuroChiusa: 9, chiavicaMuroAperta: 10, chiavicaPaloChiusa: 11, chiavicaPaloAperta: 12 } as const;
+  chiavicaMuroChiusa: 9, chiavicaMuroAperta: 10, chiavicaPaloChiusa: 11, chiavicaPaloAperta: 12,
+  /** uscita della bocca sull'altro fianco del rialzo di terra (asciutta / con acqua) */ uscitaChiusa: 13, uscitaAperta: 14,
+  /** canaletto rivestito ai piedi della bocca */ canaletto: 15 } as const;
 
 /** codice della botola chiusa secondo l'opera che la ospita (aperta = chiusa + 1) */
 export function codiceBotola(ospite: number): number {
