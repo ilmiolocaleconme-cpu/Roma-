@@ -1,0 +1,85 @@
+{
+ "id": "corniolo",
+ "nome": "Corniolo",
+ "tipo": "albero",
+ "sempreverde": false,
+ "legname": "duro",
+ "eta_fasi_anni": {
+  "piantina": 2,
+  "giovane": 8,
+  "adulto": 25,
+  "vecchio": 100
+ },
+ "fasi": [
+  {
+   "fase": "piantina",
+   "altezza_m": 0.45,
+   "triangoli_lod": [
+    96,
+    40,
+    36
+   ],
+   "carte_foglie": 5
+  },
+  {
+   "fase": "giovane",
+   "altezza_m": 1.75,
+   "triangoli_lod": [
+    1180,
+    352,
+    63
+   ],
+   "carte_foglie": 70
+  },
+  {
+   "fase": "adulto",
+   "altezza_m": 5.0,
+   "triangoli_lod": [
+    3268,
+    914,
+    195
+   ],
+   "carte_foglie": 267
+  },
+  {
+   "fase": "vecchio",
+   "altezza_m": 5.6,
+   "triangoli_lod": [
+    5126,
+    1446,
+    267
+   ],
+   "carte_foglie": 632
+  },
+  {
+   "fase": "ceppo",
+   "altezza_m": 0.5,
+   "triangoli_lod": [
+    84,
+    25,
+    24
+   ],
+   "carte_foglie": 0
+  }
+ ],
+ "qa": [
+  {
+   "controllo": "scala",
+   "esito": "PASS",
+   "motivo": "altezza adulta 5.0 m; atteso [2, 8] (PROBABILE)"
+  },
+  {
+   "controllo": "budget_telefono",
+   "esito": "PASS",
+   "motivo": "LOD0 più pesante 5126 triangoli, massimo 6000 (albero vicino)"
+  },
+  {
+   "controllo": "budget_lontano",
+   "esito": "PASS",
+   "motivo": "LOD2 più pesante 267 triangoli (boschi interi: obiettivo 400)"
+  }
+ ],
+ "stato": "IN_REVISIONE",
+ "versione": "0.1.0",
+ "approvazione": null
+}

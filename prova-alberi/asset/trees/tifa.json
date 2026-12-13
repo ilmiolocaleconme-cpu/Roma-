@@ -1,0 +1,36 @@
+{
+ "id": "tifa",
+ "nome": "Tifa (mazza sorda)",
+ "tipo": "canneto",
+ "fasi": [
+  {
+   "fase": "cespo",
+   "altezza_m": 2.0,
+   "triangoli_lod": [
+    1386,
+    572,
+    8
+   ]
+  }
+ ],
+ "qa": [
+  {
+   "controllo": "scala",
+   "esito": "PASS",
+   "motivo": "altezza adulta 2.0 m; atteso [1, 2.5] (PROBABILE)"
+  },
+  {
+   "controllo": "budget_telefono",
+   "esito": "PASS",
+   "motivo": "LOD0 più pesante 1386 triangoli, massimo 6000 (albero vicino)"
+  },
+  {
+   "controllo": "budget_lontano",
+   "esito": "PASS",
+   "motivo": "LOD2 più pesante 8 triangoli (boschi interi: obiettivo 400)"
+  }
+ ],
+ "stato": "IN_REVISIONE",
+ "versione": "0.1.0",
+ "approvazione": null
+}

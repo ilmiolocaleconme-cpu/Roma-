@@ -21,7 +21,8 @@
    "triangoli_LOD0_max": {
     "oggetto": 1200,
     "veicolo": 3000,
-    "animale": 4000
+    "animale": 4000,
+    "personaggio": 3000
    },
    "texture_px_max": 512,
    "glb_kb_max": 150
@@ -30,11 +31,13 @@
    "triangoli_LOD0_max": {
     "oggetto": 4000,
     "veicolo": 8000,
-    "animale": 10000
+    "animale": 10000,
+    "personaggio": 8000
    },
    "texture_px_max": 1024,
    "glb_kb_max": 400
-  }
+  },
+  "nota_personaggio": "personaggio: SCELTA_DI_GIOCO 2026-12-13, da verificare con folle sul telefono"
  },
  "oggetti": {
   "legno_duro_catasta": {
@@ -269,7 +272,7 @@
     0.75
    ],
    "affidabilita": "PROBABILE",
-   "nota": "Lepre europea; lo scheletro comune la fa camminare, non saltare"
+   "nota": "Lepre europea; zampe posteriori lunghe, seduta dritta da ferma, si sposta a salti"
   },
   "volpe": {
    "categoria": "animale",
@@ -348,6 +351,105 @@
    ],
    "affidabilita": "PROBABILE",
    "nota": "Germano reale delle paludi"
+  },
+  "quercia": {
+   "categoria": "albero",
+   "altezza_m": [
+    10,
+    25
+   ],
+   "affidabilita": "PROBABILE",
+   "nota": "Roverella/cerro adulti; altezza dell'adulto, le fasi hanno età di gioco"
+  },
+  "leccio": {
+   "categoria": "albero",
+   "altezza_m": [
+    8,
+    20
+   ],
+   "affidabilita": "PROBABILE",
+   "nota": "Leccio adulto, sempreverde"
+  },
+  "olmo": {
+   "categoria": "albero",
+   "altezza_m": [
+    12,
+    30
+   ],
+   "affidabilita": "PROBABILE",
+   "nota": "Olmo campestre adulto"
+  },
+  "pioppo": {
+   "categoria": "albero",
+   "altezza_m": [
+    15,
+    30
+   ],
+   "affidabilita": "PROBABILE",
+   "nota": "Pioppo bianco adulto, rive"
+  },
+  "salice": {
+   "categoria": "albero",
+   "altezza_m": [
+    8,
+    25
+   ],
+   "affidabilita": "PROBABILE",
+   "nota": "Salice bianco adulto, rive; da capitozza più basso"
+  },
+  "ontano": {
+   "categoria": "albero",
+   "altezza_m": [
+    10,
+    25
+   ],
+   "affidabilita": "PROBABILE",
+   "nota": "Ontano nero adulto, rive e paludi"
+  },
+  "fico": {
+   "categoria": "albero",
+   "altezza_m": [
+    3,
+    10
+   ],
+   "affidabilita": "PROBABILE",
+   "nota": "Fico selvatico/coltivato adulto"
+  },
+  "corniolo": {
+   "categoria": "albero",
+   "altezza_m": [
+    2,
+    8
+   ],
+   "affidabilita": "PROBABILE",
+   "nota": "Corniolo adulto, arbusto o alberello"
+  },
+  "canna_palustre": {
+   "categoria": "pianta_acqua",
+   "altezza_m": [
+    1,
+    4
+   ],
+   "affidabilita": "PROBABILE",
+   "nota": "Phragmites australis, canneti di palude e riva"
+  },
+  "tifa": {
+   "categoria": "pianta_acqua",
+   "altezza_m": [
+    1,
+    2.5
+   ],
+   "affidabilita": "PROBABILE",
+   "nota": "Typha, acqua bassa ferma"
+  },
+  "giunco": {
+   "categoria": "pianta_acqua",
+   "altezza_m": [
+    0.3,
+    1.5
+   ],
+   "affidabilita": "PROBABILE",
+   "nota": "Juncus, terreni umidi"
   }
  }
 }
