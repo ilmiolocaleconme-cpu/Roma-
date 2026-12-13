@@ -21,10 +21,12 @@ export interface EconomiaInfo {
   uomini: number; donne: number; anziani: number; bambini: number;
   scorte: { farro: number; fave: number; legna: number }; granaio: { farro: number; fave: number; legna: number };
   giorniDiCibo: number; // a questo ritmo di consumo
-  posti: { id: number; tipo: "campo" | "bosco"; coltura?: string; ettari: number; voluti: number; priorita: number; aratoHa: number; seminatoHa: number; sarchiatoHa: number; raccoltoHa: number; covoniKg: number }[];
+  posti: { id: number; tipo: "campo" | "bosco"; coltura?: string; ettari: number; voluti: number; priorita: number; aratoHa: number; seminatoHa: number; sarchiatoHa: number; raccoltoHa: number; covoniKg: number;
+    /** metri dal villaggio, zona disegnata sulla mappa (vertici in celle), parte del lavoro che resta dopo il cammino (0..1) */
+    distanzaM: number; zona?: [number, number][]; resa: number }[];
   ultimo: null | { copertura: number; freddo: boolean; nati: number; morti: number; mortiFame: number; mortiFreddo: number;
     seminatoHa: number; raccoltoKg: number; persoHa: number; legnaKg: number; sementeMancante: boolean;
-    aratoHa: number; sarchiatoHa: number; trebbiatoKg: number; persoCovoniKg: number; perditeKg: number; fuoriCapienzaKg: number };
+    aratoHa: number; sarchiatoHa: number; trebbiatoKg: number; persoCovoniKg: number; perditeKg: number; fuoriCapienzaKg: number; camminoGiorni: number };
 }
 
 export interface FullState {

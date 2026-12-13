@@ -5,7 +5,9 @@ import { EraData } from "./era";
 import { fnv1a, hex } from "./hash";
 import { Rng } from "./rng";
 import { AcqueData, WaterSim } from "./water";
-import { Alimento, Economia, EsitoPasso } from "./economy";
+import { Alimento, Economia, EsitoPasso, Posto } from "./economy";
+import { distanzaCelle, ettariCelle, MAX_LATO_AREA, MIN_CELLE_ZONA } from "./area";
+import { celleSiToccano, controllaPoligono, Poligono, poligonoInCelle } from "./poligono";
 import { codiceBotola, lineCells, MAX_DIGA_CM, OPERA, Paratoia, TipoOpera } from "./works";
 
 export type Command =
@@ -26,7 +28,8 @@ export type Command =
   | { tick: number; kind: "lavoro"; op: ComandoLavoro };
 
 export type ComandoLavoro =
-  | { op: "crea"; tipo: "campo" | "bosco"; coltura?: Alimento; ettari: number; lavoratori: number; priorita?: number }
+  /** con `zona` (disegnata a mano sulla mappa, vertici in celle) gli ettari si contano dalla terra adatta e `ettari` è ignorato */
+  | { op: "crea"; tipo: "campo" | "bosco"; coltura?: Alimento; ettari?: number; lavoratori: number; priorita?: number; zona?: Poligono }
   | { op: "lavoratori"; id: number; n: number }
   | { op: "priorita"; id: number; p: number }
   | { op: "fissa"; id: number; famiglia: number; fissa: boolean }
@@ -90,8 +93,37 @@ export class World {
       const P = e.dati.passiPerAnno, k = e.passo % P, anno = Math.floor(e.passo / P);
       const fine = anno * 365 + Math.floor(((k + 1) * 365) / P);
       if (d < fine) break;
+      this.aggiornaAree();
       this.ultimoEsito = e.step();
     }
+  }
+
+  /** celle di ogni zona dei posti (si ricalcolano dal poligono, non vanno nel salvataggio) */
+  private celleZone = new Map<number, Int32Array>();
+  celleDelPosto(p: Posto): Int32Array {
+    let c = this.celleZone.get(p.id);
+    if (!c) { c = poligonoInCelle(p.zona ?? [], this.size); this.celleZone.set(p.id, c); }
+    return c;
+  }
+  ettariCelle(tipo: "campo" | "bosco", celle: Int32Array): number {
+    return ettariCelle(tipo, celle, this.cellCm, this.opera, this.veg, this.water, { ora: this.height, base: this.base.height });
+  }
+  /** Prima di ogni passo: gli ettari seguono il terreno (un fossato o l'acqua dentro un campo lo riducono). */
+  private aggiornaAree(): void {
+    const e = this.economia!;
+    for (const p of e.posti) {
+      if (!p.zona) continue;
+      const ha = this.ettariCelle(p.tipo, this.celleDelPosto(p));
+      if (ha === p.ettari) continue;
+      if (p.tipo === "campo") e.setEttari(p.id, ha); else p.ettari = ha;
+    }
+  }
+  /** zona valida (vedi controllaPoligono) che non tocca la zona di un altro posto */
+  private controllaZona(raw: unknown, posti: Posto[]): { zona: Poligono; celle: Int32Array } {
+    const r = controllaPoligono(raw, this.size, { minCelle: MIN_CELLE_ZONA, maxLato: MAX_LATO_AREA });
+    if (!r.ok) throw new Error(r.motivo);
+    for (const p of posti) if (p.zona && celleSiToccano(r.celle, this.celleDelPosto(p))) throw new Error(`la zona tocca il posto ${p.id}`);
+    return { zona: r.p, celle: r.celle };
   }
 
   /** Dopo aver ripristinato uno stato salvato. */
@@ -421,9 +453,20 @@ export class World {
     try {
       switch (o.op) {
         case "crea": {
-          const p = e.creaPosto(o.tipo, Math.max(0, Math.min(1000, Number(o.ettari) || 0)), Math.max(0, Math.min(5000, o.lavoratori | 0)),
-            o.tipo === "campo" ? o.coltura : undefined, Number(o.priorita) || 0);
-          this.registro.push({ tick: this.tick, testo: p.tipo === "campo" ? `campo di ${p.coltura}, ${p.ettari} ha, ${p.lavoratoriVoluti} persone` : `taglio del bosco, ${p.lavoratoriVoluti} persone` });
+          if (o.tipo !== "campo" && o.tipo !== "bosco") throw new Error("tipo di posto sconosciuto");
+          let ettari = Math.max(0, Math.min(1000, Number(o.ettari) || 0)), luogo: { zona: Poligono; distanzaM: number } | undefined, celle: Int32Array | null = null;
+          if (o.zona !== undefined) {
+            const z = this.controllaZona(o.zona, e.posti);
+            celle = z.celle;
+            ettari = this.ettariCelle(o.tipo, celle);
+            if (ettari <= 0) throw new Error(o.tipo === "campo" ? "nessuna terra libera e asciutta nella zona" : "nessun bosco nella zona");
+            luogo = { zona: z.zona, distanzaM: distanzaCelle(celle, this.size, this.cellCm, e.dati.lavoro.trasporto) };
+          }
+          const p = e.creaPosto(o.tipo, ettari, Math.max(0, Math.min(5000, o.lavoratori | 0)),
+            o.tipo === "campo" ? o.coltura : undefined, Number(o.priorita) || 0, luogo);
+          if (celle) this.celleZone.set(p.id, celle);
+          const dove = luogo ? `, a ${luogo.distanzaM} m dal villaggio` : "";
+          this.registro.push({ tick: this.tick, testo: p.tipo === "campo" ? `campo di ${p.coltura}, ${Math.round(p.ettari * 100) / 100} ha, ${p.lavoratoriVoluti} persone${dove}` : `taglio del bosco, ${Math.round(p.ettari * 100) / 100} ha, ${p.lavoratoriVoluti} persone${dove}` });
           break;
         }
         case "lavoratori": e.setLavoratori(o.id | 0, Math.max(0, Math.min(5000, o.n | 0))); break;
