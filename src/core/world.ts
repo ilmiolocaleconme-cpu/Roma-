@@ -5,6 +5,7 @@ import { EraData } from "./era";
 import { fnv1a, hex } from "./hash";
 import { Rng } from "./rng";
 import { AcqueData, WaterSim } from "./water";
+import { Alimento, Economia, EsitoPasso } from "./economy";
 import { codiceBotola, lineCells, MAX_DIGA_CM, OPERA, Paratoia, TipoOpera } from "./works";
 
 export type Command =
@@ -20,7 +21,16 @@ export type Command =
       /** solo chiavica: larghezza della bocca (cm) */
       boccaCm?: number }
   /** Apre o chiude la paratoia più vicina al punto (entro 4 celle). */
-  | { tick: number; kind: "paratoia"; x: number; y: number };
+  | { tick: number; kind: "paratoia"; x: number; y: number }
+  /** Posti di lavoro (economia): il giocatore decide dove e quante persone. */
+  | { tick: number; kind: "lavoro"; op: ComandoLavoro };
+
+export type ComandoLavoro =
+  | { op: "crea"; tipo: "campo" | "bosco"; coltura?: Alimento; ettari: number; lavoratori: number; priorita?: number }
+  | { op: "lavoratori"; id: number; n: number }
+  | { op: "priorita"; id: number; p: number }
+  | { op: "fissa"; id: number; famiglia: number; fissa: boolean }
+  | { op: "chiudi"; id: number };
 
 export interface EventoRegistro { tick: number; testo: string }
 
@@ -48,6 +58,10 @@ export class World {
   /** di che cosa è fatta ogni cella costruita (vedi OPERA); 0 = terreno naturale */
   readonly opera: Uint8Array;
   readonly paratoie: Paratoia[] = [];
+  /** famiglie, scorte e lavoro; null se l'era non ha dati di economia */
+  economia: Economia | null;
+  /** esito dell'ultimo passo di economia (per l'interfaccia; non fa parte dello stato) */
+  ultimoEsito: EsitoPasso | null = null;
 
   constructor(readonly base: Grid, readonly era: EraData, readonly seed: number, readonly acque: AcqueData = { sorgenti: [] }) {
     this.size = base.size;
@@ -60,6 +74,24 @@ export class World {
     this.opera = new Uint8Array(this.size * this.size);
     this.waterSim = new WaterSim(this.size, this.height, this.water, base.water, era, acque);
     this.waterSim.setRiverLevelFor(this.calendar().giorno);
+    if (era.economia && era.economia.giornoInizio !== era.giornoInizio) throw new Error("Economia e calendario dell'era partono da giorni diversi");
+    this.economia = era.economia ? Economia.nuova(era.economia, seed) : null;
+  }
+
+  /** giorni interi passati dall'inizio della partita */
+  giorniPassati(): number { return Math.floor(this.tick / this.era.tickPerGiorno); }
+
+  /** Fa i passi di economia i cui giorni sono finiti (un passo = una giornata simbolica, ~12 giorni del calendario). */
+  private avanzaEconomia(): void {
+    const e = this.economia;
+    if (!e) return;
+    const d = this.giorniPassati();
+    for (;;) {
+      const P = e.dati.passiPerAnno, k = e.passo % P, anno = Math.floor(e.passo / P);
+      const fine = anno * 365 + Math.floor(((k + 1) * 365) / P);
+      if (d < fine) break;
+      this.ultimoEsito = e.step();
+    }
   }
 
   /** Dopo aver ripristinato uno stato salvato. */
@@ -86,7 +118,7 @@ export class World {
       this.pending = later;
       for (const c of now) this.apply(c);
     }
-    if (this.tick % this.era.tickPerGiorno === 0) this.waterSim.onNewDay(this.calendar().giorno);
+    if (this.tick % this.era.tickPerGiorno === 0) { this.waterSim.onNewDay(this.calendar().giorno); this.avanzaEconomia(); }
     this.waterSim.tickStep(this.tick % this.era.acqua.tickPerPasso);
     // Il generatore avanza a ogni tick, così il determinismo è verificato anche su di lui.
     this.rng.nextU32();
@@ -96,6 +128,7 @@ export class World {
     if (c.kind === "fossato") { this.applyDitch(c); return; }
     if (c.kind === "opera") { this.applyWork(c); return; }
     if (c.kind === "paratoia") { this.toggleGate(c.x | 0, c.y | 0); return; }
+    if (c.kind === "lavoro") { this.applyLavoro(c.op); return; }
     const r = Math.max(1, Math.min(40, c.raggio | 0));
     const amount = Math.max(1, Math.min(500, c.cm | 0)) * (c.kind === "scava" ? -1 : 1);
     const r2 = r * r;
@@ -381,9 +414,31 @@ export class World {
 
   takeDirty(): DirtyRect[] { const d = this.dirty; this.dirty = []; return d; }
 
-  /** Giorno e anno del calendario dell'era. */
+  /** Comandi sui posti di lavoro. Un comando sbagliato non ferma il mondo: finisce nel registro. */
+  private applyLavoro(o: ComandoLavoro): void {
+    const e = this.economia;
+    if (!e) return;
+    try {
+      switch (o.op) {
+        case "crea": {
+          const p = e.creaPosto(o.tipo, Math.max(0, Math.min(1000, Number(o.ettari) || 0)), Math.max(0, Math.min(5000, o.lavoratori | 0)),
+            o.tipo === "campo" ? o.coltura : undefined, Number(o.priorita) || 0);
+          this.registro.push({ tick: this.tick, testo: p.tipo === "campo" ? `campo di ${p.coltura}, ${p.ettari} ha, ${p.lavoratoriVoluti} persone` : `taglio del bosco, ${p.lavoratoriVoluti} persone` });
+          break;
+        }
+        case "lavoratori": e.setLavoratori(o.id | 0, Math.max(0, Math.min(5000, o.n | 0))); break;
+        case "priorita": e.setPriorita(o.id | 0, Number(o.p) || 0); break;
+        case "fissa": e.fissaFamiglia(o.id | 0, o.famiglia | 0, !!o.fissa); break;
+        case "chiudi": e.chiudiPosto(o.id | 0); this.registro.push({ tick: this.tick, testo: `posto ${o.id | 0} chiuso` }); break;
+      }
+    } catch (err) {
+      this.registro.push({ tick: this.tick, testo: `comando lavoro rifiutato: ${(err as Error).message}` });
+    }
+  }
+
+  /** Giorno e anno del calendario dell'era (la partita comincia a `giornoInizio`). */
   calendar(): { anno: number; giorno: number } {
-    const giorni = Math.floor(this.tick / this.era.tickPerGiorno);
+    const giorni = Math.floor(this.tick / this.era.tickPerGiorno) + (this.era.giornoInizio ?? 0);
     const anniPassati = Math.floor(giorni / this.era.giorniPerAnno);
     let anno = this.era.annoInizio + anniPassati;
     if (this.era.annoInizio < 0 && anno >= 0) anno += 1; // non esiste l'anno 0
@@ -392,6 +447,12 @@ export class World {
 
   /** Impronta dell'intero stato: uguale se e solo se (salvo collisioni) lo stato è uguale. */
   stateHash(): string {
+    const w = this.worldHash();
+    return this.economia ? hex(fnv1a([new Uint32Array([parseInt(w, 16) >>> 0, this.economia.stateHash() >>> 0])])) : w;
+  }
+
+  /** Impronta del solo mondo fisico (terreno, acqua, opere): quella dei salvataggi fino alla versione 4. */
+  worldHash(): string {
     const can: number[] = [];
     for (const c of this.waterSim.canali) can.push(c.id, c.a[0], c.a[1], c.b[0], c.b[1], c.raggio, c.fondoA, c.fondoB, c.larghezza, c.pendenzaPerMille,
       c.chiavica ? (c.chiavica.aperta ? 2 : 1) : 0, c.chiavica?.cella ?? -1, c.chiavica?.codice ?? 0, c.chiavica?.uscita ?? -1);

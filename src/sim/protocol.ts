@@ -11,7 +11,20 @@ export type ToWorker =
   | { t: "fossato"; punti: [number, number][]; larghezzaCm: number; profonditaCm: number; fondoInizioCm?: number; fondoFineCm?: number }
   | { t: "speed"; x: number }
   | { t: "opera"; punti: [number, number][]; tipo: "argine" | "palizzata" | "muro" | "paratoia" | "diga" | "chiavica"; altezzaCm: number; cimaCm?: number; boccaCm?: number }
-  | { t: "paratoia"; x: number; y: number };
+  | { t: "paratoia"; x: number; y: number }
+  | { t: "lavoro"; op: import("../core/world").ComandoLavoro };
+
+/** Riassunto dell'economia per il pannello Persone (solo lettura: l'interfaccia non simula nulla). */
+export interface EconomiaInfo {
+  passo: number; giorniPasso: number;
+  popolazione: number; famiglie: number; adulti: number; occupati: number;
+  uomini: number; donne: number; anziani: number; bambini: number;
+  scorte: { farro: number; fave: number; legna: number }; granaio: { farro: number; fave: number; legna: number };
+  giorniDiCibo: number; // a questo ritmo di consumo
+  posti: { id: number; tipo: "campo" | "bosco"; coltura?: string; ettari: number; voluti: number; priorita: number; seminatoHa: number; raccoltoHa: number }[];
+  ultimo: null | { copertura: number; freddo: boolean; nati: number; morti: number; mortiFame: number; mortiFreddo: number;
+    seminatoHa: number; raccoltoKg: number; persoHa: number; legnaKg: number; sementeMancante: boolean };
+}
 
 export interface FullState {
   size: number; cellCm: number;
@@ -23,7 +36,8 @@ export type FromWorker =
   | { t: "patch"; x0: number; y0: number; w: number; h: number; height: Int32Array; water: Uint16Array; veg: Uint8Array; opera: Uint8Array }
   | { t: "water"; x0: number; y0: number; w: number; h: number; water: Uint16Array }
   | { t: "status"; tick: number; anno: number; giorno: number; stepMs: number; memBytes: number; paused: boolean;
-      acquaMs: number; acquaMax: number; zone: number; tratti: number; tevereCm: number; speed: number; foro: { ora: number; inizio: number }; acquaPersaM3: number }
+      acquaMs: number; acquaMax: number; zone: number; tratti: number; tevereCm: number; speed: number; foro: { ora: number; inizio: number }; acquaPersaM3: number;
+      economia: EconomiaInfo | null }
   | { t: "saved"; json: string; bytes: number }
   | { t: "hash"; hash: string; tick: number }
   | { t: "error"; msg: string }

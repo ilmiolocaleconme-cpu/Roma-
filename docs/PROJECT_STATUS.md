@@ -157,3 +157,12 @@ Versione 12 (stesso giorno): su indicazione del proprietario la botola sta sull'
 - Salvataggio: posti in toJSON/fromJSON e nell'impronta; i salvataggi del passo 1 si caricano ancora. Tutti i numeri [Ipotesi] in `data/economia/eta_regia.json` → `lavoro`.
 - Test: `tests/lavoro.test.ts` 8/8 (finestre a cavallo di capodanno, metà persone = metà lavoro, semina più lenta con meno persone, mietitura persa, fissate ed esperti prima, resa degli esperti, determinismo e salvataggio a metà, compatibilità). Suite 37/37.
 - RISOLTO (DECISO utente su scheda 2026-12-13: campi già seminati): `inizio.campiSeminati` = farro 40 ha, fave 20 ha seminati l'autunno prima [Ipotesi]; test "partenza": nessun morto di fame in 5 anni. Suite 38/38. Problema di partenza: la partita comincia il 21 aprile con campi vuoti e cibo per 150 giorni; la semina del farro comincia il 1° ottobre, quando la semente è già stata mangiata. Risultato in 5 anni: 228 → 34 abitanti. Con campi già seminati in autunno: popolazione stabile ~220.
+
+## Versione 20 / passo 3 economia (2026-12-13) — economia collegata al gioco
+- `World` contiene l'economia (`era.economia` = data/economia/eta_regia.json); un passo di economia ogni ~12 giorni del calendario (≈3 min reali a 1×).
+- Calendario: la partita comincia il 21 aprile 753 a.C. (`era.giornoInizio` 110, uguale a quello dell'economia, controllato). Prima cominciava il 1° gennaio: il Tevere e l'evaporazione ora partono da aprile.
+- Comandi `lavoro` (crea, lavoratori, priorità, fissa, chiudi) dentro la coda dei comandi: deterministici; un comando sbagliato va nel registro, non ferma il mondo.
+- Salvataggio versione 5 con `economia`; impronta = mondo + economia. I salvataggi v3-v4 si caricano: impronta controllata sul solo mondo, comunità iniziale portata al giorno del salvataggio.
+- Pagina: menu ☰ → Persone (`src/ui/persone.ts`): persone, scorte, giorni di cibo, ultima giornata, avvisi (fame, freddo, raccolto perso, semente), posti con ±5 persone, priorità, chiudi, nuovo posto. Data leggibile (es. "21 apr 753 a.C.").
+- Limite dichiarato: i campi non sono disegnati sulla mappa (solo ettari e persone).
+- Test: `tests/mondo_economia.test.ts` 4 nuovi; suite 42/42. Controllo nel browser: pannello funzionante, nessun errore della pagina.
