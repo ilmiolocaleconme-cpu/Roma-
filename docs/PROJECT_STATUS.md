@@ -148,3 +148,12 @@ Versione 12 (stesso giorno): su indicazione del proprietario la botola sta sull'
 - Acqua oltre 65,535 m per cella (unità: mm, Uint16): ora contata in persaMm e mostrata nelle misure ("⚠ persi N m³"), mai persa in silenzio.
 - Indicatore palude: ettari della zona allagata (≥5 cm, Tevere escluso) collegata a Giuturna entro 400 m, con il valore iniziale (15,8 ha), al posto della % del volume che superava 100.
 - Test 29/29 (nuovi: acqua oltre il tetto contata; l'evaporazione non sveglia i riquadri).
+
+## Passo 2 economia (2026-12-13) — posti di lavoro, non ancora collegati al gioco
+- `src/core/economy.ts`: posti `campo` (farro/fave, terra pubblica) e `bosco`; il giocatore sceglie ettari, persone volute, priorità, famiglie fissate (gestione diretta).
+- Ogni passo: posti per priorità; prima le famiglie fissate, poi le più esperte nel mestiere; si prende solo chi serve, così restano braccia per i posti dopo. Ogni adulto dà 0,75 giornate di lavoro al giorno (il resto è lavoro di casa).
+- Lavoro = persone × giorni utili nella finestra × 0,75 × efficienza (0,6 → 1,0 con l'esperienza). Semina prende la semente dal granaio; mietitura mette il raccolto nel granaio; quello non mietuto entro la fine della finestra va perso e il campo torna vuoto. Bosco senza fine per ora (alberi per zona = più avanti).
+- Esperienza: +2 per passo in proporzione alla parte della famiglia impiegata, −0,1 se non lavora in quel mestiere, 0..100.
+- Salvataggio: posti in toJSON/fromJSON e nell'impronta; i salvataggi del passo 1 si caricano ancora. Tutti i numeri [Ipotesi] in `data/economia/eta_regia.json` → `lavoro`.
+- Test: `tests/lavoro.test.ts` 8/8 (finestre a cavallo di capodanno, metà persone = metà lavoro, semina più lenta con meno persone, mietitura persa, fissate ed esperti prima, resa degli esperti, determinismo e salvataggio a metà, compatibilità). Suite 37/37.
+- RISOLTO (DECISO utente su scheda 2026-12-13: campi già seminati): `inizio.campiSeminati` = farro 40 ha, fave 20 ha seminati l'autunno prima [Ipotesi]; test "partenza": nessun morto di fame in 5 anni. Suite 38/38. Problema di partenza: la partita comincia il 21 aprile con campi vuoti e cibo per 150 giorni; la semina del farro comincia il 1° ottobre, quando la semente è già stata mangiata. Risultato in 5 anni: 228 → 34 abitanti. Con campi già seminati in autunno: popolazione stabile ~220.
