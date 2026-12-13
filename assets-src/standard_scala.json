@@ -1,27 +1,353 @@
 {
-  "progetto": "Roma",
-  "unita": "metri",
-  "blender_unita_per_metro": 1.0,
-  "assi": "Blender Z in alto, esportato in glTF con Y in alto; davanti = +X",
-  "origine": "centro della base, a quota 0",
-  "riferimenti_umani": {
-    "uomo_adulto_m": { "valore": 1.65, "affidabilita": "PROBABILE", "nota": "Media indicativa per maschi dell'Italia centrale nell'età del ferro; da verificare su studi antropologici prima di fissarla" },
-    "donna_adulta_m": { "valore": 1.53, "affidabilita": "PROBABILE", "nota": "Come sopra" }
+ "progetto": "Roma",
+ "unita": "metri",
+ "blender_unita_per_metro": 1.0,
+ "assi": "Blender Z in alto, esportato in glTF con Y in alto; davanti = +X",
+ "origine": "centro della base, a quota 0",
+ "riferimenti_umani": {
+  "uomo_adulto_m": {
+   "valore": 1.65,
+   "affidabilita": "PROBABILE",
+   "nota": "Media indicativa per maschi dell'Italia centrale nell'età del ferro; da verificare su studi antropologici prima di fissarla"
   },
-  "profili": {
-    "telefono": { "triangoli_LOD0_max": { "oggetto": 1200, "veicolo": 3000, "animale": 4000 }, "texture_px_max": 512, "glb_kb_max": 150 },
-    "pc": { "triangoli_LOD0_max": { "oggetto": 4000, "veicolo": 8000, "animale": 10000 }, "texture_px_max": 1024, "glb_kb_max": 400 }
-  },
-  "oggetti": {
-    "legno_duro_catasta": { "categoria": "oggetto", "lunghezza_m": [1.6, 2.6], "altezza_m": [0.4, 1.2], "affidabilita": "SCELTA_DI_GIOCO" },
-    "farro_sacco": { "categoria": "oggetto", "altezza_m": [0.5, 0.9], "affidabilita": "SCELTA_DI_GIOCO" },
-    "dolio": { "categoria": "oggetto", "altezza_m": [0.6, 1.2], "affidabilita": "PROBABILE", "nota": "Doli d'impasto arcaici: misure tipiche da verificare su reperti" },
-    "cesto": { "categoria": "oggetto", "altezza_m": [0.2, 0.5], "affidabilita": "SCELTA_DI_GIOCO" },
-    "macina_a_sella": { "categoria": "oggetto", "lunghezza_m": [0.4, 0.8], "altezza_m": [0.1, 0.35], "affidabilita": "PROBABILE" },
-    "lancia": { "categoria": "oggetto", "altezza_m": [1.8, 2.6], "affidabilita": "PROBABILE" },
-    "scudo_legno_cuoio": { "categoria": "oggetto", "altezza_m": [0.7, 1.0], "affidabilita": "IPOTESI", "nota": "Scudo rotondo da guerriero comune: diametro da verificare" },
-    "pecora": { "categoria": "animale", "altezza_m": [0.75, 1.05], "lunghezza_m": [0.9, 1.4], "affidabilita": "PROBABILE", "nota": "Altezza totale con la testa; pecore antiche più piccole delle moderne" },
-    "bue": { "categoria": "animale", "altezza_m": [1.3, 1.75], "lunghezza_m": [1.8, 2.5], "affidabilita": "PROBABILE", "nota": "Bovini dell'età del ferro italica più piccoli dei moderni (garrese ~1,1-1,3 m); altezza totale con le corna" },
-    "carro": { "categoria": "veicolo", "lunghezza_m": [2.5, 4.5], "altezza_m": [0.8, 1.3], "affidabilita": "IPOTESI" }
+  "donna_adulta_m": {
+   "valore": 1.53,
+   "affidabilita": "PROBABILE",
+   "nota": "Come sopra"
   }
+ },
+ "profili": {
+  "telefono": {
+   "triangoli_LOD0_max": {
+    "oggetto": 1200,
+    "veicolo": 3000,
+    "animale": 4000
+   },
+   "texture_px_max": 512,
+   "glb_kb_max": 150
+  },
+  "pc": {
+   "triangoli_LOD0_max": {
+    "oggetto": 4000,
+    "veicolo": 8000,
+    "animale": 10000
+   },
+   "texture_px_max": 1024,
+   "glb_kb_max": 400
+  }
+ },
+ "oggetti": {
+  "legno_duro_catasta": {
+   "categoria": "oggetto",
+   "lunghezza_m": [
+    1.6,
+    2.6
+   ],
+   "altezza_m": [
+    0.4,
+    1.2
+   ],
+   "affidabilita": "SCELTA_DI_GIOCO"
+  },
+  "farro_sacco": {
+   "categoria": "oggetto",
+   "altezza_m": [
+    0.5,
+    0.9
+   ],
+   "affidabilita": "SCELTA_DI_GIOCO"
+  },
+  "dolio": {
+   "categoria": "oggetto",
+   "altezza_m": [
+    0.6,
+    1.2
+   ],
+   "affidabilita": "PROBABILE",
+   "nota": "Doli d'impasto arcaici: misure tipiche da verificare su reperti"
+  },
+  "cesto": {
+   "categoria": "oggetto",
+   "altezza_m": [
+    0.2,
+    0.5
+   ],
+   "affidabilita": "SCELTA_DI_GIOCO"
+  },
+  "macina_a_sella": {
+   "categoria": "oggetto",
+   "lunghezza_m": [
+    0.4,
+    0.8
+   ],
+   "altezza_m": [
+    0.1,
+    0.35
+   ],
+   "affidabilita": "PROBABILE"
+  },
+  "lancia": {
+   "categoria": "oggetto",
+   "altezza_m": [
+    1.8,
+    2.6
+   ],
+   "affidabilita": "PROBABILE"
+  },
+  "scudo_legno_cuoio": {
+   "categoria": "oggetto",
+   "altezza_m": [
+    0.7,
+    1.0
+   ],
+   "affidabilita": "IPOTESI",
+   "nota": "Scudo rotondo da guerriero comune: diametro da verificare"
+  },
+  "pecora": {
+   "categoria": "animale",
+   "altezza_m": [
+    0.75,
+    1.05
+   ],
+   "lunghezza_m": [
+    0.9,
+    1.4
+   ],
+   "affidabilita": "PROBABILE",
+   "nota": "Altezza totale con la testa; pecore antiche più piccole delle moderne"
+  },
+  "bue": {
+   "categoria": "animale",
+   "altezza_m": [
+    1.3,
+    1.75
+   ],
+   "lunghezza_m": [
+    1.8,
+    2.5
+   ],
+   "affidabilita": "PROBABILE",
+   "nota": "Bovini dell'età del ferro italica più piccoli dei moderni (garrese ~1,1-1,3 m); altezza totale con le corna"
+  },
+  "carro": {
+   "categoria": "veicolo",
+   "lunghezza_m": [
+    2.5,
+    4.5
+   ],
+   "altezza_m": [
+    0.8,
+    1.3
+   ],
+   "affidabilita": "IPOTESI"
+  },
+  "capra": {
+   "categoria": "animale",
+   "altezza_m": [
+    0.8,
+    1.25
+   ],
+   "lunghezza_m": [
+    0.9,
+    1.4
+   ],
+   "affidabilita": "PROBABILE",
+   "nota": "Capre antiche di piccola taglia; altezza con le corna, lunghezza con la coda"
+  },
+  "maiale": {
+   "categoria": "animale",
+   "altezza_m": [
+    0.55,
+    0.9
+   ],
+   "lunghezza_m": [
+    0.9,
+    1.45
+   ],
+   "affidabilita": "IPOTESI",
+   "nota": "Maiale antico simile al cinghiale, più piccolo dei moderni; lunghezza con la coda"
+  },
+  "cane": {
+   "categoria": "animale",
+   "altezza_m": [
+    0.5,
+    0.85
+   ],
+   "lunghezza_m": [
+    0.6,
+    1.15
+   ],
+   "affidabilita": "IPOTESI",
+   "nota": "Cane da pastore e da guardia di taglia media; tipi molto vari"
+  },
+  "cervo": {
+   "categoria": "animale",
+   "altezza_m": [
+    1.6,
+    2.5
+   ],
+   "lunghezza_m": [
+    1.6,
+    2.4
+   ],
+   "affidabilita": "PROBABILE",
+   "nota": "Cervo maschio con palchi; altezza totale con i palchi"
+  },
+  "cinghiale": {
+   "categoria": "animale",
+   "altezza_m": [
+    0.75,
+    1.15
+   ],
+   "lunghezza_m": [
+    1.1,
+    1.9
+   ],
+   "affidabilita": "PROBABILE",
+   "nota": "Cinghiale maschio adulto; lunghezza con la coda"
+  },
+  "lupo": {
+   "categoria": "animale",
+   "altezza_m": [
+    0.75,
+    1.1
+   ],
+   "lunghezza_m": [
+    1.0,
+    1.7
+   ],
+   "affidabilita": "PROBABILE",
+   "nota": "Lupo appenninico, testa alta; lunghezza con la coda"
+  },
+  "cavallo": {
+   "categoria": "animale",
+   "altezza_m": [
+    1.55,
+    2.05
+   ],
+   "lunghezza_m": [
+    1.9,
+    2.7
+   ],
+   "affidabilita": "IPOTESI",
+   "nota": "Cavallo piccolo dell'età del ferro (garrese ~1,25-1,4 m); altezza con la testa, lunghezza con la coda"
+  },
+  "asino": {
+   "categoria": "animale",
+   "altezza_m": [
+    1.25,
+    1.75
+   ],
+   "lunghezza_m": [
+    1.4,
+    2.2
+   ],
+   "affidabilita": "IPOTESI",
+   "nota": "Asino da soma; altezza con le orecchie"
+  },
+  "capriolo": {
+   "categoria": "animale",
+   "altezza_m": [
+    0.85,
+    1.3
+   ],
+   "lunghezza_m": [
+    0.95,
+    1.4
+   ],
+   "affidabilita": "PROBABILE",
+   "nota": "Capriolo maschio con palchi corti"
+  },
+  "lepre": {
+   "categoria": "animale",
+   "altezza_m": [
+    0.3,
+    0.6
+   ],
+   "lunghezza_m": [
+    0.4,
+    0.75
+   ],
+   "affidabilita": "PROBABILE",
+   "nota": "Lepre europea; lo scheletro comune la fa camminare, non saltare"
+  },
+  "volpe": {
+   "categoria": "animale",
+   "altezza_m": [
+    0.4,
+    0.7
+   ],
+   "lunghezza_m": [
+    0.85,
+    1.35
+   ],
+   "affidabilita": "PROBABILE",
+   "nota": "Volpe rossa; lunghezza con la coda"
+  },
+  "orso": {
+   "categoria": "animale",
+   "altezza_m": [
+    0.95,
+    1.5
+   ],
+   "lunghezza_m": [
+    1.4,
+    2.3
+   ],
+   "affidabilita": "PROBABILE",
+   "nota": "Orso bruno appenninico su quattro zampe"
+  },
+  "gallina": {
+   "categoria": "animale",
+   "altezza_m": [
+    0.3,
+    0.5
+   ],
+   "lunghezza_m": [
+    0.3,
+    0.5
+   ],
+   "affidabilita": "PROBABILE",
+   "nota": "Gallina antica piccola; altezza alla cresta"
+  },
+  "gallo": {
+   "categoria": "animale",
+   "altezza_m": [
+    0.4,
+    0.65
+   ],
+   "lunghezza_m": [
+    0.4,
+    0.7
+   ],
+   "affidabilita": "PROBABILE",
+   "nota": "Gallo con penne della coda"
+  },
+  "oca": {
+   "categoria": "animale",
+   "altezza_m": [
+    0.55,
+    0.9
+   ],
+   "lunghezza_m": [
+    0.6,
+    0.95
+   ],
+   "affidabilita": "PROBABILE",
+   "nota": "Oca domestica (da oca selvatica grigia)"
+  },
+  "anatra": {
+   "categoria": "animale",
+   "altezza_m": [
+    0.25,
+    0.45
+   ],
+   "lunghezza_m": [
+    0.4,
+    0.65
+   ],
+   "affidabilita": "PROBABILE",
+   "nota": "Germano reale delle paludi"
+  }
+ }
 }

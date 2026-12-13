@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>Prova animali dell'età regia</title>
+<meta name="claude:search" content="Scena 3D di prova con gli animali di un gioco di strategia sulla Roma dell'età regia: pecore, capre, maiali, buoi, cani, cavalli, asini, cervi, caprioli, cinghiali, lepri, lupi, volpi, un orso, galline, un gallo, oche e anatre in recinti su un prato. Gli animali pascolano, stanno fermi, camminano e trottano con uno scheletro condiviso; si ruota la telecamera, si accendono ombre e luce serale e si misurano fps e livelli di dettaglio." />
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #2b2f2a; font-family: system-ui, sans-serif; color: #f2ead8; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  #hud { position: fixed; left: 8px; top: 8px; background: rgba(30,26,20,.72); padding: 6px 10px; border-radius: 8px; font-size: 13px; line-height: 1.5; max-width: 70vw; }
+  #bar, #lista { position: fixed; left: 8px; display: flex; gap: 6px; flex-wrap: wrap; }
+  #bar { bottom: 8px; } #lista { bottom: 60px; max-width: 96vw; }
+  button { background: rgba(40,34,26,.85); color: #f2ead8; border: 1px solid #8a7556; border-radius: 8px; padding: 0 12px; min-height: 44px; font-size: 14px; }
+  button.on { background: #8a5a2b; }
+  button:focus-visible { outline: 2px solid #fff; }
+  #nomi { position: fixed; inset: 0; pointer-events: none; }
+  #nomi span { position: absolute; transform: translate(-50%, -100%); background: rgba(30,26,20,.75); padding: 2px 8px; border-radius: 6px; font-size: 13px; white-space: nowrap; }
+  #wait { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 16px; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="nomi"></div>
+<div id="wait">Carico gli animali…</div>
+<div id="hud"><b>Animali dell'età regia · scheletro condiviso</b><br /><span id="fps">–</span><br /><span id="lod">–</span></div>
+<div id="lista"></div>
+<div id="bar">
+  <button id="bOmbre" class="on">Ombre</button>
+  <button id="bSera">Sera</button>
+  <button id="bLod">Colori dettaglio</button>
+  <button id="bNomi" class="on">Nomi</button>
+</div>
+<script type="module" src="./main.ts"></script>
+</body>
+</html>
