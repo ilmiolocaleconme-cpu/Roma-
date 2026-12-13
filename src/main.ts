@@ -63,8 +63,9 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
       const anno = m.anno < 0 ? `${-m.anno} a.C.` : `${m.anno} d.C.`;
       $("date").textContent = `g. ${m.giorno}, ${anno}${m.paused ? " ⏸" : ""}`;
       $("core").textContent = `${mb(coreMem)} · ${m.stepMs.toFixed(2)} ms/tick`;
-      $("acqua").textContent = `${m.acquaMs.toFixed(1)} ms/tick (max ${m.acquaMax.toFixed(0)}) · ${m.zone} zone · ${m.tratti} tratti`;
-      $("foro").textContent = `Palude del Foro: ${m.foro}%`;
+      $("acqua").textContent = `${m.acquaMs.toFixed(1)} ms/tick (max ${m.acquaMax.toFixed(0)}) · ${m.zone} zone · ${m.tratti} tratti`
+        + (m.acquaPersaM3 > 0 ? ` · ⚠ persi ${m.acquaPersaM3} m³ (celle piene oltre 65 m)` : "");
+      $("foro").textContent = `Palude del Foro: ${num(m.foro.ora)} ha allagati (all'inizio ${num(m.foro.inizio)})`;
       $("tevere").textContent = `${(m.tevereCm / 100).toFixed(2).replace(".", ",")} m${m.speed > 1 ? ` · tempo ×${m.speed}` : ""}`;
       break;
     }

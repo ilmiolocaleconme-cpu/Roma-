@@ -94,14 +94,26 @@ function flushWater() {
 }
 
 /** Acqua nella palude del Foro (quadrato di 160 m intorno alla fonte) rispetto al terreno di partenza, in %. */
-function foroPct(): number {
+/** Palude del Foro: ettari della zona allagata (almeno 5 cm d'acqua, Tevere escluso) collegata alla fonte di Giuturna,
+ *  entro 400 m dalla fonte. Si conta l'area, non il volume: il numero dice quanta terra è sott'acqua. */
+let foroInizio = -1;
+function paludeHa(W: Uint16Array): number {
   const w = world!, f = ACQUE.sorgenti[0];
   if (!f) return 0;
-  let now = 0, base = 0;
-  for (let y = f.y - 40; y <= f.y + 40; y++) for (let x = f.x - 40; x <= f.x + 40; x++) {
-    const i = y * w.size + x; now += w.water[i]; base += w.base.water[i];
+  const S = w.size, seen = new Uint8Array(S * S), q = [f.y * S + f.x];
+  seen[q[0]] = 1;
+  let n = 0;
+  while (q.length) {
+    const i = q.pop()!; n++;
+    const x = i % S, y = (i / S) | 0;
+    if (Math.abs(x - f.x) >= 200 || Math.abs(y - f.y) >= 200) continue;
+    for (const j of [i - 1, i + 1, i - S, i + S]) if (!seen[j] && W[j] >= 50 && !w.waterSim.river[j]) { seen[j] = 1; q.push(j); }
   }
-  return base ? Math.round((now * 100) / base) : 0;
+  return Math.round((n * (w.cellCm / 100) ** 2) / 100) / 100; // ettari, 2 decimali
+}
+function foroHa(): { ora: number; inizio: number } {
+  if (foroInizio < 0) foroInizio = paludeHa(world!.base.water);
+  return { ora: paludeHa(world!.water), inizio: foroInizio };
 }
 
 function loop() {
@@ -136,7 +148,7 @@ function loop() {
     const c = w.calendar();
     if (crowd) sendCrowdInfo();
     post({ t: "status", tick: w.tick, anno: c.anno, giorno: c.giorno, stepMs: stepMsAvg, memBytes: w.memoryBytes() * 2, paused,
-      acquaMs: waterMsAvg, acquaMax: waterMsMax, zone: w.waterSim.lastActive, tratti: w.waterSim.canali.length, tevereCm: w.waterSim.riverLevel, speed, foro: foroPct() });
+      acquaMs: waterMsAvg, acquaMax: waterMsMax, zone: w.waterSim.lastActive, tratti: w.waterSim.canali.length, tevereCm: w.waterSim.riverLevel, speed, foro: foroHa(), acquaPersaM3: Math.round((w.waterSim.persaMm * (w.cellCm / 100) ** 2) / 1000) });
     waterMsMax = 0;
   }
 }

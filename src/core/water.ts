@@ -47,6 +47,9 @@ export class WaterSim {
   /** di cui nei canali */
   lastCanalMs = 0;
   riverLevel = 0;
+  /** acqua tolta perché una cella superava il massimo che può contenere (65,535 m), in mm·cella.
+   *  Non deve succedere in gioco normale: è contata e mostrata, mai persa in silenzio. */
+  persaMm = 0;
 
   constructor(
     private size: number,
@@ -121,11 +124,16 @@ export class WaterSim {
     const m = this.monthOf(giorno);
     this.setRiverLevelFor(giorno);
     const ev = this.era.acqua.evaporazioneMmGiorno[m];
+    const S = this.size;
     if (ev > 0) {
       for (let i = 0; i < this.water.length; i++) {
         if (this.water[i] > 0 && !this.river[i]) {
-          this.water[i] = this.water[i] > ev ? this.water[i] - ev : 0;
-          this.markChanged(i);
+          // l'evaporazione abbassa tutto lo specchio d'acqua insieme: i dislivelli cambiano al massimo di pochi mm
+          // (velo che si asciuga), quindi non sveglia i riquadri (prima li svegliava tutti ogni giorno).
+          // Si segna solo per ridisegnare.
+          const prima = this.water[i];
+          this.water[i] = prima > ev ? prima - ev : 0;
+          this.changed[this.tileOf(i % S, (i / S) | 0)] = 1;
         }
       }
     }
@@ -213,7 +221,7 @@ export class WaterSim {
       if (d === 0) continue;
       D[i] = 0;
       let w = W[i] + d;
-      if (w < 0) w = 0; else if (w > 65535) w = 65535;
+      if (w < 0) w = 0; else if (w > 65535) { this.persaMm += w - 65535; w = 65535; }
       W[i] = w;
       this.markChanged(i);
     }
@@ -305,7 +313,11 @@ export class WaterSim {
     const per = Math.floor(q / cells.length), rest = q - per * cells.length;
     for (let k = 0; k < cells.length; k++) {
       const i = cells[k], add = per + (k < rest ? 1 : 0);
-      if (add) { W[i] = Math.min(65535, W[i] + add); this.markChanged(i); }
+      if (add) {
+        const w = W[i] + add;
+        if (w > 65535) this.persaMm += w - 65535;
+        W[i] = Math.min(65535, w); this.markChanged(i);
+      }
     }
     return q;
   }
