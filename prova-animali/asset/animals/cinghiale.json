@@ -1,0 +1,56 @@
+{
+ "id": "cinghiale",
+ "scheletro": "QUADRUPEDE_BASE",
+ "altezza_garrese_m": 0.82,
+ "clip": {
+  "fermo": {
+   "durata_s": 2
+  },
+  "pascolo": {
+   "durata_s": 2
+  },
+  "passo": {
+   "durata_s": 1,
+   "velocita_ms": 0.282
+  },
+  "trotto": {
+   "durata_s": 0.6666666666666666,
+   "velocita_ms": 0.6
+  }
+ },
+ "triangoli_lod": [
+  3200,
+  800,
+  190
+ ],
+ "qa": [
+  {
+   "controllo": "scala",
+   "esito": "PASS",
+   "motivo": "altezza 0.90 m, lunghezza 1.72 m; atteso [0.75, 1.15] e [1.1, 1.9] (PROBABILE)"
+  },
+  {
+   "controllo": "origine",
+   "esito": "PASS",
+   "motivo": "base a -0.001 m"
+  },
+  {
+   "controllo": "budget_telefono",
+   "esito": "PASS",
+   "motivo": "3200 triangoli, massimo 4000"
+  },
+  {
+   "controllo": "pelle",
+   "esito": "PASS",
+   "motivo": "vertici senza osso per livello: [0, 0, 0]"
+  },
+  {
+   "controllo": "clip",
+   "esito": "PASS",
+   "motivo": "fermo, pascolo, passo, trotto"
+  }
+ ],
+ "stato": "IN_REVISIONE",
+ "versione": "0.1.0",
+ "approvazione": null
+}
