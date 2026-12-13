@@ -1,4 +1,7 @@
-// Dati dell'era: nessuna regola scritta fissa nel codice. Nella fase 0 serve solo il calendario.
+// Dati dell'era: nessuna regola scritta fissa nel codice.
+import type { EconomiaDati } from "./economy";
+import economiaEtaRegia from "../../data/economia/eta_regia.json";
+
 export interface EraData {
   id: string;
   nome: string;
@@ -6,6 +9,10 @@ export interface EraData {
   tickPerSecondo: number;
   tickPerGiorno: number; // 1 anno = 1,5 ore reali => ~15 s per giorno
   giorniPerAnno: number;
+  /** giorno dell'anno (0 = 1 gennaio) in cui comincia la partita; deve coincidere con quello dell'economia */
+  giornoInizio: number;
+  /** economia dell'era (famiglie, scorte, lavoro); assente = mondo senza persone (alcuni test) */
+  economia?: EconomiaDati;
   acqua: {
     tickPerPasso: number; // durata di un passo di scorrimento in tick: un giro per tick (lavoro spalmato)
     sottopassi: number; // giri di livellamento per passo: più giri, acqua più veloce, più calcolo
@@ -22,6 +29,8 @@ export const ETA_REGIA: EraData = {
   tickPerSecondo: 10,
   tickPerGiorno: 148, // 54.000 tick per anno (1,5 h a 10 tick/s) / 365 giorni
   giorniPerAnno: 365,
+  giornoInizio: 110, // 21 aprile, Natale di Roma (data della tradizione)
+  economia: economiaEtaRegia as unknown as EconomiaDati,
   acqua: {
     tickPerPasso: 10,
     sottopassi: 8,

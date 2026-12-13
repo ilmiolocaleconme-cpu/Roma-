@@ -57,6 +57,16 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 #hatchhint{flex-basis:100%;font-size:12px;text-align:center;white-space:normal}
 #hatchok{background:#5c7a3a}
 #hatchbar:not([hidden]) ~ #foro{display:none}
+#persone{right:calc(max(8px,env(safe-area-inset-right)) + 112px);top:max(8px,env(safe-area-inset-top));width:min(420px,calc(100vw - 130px));max-height:calc(100vh - 140px);overflow:auto;padding:8px 10px;font-size:13px;z-index:5}
+#persone[hidden]{display:none}
+#persone .phead{display:flex;justify-content:space-between;align-items:center}
+#persone h3{font-size:13px;margin:10px 0 4px}
+#persone p{margin:4px 0}
+#persone .pposto{border-top:1px solid rgba(201,165,106,.3);padding:5px 0}
+#persone .prow{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-top:4px}
+#persone input{width:64px}
+#persone .pavv{color:#ffb38a;font-weight:700}
+#persone .pnota{font-size:11px;opacity:.8}
 #modes{flex-wrap:wrap;justify-content:center;max-width:98vw;width:max-content}
 @media (orientation:portrait){body #ditchprof{bottom:calc(max(8px,env(safe-area-inset-bottom)) + 250px)}}
 #ditchprof{left:50%;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 122px);transform:translateX(-50%);padding:6px 8px;width:min(540px,92vw)}
@@ -87,7 +97,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 <div id="loading">Carico il terreno del Palatino…<small id="loadinfo">0 kB</small></div>
 <canvas id="scene"></canvas>
 <div id="stats" class="panel" aria-live="off">
-  <div class="row"><span>fps · versione 19</span><b id="fps">–</b></div>
+  <div class="row"><span>fps · versione 20</span><b id="fps">–</b></div>
   <div class="row"><span>peggiore 5 s</span><span id="fpsmin">–</span></div>
   <div class="row"><span>fotogramma</span><span id="ms">–</span></div>
   <div class="row"><span>triangoli</span><span id="tris">–</span></div>
@@ -117,10 +127,15 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <button id="res">Risoluzione</button>
   <button id="hash">Impronta</button>
   <button id="crowdbtn">Soldati: nessuno</button>
+  <button id="personeBtn">Persone</button>
   <button id="foroBtn">Vai al Foro</button>
   <button id="speed" aria-pressed="false">Velocità 1×</button>
   <button id="contour" aria-pressed="false">Curve di livello</button>
   <button id="stathide" aria-pressed="false">Nascondi misure</button>
+</div>
+<div id="persone" class="panel" hidden role="dialog" aria-label="Persone">
+  <div class="phead"><b>Persone</b><button id="personeX" aria-label="Chiudi">✕</button></div>
+  <div id="personebody"></div>
 </div>
 <div id="modes" class="panel" role="group" aria-label="Modalità">
   <button data-mode="guarda" aria-pressed="true">Guarda</button>

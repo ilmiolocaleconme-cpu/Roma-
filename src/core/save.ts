@@ -4,10 +4,11 @@ import { Grid } from "./base";
 import { EraData } from "./era";
 import { fnv1a, hex } from "./hash";
 import { AcqueData } from "./water";
+import { Economia, EconomiaSalvata } from "./economy";
 import { Command, EventoRegistro, World } from "./world";
 
 export const FORMATO = "roma-salvataggio";
-export const VERSIONE = 4; // 4: opere (argini, muri, paratoie); 2: acqua in mm (fase 1); 3: passo d'acqua diviso in giri (versione 6 della pagina)
+export const VERSIONE = 5; // 5: economia (famiglie, scorte, posti di lavoro) e partenza al 21 aprile; 4: opere (argini, muri, paratoie); 2: acqua in mm (fase 1); 3: passo d'acqua diviso in giri (versione 6 della pagina)
 
 /** Sequenze di celle cambiate: [inizio, v1, v2, ...] con valori assoluti. */
 type Runs = number[][];
@@ -30,6 +31,8 @@ export interface SaveFile {
   /** strato delle opere rispetto a una griglia vuota, e stato delle paratoie (assenti prima della versione 4) */
   opere?: Runs;
   paratoie?: import("./works").Paratoia[];
+  /** famiglie, scorte e posti di lavoro (dalla versione 5) */
+  economia?: EconomiaSalvata;
   registro: EventoRegistro[];
   improntaStato: string;
 }
@@ -79,6 +82,7 @@ export function saveWorld(w: World, baseId: string): SaveFile {
     acquaGiro: w.waterSim.subList(),
     opere: diffRuns(new Uint8Array(w.opera.length), w.opera),
     paratoie: w.paratoie.map((g) => ({ ...g, celle: [...g.celle], orig: [...g.orig] })),
+    ...(w.economia ? { economia: w.economia.toJSON() } : {}),
     registro: w.registro.map((e) => ({ ...e })),
     improntaStato: w.stateHash(),
   };
@@ -120,8 +124,19 @@ export function loadWorld(raw: unknown, base: Grid, era: EraData, baseId: string
       throw new Error("Paratoia non valida nel salvataggio");
     w.paratoie.push({ id: g.id | 0, celle: [...g.celle], orig: [...g.orig], cima: g.cima | 0, aperta: !!g.aperta });
   }
+  if (w.economia && era.economia) {
+    if (s.economia) w.economia = Economia.fromJSON(era.economia, s.economia);
+    else {
+      // salvataggi fino alla versione 4: niente economia. Si riparte con la comunità iniziale, portata al giorno del salvataggio.
+      // Nota: dalla versione 5 la partita comincia il 21 aprile, quindi il calendario dei vecchi salvataggi si sposta di 110 giorni.
+      const e = Economia.nuova(era.economia, s.seme), P = era.economia.passiPerAnno, d = w.giorniPassati();
+      while (Math.floor(e.passo / P) * 365 + Math.floor((((e.passo % P) + 1) * 365) / P) <= d) e.step();
+      w.economia = e;
+    }
+  }
   w.afterLoad(s.acquaAttiva, s.acquaGiro);
-  const got = w.stateHash();
+  // fino alla versione 4 l'impronta copriva solo il mondo fisico
+  const got = s.versione < 5 ? w.worldHash() : w.stateHash();
   if (got !== s.improntaStato) throw new Error(`Salvataggio danneggiato: impronta ${got} invece di ${s.improntaStato}`);
   return w;
 }
