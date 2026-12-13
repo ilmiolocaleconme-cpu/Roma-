@@ -142,3 +142,9 @@ Versione 12 (stesso giorno): su indicazione del proprietario la botola sta sull'
 - Telaio della botola di terra sempre 0,5 m sopra il pelo dell'acqua intorno; guide alte con traversa; tavola alta quanto il telaio: chiusa a filo, aperta tutta sollevata nelle guide.
 - In modalità Botola un segnale sopra ogni botola (verde aperta, rosso chiusa), visibile anche attraverso l'acqua e il terreno.
 - Limite noto: il telaio si ridisegna solo quando cambia l'opera; se l'acqua sale molto dopo, può coprirlo (i segnali restano visibili).
+
+## Versione 19 (2026-12-13) — correzioni acqua dalla revisione del thread grafica
+- Causa vera dei ~100 riquadri attivi: l'evaporazione giornaliera svegliava ogni riquadro bagnato (109). Ora segna solo il ridisegno. Misurato: dopo l'evaporazione 10-17 riquadri attivi invece di 109. Dopo un cambio mensile del Tevere 32-35 riquadri tornano a ~10 in circa 10 giorni (assestamento reale). Il fondo di ~9 è la fonte di Giuturna, che versa a ogni passo. Il contatore di quiete non serve.
+- Acqua oltre 65,535 m per cella (unità: mm, Uint16): ora contata in persaMm e mostrata nelle misure ("⚠ persi N m³"), mai persa in silenzio.
+- Indicatore palude: ettari della zona allagata (≥5 cm, Tevere escluso) collegata a Giuturna entro 400 m, con il valore iniziale (15,8 ha), al posto della % del volume che superava 100.
+- Test 29/29 (nuovi: acqua oltre il tetto contata; l'evaporazione non sveglia i riquadri).

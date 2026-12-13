@@ -23,7 +23,7 @@ export type FromWorker =
   | { t: "patch"; x0: number; y0: number; w: number; h: number; height: Int32Array; water: Uint16Array; veg: Uint8Array; opera: Uint8Array }
   | { t: "water"; x0: number; y0: number; w: number; h: number; water: Uint16Array }
   | { t: "status"; tick: number; anno: number; giorno: number; stepMs: number; memBytes: number; paused: boolean;
-      acquaMs: number; acquaMax: number; zone: number; tratti: number; tevereCm: number; speed: number; foro: number }
+      acquaMs: number; acquaMax: number; zone: number; tratti: number; tevereCm: number; speed: number; foro: { ora: number; inizio: number }; acquaPersaM3: number }
   | { t: "saved"; json: string; bytes: number }
   | { t: "hash"; hash: string; tick: number }
   | { t: "error"; msg: string }

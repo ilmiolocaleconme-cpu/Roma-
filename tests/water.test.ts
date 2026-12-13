@@ -211,3 +211,34 @@ describe("fase 1: chiavica (bocca con botola)", () => {
     expect(re.stateHash()).toBe(aperta.stateHash());
   }, 120_000);
 });
+
+describe("acqua: niente perdite silenziose", () => {
+  it("l'acqua oltre il massimo di una cella viene contata, non sparisce in silenzio", () => {
+    const w = new World(grid, ETA_REGIA, 21, acque);
+    const S = w.size, x = F.x + 60, y = F.y + 60, i = y * S + x;
+    // pozzo stretto e profondo pieno fino al tetto, con un vicino ancora più pieno che gli versa dentro
+    // recinto altissimo intorno alle due celle, così l'acqua può andare solo dall'una all'altra
+    const h0 = w.height[i];
+    for (let yy = y - 1; yy <= y + 1; yy++) for (let xx = x - 1; xx <= x + 2; xx++) { w.height[yy * S + xx] = h0 + 100000; w.water[yy * S + xx] = 0; }
+    w.height[i] = h0; w.height[i + 1] = h0 + 50;
+    w.water[i] = 65530; w.water[i + 1] = 65535;
+    w.waterSim.wakeRect(x - 1, y - 1, x + 2, y + 1);
+    for (let k = 0; k < 20; k++) w.step();
+    expect(w.waterSim.persaMm).toBeGreaterThan(0);
+  });
+
+  it("l'evaporazione non sveglia i riquadri dell'acqua ferma", () => {
+    const era = { ...ETA_REGIA, acqua: { ...ETA_REGIA.acqua, evaporazioneMmGiorno: ETA_REGIA.acqua.evaporazioneMmGiorno.map(() => 3) } };
+    const w = new World(grid, era, 22, acque);
+    while (w.tick < 20 * DAY - 40) w.step(); // si calma; stesso mese del Tevere
+    const prima: number[] = [], dopo: number[] = [];
+    for (let k = 0; k < 40; k++) { w.step(); if (w.tick % 10 === 1) prima.push(w.waterSim.lastActive); }
+    expect(w.tick % DAY).toBe(0); // il prossimo passo è un giorno nuovo: evapora
+    for (let k = 0; k < 40; k++) { w.step(); if (w.tick % 10 === 1) dopo.push(w.waterSim.lastActive); }
+    // prima l'evaporazione svegliava ogni riquadro bagnato: ora ne restano svegli quasi solo quelli che già si muovevano
+    const bagnati = new Set<number>();
+    for (let i = 0; i < w.water.length; i++) if (w.water[i] > 0) bagnati.add(w.waterSim.tileOf(i % w.size, (i / w.size) | 0));
+    console.log("riquadri attivi prima", prima, "dopo", dopo, "riquadri bagnati", bagnati.size);
+    expect(Math.max(...dopo)).toBeLessThan(bagnati.size / 5);
+  }, 120_000);
+});
