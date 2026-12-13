@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>Prova grafica: 10 oggetti dell'età regia</title>
+<meta name="claude:search" content="Scena 3D di prova con dieci oggetti di un villaggio dell'età regia romana: catasta di legna, sacchi di farro, doli, cesti, macina, lancia, scudo, pecore, bue e carro in un cortile di terra battuta. Si ruota la telecamera e si accendono o spengono ombre, occlusione e luce serale, misurando fps e triangoli." />
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #2b2f2a; font-family: system-ui, sans-serif; color: #f2ead8; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  #hud { position: fixed; left: 8px; top: 8px; background: rgba(30,26,20,.72); padding: 6px 10px; border-radius: 8px; font-size: 12px; line-height: 1.5; }
+  #bar { position: fixed; left: 8px; bottom: 8px; display: flex; gap: 6px; flex-wrap: wrap; }
+  button { background: rgba(40,34,26,.85); color: #f2ead8; border: 1px solid #8a7556; border-radius: 8px; padding: 8px 10px; font-size: 13px; }
+  button.on { background: #8a5a2b; }
+  #icone { position: fixed; right: 8px; top: 8px; bottom: 60px; width: 196px; overflow-y: auto; background: rgba(30,26,20,.85); border-radius: 8px; padding: 6px; display: none; }
+  #icone .it { display: flex; align-items: center; gap: 6px; font-size: 12px; margin: 2px 0; }
+  #icone img { width: 64px; height: 64px; background: radial-gradient(#5a5140, #2e2a22); border-radius: 6px; border: 1px solid #6b5a40; }
+  #wait { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 16px; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="wait">Carico gli oggetti…</div>
+<div id="hud"><b>Prova grafica · 10 oggetti</b><br /><span id="fps">–</span><br /><span id="gpu">–</span><br /><span id="lod">–</span></div>
+<div id="icone"></div>
+<div id="bar">
+  <button id="bOmbre" class="on">Ombre</button>
+  <button id="bAO" class="on">Occlusione</button>
+  <button id="bSera">Sera</button>
+  <button id="bLod">Colori LOD</button>
+  <button id="bIcone">Icone</button>
+  <button id="bRes">Risoluzione</button>
+</div>
+<script type="module" src="./main.ts"></script>
+</body>
+</html>

@@ -3,6 +3,8 @@
 import * as THREE from "three";
 import { AgentsRenderer } from "./render/agents";
 import { OrbitCam } from "./render/camera";
+import { Erba } from "./render/erba";
+import { Scena } from "./render/scena";
 import { TerrainRenderer } from "./render/terrain";
 import { WorksRenderer } from "./render/works";
 import { creaPannelloPersone } from "./ui/persone";
@@ -24,14 +26,9 @@ const RES = [1, 1.5, 2].filter((r) => r <= Math.max(1, dpr));
 let resIdx = Math.min(1, RES.length - 1);
 renderer.setPixelRatio(RES[resIdx]);
 const scene = new THREE.Scene();
-const sky = new THREE.Color(0x9fb3bf);
-scene.background = sky;
-scene.fog = new THREE.Fog(sky, 1200, 4200);
 const camera = new THREE.PerspectiveCamera(50, 1, 2, 6000);
-scene.add(new THREE.HemisphereLight(0xdfe8f0, 0x4a3c2a, 0.75));
-const sun = new THREE.DirectionalLight(0xfff2dc, 2.3);
-sun.position.set(-600, 900, 400);
-scene.add(sun);
+const scena = new Scena(renderer, scene, camera); // cielo, luce, ombre, nebbia (src/render/scena.ts)
+let erba: Erba | null = null; // erba e canne lette dallo strato vegetazione (src/render/erba.ts)
 
 function resize() {
   renderer.setSize(window.innerWidth, window.innerHeight, false);
@@ -120,6 +117,8 @@ function start(s: FullState) {
   gridSize = s.size;
   terrain = new TerrainRenderer(s);
   scene.add(terrain.group);
+  erba = new Erba(terrain);
+  scene.add(erba.mesh);
   works = new WorksRenderer(s, (x, y) => terrain!.toScene(x, y), terrain.cellMeters);
   scene.add(works.group);
   const half = (s.size * s.cellCm) / 200;
@@ -129,7 +128,7 @@ function start(s: FullState) {
   orbit.dist = 1100;
   $("loading").style.display = "none";
   // solo per i controlli automatici: pagina aperta con #debug
-  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, get works() { return works; } };
+  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, get works() { return works; } };
   requestAnimationFrame(frame);
 }
 
@@ -185,6 +184,9 @@ function frame(now: number) {
   if (heldRot) orbit.rotate(heldRot[0], heldRot[1]);
   orbit.apply();
   terrain.update(camera.position);
+  terrain.animate(now / 1000);
+  scena.update(orbit.target, orbit.dist);
+  erba?.update(orbit.target, orbit.dist, now / 1000);
   works?.update();
   agents?.update(now);
   renderer.render(scene, camera);
@@ -698,6 +700,12 @@ $("ditchnext").addEventListener("click", () => {
   ditch = [lastDug.end]; bedA = lastDug.bedCm; bedB = null; appendNext = true;
   $("ditchnext").hidden = true;
   toast("Trascina dalla fine del fossato: il nuovo tratto parte alla stessa quota del fondo", 4000);
+});
+// grafica: interruttori per misurare quanto costano sul telefono
+$("ombre").addEventListener("click", () => { scena.ombre = !scena.ombre; $("ombre").setAttribute("aria-pressed", String(scena.ombre)); });
+$("erbaBtn").addEventListener("click", () => {
+  if (!erba) return;
+  erba.attiva = !erba.attiva; $("erbaBtn").setAttribute("aria-pressed", String(erba.attiva));
 });
 $("contour").addEventListener("click", () => {
   if (!terrain) return;

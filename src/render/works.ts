@@ -63,8 +63,8 @@ export class WorksRenderer {
   constructor(private s: FullState, private toScene: (gx: number, gy: number) => [number, number], private cellM: number) {
     const wood = woodTexture(), stone = stoneTexture();
     const mk = (geo: THREE.BufferGeometry, color: number, n: number, map?: THREE.Texture) => {
-      const m = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color, map: map ?? null }), n);
-      m.count = 0; m.frustumCulled = false;
+      const m = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color, map: map ?? null, roughness: 0.9, metalness: 0 }), n);
+      m.count = 0; m.frustumCulled = false; m.castShadow = m.receiveShadow = true;
       this.group.add(m);
       return m;
     };
@@ -83,10 +83,10 @@ export class WorksRenderer {
     }
     rock.computeVertexNormals(); rock.translate(0, 0.5, 0);
     this.meshes = {
-      palo: mk(post, 0xffffff, 18000, wood), punta: mk(tip, 0xd9c2a0, 18000, wood), traversa: mk(rail, 0xc8a880, 12000, wood),
-      pietra: mk(rock, 0xffffff, 16000, stone), paratoia: mk(box, 0x9a7b5a, 2000, wood), telaio: mk(post, 0x7a5a3a, 4000, wood),
+      palo: mk(post, 0xb8a898, 18000, wood), punta: mk(tip, 0xd9c2a0, 18000, wood), traversa: mk(rail, 0xc8a880, 12000, wood),
+      pietra: mk(rock, 0xa8a196, 16000, stone), paratoia: mk(box, 0x9a7b5a, 2000, wood), telaio: mk(post, 0x7a5a3a, 4000, wood),
       segnale: (() => {
-        const m = new THREE.InstancedMesh(new THREE.SphereGeometry(0.9, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true, opacity: 0.9 }), 500);
+        const m = new THREE.InstancedMesh(new THREE.SphereGeometry(0.9, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true, opacity: 0.9, toneMapped: false, fog: false }), 500);
         m.count = 0; m.frustumCulled = false; m.renderOrder = 5; this.group.add(m); return m;
       })(),
     };
