@@ -1,0 +1,90 @@
+// Luce e aria della scena: cielo fisico, luce ambiente presa dal cielo, sole con ombre che segue
+// il punto osservato, nebbia del colore dell'orizzonte, tone mapping. Nessuna regola di gioco qui.
+import * as THREE from "three";
+import { Sky } from "three/examples/jsm/objects/Sky.js";
+
+/** telefono o tablet: schermo piccolo o puntatore a dito */
+export const telefono = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || Math.min(screen.width, screen.height) < 820;
+
+export class Scena {
+  readonly sun: THREE.DirectionalLight;
+  private hemi: THREE.HemisphereLight;
+  private sky: Sky;
+  private pmrem: THREE.PMREMGenerator;
+  private env: THREE.WebGLRenderTarget | null = null;
+  private sunDir = new THREE.Vector3();
+  private _ombre = true;
+
+  constructor(renderer: THREE.WebGLRenderer, private scene: THREE.Scene, private camera: THREE.PerspectiveCamera) {
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 0.75;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    this.sky = new Sky();
+    this.sky.scale.setScalar(4000); // la scatola segue la telecamera e resta dentro il piano lontano (6000 m)
+    this.sky.frustumCulled = false;
+    const u = this.sky.material.uniforms;
+    u.turbidity.value = 3; u.rayleigh.value = 2; u.mieCoefficient.value = 0.004; u.mieDirectionalG.value = 0.8;
+    scene.add(this.sky);
+
+    this.hemi = new THREE.HemisphereLight(0xdfe8f0, 0x4a3c2a, 0.35); // per i materiali che non leggono la luce del cielo
+    scene.add(this.hemi);
+    this.sun = new THREE.DirectionalLight(0xfff0d6, 2.6);
+    this.sun.castShadow = true;
+    const sz = telefono ? 1024 : 2048;
+    this.sun.shadow.mapSize.set(sz, sz);
+    this.sun.shadow.bias = -0.0004;
+    this.sun.shadow.normalBias = 0.6;
+    scene.add(this.sun, this.sun.target);
+
+    scene.fog = new THREE.Fog(0xb4c3cc, 1800, 6000);
+    this.pmrem = new THREE.PMREMGenerator(renderer);
+    this.setSole(38, 215);
+  }
+
+  /** altezza del sole sull'orizzonte e direzione (gradi, 0 = nord, in senso orario) */
+  setSole(elev: number, azim: number) {
+    const phi = THREE.MathUtils.degToRad(90 - elev), theta = THREE.MathUtils.degToRad(azim);
+    // nord = -z nella scena, est = +x
+    this.sunDir.setFromSphericalCoords(1, phi, Math.PI - theta);
+    this.sky.material.uniforms.sunPosition.value.copy(this.sunDir);
+    const low = Math.max(0, 1 - elev / 40);
+    this.sun.color.setRGB(1, 0.94 - 0.2 * low, 0.84 - 0.35 * low);
+    // luce ambiente = il cielo stesso, calcolato una volta (non a ogni fotogramma)
+    const solo = new THREE.Scene();
+    const s2 = new Sky(); s2.scale.setScalar(1000);
+    for (const k of Object.keys(this.sky.material.uniforms)) s2.material.uniforms[k].value = this.sky.material.uniforms[k].value;
+    solo.add(s2);
+    this.env?.dispose();
+    this.env = this.pmrem.fromScene(solo, 0, 0.1, 2000);
+    this.scene.environment = this.env.texture;
+    this.scene.environmentIntensity = 0.6;
+    s2.geometry.dispose(); s2.material.dispose();
+  }
+
+  get ombre() { return this._ombre; }
+  set ombre(v: boolean) {
+    this._ombre = v;
+    this.sun.castShadow = v; // senza ombre la luce resta; i materiali si ricompilano da soli
+  }
+
+  /** da chiamare a ogni fotogramma: il cielo segue la telecamera, le ombre coprono ciò che si guarda */
+  update(target: THREE.Vector3, dist: number) {
+    this.sky.position.copy(this.camera.position);
+    // riquadro delle ombre proporzionato alla distanza: dettaglio fine da vicino, colline intere da lontano
+    const half = THREE.MathUtils.clamp(dist * 0.9, 40, 1100);
+    const c = this.sun.shadow.camera;
+    if (c.right !== half) {
+      c.left = -half; c.right = half; c.top = half; c.bottom = -half;
+      c.near = 1; c.far = half * 2 + 1500;
+      c.updateProjectionMatrix();
+      this.sun.shadow.normalBias = 0.3 + half / 400;
+    }
+    // il centro scatta a passi di un texel: le ombre non tremolano quando si sposta la vista
+    const texel = (2 * half) / this.sun.shadow.mapSize.x;
+    const tx = Math.round(target.x / texel) * texel, tz = Math.round(target.z / texel) * texel;
+    this.sun.target.position.set(tx, target.y, tz);
+    this.sun.position.set(tx, target.y, tz).addScaledVector(this.sunDir, half + 700);
+  }
+}

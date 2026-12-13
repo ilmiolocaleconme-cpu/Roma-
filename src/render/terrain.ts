@@ -3,6 +3,7 @@
 // Legge una copia della griglia; non contiene regole di simulazione.
 import * as THREE from "three";
 import type { FullState } from "../sim/protocol";
+import { onde, suolo } from "./texture";
 
 export const CHUNK = 100;
 const LOD_STEPS = [1, 2, 4, 10, 20];
@@ -18,10 +19,10 @@ const SOIL_RGB: [number, number, number][] = [
 ];
 const VEG_RGB: ([number, number, number] | null)[] = [
   null,
-  [0.47, 0.58, 0.3], // prato
-  [0.36, 0.47, 0.25], // macchia
-  [0.24, 0.36, 0.18], // bosco
-  [0.5, 0.55, 0.32], // canneto
+  [0.52, 0.55, 0.31], // prato (erba mediterranea, non da giardino)
+  [0.38, 0.43, 0.26], // macchia
+  [0.25, 0.33, 0.19], // bosco
+  [0.56, 0.56, 0.36], // canneto
 ];
 
 interface Chunk {
@@ -37,8 +38,8 @@ export class TerrainRenderer {
   private chunks: Chunk[] = [];
   private n: number; // blocchi per lato
   private indexCache = new Map<number, THREE.BufferAttribute>();
-  private mat: THREE.MeshLambertMaterial;
-  private waterMat: THREE.MeshLambertMaterial;
+  private mat: THREE.MeshStandardMaterial;
+  private waterMat: THREE.MeshStandardMaterial;
   private cellM: number;
   private half: number;
   geometryBytes = 0;
@@ -48,11 +49,21 @@ export class TerrainRenderer {
     this.cellM = s.cellCm / 100;
     this.half = (s.size * this.cellM) / 2;
     this.n = Math.ceil(s.size / CHUNK);
-    this.mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    // colori dalla griglia (suolo, vegetazione, opere) moltiplicati per una grana di dettaglio ripetuta ogni 6 m
+    const det = suolo();
+    this.mat = new THREE.MeshStandardMaterial({ vertexColors: true, map: det.map, normalMap: det.normal, normalScale: new THREE.Vector2(0.45, 0.45), roughness: 0.95, metalness: 0 });
     // curve di livello: una linea ogni metro, più marcata ogni 5 m (si accendono e spengono)
     const contour = this.contour;
     this.mat.onBeforeCompile = (sh) => {
       sh.uniforms.uContour = contour;
+      // la grana si legge a due scale (6 m e ~35 m) per non far vedere la ripetizione
+      // e svanisce con la distanza (oltre ~200 m conta solo il colore della griglia)
+      sh.fragmentShader = sh.fragmentShader.replace("#include <map_fragment>", `
+float gFade = smoothstep(60.0, 220.0, length(vViewPosition));
+vec4 gA = texture2D(map, vMapUv);
+vec4 gB = texture2D(map, vMapUv * 0.171 + vec2(0.37, 0.61));
+diffuseColor.rgb *= mix(gA.rgb * (0.72 + 0.4 * gB.r), vec3(0.8), gFade);`).replace("#include <normal_fragment_maps>",
+        THREE.ShaderChunk.normal_fragment_maps.replace("mapN.xy *= normalScale;", "mapN.xy *= normalScale * (1.0 - gFade);"));
       sh.vertexShader = sh.vertexShader
         .replace("#include <common>", "#include <common>\nvarying float vQuota;")
         .replace("#include <begin_vertex>", "#include <begin_vertex>\nvQuota = (modelMatrix * vec4(transformed, 1.0)).y;");
@@ -67,12 +78,16 @@ if (uContour > 0.5) {
   gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.12, 0.08, 0.04), line * (0.3 + 0.45 * major));
 }`);
     };
-    this.waterMat = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.82, depthWrite: false });
+    // acqua: superficie liscia che riflette il cielo, increspature che scorrono; il colore dice la profondità reale
+    const wn = onde();
+    this.waterMat = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.86, depthWrite: false, roughness: 0.08, metalness: 0, normalMap: wn, normalScale: new THREE.Vector2(0.28, 0.28), envMapIntensity: 1.1 });
     for (let cy = 0; cy < this.n; cy++)
       for (let cx = 0; cx < this.n; cx++) {
         const mesh = new THREE.Mesh(undefined, this.mat);
         const waterMesh = new THREE.Mesh(undefined, this.waterMat);
         waterMesh.renderOrder = 1;
+        mesh.castShadow = mesh.receiveShadow = true;
+        waterMesh.receiveShadow = true;
         mesh.matrixAutoUpdate = waterMesh.matrixAutoUpdate = false;
         mesh.visible = waterMesh.visible = false;
         mesh.userData.chunk = waterMesh.userData.chunk = this.chunks.length;
@@ -157,6 +172,11 @@ if (uContour > 0.5) {
     return this.s.height[gy * S + gx] / 100;
   }
 
+  /** muove le increspature dell'acqua (solo aspetto; il livello viene dalla simulazione) */
+  animate(tSec: number) {
+    this.waterMat.normalMap!.offset.set(tSec * 0.012, tSec * 0.007);
+  }
+
   /** Sceglie il dettaglio di ogni blocco secondo la distanza; costruisce al massimo `budget` geometrie per fotogramma. */
   update(cam: THREE.Vector3, budget = 3) {
     for (const c of this.chunks) {
@@ -197,7 +217,7 @@ if (uContour > 0.5) {
     const S = this.s.size, H = this.s.height, W = this.s.water, So = this.s.soil, V = this.s.veg;
     const g = CHUNK / step + 1;
     const vcount = g * g + 4 * g;
-    const pos = new Float32Array(vcount * 3), nor = new Float32Array(vcount * 3), col = new Float32Array(vcount * 3);
+    const pos = new Float32Array(vcount * 3), nor = new Float32Array(vcount * 3), col = new Float32Array(vcount * 3), uv = new Float32Array(vcount * 2);
     const gx0 = c.cx * CHUNK, gy0 = c.cy * CHUNK;
     const cl = (v: number) => (v < 0 ? 0 : v > S - 1 ? S - 1 : v);
     const hAt = (x: number, y: number) => H[cl(y) * S + cl(x)] / 100;
@@ -209,6 +229,7 @@ if (uContour > 0.5) {
         const [x, z] = this.toScene(gx0 + i * step, gy0 + j * step);
         const y = H[idx] / 100;
         pos[k * 3] = x; pos[k * 3 + 1] = y; pos[k * 3 + 2] = z;
+        uv[k * 2] = x / 9; uv[k * 2 + 1] = z / 9;
         const s = Math.max(1, step);
         const dx = (hAt(gx + s, gy) - hAt(gx - s, gy)) / (2 * s * this.cellM);
         const dzN = (hAt(gx, gy + s) - hAt(gx, gy - s)) / (2 * s * this.cellM); // verso nord = -z
@@ -216,7 +237,7 @@ if (uContour > 0.5) {
         nor[k * 3] = nx / l; nor[k * 3 + 1] = ny / l; nor[k * 3 + 2] = nz / l;
         let [r, gg, b] = SOIL_RGB[So[idx]] ?? SOIL_RGB[0];
         const v = VEG_RGB[V[idx]];
-        if (v) { r = r * 0.25 + v[0] * 0.75; gg = gg * 0.25 + v[1] * 0.75; b = b * 0.25 + v[2] * 0.75; }
+        if (v) { r = r * 0.3 + v[0] * 0.7; gg = gg * 0.3 + v[1] * 0.7; b = b * 0.3 + v[2] * 0.7; }
         if (W[idx] >= 50) { r *= 0.7; gg *= 0.75; b *= 0.7; }
         const op = this.s.opera[idx];
         if (op === 1) { r = 0.62; gg = 0.5; b = 0.33; } // argine: terra battuta
@@ -226,7 +247,8 @@ if (uContour > 0.5) {
         else if (op === 15) { r = 0.33; gg = 0.27; b = 0.2; } // canaletto: fondo scavato, terra bagnata
         else if (op === 13 || op === 14) { r = 0.62; gg = 0.5; b = 0.33; } // uscita della bocca: terra dell'argine
         const t = Math.min(1, Math.max(0, (y - 10) / 60)) * 0.12; // le alture un po' più chiare
-        col[k * 3] = r + t; col[k * 3 + 1] = gg + t; col[k * 3 + 2] = b + t * 0.7;
+        // i colori sono scritti in sRGB: il materiale li vuole lineari
+        col[k * 3] = lin(r + t); col[k * 3 + 1] = lin(gg + t); col[k * 3 + 2] = lin(b + t * 0.7);
       }
     // bordi abbassati: copia dei vertici di contorno SKIRT_M metri più in basso
     const border: number[] = [];
@@ -237,12 +259,14 @@ if (uContour > 0.5) {
     for (const src of border) {
       pos[k * 3] = pos[src * 3]; pos[k * 3 + 1] = pos[src * 3 + 1] - SKIRT_M; pos[k * 3 + 2] = pos[src * 3 + 2];
       nor.set(nor.subarray(src * 3, src * 3 + 3), k * 3); col.set(col.subarray(src * 3, src * 3 + 3), k * 3);
+      uv.set(uv.subarray(src * 2, src * 2 + 2), k * 2);
       k++;
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(pos.subarray(0, k * 3), 3));
     geo.setAttribute("normal", new THREE.BufferAttribute(nor.subarray(0, k * 3), 3));
     geo.setAttribute("color", new THREE.BufferAttribute(col.subarray(0, k * 3), 3));
+    geo.setAttribute("uv", new THREE.BufferAttribute(uv.subarray(0, k * 2), 2));
     geo.setIndex(this.indexFor(g, border.length));
     this.setBounds(geo, c);
     this.geometryBytes += bytesOf(geo);
@@ -278,8 +302,8 @@ if (uContour > 0.5) {
   private buildWater(c: Chunk, step: number): THREE.BufferGeometry {
     const S = this.s.size, H = this.s.height, W = this.s.water;
     const g = CHUNK / step + 1;
-    const pos = new Float32Array(g * g * 3), nor = new Float32Array(g * g * 3), col = new Float32Array(g * g * 3);
-    const wet = new Uint8Array(g * g);
+    const pos = new Float32Array(g * g * 3), nor = new Float32Array(g * g * 3), col = new Float32Array(g * g * 3), uv = new Float32Array(g * g * 2);
+    const wet = new Uint8Array(g * g), lvl = new Float32Array(g * g), gnd = new Float32Array(g * g);
     const gx0 = c.cx * CHUNK, gy0 = c.cy * CHUNK;
     const cl = (v: number) => (v < 0 ? 0 : v > S - 1 ? S - 1 : v);
     for (let j = 0, k = 0; j < g; j++)
@@ -288,21 +312,44 @@ if (uContour > 0.5) {
         const w = W[idx];
         const [x, z] = this.toScene(gx0 + i * step, gy0 + j * step);
         wet[k] = w >= 50 ? 1 : 0; // acqua in mm
-        pos[k * 3] = x; pos[k * 3 + 1] = w >= 50 ? H[idx] / 100 + w / 1000 : H[idx] / 100 - 0.6; pos[k * 3 + 2] = z;
+        gnd[k] = H[idx] / 100;
+        lvl[k] = gnd[k] + w / 1000; // pelo dell'acqua reale della simulazione
+        pos[k * 3] = x; pos[k * 3 + 2] = z;
+        uv[k * 2] = x / 24; uv[k * 2 + 1] = z / 24;
         nor[k * 3 + 1] = 1;
-        const deep = Math.min(1, w / 1500);
-        col[k * 3] = 0.36 - 0.18 * deep; col[k * 3 + 1] = 0.45 - 0.08 * deep; col[k * 3 + 2] = 0.38 + 0.2 * deep;
+        const deep = Math.min(1, w / 2500); // colori in spazio lineare: acqua torbida di fiume, più scura dove è profonda
+        col[k * 3] = 0.07 - 0.05 * deep; col[k * 3 + 1] = 0.11 - 0.06 * deep; col[k * 3 + 2] = 0.09 - 0.03 * deep;
       }
+    // Riva: i vertici asciutti fino a due passi dall'acqua prendono il pelo dei vicini bagnati, ma restano
+    // sotto il loro terreno. La superficie taglia così la sponda alla quota reale dell'acqua (riva continua,
+    // non a gradini) e non copre mai terra asciutta.
+    const ring = new Uint8Array(g * g); // 0 bagnato, 1 e 2 riva, 3 lontano
+    for (let k = 0; k < g * g; k++) ring[k] = wet[k] ? 0 : 3;
+    for (let r = 1; r <= 2; r++)
+      for (let j = 0, k = 0; j < g; j++)
+        for (let i = 0; i < g; i++, k++) {
+          if (ring[k] !== 3) continue;
+          let sum = 0, n = 0;
+          for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+            const ii = i + a, jj = j + b;
+            if (ii < 0 || jj < 0 || ii >= g || jj >= g) continue;
+            const kk = jj * g + ii;
+            if (ring[kk] < r) { sum += lvl[kk]; n++; }
+          }
+          if (n) { ring[k] = r; lvl[k] = sum / n; }
+        }
+    for (let k = 0; k < g * g; k++) pos[k * 3 + 1] = ring[k] === 0 ? lvl[k] : ring[k] < 3 ? Math.min(lvl[k], gnd[k] - 0.05) : gnd[k] - 0.6;
     const idx: number[] = [];
     for (let j = 0; j < g - 1; j++)
       for (let i = 0; i < g - 1; i++) {
         const a = j * g + i, b = a + 1, cc = a + g, d = cc + 1;
-        if (wet[a] | wet[b] | wet[cc] | wet[d]) idx.push(a, b, cc, b, d, cc);
+        if (Math.min(ring[a], ring[b], ring[cc], ring[d]) <= 1) idx.push(a, b, cc, b, d, cc);
       }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     geo.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
     geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
     geo.setIndex(idx);
     this.setBounds(geo, c);
     this.geometryBytes += bytesOf(geo);
@@ -316,6 +363,8 @@ if (uContour > 0.5) {
     geo.boundingSphere = geo.boundingBox.getBoundingSphere(new THREE.Sphere());
   }
 }
+
+function lin(c: number): number { return Math.pow(Math.min(1, c), 2.2); }
 
 function bytesOf(g: THREE.BufferGeometry): number {
   let b = 0;
