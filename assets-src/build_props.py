@@ -102,6 +102,7 @@ def metaball_mesh(name, elems, res=0.06, threshold=0.6):
     for e in elems:
         el = mb.elements.new(type=e.get("type", 'BALL'))
         el.co = e["co"]; el.radius = e["r"]
+        el.use_negative = e.get("neg", False)  # elementi negativi: scavano (narici, orbite)
         if "size" in e:
             el.size_x, el.size_y, el.size_z = e["size"]
         if "rot" in e:
@@ -559,49 +560,54 @@ def qa(ident, lods, glb_path):
     r("peso file", "PASS" if kb <= STD["profili"]["pc"]["glb_kb_max"] else "WARNING", f"{kb:.0f} KB prima della compressione")
     return dims, tris, out
 
-report = []
-catalogo = []
-for ident, fn in OBJECTS.items():
-    if ONLY and ident not in ONLY:
-        continue
-    reset()
-    o = fn()
-    # correzioni di misura decise dal controllo di scala (animali antichi più piccoli dei moderni)
-    o.scale = o.scale * {"bue": 0.85, "pecora": 0.93}.get(ident, 1.0)
-    bpy.ops.object.select_all(action='DESELECT')
-    o.select_set(True); bpy.context.view_layer.objects.active = o
-    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
-    # origine a terra al centro
-    zmin = min((o.matrix_world @ Vector(c)).z for c in o.bound_box)
-    o.location.z -= zmin
-    bpy.ops.object.transform_apply(location=True)
-    MAXTRI = {"bue": 3500, "pecora": 2400}
-    if ident in MAXTRI and tri_count(o) > MAXTRI[ident]:
-        d = o.modifiers.new("cap", 'DECIMATE'); d.ratio = MAXTRI[ident] / tri_count(o)
-        apply_all(o)
-    bake(o, ident)
-    lods = make_lods(o, ident)
-    export(lods, ident)
-    icon(lods, ident)
-    glb = os.path.join(OUT, "props", ident + ".glb")
-    dims, tris, controlli = qa(ident, lods, glb)
-    esiti = [c["esito"] for c in controlli]
-    stato = "BLOCCATO_QA" if "FAIL" in esiti else "IN_REVISIONE"
-    catalogo.append({
-        "id": ident, "versione": VERSIONE, "era": "eta_regia", "categoria": STD["oggetti"].get(ident, {}).get("categoria"),
-        "dimensioni": dims, "affidabilita_misure": STD["oggetti"].get(ident, {}).get("affidabilita"),
-        "triangoli_lod": tris, "file": {"glb": f"props/{ident}.glb", "icona": f"icons/{ident}.png"},
-        "qa": controlli, "stato": stato, "approvazione": None,
-    })
-    print("FATTO", ident, tris, stato, [f"{c['controllo']}:{c['esito']}" for c in controlli if c["esito"] != "PASS"], flush=True)
+def main():
+    report = []
+    catalogo = []
+    for ident, fn in OBJECTS.items():
+        if ONLY and ident not in ONLY:
+            continue
+        reset()
+        o = fn()
+        # correzioni di misura decise dal controllo di scala (animali antichi più piccoli dei moderni)
+        o.scale = o.scale * {"bue": 0.85, "pecora": 0.93}.get(ident, 1.0)
+        bpy.ops.object.select_all(action='DESELECT')
+        o.select_set(True); bpy.context.view_layer.objects.active = o
+        bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+        # origine a terra al centro
+        zmin = min((o.matrix_world @ Vector(c)).z for c in o.bound_box)
+        o.location.z -= zmin
+        bpy.ops.object.transform_apply(location=True)
+        MAXTRI = {"bue": 3500, "pecora": 2400}
+        if ident in MAXTRI and tri_count(o) > MAXTRI[ident]:
+            d = o.modifiers.new("cap", 'DECIMATE'); d.ratio = MAXTRI[ident] / tri_count(o)
+            apply_all(o)
+        bake(o, ident)
+        lods = make_lods(o, ident)
+        export(lods, ident)
+        icon(lods, ident)
+        glb = os.path.join(OUT, "props", ident + ".glb")
+        dims, tris, controlli = qa(ident, lods, glb)
+        esiti = [c["esito"] for c in controlli]
+        stato = "BLOCCATO_QA" if "FAIL" in esiti else "IN_REVISIONE"
+        catalogo.append({
+            "id": ident, "versione": VERSIONE, "era": "eta_regia", "categoria": STD["oggetti"].get(ident, {}).get("categoria"),
+            "dimensioni": dims, "affidabilita_misure": STD["oggetti"].get(ident, {}).get("affidabilita"),
+            "triangoli_lod": tris, "file": {"glb": f"props/{ident}.glb", "icona": f"icons/{ident}.png"},
+            "qa": controlli, "stato": stato, "approvazione": None,
+        })
+        print("FATTO", ident, tris, stato, [f"{c['controllo']}:{c['esito']}" for c in controlli if c["esito"] != "PASS"], flush=True)
 
-# il catalogo si aggiorna voce per voce: gli oggetti non ricostruiti restano come erano
-cat_path = os.path.join(OUT, "catalogo_asset.json")
-old = {c["id"]: c for c in json.load(open(cat_path))} if os.path.exists(cat_path) else {}
-for c in catalogo:
-    prev = old.get(c["id"])
-    if prev and prev.get("approvazione") and prev["versione"] == c["versione"]:
-        raise SystemExit(f"{c['id']} {c['versione']} è già approvato: serve una nuova versione, non lo sovrascrivo")
-    old[c["id"]] = c
-json.dump(sorted(old.values(), key=lambda c: c["id"]), open(cat_path, "w"), ensure_ascii=False, indent=1)
-print("CATALOGO", cat_path)
+    # il catalogo si aggiorna voce per voce: gli oggetti non ricostruiti restano come erano
+    cat_path = os.path.join(OUT, "catalogo_asset.json")
+    old = {c["id"]: c for c in json.load(open(cat_path))} if os.path.exists(cat_path) else {}
+    for c in catalogo:
+        prev = old.get(c["id"])
+        if prev and prev.get("approvazione") and prev["versione"] == c["versione"]:
+            raise SystemExit(f"{c['id']} {c['versione']} è già approvato: serve una nuova versione, non lo sovrascrivo")
+        old[c["id"]] = c
+    json.dump(sorted(old.values(), key=lambda c: c["id"]), open(cat_path, "w"), ensure_ascii=False, indent=1)
+    print("CATALOGO", cat_path)
+
+
+if __name__ == "__main__":
+    main()

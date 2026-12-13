@@ -1,0 +1,55 @@
+{
+ "id": "oca",
+ "scheletro": "UCCELLO_BASE",
+ "altezza_garrese_m": 0.625,
+ "clip": {
+  "fermo": {
+   "durata_s": 2
+  },
+  "beccare": {
+   "durata_s": 1
+  },
+  "ali": {
+   "durata_s": 0.4166666666666667
+  },
+  "passo": {
+   "durata_s": 0.6666666666666666,
+   "velocita_ms": 0.198
+  }
+ },
+ "triangoli_lod": [
+  2399,
+  598,
+  139
+ ],
+ "qa": [
+  {
+   "controllo": "scala",
+   "esito": "PASS",
+   "motivo": "altezza 0.62 m, lunghezza 0.64 m; atteso [0.55, 0.9] e [0.6, 0.95] (PROBABILE)"
+  },
+  {
+   "controllo": "origine",
+   "esito": "PASS",
+   "motivo": "base a -0.005 m"
+  },
+  {
+   "controllo": "budget_telefono",
+   "esito": "PASS",
+   "motivo": "2399 triangoli, massimo 4000"
+  },
+  {
+   "controllo": "pelle",
+   "esito": "PASS",
+   "motivo": "vertici senza osso per livello: [0, 0, 0]"
+  },
+  {
+   "controllo": "clip",
+   "esito": "PASS",
+   "motivo": "ali, beccare, fermo, passo"
+  }
+ ],
+ "stato": "IN_REVISIONE",
+ "versione": "0.1.0",
+ "approvazione": null
+}
