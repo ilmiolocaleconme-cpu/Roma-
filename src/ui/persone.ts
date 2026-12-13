@@ -55,16 +55,18 @@ export function creaPannelloPersone(send: (m: ToWorker) => void) {
     if (u?.freddo) avvisi.push("⚠ Famiglie al freddo senza legna");
     if (u && u.persoHa > 0.05) avvisi.push(`⚠ Raccolto perso nei campi: ${ha(u.persoHa)}`);
     if (u?.sementeMancante) avvisi.push("⚠ Manca la semente nel granaio");
+    if (u && u.persoCovoniKg > 0) avvisi.push(`⚠ Covoni non trebbiati, marciti: ${kg(u.persoCovoniKg)}`);
+    if (u && u.fuoriCapienzaKg > 0) avvisi.push(`⚠ Granaio pieno: buttati ${kg(u.fuoriCapienzaKg)}`);
     body.innerHTML = `
       <p><b>${e.popolazione}</b> persone in ${e.famiglie} famiglie: ${e.uomini} uomini, ${e.donne} donne, ${e.anziani} anziani, ${e.bambini} bambini.</p>
       <p>Adulti al lavoro nell'ultima giornata: <b>${e.occupati}</b> su ${e.adulti}.</p>
       <p>Scorte (case + granaio): farro ${kg(e.scorte.farro)}, fave ${kg(e.scorte.fave)}, legna ${kg(e.scorte.legna)} · cibo per <b>${e.giorniDiCibo}</b> giorni.</p>
-      ${u ? `<p class="pu">Ultima giornata (${e.giorniPasso} giorni): nati ${u.nati}, morti ${u.morti}${u.mortiFame ? ` (di fame ${u.mortiFame})` : ""}${u.mortiFreddo ? ` (di freddo ${u.mortiFreddo})` : ""}${u.raccoltoKg ? ` · raccolti ${kg(u.raccoltoKg)}` : ""}${u.seminatoHa > 0.05 ? ` · seminati ${ha(u.seminatoHa)}` : ""}${u.legnaKg ? ` · legna ${kg(u.legnaKg)}` : ""}</p>` : "<p class=\"pu\">La prima giornata non è ancora finita.</p>"}
+      ${u ? `<p class="pu">Ultima giornata (${e.giorniPasso} giorni): nati ${u.nati}, morti ${u.morti}${u.mortiFame ? ` (di fame ${u.mortiFame})` : ""}${u.mortiFreddo ? ` (di freddo ${u.mortiFreddo})` : ""}${u.aratoHa > 0.05 ? ` · arati ${ha(u.aratoHa)}` : ""}${u.seminatoHa > 0.05 ? ` · seminati ${ha(u.seminatoHa)}` : ""}${u.sarchiatoHa > 0.05 ? ` · sarchiati ${ha(u.sarchiatoHa)}` : ""}${u.raccoltoKg ? ` · mietuti ${kg(u.raccoltoKg)}` : ""}${u.trebbiatoKg ? ` · trebbiati ${kg(u.trebbiatoKg)}` : ""}${u.perditeKg ? ` · rovinati in magazzino ${kg(u.perditeKg)}` : ""}${u.legnaKg ? ` · legna ${kg(u.legnaKg)}` : ""}</p>` : "<p class=\"pu\">La prima giornata non è ancora finita.</p>"}
       ${avvisi.map((a) => `<p class="pavv">${esc(a)}</p>`).join("")}
       <h3>Posti di lavoro</h3>
       ${e.posti.length ? "" : "<p>Nessuno: tutti gli adulti restano a casa.</p>"}
       ${e.posti.map((p) => `<div class="pposto">
-        <div><b>${p.tipo === "bosco" ? "Taglio del bosco" : esc(NOMI[p.coltura ?? ""] ?? "Campo")}</b>${p.tipo === "campo" ? ` · ${ha(p.ettari)} · seminati ${ha(p.seminatoHa)}${p.raccoltoHa ? `, mietuti ${ha(p.raccoltoHa)}` : ""}` : ""} · priorità ${p.priorita}</div>
+        <div><b>${p.tipo === "bosco" ? "Taglio del bosco" : esc(NOMI[p.coltura ?? ""] ?? "Campo")}</b>${p.tipo === "campo" ? ` · ${ha(p.ettari)} · arati ${ha(p.aratoHa)}, seminati ${ha(p.seminatoHa)}, sarchiati ${ha(p.sarchiatoHa)}${p.raccoltoHa ? `, mietuti ${ha(p.raccoltoHa)}` : ""}${p.covoniKg ? `, covoni ${kg(p.covoniKg)}` : ""}` : ""} · priorità ${p.priorita}</div>
         <div class="prow"><button data-a="meno" data-id="${p.id}" aria-label="Meno persone">−5</button><span>${p.voluti} persone</span><button data-a="piu" data-id="${p.id}" aria-label="Più persone">+5</button>
         <button data-a="su" data-id="${p.id}" aria-label="Priorità più alta">▲</button><button data-a="giu" data-id="${p.id}" aria-label="Priorità più bassa">▼</button>
         <button data-a="chiudi" data-id="${p.id}">Chiudi</button></div></div>`).join("")}
@@ -73,7 +75,7 @@ export function creaPannelloPersone(send: (m: ToWorker) => void) {
       <label>ettari <input id="pnHa" type="number" min="0" max="1000" step="1" value="10" inputmode="numeric"></label>
       <label>persone <input id="pnN" type="number" min="0" max="5000" step="1" value="10" inputmode="numeric"></label>
       <button data-a="nuovo">Crea</button></div>
-      <p class="pnota">I campi non sono ancora disegnati sulla mappa: per ora contano solo ettari e persone. Semina farro 1 ott–1 dic, fave 2 nov–1 feb; mietitura fave 16 mag–1 lug, farro 16 giu–1 ago. Numeri [Ipotesi].</p>`;
+      <p class="pnota">I campi non sono ancora disegnati sulla mappa: per ora contano solo ettari e persone. Farro: aratura ago–nov, semina ott–nov, sarchiatura gen–mar, mietitura giu–lug, trebbiatura fino a set. Fave: aratura lug–nov, semina nov–gen, sarchiatura feb–apr, mietitura mag–giu, trebbiatura fino ad ago. Numeri [Ipotesi].</p>`;
   }
 
   return {

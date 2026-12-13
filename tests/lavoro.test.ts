@@ -44,6 +44,7 @@ describe("posti di lavoro", () => {
       e.granaio.farro += 100_000; // semente abbondante
       vaiAlGiorno(e, 274);
       const p = e.creaPosto("campo", 10, n, "farro");
+      p.aratoHa = 10; // terra già arata: qui si misura solo la semina
       const g0 = e.granaio.farro;
       let passi = 0;
       while (p.seminatoHa < p.ettari - 1e-9 && passi < 10) { e.step(); passi++; }
@@ -58,7 +59,7 @@ describe("posti di lavoro", () => {
     const prova = (n: number) => {
       const e = Economia.nuova(statici(), 9);
       const p = e.creaPosto("campo", 40, n, "farro");
-      p.seminatoHa = 40; // campo già seminato in autunno
+      p.aratoHa = p.seminatoHa = p.sarchiatoHa = 40; // campo già seminato e sarchiato
       let perso = 0, raccolto = 0, dopo = -1;
       for (let k = 0; k < 30; k++) {
         const r = e.step().lavoro; perso += r.persoHa; raccolto += r.raccoltoKg;
@@ -151,5 +152,30 @@ describe("magazzini", () => {
     const r = e.step();
     expect(r.fuoriCapienzaKg).toBeGreaterThan(DATI.magazzini.capienzaGranaioKg * 0.5);
     expect(e.granaio.farro + e.granaio.fave).toBeLessThanOrEqual(DATI.magazzini.capienzaGranaioKg);
+  });
+});
+
+describe("ciclo del campo", () => {
+  it("si semina solo la terra arata; senza sarchiatura la resa cala; il grano arriva al granaio solo trebbiato", () => {
+    const giro = (sarchia: boolean) => {
+      const e = Economia.nuova(statici(), 30);
+      e.granaio.farro += 100_000;
+      const p = e.creaPosto("campo", 10, 40, "farro");
+      let arato = 0, seminato = 0, maxSem = 0, trebbiato = 0, raccolto = 0;
+      for (let k = 0; k < 45; k++) {
+        if (!sarchia) e.setLavoratori(p.id, p.seminatoHa > 0 && p.raccoltoHa === 0 && e.giorniPasso().giorno < 150 ? 0 : 40);
+        const r = e.step().lavoro;
+        if (k < 30) { arato += r.aratoHa; seminato += r.seminatoHa; } raccolto += r.raccoltoKg; trebbiato += r.trebbiatoKg;
+        maxSem = Math.max(maxSem, p.seminatoHa);
+        expect(p.seminatoHa).toBeLessThanOrEqual(p.aratoHa + 1e-9);
+      }
+      return { arato, seminato, raccolto, trebbiato };
+    };
+    const si = giro(true), no = giro(false);
+    expect(si.arato).toBeCloseTo(10, 5);
+    expect(si.seminato).toBeCloseTo(10, 5);
+    expect(si.raccolto).toBe(10 * DATI.lavoro.colture.farro.resaKgHa);
+    expect(si.trebbiato).toBe(si.raccolto);
+    expect(no.raccolto).toBeLessThan(si.raccolto * (1 - DATI.lavoro.malusSenzaSarchiatura) + 50);
   });
 });

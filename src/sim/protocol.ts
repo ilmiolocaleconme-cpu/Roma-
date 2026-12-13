@@ -21,9 +21,10 @@ export interface EconomiaInfo {
   uomini: number; donne: number; anziani: number; bambini: number;
   scorte: { farro: number; fave: number; legna: number }; granaio: { farro: number; fave: number; legna: number };
   giorniDiCibo: number; // a questo ritmo di consumo
-  posti: { id: number; tipo: "campo" | "bosco"; coltura?: string; ettari: number; voluti: number; priorita: number; seminatoHa: number; raccoltoHa: number }[];
+  posti: { id: number; tipo: "campo" | "bosco"; coltura?: string; ettari: number; voluti: number; priorita: number; aratoHa: number; seminatoHa: number; sarchiatoHa: number; raccoltoHa: number; covoniKg: number }[];
   ultimo: null | { copertura: number; freddo: boolean; nati: number; morti: number; mortiFame: number; mortiFreddo: number;
-    seminatoHa: number; raccoltoKg: number; persoHa: number; legnaKg: number; sementeMancante: boolean };
+    seminatoHa: number; raccoltoKg: number; persoHa: number; legnaKg: number; sementeMancante: boolean;
+    aratoHa: number; sarchiatoHa: number; trebbiatoKg: number; persoCovoniKg: number; perditeKg: number; fuoriCapienzaKg: number };
 }
 
 export interface FullState {

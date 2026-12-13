@@ -46,14 +46,21 @@ export interface ColturaDati {
   semina: [number, number]; mietitura: [number, number]; // finestre in giorni dell'anno (0..364), possono scavalcare capodanno
   lavoroSeminaHa: number; lavoroMietituraHa: number; // giornate-uomo per ettaro
   sementeKgHa: number; resaKgHa: number; mestiere: string;
+  /** ciclo completo del campo: aratura prima della semina, sarchiatura durante la crescita, trebbiatura dei covoni */
+  aratura: [number, number]; lavoroAraturaHa: number;
+  sarchiatura: [number, number]; lavoroSarchiaturaHa: number;
+  trebbiatura: [number, number]; lavoroTrebbiaturaHa: number;
 }
 export interface LavoroDati {
   giorniLavoroPerAdulto: number; // giornate di lavoro utili per adulto per giorno (il resto va alla casa)
   efficienzaBase: number; efficienzaEsperto: number;
   esperienzaGuadagnoPerPasso: number; esperienzaPerditaPerPasso: number;
   colture: Record<Alimento, ColturaDati>;
+  malusSenzaSarchiatura: number; // parte della resa persa sulla terra non sarchiata
   bosco: { legnaKgPerGiornoLavoro: number; mestiere: string };
 }
+
+export type Fase = "aratura" | "semina" | "sarchiatura" | "mietitura" | "trebbiatura" | "taglio";
 
 /** Un posto di lavoro deciso dal giocatore: un campo (terra pubblica) o un taglio di bosco. */
 export interface Posto {
@@ -64,13 +71,17 @@ export interface Posto {
   lavoratoriVoluti: number;
   priorita: number;
   fissate: number[]; // famiglie messe qui dal giocatore (gestione diretta): vengono prima delle altre
+  aratoHa: number;
   seminatoHa: number;
+  sarchiatoHa: number;
   raccoltoHa: number;
+  /** grano mietuto in covoni, da trebbiare (kg di grano) */
+  covoniKg: number;
 }
 
 export interface EsitoLavoro {
   adulti: number; occupati: number;
-  seminatoHa: number; raccoltoKg: number; persoHa: number; legnaKg: number; sementeMancante: boolean;
+  aratoHa: number; seminatoHa: number; sarchiatoHa: number; raccoltoKg: number; trebbiatoKg: number; persoHa: number; persoCovoniKg: number; legnaKg: number; sementeMancante: boolean;
   /** persone che servivano nei posti con lavoro da fare ma non c'erano (braccia mancanti) */
   mancanti: number;
 }
@@ -150,7 +161,7 @@ export class Economia {
       const c = I.campiSeminati?.[a];
       if (!c || c.ettari <= 0) continue;
       const p = e.creaPosto("campo", c.ettari, c.lavoratori, a, 1);
-      p.seminatoHa = c.ettari;
+      p.aratoHa = p.seminatoHa = p.sarchiatoHa = c.ettari; // campi curati l'anno prima
     }
     return e;
   }
@@ -184,7 +195,7 @@ export class Economia {
     if (tipo === "campo" && !coltura) throw new Error("Un campo ha bisogno di una coltura");
     if (!(ettari >= 0) || !Number.isInteger(lavoratoriVoluti) || lavoratoriVoluti < 0) throw new Error("Posto non valido");
     const p: Posto = { id: this.nextPosto++, tipo, coltura: tipo === "campo" ? coltura : undefined, ettari, lavoratoriVoluti,
-      priorita, fissate: [], seminatoHa: 0, raccoltoHa: 0 };
+      priorita, fissate: [], aratoHa: 0, seminatoHa: 0, sarchiatoHa: 0, raccoltoHa: 0, covoniKg: 0 };
     this.posti.push(p);
     return p;
   }
@@ -194,7 +205,8 @@ export class Economia {
   setEttari(id: number, ha: number) {
     if (!(ha >= 0)) throw new Error("Ettari non validi");
     const p = this.posto(id); p.ettari = ha;
-    if (p.seminatoHa > ha) { p.seminatoHa = ha; p.raccoltoHa = Math.min(p.raccoltoHa, ha); }
+    p.aratoHa = Math.min(p.aratoHa, ha);
+    if (p.seminatoHa > ha) { p.seminatoHa = ha; p.sarchiatoHa = Math.min(p.sarchiatoHa, ha); p.raccoltoHa = Math.min(p.raccoltoHa, ha); }
   }
   setPriorita(id: number, p: number) { this.posto(id).priorita = p; }
   /** gestione diretta: la famiglia lavora qui per prima (una famiglia può essere fissata in un solo posto) */
@@ -211,21 +223,32 @@ export class Economia {
     return L.efficienzaBase + ((f.esperienza[mestiere] ?? 0) / 100) * (L.efficienzaEsperto - L.efficienzaBase);
   }
 
-  /** Cosa c'è da fare in un posto in questo passo: fase, giorni utili e giornate-uomo che mancano (Infinity = senza fine). */
-  private daFare(p: Posto, giorno: number, giorni: number): { fase: "semina" | "mietitura" | "taglio" | null; utili: number; resta: number } {
+  /** Cosa c'è da fare in un posto in questo passo: fase, giorni utili e giornate-uomo che mancano (Infinity = senza fine).
+   *  Una fase per passo, in ordine di urgenza: mietitura, trebbiatura, semina, aratura, sarchiatura. */
+  private daFare(p: Posto, giorno: number, giorni: number): { fase: Fase | null; utili: number; resta: number } {
     if (p.tipo === "bosco") return { fase: "taglio", utili: giorni, resta: Infinity };
     const C = this.dati.lavoro.colture[p.coltura!];
-    const inMiet = giorniInFinestra(giorno, giorni, C.mietitura);
-    if (inMiet > 0 && p.seminatoHa > p.raccoltoHa) return { fase: "mietitura", utili: inMiet, resta: (p.seminatoHa - p.raccoltoHa) * C.lavoroMietituraHa };
-    const inSem = giorniInFinestra(giorno, giorni, C.semina);
-    if (inSem > 0 && p.raccoltoHa === 0 && p.seminatoHa < p.ettari) return { fase: "semina", utili: inSem, resta: (p.ettari - p.seminatoHa) * C.lavoroSeminaHa };
+    const fin = (w: [number, number]) => giorniInFinestra(giorno, giorni, w);
+    let u = fin(C.mietitura);
+    if (u > 0 && p.seminatoHa > p.raccoltoHa) return { fase: "mietitura", utili: u, resta: (p.seminatoHa - p.raccoltoHa) * C.lavoroMietituraHa };
+    u = fin(C.trebbiatura);
+    if (u > 0 && p.covoniKg > 0) return { fase: "trebbiatura", utili: u, resta: (p.covoniKg / C.resaKgHa) * C.lavoroTrebbiaturaHa };
+    u = fin(C.semina);
+    if (u > 0 && p.raccoltoHa === 0 && p.seminatoHa < p.aratoHa) return { fase: "semina", utili: u, resta: (p.aratoHa - p.seminatoHa) * C.lavoroSeminaHa };
+    u = fin(C.aratura);
+    if (u > 0 && p.raccoltoHa === 0 && p.seminatoHa === 0 && p.aratoHa < p.ettari) return { fase: "aratura", utili: u, resta: (p.ettari - p.aratoHa) * C.lavoroAraturaHa };
+    // si ara anche durante la semina, se la terra arata non basta
+    u = fin(C.semina);
+    if (u > 0 && p.raccoltoHa === 0 && p.aratoHa < p.ettari) return { fase: "aratura", utili: u, resta: (p.ettari - p.aratoHa) * C.lavoroAraturaHa };
+    u = fin(C.sarchiatura);
+    if (u > 0 && p.sarchiatoHa < p.seminatoHa) return { fase: "sarchiatura", utili: u, resta: (p.seminatoHa - p.sarchiatoHa) * C.lavoroSarchiaturaHa };
     return { fase: null, utili: 0, resta: 0 };
   }
 
   /** Assegna gli adulti ai posti (priorità, poi famiglie fissate, poi i più esperti) e fa il lavoro del passo. */
   private lavora(giorno: number, giorni: number): EsitoLavoro {
     const L = this.dati.lavoro;
-    const es: EsitoLavoro = { adulti: 0, occupati: 0, seminatoHa: 0, raccoltoKg: 0, persoHa: 0, legnaKg: 0, sementeMancante: false, mancanti: 0 };
+    const es: EsitoLavoro = { adulti: 0, occupati: 0, aratoHa: 0, seminatoHa: 0, sarchiatoHa: 0, raccoltoKg: 0, trebbiatoKg: 0, persoHa: 0, persoCovoniKg: 0, legnaKg: 0, sementeMancante: false, mancanti: 0 };
     const liberi = new Map<number, number>();
     for (const f of this.famiglie) { liberi.set(f.id, adultiDi(f)); es.adulti += adultiDi(f); }
     const lavorato = new Map<number, Map<string, number>>(); // famiglia → mestiere → adulti impiegati
@@ -256,9 +279,15 @@ export class Economia {
       if (fase === "taglio") {
         const kg = Math.floor(lavoro * L.bosco.legnaKgPerGiornoLavoro);
         this.granaio.legna += kg; es.legnaKg += kg;
+      } else if (fase === "aratura") {
+        const C = L.colture[p.coltura!], ha = Math.min(p.ettari - p.aratoHa, lavoro / C.lavoroAraturaHa);
+        p.aratoHa += ha; es.aratoHa += ha;
+      } else if (fase === "sarchiatura") {
+        const C = L.colture[p.coltura!], ha = Math.min(p.seminatoHa - p.sarchiatoHa, lavoro / C.lavoroSarchiaturaHa);
+        p.sarchiatoHa += ha; es.sarchiatoHa += ha;
       } else if (fase === "semina") {
         const C = L.colture[p.coltura!];
-        let ha = lavoro / C.lavoroSeminaHa;
+        let ha = Math.min(p.aratoHa - p.seminatoHa, lavoro / C.lavoroSeminaHa);
         // la semente si prende prima dalla riserva, poi dal granaio comune (i campi sono terra pubblica)
         const a = p.coltura!;
         const maxHa = (this.semente[a] + this.granaio[a]) / C.sementeKgHa;
@@ -267,17 +296,30 @@ export class Economia {
         const daRiserva = Math.min(kg, this.semente[a]); this.semente[a] -= daRiserva; kg -= daRiserva;
         this.granaio[a] -= Math.min(kg, this.granaio[a]);
         p.seminatoHa = Math.min(p.ettari, p.seminatoHa + ha); es.seminatoHa += ha;
-      } else {
+      } else if (fase === "mietitura") {
         const C = L.colture[p.coltura!];
         const ha = lavoro / C.lavoroMietituraHa;
-        const prima = Math.floor(p.raccoltoHa * C.resaKgHa);
+        // la resa cala sulla parte non sarchiata
+        const resa = C.resaKgHa * (1 - L.malusSenzaSarchiatura * (1 - (p.seminatoHa > 0 ? Math.min(1, p.sarchiatoHa / p.seminatoHa) : 0)));
+        const prima = p.raccoltoHa;
         p.raccoltoHa = Math.min(p.seminatoHa, p.raccoltoHa + ha);
-        const kg = Math.floor(p.raccoltoHa * C.resaKgHa) - prima; // per non perdere i decimali passo dopo passo
-        // prima si mette da parte la semente per riseminare lo stesso campo, il resto va al granaio
-        const a = p.coltura!, serve = Math.max(0, Math.ceil(p.ettari * C.sementeKgHa) - this.semente[a] - this.sementeAltri(a, p.id));
+        const kg = Math.floor(p.raccoltoHa * resa) - Math.floor(prima * resa); // per non perdere i decimali passo dopo passo
+        p.covoniKg += kg; es.raccoltoKg += kg;
+      } else {
+        // trebbiatura: dai covoni al granaio; prima si mette da parte la semente per riseminare lo stesso campo
+        const C = L.colture[p.coltura!], a = p.coltura!;
+        const kg = Math.min(p.covoniKg, Math.floor((lavoro / C.lavoroTrebbiaturaHa) * C.resaKgHa));
+        p.covoniKg -= kg; es.trebbiatoKg += kg;
+        const serve = Math.max(0, Math.ceil(p.ettari * C.sementeKgHa) - this.semente[a]);
         const riserva = Math.min(kg, serve);
-        this.semente[a] += riserva; this.granaio[a] += kg - riserva; es.raccoltoKg += kg;
+        this.semente[a] += riserva; this.granaio[a] += kg - riserva;
       }
+    }
+    // fine della trebbiatura: i covoni rimasti marciscono
+    for (const p of this.posti) {
+      if (p.tipo !== "campo" || p.covoniKg <= 0) continue;
+      if (!finisceNelPasso(giorno, giorni, L.colture[p.coltura!].trebbiatura[1])) continue;
+      es.persoCovoniKg += p.covoniKg; p.covoniKg = 0;
     }
     // fine della mietitura: quello che non è stato raccolto marcisce nel campo; il campo torna vuoto
     for (const p of this.posti) {
@@ -285,7 +327,7 @@ export class Economia {
       const C = L.colture[p.coltura!];
       if (!finisceNelPasso(giorno, giorni, C.mietitura[1])) continue;
       es.persoHa += p.seminatoHa - p.raccoltoHa;
-      p.seminatoHa = 0; p.raccoltoHa = 0;
+      p.aratoHa = 0; p.seminatoHa = 0; p.sarchiatoHa = 0; p.raccoltoHa = 0;
     }
     // esperienza: cresce con la parte della famiglia che ha fatto quel mestiere, cala piano se non lo fa
     for (const f of this.famiglie) {
@@ -334,9 +376,6 @@ export class Economia {
     this.passo++;
     return esito;
   }
-
-  /** semente già promessa agli altri campi della stessa coltura (per non riservarla due volte): oggi la riserva è comune */
-  private sementeAltri(_a: Alimento, _id: number): number { return 0; }
 
   /** Magazzini: perdite del passo, poi capienza (le case passano l'eccesso al granaio; oltre il granaio si perde). */
   private conserva(mese: number, fa: number, esito: EsitoPasso) {
@@ -432,7 +471,7 @@ export class Economia {
     v.push(this.nextPosto);
     for (const p of this.posti)
       v.push(p.id, p.tipo === "campo" ? 1 : 2, p.coltura ? ALIMENTI.indexOf(p.coltura) : -1, Math.round(p.ettari * 1e4), p.lavoratoriVoluti,
-        p.priorita, Math.round(p.seminatoHa * 1e6), Math.round(p.raccoltoHa * 1e6), p.fissate.length, ...p.fissate);
+        p.priorita, Math.round(p.aratoHa * 1e6), Math.round(p.seminatoHa * 1e6), Math.round(p.sarchiatoHa * 1e6), Math.round(p.raccoltoHa * 1e6), p.covoniKg, p.fissate.length, ...p.fissate);
     return fnv1a([new Float64Array(v)]);
   }
 
@@ -460,7 +499,11 @@ export class Economia {
       if ((p.tipo !== "campo" && p.tipo !== "bosco") || (p.tipo === "campo" && !ALIMENTI.includes(p.coltura!))) throw new Error("Salvataggio economia non valido");
       return { id: intero(p.id), tipo: p.tipo, coltura: p.tipo === "campo" ? p.coltura : undefined, ettari: num(p.ettari),
         lavoratoriVoluti: intero(p.lavoratoriVoluti), priorita: Number.isFinite(p.priorita) ? p.priorita : 0,
-        fissate: (p.fissate ?? []).map(intero), seminatoHa: num(p.seminatoHa), raccoltoHa: num(p.raccoltoHa) };
+        fissate: (p.fissate ?? []).map(intero),
+        // salvataggi senza il ciclo completo: la terra seminata era anche arata e curata
+        aratoHa: p.aratoHa === undefined ? num(p.seminatoHa) : num(p.aratoHa), seminatoHa: num(p.seminatoHa),
+        sarchiatoHa: p.sarchiatoHa === undefined ? num(p.seminatoHa) : num(p.sarchiatoHa), raccoltoHa: num(p.raccoltoHa),
+        covoniKg: p.covoniKg === undefined ? 0 : intero(p.covoniKg) };
     });
     return e;
   }
