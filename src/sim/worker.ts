@@ -130,9 +130,12 @@ function economiaInfo(w: World): EconomiaInfo | null {
     uomini, donne, anziani, bambini, scorte: s, granaio: { ...e.granaio },
     giorniDiCibo: kcal > 0 ? Math.floor(kcalScorte / kcal) : 0,
     posti: e.posti.map((p) => ({ id: p.id, tipo: p.tipo, coltura: p.coltura, ettari: p.ettari, voluti: p.lavoratoriVoluti, priorita: p.priorita,
-      seminatoHa: Math.round(p.seminatoHa * 10) / 10, raccoltoHa: Math.round(p.raccoltoHa * 10) / 10 })),
+      aratoHa: Math.round(p.aratoHa * 10) / 10, seminatoHa: Math.round(p.seminatoHa * 10) / 10, sarchiatoHa: Math.round(p.sarchiatoHa * 10) / 10,
+      raccoltoHa: Math.round(p.raccoltoHa * 10) / 10, covoniKg: p.covoniKg })),
     ultimo: u ? { copertura: u.copertura, freddo: u.freddo, nati: u.nati, morti: u.morti, mortiFame: u.mortiFame, mortiFreddo: u.mortiFreddo,
-      seminatoHa: u.lavoro.seminatoHa, raccoltoKg: u.lavoro.raccoltoKg, persoHa: u.lavoro.persoHa, legnaKg: u.lavoro.legnaKg, sementeMancante: u.lavoro.sementeMancante } : null,
+      seminatoHa: u.lavoro.seminatoHa, raccoltoKg: u.lavoro.raccoltoKg, persoHa: u.lavoro.persoHa, legnaKg: u.lavoro.legnaKg, sementeMancante: u.lavoro.sementeMancante,
+      aratoHa: u.lavoro.aratoHa, sarchiatoHa: u.lavoro.sarchiatoHa, trebbiatoKg: u.lavoro.trebbiatoKg, persoCovoniKg: u.lavoro.persoCovoniKg,
+      perditeKg: u.perditeKg.farro + u.perditeKg.fave, fuoriCapienzaKg: u.fuoriCapienzaKg } : null,
   };
 }
 
