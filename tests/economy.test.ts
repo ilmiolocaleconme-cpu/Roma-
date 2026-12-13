@@ -2,7 +2,9 @@ import { describe, it, expect } from "vitest";
 import { Economia, type EconomiaDati } from "../src/core/economy";
 import datiEtaRegia from "../data/economia/eta_regia.json";
 
-const DATI = datiEtaRegia as unknown as EconomiaDati;
+const DATI_GIOCO = datiEtaRegia as unknown as EconomiaDati;
+// qui si misura solo il consumo: niente campi seminati all'inizio
+const DATI: EconomiaDati = { ...DATI_GIOCO, inizio: { ...DATI_GIOCO.inizio, campiSeminati: undefined } };
 const copia = (d: EconomiaDati): EconomiaDati => JSON.parse(JSON.stringify(d));
 
 describe("economia: consumo e scorte", () => {

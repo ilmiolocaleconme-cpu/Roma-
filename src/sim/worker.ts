@@ -5,7 +5,7 @@ import { loadWorld, saveWorld } from "../core/save";
 import { TILE, type AcqueData } from "../core/water";
 import { World } from "../core/world";
 import acqueJson from "../../data/terrain/palatino_acque.json";
-import type { FromWorker, ToWorker } from "./protocol";
+import type { EconomiaInfo, FromWorker, ToWorker } from "./protocol";
 import type * as Nav from "./nav";
 
 export const BASE_ID = "palatino_base_v2";
@@ -116,6 +116,26 @@ function foroHa(): { ora: number; inizio: number } {
   return { ora: paludeHa(world!.water), inizio: foroInizio };
 }
 
+function economiaInfo(w: World): EconomiaInfo | null {
+  const e = w.economia;
+  if (!e) return null;
+  let uomini = 0, donne = 0, anziani = 0, bambini = 0, kcal = 0;
+  for (const f of e.famiglie) { uomini += f.uomini; donne += f.donne; anziani += f.anziani; bambini += f.bambini; kcal += e.kcalFamiglia(f); }
+  const s = e.scorteTotali(), D = e.dati;
+  const kcalScorte = s.farro * D.kcalKg.farro + s.fave * D.kcalKg.fave;
+  const u = w.ultimoEsito;
+  return {
+    passo: e.passo, giorniPasso: e.giorniPasso().giorni,
+    popolazione: uomini + donne + anziani + bambini, famiglie: e.famiglie.length, adulti: uomini + donne, occupati: u?.lavoro.occupati ?? 0,
+    uomini, donne, anziani, bambini, scorte: s, granaio: { ...e.granaio },
+    giorniDiCibo: kcal > 0 ? Math.floor(kcalScorte / kcal) : 0,
+    posti: e.posti.map((p) => ({ id: p.id, tipo: p.tipo, coltura: p.coltura, ettari: p.ettari, voluti: p.lavoratoriVoluti, priorita: p.priorita,
+      seminatoHa: Math.round(p.seminatoHa * 10) / 10, raccoltoHa: Math.round(p.raccoltoHa * 10) / 10 })),
+    ultimo: u ? { copertura: u.copertura, freddo: u.freddo, nati: u.nati, morti: u.morti, mortiFame: u.mortiFame, mortiFreddo: u.mortiFreddo,
+      seminatoHa: u.lavoro.seminatoHa, raccoltoKg: u.lavoro.raccoltoKg, persoHa: u.lavoro.persoHa, legnaKg: u.lavoro.legnaKg, sementeMancante: u.lavoro.sementeMancante } : null,
+  };
+}
+
 function loop() {
   const w = world;
   if (!w) return;
@@ -148,7 +168,7 @@ function loop() {
     const c = w.calendar();
     if (crowd) sendCrowdInfo();
     post({ t: "status", tick: w.tick, anno: c.anno, giorno: c.giorno, stepMs: stepMsAvg, memBytes: w.memoryBytes() * 2, paused,
-      acquaMs: waterMsAvg, acquaMax: waterMsMax, zone: w.waterSim.lastActive, tratti: w.waterSim.canali.length, tevereCm: w.waterSim.riverLevel, speed, foro: foroHa(), acquaPersaM3: Math.round((w.waterSim.persaMm * (w.cellCm / 100) ** 2) / 1000) });
+      acquaMs: waterMsAvg, acquaMax: waterMsMax, zone: w.waterSim.lastActive, tratti: w.waterSim.canali.length, tevereCm: w.waterSim.riverLevel, speed, foro: foroHa(), acquaPersaM3: Math.round((w.waterSim.persaMm * (w.cellCm / 100) ** 2) / 1000), economia: economiaInfo(w) });
     waterMsMax = 0;
   }
 }
@@ -198,6 +218,11 @@ ctx.onmessage = (e) => {
         if (!world) return;
         world.enqueue({ tick: world.tick + 1, kind: "paratoia", x: m.x | 0, y: m.y | 0 });
         if (paused) { world.step(); flushDirty(); }
+        break;
+      case "lavoro":
+        if (!world || !m.op || typeof m.op !== "object") return;
+        world.enqueue({ tick: world.tick + 1, kind: "lavoro", op: m.op });
+        if (paused) world.step();
         break;
       case "speed": speed = m.x === 5 ? 5 : 1; acc = 0; break;
       case "pause": paused = m.paused; last = performance.now(); acc = 0; break;

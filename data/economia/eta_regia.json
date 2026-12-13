@@ -22,6 +22,51 @@
     "uomini": [1, 2], "donne": [1, 2], "anziani": [0, 1], "bambini": [1, 4],
     "giorniDiCibo": 150,
     "giorniDiLegna": 150,
-    "quotaNelleCase": 0.7
+    "quotaNelleCase": 0.7,
+    "campiSeminati": {"_nota": "[Ipotesi] DECISO utente 2026-12-13: si parte con i campi seminati l'autunno prima (il Palatino era abitato prima del 753 a.C.). Ettari e persone da bilanciare.", "farro": {"ettari": 40, "lavoratori": 60}, "fave": {"ettari": 20, "lavoratori": 40}}
+  },
+  "lavoro": {
+    "_nota": "[Ipotesi] ordini di grandezza per l'agricoltura antica del Lazio: da verificare con il ricercatore storico.",
+    "giorniLavoroPerAdulto": 0.75,
+    "efficienzaBase": 0.6,
+    "efficienzaEsperto": 1.0,
+    "esperienzaGuadagnoPerPasso": 2.0,
+    "esperienzaPerditaPerPasso": 0.1,
+    "colture": {
+      "farro": {
+        "semina": [
+          274,
+          334
+        ],
+        "mietitura": [
+          166,
+          212
+        ],
+        "lavoroSeminaHa": 10,
+        "lavoroMietituraHa": 12,
+        "sementeKgHa": 150,
+        "resaKgHa": 1000,
+        "mestiere": "contadino"
+      },
+      "fave": {
+        "semina": [
+          305,
+          31
+        ],
+        "mietitura": [
+          135,
+          181
+        ],
+        "lavoroSeminaHa": 8,
+        "lavoroMietituraHa": 10,
+        "sementeKgHa": 150,
+        "resaKgHa": 800,
+        "mestiere": "contadino"
+      }
+    },
+    "bosco": {
+      "legnaKgPerGiornoLavoro": 150,
+      "mestiere": "boscaiolo"
+    }
   }
 }

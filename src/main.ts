@@ -7,6 +7,7 @@ import { Erba } from "./render/erba";
 import { Scena } from "./render/scena";
 import { TerrainRenderer } from "./render/terrain";
 import { WorksRenderer } from "./render/works";
+import { creaPannelloPersone } from "./ui/persone";
 import type { FromWorker, FullState, ToWorker } from "./sim/protocol";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -58,11 +59,12 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     case "status": {
       coreMem = m.memBytes;
       const anno = m.anno < 0 ? `${-m.anno} a.C.` : `${m.anno} d.C.`;
-      $("date").textContent = `g. ${m.giorno}, ${anno}${m.paused ? " ⏸" : ""}`;
+      $("date").textContent = `${dataDelGiorno(m.giorno)} ${anno}${m.paused ? " ⏸" : ""}`;
       $("core").textContent = `${mb(coreMem)} · ${m.stepMs.toFixed(2)} ms/tick`;
       $("acqua").textContent = `${m.acquaMs.toFixed(1)} ms/tick (max ${m.acquaMax.toFixed(0)}) · ${m.zone} zone · ${m.tratti} tratti`
         + (m.acquaPersaM3 > 0 ? ` · ⚠ persi ${m.acquaPersaM3} m³ (celle piene oltre 65 m)` : "");
       $("foro").textContent = `Palude del Foro: ${num(m.foro.ora)} ha allagati (all'inizio ${num(m.foro.inizio)})`;
+      persone.aggiorna(m.economia);
       $("tevere").textContent = `${(m.tevereCm / 100).toFixed(2).replace(".", ",")} m${m.speed > 1 ? ` · tempo ×${m.speed}` : ""}`;
       break;
     }
@@ -789,3 +791,13 @@ async function onSaved(json: string) {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   toast(`File salvato (${kb})`);
 }
+
+// ---------- pannello Persone (economia) ----------
+/** giorno dell'anno (1..365) → "21 apr" */
+function dataDelGiorno(g: number): string {
+  const L = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31], M = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
+  let d = g, m = 0;
+  while (m < 11 && d > L[m]) { d -= L[m]; m++; }
+  return `${d} ${M[m]}`;
+}
+const persone = creaPannelloPersone(send);
