@@ -1,0 +1,68 @@
+{
+ "id": "contadino",
+ "scheletro": "BIPEDE_BASE",
+ "corpo": "uomo",
+ "altezza_m": 1.663,
+ "era": "eta_regia",
+ "armi": [
+  "arma_bastone"
+ ],
+ "clip": {
+  "fermo": {
+   "durata_s": 2
+  },
+  "passo": {
+   "durata_s": 1,
+   "velocita_ms": 1.175
+  },
+  "corsa": {
+   "durata_s": 0.667,
+   "velocita_ms": 3.33
+  }
+ },
+ "triangoli_lod": [
+  2900,
+  723,
+  171
+ ],
+ "qa": [
+  {
+   "controllo": "scala",
+   "esito": "PASS",
+   "motivo": "corpo alto 1.663 m, riferimento 1.65 m ±3% (PROBABILE, standard_scala.json)"
+  },
+  {
+   "controllo": "origine",
+   "esito": "PASS",
+   "motivo": "base a -0.001 m"
+  },
+  {
+   "controllo": "budget_telefono",
+   "esito": "PASS",
+   "motivo": "LOD0 2900 triangoli, massimo 3000"
+  },
+  {
+   "controllo": "budget_pc",
+   "esito": "PASS",
+   "motivo": "LOD0 2900 triangoli, massimo 8000"
+  },
+  {
+   "controllo": "pelle",
+   "esito": "PASS",
+   "motivo": "vertici senza osso per livello: [0, 0, 0]"
+  },
+  {
+   "controllo": "clip",
+   "esito": "PASS",
+   "motivo": "corsa, fermo, passo"
+  },
+  {
+   "controllo": "peso_file",
+   "esito": "WARNING",
+   "motivo": "923 KB"
+  }
+ ],
+ "stato": "IN_REVISIONE",
+ "versione": "0.1.0",
+ "approvazione": null
+}
