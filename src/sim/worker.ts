@@ -60,8 +60,8 @@ function post(m: FromWorker, tr: Transferable[] = []) { ctx.postMessage(m, tr); 
 
 function sendFull(t: "ready" | "loaded") {
   const w = world!;
-  const m = { t, size: w.size, cellCm: w.cellCm, height: w.height.slice(), water: w.water.slice(), soil: w.soil.slice(), veg: w.veg.slice() };
-  post(m, [m.height.buffer, m.water.buffer, m.soil.buffer, m.veg.buffer]);
+  const m = { t, size: w.size, cellCm: w.cellCm, height: w.height.slice(), water: w.water.slice(), soil: w.soil.slice(), veg: w.veg.slice(), opera: w.opera.slice() };
+  post(m, [m.height.buffer, m.water.buffer, m.soil.buffer, m.veg.buffer, m.opera.buffer]);
 }
 
 function flushDirty() {
@@ -69,14 +69,15 @@ function flushDirty() {
   for (const r of w.takeDirty()) {
     navDirty = true; // la navmesh si ricostruisce alla prossima folla (prova: niente aggiornamento per blocchi)
     const bw = r.x1 - r.x0 + 1, bh = r.y1 - r.y0 + 1;
-    const height = new Int32Array(bw * bh), water = new Uint16Array(bw * bh), veg = new Uint8Array(bw * bh);
+    const height = new Int32Array(bw * bh), water = new Uint16Array(bw * bh), veg = new Uint8Array(bw * bh), opera = new Uint8Array(bw * bh);
     for (let y = 0; y < bh; y++) {
       const src = (r.y0 + y) * w.size + r.x0;
       height.set(w.height.subarray(src, src + bw), y * bw);
       water.set(w.water.subarray(src, src + bw), y * bw);
       veg.set(w.veg.subarray(src, src + bw), y * bw);
+      opera.set(w.opera.subarray(src, src + bw), y * bw);
     }
-    post({ t: "patch", x0: r.x0, y0: r.y0, w: bw, h: bh, height, water, veg }, [height.buffer, water.buffer, veg.buffer]);
+    post({ t: "patch", x0: r.x0, y0: r.y0, w: bw, h: bh, height, water, veg, opera }, [height.buffer, water.buffer, veg.buffer, opera.buffer]);
   }
 }
 
@@ -169,6 +170,23 @@ ctx.onmessage = (e) => {
         if (paused) { world.step(); flushDirty(); }
         break;
       }
+      case "opera": {
+        if (!world) return;
+        const punti = (Array.isArray(m.punti) ? m.punti : []).slice(0, 256)
+          .filter((p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]))
+          .map((p) => [p[0] | 0, p[1] | 0] as [number, number]);
+        if (punti.length < 2) { post({ t: "error", msg: "L'opera ha bisogno di almeno due punti" }); return; }
+        world.enqueue({ tick: world.tick + 1, kind: "opera", punti, tipo: m.tipo, altezzaCm: m.altezzaCm | 0,
+          ...(Number.isFinite(m.cimaCm) ? { cimaCm: Math.round(m.cimaCm!) } : {}),
+          ...(Number.isFinite(m.boccaCm) ? { boccaCm: Math.round(m.boccaCm!) } : {}) });
+        if (paused) { world.step(); flushDirty(); }
+        break;
+      }
+      case "paratoia":
+        if (!world) return;
+        world.enqueue({ tick: world.tick + 1, kind: "paratoia", x: m.x | 0, y: m.y | 0 });
+        if (paused) { world.step(); flushDirty(); }
+        break;
       case "speed": speed = m.x === 5 ? 5 : 1; acc = 0; break;
       case "pause": paused = m.paused; last = performance.now(); acc = 0; break;
       case "save": {

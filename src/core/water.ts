@@ -22,6 +22,8 @@ export interface Canale {
   fondoA: number; fondoB: number; // quota del fondo alle due estremità, cm
   larghezza: number; // celle
   pendenzaPerMille: number;
+  /** bocca con botola attraverso una diga o un muro: passa anche se l'opera è più alta; ferma se chiusa */
+  chiavica?: { aperta: boolean; cella: number; /** codice della botola chiusa (dipende dal materiale dell'opera) */ codice?: number };
 }
 
 export class WaterSim {
@@ -243,6 +245,22 @@ export class WaterSim {
     return { level: n ? Math.max(bed * 10, Math.floor(sum / n)) : bed * 10, avail };
   }
 
+  /** C'è un punto lungo il tratto più alto del livello dell'acqua? (linea 8-connessa, come i muri) */
+  private blocked(a: [number, number], b: [number, number], level: number): boolean {
+    const S = this.size, H = this.height;
+    let [x0, y0] = a;
+    const [x1, y1] = b;
+    const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+    let err = dx + dy;
+    for (;;) {
+      if (H[y0 * S + x0] * 10 >= level) return true;
+      if (x0 === x1 && y0 === y1) return false;
+      const e2 = 2 * err;
+      if (e2 >= dy) { err += dy; x0 += sx; }
+      if (e2 <= dx) { err += dx; y0 += sy; }
+    }
+  }
+
   /** Sposta acqua tra le estremità di un canale; restituisce i mm·cella spostati. */
   private flowCanal(c: Canale): number {
     const ia = this.endInfo(c.a, c.raggio, c.fondoA), ib = this.endInfo(c.b, c.raggio, c.fondoB);
@@ -250,6 +268,9 @@ export class WaterSim {
     if (ib.level > ia.level) { from = c.b; to = c.a; fromBed = c.fondoB; src = ib; dst = ia; }
     const head = src.level - dst.level; // dislivello in mm
     if (head < 20 || src.avail === 0) return 0;
+    if (c.chiavica) { if (!c.chiavica.aperta) return 0; }
+    // un argine, un muro o una paratoia chiusa di traverso al canale lo sbarra
+    else if (this.blocked(c.a, c.b, src.level)) return 0;
     // portata per giro: cresce con larghezza, profondità dell'acqua nel canale e pendenza del fondo (forma semplice, [Ipotesi])
     const depth = src.level - fromBed * 10;
     const cap = c.larghezza * Math.min(Math.max(depth, 0), 3000) * Math.max(1, c.pendenzaPerMille);

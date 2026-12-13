@@ -83,3 +83,31 @@ Richiesta del proprietario: "il livello altezza non si percepisce". Aggiunti: cu
 Richieste del proprietario: scegliere la pendenza con "leve" alle estremità del profilo; riprendere il tracciato per scavi grandi.
 - Nucleo: il comando `fossato` accetta `fondoInizioCm`/`fondoFineCm` (quote assolute), limitate fra 20 cm e 15 m sotto il terreno di ciascuna estremità; tracciato fino a 256 punti (~2 km). Test nuovo: quote scelte rispettate e limitate (15/15).
 - Interfaccia: due pallini gialli sul profilo da trascinare in verticale (passi di 10 cm); avviso se il fondo non scende; "Continua" allunga il tracciato prima di scavare; "Prosegui l'ultimo fossato" riparte dalla fine dell'ultimo scavato alla quota del suo fondo.
+
+### Versione 9 — opere per l'acqua (2026-12-13)
+
+Richiesta del proprietario: vedere le costruzioni per l'acqua (muri di contenimento ecc.). Fatte funzionanti, non decorative:
+- Nucleo (`src/core/works.ts`, comandi `opera` e `paratoia`): argine di terra (scarpate 1:2), palizzata, muro in pietra grezza, paratoia; tracciate come il fossato, alte 1-3 m (argine fino a 4) sopra il terreno lungo la linea. Linee 8-connesse: l'acqua che scorre in 4 direzioni non passa. Strato `opera` per cella; paratoie con quote originali, si aprono e chiudono toccandole. I tratti di canale sono sbarrati se un'opera di traverso è più alta dell'acqua.
+- Salvataggio versione 4 (opere + paratoie); i salvataggi v3 si caricano.
+- Test 17/17: paratoia chiusa sbarra il fossato, aperta lo lascia scorrere (volume palude 3,67 M contro 2,12 M dopo 12 giorni); salva/ricarica identico con opere.
+- Grafica: argine in terra battuta, muro a blocchi, palizzata a pali appuntiti, paratoia con telaio (oggetti 3D visibili anche da lontano).
+Limiti: le opere compaiono subito (niente materiali, lavoro, tempi); l'acqua sotto un'opera nuova viene tolta; un argine su terreno in pendenza segue il terreno (cima non orizzontale).
+
+### Versione 10 — diga in piano e aspetto delle opere (2026-12-13)
+
+Scelte del proprietario: aspetto "low-poly curato, fatto in codice" (scheda); diga con cima orizzontale a quota scelta.
+- Nucleo: tipo `diga` nel comando `opera` con `cimaCm` (quota assoluta della cima, fra 50 cm e 10 m sopra il punto più basso della linea); terrapieno con cima larga 3 celle e scarpate 1:2; strato opera 6. Test: cima a 9,5 m esatta e la palude trattiene più del 30% d'acqua in più rispetto al fossato senza diga (18/18).
+- Pagina: tipo "Diga" in Opere, profilo con maniglia per la quota della cima e avviso se le estremità non poggiano su terreno più alto.
+- Aspetto: venature del legno e pietra disegnate dal codice (nessun file scaricato); pali di altezza e inclinazione diverse con due traverse; muro a corsi di pietre grezze di misure e toni diversi, orientate lungo il muro.
+- `#debug` nell'indirizzo espone camera e comandi per i controlli automatici.
+
+### Versione 11 — bocca con botola (chiavica) (2026-12-13)
+
+Richiesta del proprietario: "una botola che apre e chiude la feritoia per far uscire o entrare acqua". Nucleo: tipo `chiavica` nel comando `opera` (due estremità ai due lati di una diga o un muro, `boccaCm` 1-3 m): tratto della rete costruita con fondo alla soglia (quota del lato più basso), che attraversa l'opera; nasce chiuso; il comando `paratoia` (tocco) apre e chiude la chiavica più vicina. Strato opera 7/8 sulla cella più alta: telaio con tavola abbassata o sollevata. Test: diga con bocca chiusa trattiene 3,70 M, aperta 2,12 M dopo 12 giorni; salva/ricarica identico (19/19). Limite: niente apertura parziale; la soglia non si sceglie (è il lato più basso).
+Versione 12 (stesso giorno): su indicazione del proprietario la botola sta sull'imbocco, al piede della diga dal lato del primo punto tracciato, orientata come la faccia della diga (prima era in cima). Test aggiornato: la botola non è sulla cresta e si apre toccandola (19/19).
+
+## Versione 13 (2026-12-13) — botola integrata nell'opera
+- La "Bocca con botola" prende il materiale dell'opera che attraversa: muro → stipiti e architrave in pietra (codici 9/10), palizzata → telaio di pali e traverse (11/12), terra/diga → botola al piede (7/8).
+- Si colloca nella prima cella costruita lungo la linea, partendo dal primo punto tracciato (il margine scelto dal giocatore).
+- Tocco in modalità Opere: apre/chiude; l'asse sale di luce+0,2 m. Stato e codice nell'impronta e nel salvataggio v4.
+- Test: 20/20 (nuovo: materiale ospite). Controllo visivo locale: pietra e palizzata visibili.

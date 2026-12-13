@@ -7,7 +7,7 @@ import { AcqueData } from "./water";
 import { Command, EventoRegistro, World } from "./world";
 
 export const FORMATO = "roma-salvataggio";
-export const VERSIONE = 3; // 2: acqua in mm (fase 1); 3: passo d'acqua diviso in giri (versione 6 della pagina)
+export const VERSIONE = 4; // 4: opere (argini, muri, paratoie); 2: acqua in mm (fase 1); 3: passo d'acqua diviso in giri (versione 6 della pagina)
 
 /** Sequenze di celle cambiate: [inizio, v1, v2, ...] con valori assoluti. */
 type Runs = number[][];
@@ -27,6 +27,9 @@ export interface SaveFile {
   acquaAttiva: number[];
   /** riquadri da ricalcolare al prossimo giro del passo in corso */
   acquaGiro: number[];
+  /** strato delle opere rispetto a una griglia vuota, e stato delle paratoie (assenti prima della versione 4) */
+  opere?: Runs;
+  paratoie?: import("./works").Paratoia[];
   registro: EventoRegistro[];
   improntaStato: string;
 }
@@ -71,9 +74,11 @@ export function saveWorld(w: World, baseId: string): SaveFile {
       vegetazione: diffRuns(w.base.veg, w.veg),
     },
     comandiInSospeso: w.pendingCommands().map((c) => ({ ...c })),
-    canali: w.waterSim.canali.map((c) => ({ ...c, a: [...c.a] as [number, number], b: [...c.b] as [number, number] })),
+    canali: w.waterSim.canali.map((c) => ({ ...c, a: [...c.a] as [number, number], b: [...c.b] as [number, number], ...(c.chiavica ? { chiavica: { ...c.chiavica } } : {}) })),
     acquaAttiva: w.waterSim.activeList(),
     acquaGiro: w.waterSim.subList(),
+    opere: diffRuns(new Uint8Array(w.opera.length), w.opera),
+    paratoie: w.paratoie.map((g) => ({ ...g, celle: [...g.celle], orig: [...g.orig] })),
     registro: w.registro.map((e) => ({ ...e })),
     improntaStato: w.stateHash(),
   };
@@ -88,6 +93,7 @@ export function migrate(raw: unknown): SaveFile {
   // versione 1 (fase 0): acqua in cm, senza flussi. Non si converte: la fase 1 ha cambiato
   // anche il terreno di base (soglia del Velabro), quindi l'impronta non coinciderebbe comunque.
   if (o.versione < 2) throw new Error("Salvataggio della fase 0: non compatibile con l'acqua della fase 1");
+  // versione 3 → 4: le opere non esistevano; nulla da convertire
   if (o.versione < 3) throw new Error("Salvataggio delle versioni 4-5 della pagina: l'acqua ora si calcola a giri, non si può continuare");
   return o as SaveFile;
 }
@@ -108,6 +114,12 @@ export function loadWorld(raw: unknown, base: Grid, era: EraData, baseId: string
   for (const c of s.comandiInSospeso) w.enqueue(c);
   w.registro.push(...s.registro);
   w.waterSim.canali.push(...(s.canali ?? []));
+  applyRuns(w.opera, s.opere ?? []);
+  for (const g of s.paratoie ?? []) {
+    if (!Array.isArray(g.celle) || !Array.isArray(g.orig) || g.celle.length !== g.orig.length || g.celle.some((i) => !Number.isInteger(i) || i < 0 || i >= w.opera.length))
+      throw new Error("Paratoia non valida nel salvataggio");
+    w.paratoie.push({ id: g.id | 0, celle: [...g.celle], orig: [...g.orig], cima: g.cima | 0, aperta: !!g.aperta });
+  }
   w.afterLoad(s.acquaAttiva, s.acquaGiro);
   const got = w.stateHash();
   if (got !== s.improntaStato) throw new Error(`Salvataggio danneggiato: impronta ${got} invece di ${s.improntaStato}`);

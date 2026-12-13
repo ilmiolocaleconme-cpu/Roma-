@@ -86,3 +86,99 @@ describe("fase 1: fondo del fossato scelto dal giocatore", () => {
     expect(w.waterSim.canali[0].fondoA).toBe(hA - 300);
   });
 });
+
+describe("fase 1: opere per l'acqua", () => {
+  it("una paratoia chiusa sbarra il fossato e aperta lo lascia scorrere", () => {
+    // fossato dalla palude al Tevere con una paratoia di traverso a metà, chiusa
+    const run = (aprire: boolean) => {
+      const w = new World(grid, ETA_REGIA, 9, acque);
+      const end = nearestRiver(w, F.x - 120, F.y - 70);
+      w.enqueue({ tick: 1, kind: "fossato", punti: [[F.x, F.y], [F.x - 60, F.y - 40], [F.x - 130, F.y - 80], end], larghezzaCm: 400, profonditaCm: 150 });
+      const mx = F.x - 60, my = F.y - 40; // vertice del fossato: la paratoia lo taglia di traverso
+      w.enqueue({ tick: 2, kind: "opera", tipo: "paratoia", punti: [[mx - 5, my + 7], [mx + 5, my - 7]], altezzaCm: 100 });
+      if (aprire) w.enqueue({ tick: 3, kind: "paratoia", x: mx, y: my });
+      while (w.tick < 12 * DAY) w.step();
+      return { w, foro: forum(w) };
+    };
+    const chiusa = run(false), aperta = run(true);
+    console.log("paratoia chiusa", chiusa.foro, "aperta", aperta.foro);
+    expect(chiusa.w.paratoie[0].aperta).toBe(false);
+    expect(aperta.w.paratoie[0].aperta).toBe(true);
+    expect(aperta.foro.vol).toBeLessThan(chiusa.foro.vol * 0.85);
+  }, 120_000);
+
+  it("salva e ricarica opere e paratoie", () => {
+    const w = new World(grid, ETA_REGIA, 4, acque);
+    w.enqueue({ tick: 1, kind: "opera", tipo: "argine", punti: [[F.x - 30, F.y + 30], [F.x + 30, F.y + 30]], altezzaCm: 200 });
+    w.enqueue({ tick: 1, kind: "opera", tipo: "muro", punti: [[F.x - 30, F.y + 40], [F.x + 30, F.y + 45]], altezzaCm: 150 });
+    w.enqueue({ tick: 2, kind: "opera", tipo: "paratoia", punti: [[F.x, F.y - 10], [F.x + 6, F.y - 10]], altezzaCm: 100 });
+    w.enqueue({ tick: 3, kind: "paratoia", x: F.x + 2, y: F.y - 10 });
+    while (w.tick < 50) w.step();
+    expect(w.opera.some((v) => v === 1)).toBe(true);
+    const re = loadWorld(JSON.parse(JSON.stringify(saveWorld(w, BASE_ID))), grid, ETA_REGIA, BASE_ID, acque);
+    expect(re.stateHash()).toBe(w.stateHash());
+    expect(re.paratoie[0].aperta).toBe(true);
+  });
+});
+
+describe("fase 1: diga", () => {
+  it("ha la cima orizzontale alla quota scelta e trattiene la palude anche con un fossato a valle", () => {
+    const run = (diga: boolean) => {
+      const w = new World(grid, ETA_REGIA, 11, acque);
+      const end = nearestRiver(w, F.x - 120, F.y - 70);
+      w.enqueue({ tick: 1, kind: "fossato", punti: [[F.x, F.y], [F.x - 60, F.y - 40], [F.x - 130, F.y - 80], end], larghezzaCm: 400, profonditaCm: 150 });
+      const mx = F.x - 60, my = F.y - 40;
+      if (diga) w.enqueue({ tick: 2, kind: "opera", tipo: "diga", punti: [[mx - 12, my + 16], [mx + 12, my - 16]], altezzaCm: 200, cimaCm: 950 });
+      while (w.tick < 12 * DAY) w.step();
+      return w;
+    };
+    const con = run(true), senza = run(false);
+    // la cima è orizzontale: tutte le celle centrali della diga alla stessa quota (dove il terreno era più basso)
+    const tops = new Set<number>();
+    for (let i = 0; i < con.opera.length; i++) if (con.opera[i] === 6 && con.height[i] === 950) tops.add(con.height[i]);
+    expect(tops.has(950)).toBe(true);
+    let over = 0; for (let i = 0; i < con.opera.length; i++) if (con.opera[i] === 6 && con.height[i] > 950) over++;
+    expect(over).toBe(0);
+    expect(forum(con).vol).toBeGreaterThan(forum(senza).vol * 1.3);
+  }, 120_000);
+});
+
+describe("fase 1: chiavica (bocca con botola)", () => {
+  it("prende il materiale dell'opera che attraversa", () => {
+    const w = new World(grid, ETA_REGIA, 13, acque);
+    w.enqueue({ tick: 1, kind: "opera", tipo: "muro", punti: [[F.x - 20, F.y + 30], [F.x + 20, F.y + 30]], altezzaCm: 200 });
+    w.enqueue({ tick: 1, kind: "opera", tipo: "palizzata", punti: [[F.x - 20, F.y + 50], [F.x + 20, F.y + 50]], altezzaCm: 200 });
+    w.enqueue({ tick: 2, kind: "opera", tipo: "chiavica", punti: [[F.x, F.y + 26], [F.x, F.y + 34]], altezzaCm: 0, boccaCm: 100 });
+    w.enqueue({ tick: 2, kind: "opera", tipo: "chiavica", punti: [[F.x, F.y + 46], [F.x, F.y + 54]], altezzaCm: 0, boccaCm: 100 });
+    w.enqueue({ tick: 3, kind: "paratoia", x: F.x, y: F.y + 30 });
+    while (w.tick < 4) w.step();
+    expect(w.opera[(F.y + 30) * w.size + F.x]).toBe(10); // muro, aperta
+    expect(w.opera[(F.y + 50) * w.size + F.x]).toBe(11); // palizzata, chiusa
+  });
+
+  it("chiusa la diga trattiene, aperta l'acqua passa dalla bocca; salva e ricarica identico", () => {
+    const run = (apri: boolean) => {
+      const w = new World(grid, ETA_REGIA, 12, acque);
+      const end = nearestRiver(w, F.x - 120, F.y - 70);
+      w.enqueue({ tick: 1, kind: "fossato", punti: [[F.x, F.y], [F.x - 60, F.y - 40], [F.x - 130, F.y - 80], end], larghezzaCm: 400, profonditaCm: 150 });
+      const mx = F.x - 60, my = F.y - 40;
+      w.enqueue({ tick: 2, kind: "opera", tipo: "diga", punti: [[mx - 12, my + 16], [mx + 12, my - 16]], altezzaCm: 200, cimaCm: 950 });
+      w.enqueue({ tick: 3, kind: "opera", tipo: "chiavica", punti: [[mx + 9, my + 6], [mx - 9, my - 6]], altezzaCm: 0, boccaCm: 200 });
+      while (w.tick < 3) w.step();
+      const ch = w.waterSim.canali.find((c) => c.chiavica)!.chiavica!;
+      // la botola sta sul bordo della diga dal lato del primo punto, non in mezzo
+      expect([1, 6]).not.toContain(w.opera[ch.cella]);
+      expect(w.opera[ch.cella]).toBe(7);
+      if (apri) w.enqueue({ tick: 4, kind: "paratoia", x: ch.cella % w.size, y: (ch.cella / w.size) | 0 });
+      while (w.tick < 12 * DAY) w.step();
+      return w;
+    };
+    const chiusa = run(false), aperta = run(true);
+    console.log("chiavica chiusa", forum(chiusa), "aperta", forum(aperta));
+    const ch = aperta.waterSim.canali.find((c) => c.chiavica)!;
+    expect(ch.chiavica!.aperta).toBe(true);
+    expect(forum(aperta).vol).toBeLessThan(forum(chiusa).vol * 0.9);
+    const re = loadWorld(JSON.parse(JSON.stringify(saveWorld(aperta, BASE_ID))), grid, ETA_REGIA, BASE_ID, acque);
+    expect(re.stateHash()).toBe(aperta.stateHash());
+  }, 120_000);
+});

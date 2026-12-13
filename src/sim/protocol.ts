@@ -9,16 +9,18 @@ export type ToWorker =
   | { t: "crowd"; count: number }
   | { t: "crowdGo"; x: number; z: number }
   | { t: "fossato"; punti: [number, number][]; larghezzaCm: number; profonditaCm: number; fondoInizioCm?: number; fondoFineCm?: number }
-  | { t: "speed"; x: number };
+  | { t: "speed"; x: number }
+  | { t: "opera"; punti: [number, number][]; tipo: "argine" | "palizzata" | "muro" | "paratoia" | "diga" | "chiavica"; altezzaCm: number; cimaCm?: number; boccaCm?: number }
+  | { t: "paratoia"; x: number; y: number };
 
 export interface FullState {
   size: number; cellCm: number;
-  height: Int32Array; water: Uint16Array; soil: Uint8Array; veg: Uint8Array;
+  height: Int32Array; water: Uint16Array; soil: Uint8Array; veg: Uint8Array; opera: Uint8Array;
 }
 
 export type FromWorker =
   | ({ t: "ready" | "loaded" } & FullState)
-  | { t: "patch"; x0: number; y0: number; w: number; h: number; height: Int32Array; water: Uint16Array; veg: Uint8Array }
+  | { t: "patch"; x0: number; y0: number; w: number; h: number; height: Int32Array; water: Uint16Array; veg: Uint8Array; opera: Uint8Array }
   | { t: "water"; x0: number; y0: number; w: number; h: number; water: Uint16Array }
   | { t: "status"; tick: number; anno: number; giorno: number; stepMs: number; memBytes: number; paused: boolean;
       acquaMs: number; acquaMax: number; zone: number; tratti: number; tevereCm: number; speed: number; foro: number }

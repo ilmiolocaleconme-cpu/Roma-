@@ -45,6 +45,14 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 #ditchnext{left:50%;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 66px);transform:translateX(-50%);background:#3a2e22}
 #ditchnext[hidden]{display:none}
 #ditchbar:not([hidden]) ~ #foro{display:none}
+#workbar{left:50%;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 66px);transform:translateX(-50%);padding:6px;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;align-items:center;width:max-content;max-width:96vw}
+#workbar[hidden]{display:none}
+#workbar span{padding:0 6px;font-variant-numeric:tabular-nums}
+#workhint{flex-basis:100%;font-size:12px;text-align:center;white-space:normal}
+#workhint[hidden]{display:none}
+#workok{background:#5c7a3a}
+#workbar:not([hidden]) ~ #foro{display:none}
+#modes{flex-wrap:wrap;justify-content:center;max-width:98vw}
 @media (orientation:portrait){body #ditchprof{bottom:calc(max(8px,env(safe-area-inset-bottom)) + 250px)}}
 #ditchprof{left:50%;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 122px);transform:translateX(-50%);padding:6px 8px;width:min(540px,92vw)}
 #ditchprof[hidden]{display:none}
@@ -58,6 +66,9 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 #ditchsvg .h circle{fill:#ffd23a;stroke:#1d160f;stroke-width:2;vector-effect:non-scaling-stroke}
 #ditchsvg .h text{fill:#ffd23a;font-size:12px;font-weight:700;paint-order:stroke;stroke:#1d160f;stroke-width:3px}
 #ditchprof .legend{display:flex;gap:12px;font-size:11px;margin:2px 0}
+#ditchsvg .d{fill:#8c7448;stroke:#e0c48e;stroke-width:1.5;vector-effect:non-scaling-stroke}
+#ditchsvg .c{stroke:#ffd23a;stroke-width:2;stroke-dasharray:6 4;vector-effect:non-scaling-stroke}
+#ditchprof .ld{color:#ffd23a}
 #ditchprof .lt{color:#d2b58c}#ditchprof .lw{color:#6fb3ff}#ditchprof .lb{color:#ffd23a}
 #ditchinfo{font-size:12px;line-height:1.3}
 @media (max-height:420px){#ditchsvg{height:60px}#ditchinfo{font-size:11px}}
@@ -71,7 +82,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 <div id="loading">Carico il terreno del Palatino…<small id="loadinfo">0 kB</small></div>
 <canvas id="scene"></canvas>
 <div id="stats" class="panel" aria-live="off">
-  <div class="row"><span>fps · versione 8</span><b id="fps">–</b></div>
+  <div class="row"><span>fps · versione 13</span><b id="fps">–</b></div>
   <div class="row"><span>peggiore 5 s</span><span id="fpsmin">–</span></div>
   <div class="row"><span>fotogramma</span><span id="ms">–</span></div>
   <div class="row"><span>triangoli</span><span id="tris">–</span></div>
@@ -111,13 +122,22 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <button data-mode="scava" aria-pressed="false">Scava</button>
   <button data-mode="alza" aria-pressed="false">Alza</button>
   <button data-mode="fossato" aria-pressed="false">Fossato</button>
+  <button data-mode="opere" aria-pressed="false">Opere</button>
   <button data-mode="soldati" aria-pressed="false">Soldati</button>
 </div>
 <button id="ditchnext" class="panel" hidden>Prosegui l'ultimo fossato</button>
 <div id="ditchprof" class="panel" hidden>
   <svg id="ditchsvg" viewBox="0 0 520 120" preserveAspectRatio="none" aria-label="Profilo delle quote lungo il fossato"></svg>
-  <div class="legend"><span class="lt">terreno</span><span class="lw">acqua</span><span class="lb">fondo del fossato: trascina i pallini gialli in su o in giù</span></div>
+  <div class="legend" id="ditchlegend"><span class="lt">terreno</span><span class="lw">acqua</span><span class="lb">fondo del fossato: trascina i pallini gialli in su o in giù</span></div>
   <div id="ditchinfo"></div>
+</div>
+<div id="workbar" class="panel" role="group" aria-label="Opera da confermare" hidden>
+  <span id="worklen">–</span>
+  <button id="workt">Argine di terra</button>
+  <button id="workh">Alto 2 m</button>
+  <span id="workhint" hidden>Traccia attraverso diga, argine, muro o palizzata partendo dal lato dove vuoi la botola: l'acqua passa alla quota del lato più basso</span>
+  <button id="workok">Costruisci</button>
+  <button id="workno">Annulla</button>
 </div>
 <div id="ditchbar" class="panel" role="group" aria-label="Fossato da confermare" hidden>
   <span id="ditchlen">–</span>

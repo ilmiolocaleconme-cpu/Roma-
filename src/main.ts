@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { AgentsRenderer } from "./render/agents";
 import { OrbitCam } from "./render/camera";
 import { TerrainRenderer } from "./render/terrain";
+import { WorksRenderer } from "./render/works";
 import type { FromWorker, FullState, ToWorker } from "./sim/protocol";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -43,6 +44,7 @@ resize();
 const worker = new Worker(new URL("./sim/worker.ts", import.meta.url), { type: "module" });
 const send = (m: ToWorker) => worker.postMessage(m);
 let terrain: TerrainRenderer | null = null;
+let works: WorksRenderer | null = null;
 let orbit: OrbitCam | null = null;
 let coreMem = 0;
 let gridSize = 0;
@@ -53,8 +55,8 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
   const m = e.data;
   switch (m.t) {
     case "ready": start(m); break;
-    case "loaded": terrain?.setState(m); toast("Salvataggio caricato"); break;
-    case "patch": terrain?.patch(m.x0, m.y0, m.w, m.h, m.height, m.water, m.veg); break;
+    case "loaded": terrain?.setState(m); works?.setState(m); toast("Salvataggio caricato"); break;
+    case "patch": terrain?.patch(m.x0, m.y0, m.w, m.h, m.height, m.water, m.veg, m.opera); works?.patch(m.x0, m.y0, m.w, m.h); break;
     case "water": terrain?.waterPatch(m.x0, m.y0, m.w, m.h, m.water); break;
     case "status": {
       coreMem = m.memBytes;
@@ -115,12 +117,16 @@ function start(s: FullState) {
   gridSize = s.size;
   terrain = new TerrainRenderer(s);
   scene.add(terrain.group);
+  works = new WorksRenderer(s, (x, y) => terrain!.toScene(x, y), terrain.cellMeters);
+  scene.add(works.group);
   const half = (s.size * s.cellCm) / 200;
   orbit = new OrbitCam(camera, (x, z) => terrain!.heightAt(x, z), half);
   // inquadra il Palatino: circa 370 m a est e 0 m a nord del centro dell'area
   orbit.target.set(250, 0, 0);
   orbit.dist = 1100;
   $("loading").style.display = "none";
+  // solo per i controlli automatici: pagina aperta con #debug
+  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain };
   requestAnimationFrame(frame);
 }
 
@@ -176,6 +182,7 @@ function frame(now: number) {
   if (heldRot) orbit.rotate(heldRot[0], heldRot[1]);
   orbit.apply();
   terrain.update(camera.position);
+  works?.update();
   agents?.update(now);
   renderer.render(scene, camera);
   updateStats(now);
@@ -183,7 +190,7 @@ function frame(now: number) {
 void lastFrame;
 
 // ---------- input: mouse e dita ----------
-type Mode = "guarda" | "scava" | "alza" | "fossato" | "soldati";
+type Mode = "guarda" | "scava" | "alza" | "fossato" | "opere" | "soldati";
 let mode: Mode = "guarda";
 const pts = new Map<number, { x: number; y: number }>();
 let gesture: { kind: "none" | "pan" | "tool" | "pinch" | "rotate" | "mouserot"; cx: number; cy: number; d: number; lastTool: number } =
@@ -324,6 +331,7 @@ function profDrag(e: PointerEvent) {
   const yv = ((e.clientY - svg.top) / svg.height) * r.Hd;
   const z = r.hi - ((yv - r.pad) * (r.hi - r.lo)) / (r.Hd - 2 * r.pad); // metri
   const cm = Math.round(z * 10) * 10; // passi di 10 cm
+  if (mode === "opere") { damTop = cm; drawDam(); return; }
   const p = ditchProfile();
   if (bedA === null || bedB === null) { bedA = p.bedStartCm; bedB = p.bedEndCm; }
   const last = ditch[ditch.length - 1];
@@ -340,24 +348,112 @@ $("ditchsvg").addEventListener("pointerdown", (e) => {
   profDrag(e);
 });
 $("ditchsvg").addEventListener("pointermove", profDrag);
-for (const ev of ["pointerup", "pointercancel"]) $("ditchsvg").addEventListener(ev, () => { dragEnd = null; dragRange = null; drawProfile(); });
+for (const ev of ["pointerup", "pointercancel"]) $("ditchsvg").addEventListener(ev, () => { dragEnd = null; dragRange = null; if (mode === "opere") drawDam(); else drawProfile(); });
 
+const DITCH_LEGEND = '<span class="lt">terreno</span><span class="lw">acqua</span><span class="lb">fondo del fossato: trascina i pallini gialli in su o in giù</span>';
 function showDitchBar(show: boolean) {
   $("ditchbar").hidden = !show;
   $("ditchprof").hidden = !show;
-  if (show) $("ditchnext").hidden = true;
+  if (show) { $("ditchnext").hidden = true; $("ditchlegend").innerHTML = DITCH_LEGEND; }
   if (show) drawProfile();
   $("ditchlen").textContent = `${Math.round(ditchLength())} m`;
   $("ditchw").textContent = `Largo ${metri(DITCH_W[ditchW])}`;
   $("ditchd").textContent = bedA !== null ? "Fondo: a mano" : `Fondo ${metri(DITCH_D[ditchD])}`;
 }
-function clearDitch() { ditch = []; appendNext = false; drawDitch(); showDitchBar(false); $("ditchnext").hidden = true; }
+// ---------- opere: argine, palizzata, muro, paratoia ----------
+let tapStart: { x: number; y: number } | null = null;
+const WORK_T = [
+  { tipo: "argine", nome: "Argine di terra" }, { tipo: "palizzata", nome: "Palizzata" },
+  { tipo: "muro", nome: "Muro in pietra" }, { tipo: "paratoia", nome: "Paratoia" }, { tipo: "diga", nome: "Diga" },
+  { tipo: "chiavica", nome: "Bocca con botola" },
+] as const;
+/** quota della cima della diga scelta con la maniglia (cm); null = la sponda più bassa */
+let damTop: number | null = null;
+const MAX_DIGA_CM = 1000;
+function damProfile() {
+  const acc = [0];
+  for (let k = 1; k < ditch.length; k++) acc.push(acc[k - 1] + Math.hypot(ditch[k][0] - ditch[k - 1][0], ditch[k][1] - ditch[k - 1][1]));
+  const pts: { d: number; h: number; s: number | null }[] = [];
+  for (let k = 1; k < ditch.length; k++) {
+    const [ax, ay] = ditch[k - 1], [bx, by] = ditch[k];
+    const n = Math.max(1, Math.round(acc[k] - acc[k - 1]));
+    for (let j = k === 1 ? 0 : 1; j <= n; j++) {
+      const c = terrain!.cell(Math.round(ax + ((bx - ax) * j) / n), Math.round(ay + ((by - ay) * j) / n));
+      pts.push({ d: (acc[k - 1] + ((acc[k] - acc[k - 1]) * j) / n) * 2, h: c.h, s: c.w >= 50 ? c.h + c.w / 10 : null });
+    }
+  }
+  const lo = Math.min(...pts.map((q) => q.h));
+  const def = Math.min(pts[0].h, pts[pts.length - 1].h);
+  const top = Math.max(lo + 50, Math.min(lo + MAX_DIGA_CM, Math.round(damTop ?? def)));
+  return { pts, lo, top, lenM: acc[acc.length - 1] * 2 };
+}
+function drawDam() {
+  if (!terrain || ditch.length < 2) return;
+  const p = damProfile();
+  const Wd = 520, Hd = 120, pad = 4;
+  let lo = p.lo / 100 - 1, hi = Math.max(p.top / 100, ...p.pts.map((q) => q.h / 100)) + 1;
+  if (dragRange) { lo = Math.min(lo, dragRange.lo); hi = Math.max(hi, dragRange.hi); }
+  hi = Math.max(hi, p.lo / 100 + MAX_DIGA_CM / 100 * 0.5);
+  profRange = { lo, hi, Hd, pad };
+  const X = (d: number) => pad + ((Wd - 2 * pad) * d) / Math.max(1, p.lenM);
+  const Y = (z: number) => pad + ((Hd - 2 * pad) * (hi - z)) / (hi - lo);
+  const ground = p.pts.map((q, i) => `${i ? "L" : "M"}${X(q.d).toFixed(1)},${Y(q.h / 100).toFixed(1)}`).join("") + `L${X(p.lenM)},${Hd}L${X(0)},${Hd}Z`;
+  let water = "", open = false;
+  for (const q of p.pts) { if (q.s !== null) { water += `${open ? "L" : "M"}${X(q.d).toFixed(1)},${Y(q.s / 100).toFixed(1)}`; open = true; } else open = false; }
+  const yT = Y(p.top / 100);
+  // corpo della diga: dove il terreno è sotto la cima
+  const body = p.pts.map((q, i) => `${i ? "L" : "M"}${X(q.d).toFixed(1)},${Y(Math.max(q.h, p.top) / 100).toFixed(1)}`).join("")
+    + [...p.pts].reverse().map((q) => `L${X(q.d).toFixed(1)},${Y(q.h / 100).toFixed(1)}`).join("") + "Z";
+  $("ditchsvg").innerHTML = `<path class="t" d="${ground}"/><path class="d" d="${body}"/><path class="w" d="${water}"/>`
+    + `<line class="c" x1="0" x2="${Wd}" y1="${yT}" y2="${yT}"/><g class="h"><circle cx="${Wd / 2}" cy="${yT}" r="9"/><text x="${Wd / 2 + 14}" y="${yT - 6}">cima ${num(p.top / 100)} m</text></g>`;
+  $("ditchlegend").innerHTML = '<span class="lt">terreno</span><span class="lw">acqua</span><span class="ld">diga: trascina il pallino giallo per la quota della cima</span>';
+  const hmax = (p.top - p.lo) / 100;
+  const sopra = p.pts.filter((q) => q.h >= p.top).length;
+  $("ditchinfo").textContent = `Cima orizzontale a ${num(p.top / 100)} m: alta ${num(hmax)} m nel punto più basso. Trattiene l'acqua fino a quella quota.`
+    + (sopra === 0 ? " ⚠ Le estremità non toccano terreno più alto della cima: l'acqua può girarle intorno." : "");
+}
+const WORK_H = [100, 200, 300];
+let workT = 0, workH = 1;
+function gateNear(gx: number, gy: number): boolean {
+  if (!terrain) return false;
+  const st = terrain.state, S = st.size;
+  for (let y = Math.max(0, gy - 4); y <= Math.min(S - 1, gy + 4); y++)
+    for (let x = Math.max(0, gx - 4); x <= Math.min(S - 1, gx + 4); x++) { const o = st.opera[y * S + x]; if (o === 4 || o === 5 || (o >= 7 && o <= 12)) return true; }
+  return false;
+}
+function showWorkBar(show: boolean) {
+  $("workbar").hidden = !show;
+  const diga = WORK_T[workT].tipo === "diga";
+  $("workh").hidden = diga;
+  if (show && diga) { $("ditchprof").hidden = false; drawDam(); }
+  else if (mode === "opere") $("ditchprof").hidden = true;
+  $("worklen").textContent = `${Math.round(ditchLength())} m`;
+  $("workt").textContent = WORK_T[workT].nome;
+  const bocca = WORK_T[workT].tipo === "chiavica";
+  $("workh").textContent = bocca ? `Bocca ${metri(WORK_H[workH])}` : `Alto ${metri(WORK_H[workH])}`;
+  $("workhint").hidden = !bocca;
+}
+$("workt").addEventListener("click", () => { workT = (workT + 1) % WORK_T.length; showWorkBar(true); });
+$("workh").addEventListener("click", () => { workH = (workH + 1) % WORK_H.length; showWorkBar(true); });
+$("workno").addEventListener("click", () => clearDitch());
+$("workok").addEventListener("click", () => {
+  if (ditch.length < 2) return;
+  const t = WORK_T[workT];
+  send({ t: "opera", punti: ditch, tipo: t.tipo, altezzaCm: WORK_H[workH], ...(t.tipo === "diga" ? { cimaCm: damProfile().top } : {}),
+    ...(t.tipo === "chiavica" ? { boccaCm: WORK_H[workH] } : {}) });
+  toast(t.tipo === "paratoia" ? "Paratoia costruita, chiusa. Toccala per aprirla"
+    : t.tipo === "chiavica" ? "Bocca costruita con la botola chiusa. Tocca la botola per aprirla o chiuderla"
+    : `${t.nome} di ${Math.round(ditchLength())} m costruito`, 4000);
+  clearDitch();
+});
+
+function clearDitch() { ditch = []; appendNext = false; drawDitch(); showDitchBar(false); showWorkBar(false); $("ditchnext").hidden = true; }
 function ditchPoint(px: number, py: number, first: boolean) {
   const g = groundAt(px, py);
   if (!g) return;
   if (first) {
     if (appendNext && ditch.length >= 1) { appendNext = false; bedB = null; showDitchBar(false); $("ditchprof").hidden = true; }
-    else { ditch = [g]; bedA = bedB = null; showDitchBar(false); return; }
+    else { ditch = [g]; bedA = bedB = null; damTop = null; showDitchBar(false); showWorkBar(false); return; }
   }
   const l = ditch[ditch.length - 1];
   if (!l || Math.hypot(g[0] - l[0], g[1] - l[1]) < 4 || ditch.length >= 256) return; // un punto ogni 8 m
@@ -367,7 +463,7 @@ function ditchPoint(px: number, py: number, first: boolean) {
 
 function useTool(px: number, py: number) {
   if (!terrain || mode === "guarda") return;
-  if (mode === "fossato") { ditchPoint(px, py, false); return; }
+  if (mode === "fossato" || mode === "opere") { ditchPoint(px, py, false); return; }
   if (mode === "soldati") {
     const ndc = new THREE.Vector2((px / window.innerWidth) * 2 - 1, -(py / window.innerHeight) * 2 + 1);
     raycaster.setFromCamera(ndc, camera);
@@ -392,7 +488,10 @@ canvas.addEventListener("pointerdown", (e) => {
   canvas.setPointerCapture(e.pointerId);
   pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
   regroup(e.pointerType === "mouse" ? e.button : 0);
-  if (gesture.kind === "tool") { if (mode === "fossato") ditchPoint(e.clientX, e.clientY, true); else useTool(e.clientX, e.clientY); }
+  if (gesture.kind === "tool") {
+    if (mode === "fossato" || mode === "opere") { tapStart = { x: e.clientX, y: e.clientY }; ditchPoint(e.clientX, e.clientY, true); }
+    else useTool(e.clientX, e.clientY);
+  }
 });
 canvas.addEventListener("pointermove", (e) => {
   const p = pts.get(e.pointerId);
@@ -421,6 +520,16 @@ const up = (e: PointerEvent) => {
     if (ditch.length >= 2) showDitchBar(true);
     else { clearDitch(); toast("Trascina il dito lungo il percorso del fossato"); }
   }
+  if (wasTool && mode === "opere") {
+    if (ditch.length >= 2) showWorkBar(true);
+    else {
+      // tocco breve: apre o chiude la paratoia lì vicino
+      const g = tapStart ? groundAt(tapStart.x, tapStart.y) : null;
+      clearDitch();
+      if (g && gateNear(g[0], g[1])) { send({ t: "paratoia", x: g[0], y: g[1] }); toast("Apro o chiudo la paratoia o la botola"); }
+      else toast("Trascina il dito lungo l'opera; tocca una paratoia o una botola per aprirla o chiuderla");
+    }
+  }
 };
 canvas.addEventListener("pointerup", up);
 canvas.addEventListener("pointercancel", up);
@@ -440,8 +549,9 @@ for (const b of document.querySelectorAll<HTMLButtonElement>("#modes button")) {
   b.addEventListener("click", () => {
     mode = b.dataset.mode as Mode;
     for (const o of document.querySelectorAll("#modes button")) o.setAttribute("aria-pressed", String(o === b));
-    if (mode !== "fossato") clearDitch();
-    if (mode === "fossato" && terrain && terrain.contour.value < 0.5) { terrain.contour.value = 1; $("contour").setAttribute("aria-pressed", "true"); }
+    clearDitch();
+    if (mode === "opere") toast("Trascina un dito per tracciare argine, palizzata, muro o paratoia; poi scegli tipo e altezza. Tocca una paratoia per aprirla o chiuderla", 6000);
+    if ((mode === "fossato" || mode === "opere") && terrain && terrain.contour.value < 0.5) { terrain.contour.value = 1; $("contour").setAttribute("aria-pressed", "true"); }
     if (mode === "fossato") toast("Trascina un dito dal punto più alto al più basso; poi scegli larghezza e profondità e premi Scava. Due dita muovono la telecamera", 6000);
     else if (mode === "soldati") {
       if (!crowdActive && crowdIdx === 0) setCrowd(1);

@@ -89,13 +89,14 @@ if (uContour > 0.5) {
   }
 
   /** Applica una zona cambiata dal nucleo e ricostruisce i blocchi toccati. */
-  patch(x0: number, y0: number, w: number, h: number, height: Int32Array, water: Uint16Array, veg: Uint8Array) {
+  patch(x0: number, y0: number, w: number, h: number, height: Int32Array, water: Uint16Array, veg: Uint8Array, opera: Uint8Array) {
     const S = this.s.size;
     for (let y = 0; y < h; y++) {
       const dst = (y0 + y) * S + x0;
       this.s.height.set(height.subarray(y * w, y * w + w), dst);
       this.s.water.set(water.subarray(y * w, y * w + w), dst);
       this.s.veg.set(veg.subarray(y * w, y * w + w), dst);
+      this.s.opera.set(opera.subarray(y * w, y * w + w), dst);
     }
     const c0 = Math.max(0, Math.floor((x0 - 1) / CHUNK)), c1 = Math.min(this.n - 1, Math.floor((x0 + w) / CHUNK));
     const r0 = Math.max(0, Math.floor((y0 - 1) / CHUNK)), r1 = Math.min(this.n - 1, Math.floor((y0 + h) / CHUNK));
@@ -137,6 +138,8 @@ if (uContour > 0.5) {
   }
 
   /** Coordinate di scena del vertice di griglia (gx, gy). y cresce verso nord, z verso sud. */
+  get state(): FullState { return this.s; }
+  get cellMeters(): number { return this.cellM; }
   toScene(gx: number, gy: number): [number, number] { return [gx * this.cellM - this.half, this.half - gy * this.cellM]; }
   toGrid(x: number, z: number): [number, number] { return [Math.round((x + this.half) / this.cellM), Math.round((this.half - z) / this.cellM)]; }
 
@@ -215,6 +218,11 @@ if (uContour > 0.5) {
         const v = VEG_RGB[V[idx]];
         if (v) { r = r * 0.25 + v[0] * 0.75; gg = gg * 0.25 + v[1] * 0.75; b = b * 0.25 + v[2] * 0.75; }
         if (W[idx] >= 50) { r *= 0.7; gg *= 0.75; b *= 0.7; }
+        const op = this.s.opera[idx];
+        if (op === 1) { r = 0.62; gg = 0.5; b = 0.33; } // argine: terra battuta
+        else if (op === 6) { r = 0.55; gg = 0.46; b = 0.3; } // diga: terra compattata
+        else if (op === 2 || op === 4 || op === 5 || op === 7 || op === 8 || op === 11 || op === 12) { r = 0.36; gg = 0.25; b = 0.15; } // legno
+        else if (op === 3 || op === 9 || op === 10) { r = 0.55; gg = 0.53; b = 0.49; } // pietra
         const t = Math.min(1, Math.max(0, (y - 10) / 60)) * 0.12; // le alture un po' più chiare
         col[k * 3] = r + t; col[k * 3 + 1] = gg + t; col[k * 3 + 2] = b + t * 0.7;
       }
