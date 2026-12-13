@@ -181,3 +181,9 @@ Versione 12 (stesso giorno): su indicazione del proprietario la botola sta sull'
 - Magazzini (primo dei correttivi scelti dall'utente): perdite per stagione in granaio e case, capienza del granaio (80 t) e delle case (250 kg/persona), riserva di semente messa da parte al raccolto e non mangiata. Tutto [Ipotesi] in `magazzini`.
 - Simulatore dopo i magazzini: prudente 228 → ~309 (mediana) in 100 anni, 0,7 morti di fame/anno; avida le fave si esauriscono (il granaio pieno butta prima le fave). Senza riserva di semente la strategia prudente si estingueva: la comunità mangiava la semente.
 - Suite 47/47.
+
+## Versione 24 (2026-12-13) — ciclo completo del campo
+- Fasi: aratura → semina (solo su terra arata) → sarchiatura (senza, resa −30%) → mietitura in covoni → trebbiatura nel granaio (covoni non trebbiati entro la finestra = marciti). Finestre e giornate/ha [Ipotesi] in `lavoro.colture`.
+- Pannello Persone mostra arati/seminati/sarchiati/mietuti/trebbiati, perdite in magazzino, avvisi covoni marciti e granaio pieno.
+- Simulatore (docs/bilancio_1.md per il primo giro; dati: /mnt/project-files/economia/bilancio_2.json): prudente 228 → ~292 in 100 anni, 23% adulti al lavoro; avida 36% al lavoro con posti scoperti 99 anni su 100 (le braccia ora contano); fave spesso a zero.
+- Suite 48/48.

@@ -27,8 +27,13 @@ function personePerCampo(e: Economia, a: Alimento, ha: number): number {
   const L = e.dati.lavoro, C = L.colture[a];
   const fin = (w: [number, number]) => giorniInFinestra(w[0], 365, w);
   const g = L.giorniLavoroPerAdulto * L.efficienzaBase;
-  const sem = (ha * C.lavoroSeminaHa) / (fin(C.semina) * g), mie = (ha * C.lavoroMietituraHa) / (fin(C.mietitura) * g);
-  return Math.ceil(Math.max(sem, mie) * 1.15);
+  // la fase più stretta decide (aratura e semina si sommano: si ara anche in finestra di semina)
+  const fasi = [
+    (ha * (C.lavoroAraturaHa + C.lavoroSeminaHa)) / (fin(C.aratura) * g),
+    (ha * C.lavoroSarchiaturaHa) / (fin(C.sarchiatura) * g),
+    (ha * (C.lavoroMietituraHa + C.lavoroTrebbiaturaHa)) / (fin(C.mietitura) * g),
+  ];
+  return Math.ceil(Math.max(...fasi) * 1.15);
 }
 
 /** decide prima di ogni passo, come farebbe un giocatore con quella strategia */
@@ -43,7 +48,7 @@ export function gioca(e: Economia, s: Strategia): void {
     // una volta l'anno, prima della semina, quando i campi di quella coltura sono vuoti: un solo campo della misura voluta
     const campi = e.posti.filter((p) => p.tipo === "campo" && p.coltura === a);
     const { giorno, giorni } = e.giorniPasso();
-    if (giorniInFinestra(giorno, giorni, [C.semina[0] - 30, C.semina[0] - 1]) > 0 && campi.every((p) => p.seminatoHa === 0)) {
+    if (giorniInFinestra(giorno, giorni, [C.aratura[0], C.aratura[0] + 20]) > 0 && campi.every((p) => p.seminatoHa === 0 && p.aratoHa === 0)) {
       if (campi.length === 0) e.creaPosto("campo", voluti, 0, a, 1);
       else { e.setEttari(campi[0].id, voluti); for (const p of campi.slice(1)) e.chiudiPosto(p.id); }
     }
