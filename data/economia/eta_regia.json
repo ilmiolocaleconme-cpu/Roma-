@@ -68,5 +68,6 @@
       "legnaKgPerGiornoLavoro": 150,
       "mestiere": "boscaiolo"
     }
-  }
+  },
+  "magazzini": {"_nota": "[Ipotesi] perdite annue nelle scorte (topi, insetti, umidità, muffa) e capienze: da verificare con il ricercatore storico. Il granaio comune conserva meglio delle case.", "perditaAnnua": {"granaio": {"farro": 0.06, "fave": 0.1, "legna": 0.1}, "casa": {"farro": 0.12, "fave": 0.15, "legna": 0.1}}, "moltiplicatoreMese": [0.8, 0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.3, 1.1, 1, 0.9, 0.8], "capienzaGranaioKg": 80000, "capienzaCasaKgPerPersona": 250}
 }

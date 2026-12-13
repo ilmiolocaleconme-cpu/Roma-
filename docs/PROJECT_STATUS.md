@@ -166,3 +166,18 @@ Versione 12 (stesso giorno): su indicazione del proprietario la botola sta sull'
 - Pagina: menu ☰ → Persone (`src/ui/persone.ts`): persone, scorte, giorni di cibo, ultima giornata, avvisi (fame, freddo, raccolto perso, semente), posti con ±5 persone, priorità, chiudi, nuovo posto. Data leggibile (es. "21 apr 753 a.C.").
 - Limite dichiarato: i campi non sono disegnati sulla mappa (solo ettari e persone).
 - Test: `tests/mondo_economia.test.ts` 4 nuovi; suite 42/42. Controllo nel browser: pannello funzionante, nessun errore della pagina.
+
+## Versione 21 (2026-12-13) — botole e paratoie si aprono dal campo
+- Pallino rosso (chiusa) / verde (aperta) sempre sopra botole e paratoie; più grande in modalità Botola.
+- In Guarda un tocco breve vicino a una botola o paratoia la apre o la chiude, senza cambiare modalità.
+
+## Versione 22 (2026-12-13) — pulsanti laterali (DECISO utente su scheda: "Strade in grigio")
+- `src/ui/barra.ts`: colonna a sinistra Guarda / Costruisci (pala e martello) / Soldati / Persone. Costruisci → Acqua (fossato, argine, palizzata, muro, diga, paratoia, botola), Terra (scava, riempi), Strade (strada, ponte spenti, "non ancora": non esistono nella simulazione).
+- La vecchia barra in basso è nascosta (resta nel codice come riferimento delle modalità). Le barre di conferma sono spostate a destra della colonna; la nota sul rilievo Copernicus va in basso a destra.
+
+## Versione 23 + passo 4 economia + magazzini (2026-12-13)
+- v23: pulsanti laterali più piccoli (46 px) e più distanziati (richiesta utente).
+- Passo 4: simulatore `npm run bilancio` (src/core/bilancio.ts, tools/bilancio.ts, vite-node già presente con vitest: nessuna nuova dipendenza); resoconto in docs/bilancio_1.md.
+- Magazzini (primo dei correttivi scelti dall'utente): perdite per stagione in granaio e case, capienza del granaio (80 t) e delle case (250 kg/persona), riserva di semente messa da parte al raccolto e non mangiata. Tutto [Ipotesi] in `magazzini`.
+- Simulatore dopo i magazzini: prudente 228 → ~309 (mediana) in 100 anni, 0,7 morti di fame/anno; avida le fave si esauriscono (il granaio pieno butta prima le fave). Senza riserva di semente la strategia prudente si estingueva: la comunità mangiava la semente.
+- Suite 47/47.

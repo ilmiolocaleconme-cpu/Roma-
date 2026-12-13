@@ -8,6 +8,7 @@ import { Scena } from "./render/scena";
 import { TerrainRenderer } from "./render/terrain";
 import { WorksRenderer } from "./render/works";
 import { creaPannelloPersone } from "./ui/persone";
+import { creaBarra } from "./ui/barra";
 import type { FromWorker, FullState, ToWorker } from "./sim/protocol";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -576,10 +577,12 @@ function useTool(px: number, py: number) {
 }
 
 canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+let tocco: { x: number; y: number; t: number } | null = null;
 canvas.addEventListener("pointerdown", (e) => {
   canvas.setPointerCapture(e.pointerId);
   pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
   regroup(e.pointerType === "mouse" ? e.button : 0);
+  tocco = gesture.kind === "pan" ? { x: e.clientX, y: e.clientY, t: performance.now() } : null;
   if (gesture.kind === "tool") {
     if (mode === "fossato" || mode === "opere") { tapStart = { x: e.clientX, y: e.clientY }; ditchPoint(e.clientX, e.clientY, true); }
     else if (mode === "botola") { tapStart = { x: e.clientX, y: e.clientY }; hatchPlace(e.clientX, e.clientY); }
@@ -608,7 +611,14 @@ canvas.addEventListener("pointermove", (e) => {
 });
 const up = (e: PointerEvent) => {
   const wasTool = gesture.kind === "tool";
+  const wasPan = gesture.kind === "pan";
   pts.delete(e.pointerId); regroup();
+  // in Guarda: un tocco breve su una botola o una paratoia la apre o la chiude, senza cambiare modalità
+  if (wasPan && tocco && pts.size === 0 && performance.now() - tocco.t < 400 && Math.hypot(e.clientX - tocco.x, e.clientY - tocco.y) < 10) {
+    const g = groundAt(tocco.x, tocco.y);
+    if (g && gateNear(g[0], g[1])) { send({ t: "paratoia", x: g[0], y: g[1] }); toast("Apro o chiudo"); }
+  }
+  tocco = null;
   if (wasTool && mode === "fossato") {
     if (ditch.length >= 2) showDitchBar(true);
     else { clearDitch(); toast("Trascina il dito lungo il percorso del fossato"); }
@@ -645,10 +655,9 @@ function holdButton(id: string, rot: [number, number]) {
 holdButton("rotl", [0.025, 0]); holdButton("rotr", [-0.025, 0]);
 holdButton("tiltu", [0, 0.015]); holdButton("tiltd", [0, -0.015]);
 
-for (const b of document.querySelectorAll<HTMLButtonElement>("#modes button")) {
-  b.addEventListener("click", () => {
-    mode = b.dataset.mode as Mode;
-    for (const o of document.querySelectorAll("#modes button")) o.setAttribute("aria-pressed", String(o === b));
+function setMode(m: Mode) {
+    mode = m;
+    for (const o of document.querySelectorAll<HTMLButtonElement>("#modes button")) o.setAttribute("aria-pressed", String(o.dataset.mode === m));
     clearDitch(); clearHatch();
     if (works) works.segnali = mode === "botola";
     if (mode === "botola") toast("Tocca vicino a un argine, una diga, un muro o una palizzata: la botola si aggancia e si gira da sola. Trascinala per spostarla, poi Costruisci. Toccane una costruita per aprirla o chiuderla", 7000);
@@ -661,8 +670,13 @@ for (const b of document.querySelectorAll<HTMLButtonElement>("#modes button")) {
       toast("Tocca il terreno: i soldati ci vanno scansandosi. Due dita muovono la telecamera", 4000);
     }
     else if (mode === "scava" || mode === "alza") toast("Tocca o trascina con un dito per modificare; due dita muovono la telecamera");
-  });
 }
+for (const b of document.querySelectorAll<HTMLButtonElement>("#modes button")) b.addEventListener("click", () => setMode(b.dataset.mode as Mode));
+// pulsanti laterali: Costruisci → Acqua / Terra / Strade (DECISO utente 2026-12-13)
+creaBarra((a) => {
+  if (a.mode === "opere") { const k = WORK_T.findIndex((t) => t.tipo === a.tipo); if (k >= 0) workT = k; }
+  setMode(a.mode);
+}, () => $("personeBtn").click());
 let paused = false;
 $("pause").addEventListener("click", () => {
   paused = !paused; send({ t: "pause", paused });

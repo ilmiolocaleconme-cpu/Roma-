@@ -10,7 +10,8 @@
     "prebuild": "node tools/pack-terrain.mjs",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "bilancio": "vite-node tools/bilancio.ts --"
   },
   "dependencies": {
     "recast-navigation": "0.44.0",
