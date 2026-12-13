@@ -1,0 +1,22 @@
+{
+  "_nota": "[Ipotesi] ordini di grandezza di gioco per crescita, densità e legna. Le specie sono quelle del Lazio [Probabile]; età delle fasi, kg di legna e tassi vanno controllati dal ricercatore storico/forestale prima del bilanciamento.",
+  "cellaM": 10,
+  "meseSemina": 9,
+  "meseRicaccio": 3,
+  "spazio": { "piantine": 0.05, "giovani": 0.3, "adulti": 1, "vecchi": 1.5 },
+  "mortalitaAnnua": { "piantine": 0.3, "giovani": 0.03, "adulti": 0.005, "vecchi": 0.03, "ceppi": 0.2 },
+  "quotaRamiArdere": 0.3,
+  "specie": [
+    { "id": "quercia", "tipo": "albero", "legname": "duro", "eta": { "giovane": 15, "adulto": 60, "vecchio": 200 }, "maxPerCella": 3, "kg": { "giovani": 60, "adulti": 1500, "vecchi": 3500 }, "semiPerAdulto": 2, "ricaccia": true, "luogo": "colle" },
+    { "id": "leccio", "tipo": "albero", "legname": "duro", "eta": { "giovane": 15, "adulto": 60, "vecchio": 250 }, "maxPerCella": 4, "kg": { "giovani": 50, "adulti": 900, "vecchi": 2200 }, "semiPerAdulto": 2, "ricaccia": true, "luogo": "colle" },
+    { "id": "olmo", "tipo": "albero", "legname": "duro", "eta": { "giovane": 10, "adulto": 40, "vecchio": 120 }, "maxPerCella": 3, "kg": { "giovani": 50, "adulti": 1200, "vecchi": 2500 }, "semiPerAdulto": 4, "ricaccia": true, "luogo": "piano" },
+    { "id": "pioppo", "tipo": "albero", "legname": "tenero", "eta": { "giovane": 6, "adulto": 25, "vecchio": 70 }, "maxPerCella": 3, "kg": { "giovani": 40, "adulti": 1100, "vecchi": 2000 }, "semiPerAdulto": 6, "ricaccia": true, "luogo": "riva" },
+    { "id": "salice", "tipo": "albero", "legname": "tenero", "eta": { "giovane": 5, "adulto": 20, "vecchio": 60 }, "maxPerCella": 4, "kg": { "giovani": 30, "adulti": 600, "vecchi": 1200 }, "semiPerAdulto": 6, "ricaccia": true, "luogo": "riva" },
+    { "id": "ontano", "tipo": "albero", "legname": "tenero", "eta": { "giovane": 6, "adulto": 30, "vecchio": 80 }, "maxPerCella": 4, "kg": { "giovani": 35, "adulti": 700, "vecchi": 1300 }, "semiPerAdulto": 5, "ricaccia": true, "luogo": "riva" },
+    { "id": "fico", "tipo": "albero", "legname": "tenero", "eta": { "giovane": 4, "adulto": 15, "vecchio": 60 }, "maxPerCella": 4, "kg": { "giovani": 15, "adulti": 200, "vecchi": 400 }, "semiPerAdulto": 1, "ricaccia": true, "luogo": "colle" },
+    { "id": "corniolo", "tipo": "albero", "legname": "duro", "eta": { "giovane": 8, "adulto": 25, "vecchio": 100 }, "maxPerCella": 8, "kg": { "giovani": 10, "adulti": 120, "vecchi": 250 }, "semiPerAdulto": 2, "ricaccia": true, "luogo": "colle" },
+    { "id": "canna_palustre", "tipo": "canneto", "eta": { "giovane": 0.25, "adulto": 1, "vecchio": 1000 }, "maxPerCella": 40, "kg": { "giovani": 0, "adulti": 4, "vecchi": 4 }, "semiPerAdulto": 0.15, "ricaccia": true, "luogo": "acqua" },
+    { "id": "tifa", "tipo": "canneto", "eta": { "giovane": 0.25, "adulto": 1, "vecchio": 1000 }, "maxPerCella": 40, "kg": { "giovani": 0, "adulti": 3, "vecchi": 3 }, "semiPerAdulto": 0.15, "ricaccia": true, "luogo": "acqua" },
+    { "id": "giunco", "tipo": "canneto", "eta": { "giovane": 0.25, "adulto": 1, "vecchio": 1000 }, "maxPerCella": 60, "kg": { "giovani": 0, "adulti": 1, "vecchi": 1 }, "semiPerAdulto": 0.15, "ricaccia": true, "luogo": "umido" }
+  ]
+}
