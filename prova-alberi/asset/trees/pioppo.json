@@ -1,0 +1,85 @@
+{
+ "id": "pioppo",
+ "nome": "Pioppo bianco",
+ "tipo": "albero",
+ "sempreverde": false,
+ "legname": "tenero",
+ "eta_fasi_anni": {
+  "piantina": 1,
+  "giovane": 6,
+  "adulto": 25,
+  "vecchio": 70
+ },
+ "fasi": [
+  {
+   "fase": "piantina",
+   "altezza_m": 1.1,
+   "triangoli_lod": [
+    96,
+    40,
+    36
+   ],
+   "carte_foglie": 5
+  },
+  {
+   "fase": "giovane",
+   "altezza_m": 7.7,
+   "triangoli_lod": [
+    1294,
+    378,
+    56
+   ],
+   "carte_foglie": 99
+  },
+  {
+   "fase": "adulto",
+   "altezza_m": 22.0,
+   "triangoli_lod": [
+    3795,
+    1041,
+    240
+   ],
+   "carte_foglie": 399
+  },
+  {
+   "fase": "vecchio",
+   "altezza_m": 24.64,
+   "triangoli_lod": [
+    5188,
+    1484,
+    264
+   ],
+   "carte_foglie": 647
+  },
+  {
+   "fase": "ceppo",
+   "altezza_m": 0.5,
+   "triangoli_lod": [
+    84,
+    24,
+    24
+   ],
+   "carte_foglie": 0
+  }
+ ],
+ "qa": [
+  {
+   "controllo": "scala",
+   "esito": "PASS",
+   "motivo": "altezza adulta 22.0 m; atteso [15, 30] (PROBABILE)"
+  },
+  {
+   "controllo": "budget_telefono",
+   "esito": "PASS",
+   "motivo": "LOD0 più pesante 5188 triangoli, massimo 6000 (albero vicino)"
+  },
+  {
+   "controllo": "budget_lontano",
+   "esito": "PASS",
+   "motivo": "LOD2 più pesante 264 triangoli (boschi interi: obiettivo 400)"
+  }
+ ],
+ "stato": "IN_REVISIONE",
+ "versione": "0.1.0",
+ "approvazione": null
+}
