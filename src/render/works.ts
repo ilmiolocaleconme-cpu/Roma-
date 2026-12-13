@@ -136,11 +136,15 @@ export class WorksRenderer {
       const top = H[i] / 100, bot = Math.min(base / 100, top - 0.3) - 0.2;
       const [x, z] = this.toScene(gx, gy);
       const ht = top - bot;
-      if (this._segnali && O[i] >= OP.bocca && O[i] <= OP.boccaPaloAperta) {
+      // segnale sempre visibile sopra botole e paratoie (una ogni 4 celle della paratoia): verde aperta, rosso chiusa.
+      // In modalità Botola è più grande.
+      const eParatoia = O[i] === OP.chiusa || O[i] === OP.aperta;
+      if ((O[i] >= OP.bocca && O[i] <= OP.boccaPaloAperta) || (eParatoia && (gx + gy) % 4 === 0)) {
         let pelo = H[i];
         for (const j of [i - 1, i + 1, i - S, i + S]) if (j >= 0 && j < H.length && this.s.water[j] >= 50) pelo = Math.max(pelo, H[j] + this.s.water[j] / 10);
-        const aperta = O[i] === OP.boccaAperta || O[i] === OP.boccaMuroAperta || O[i] === OP.boccaPaloAperta;
-        put("segnale", x, pelo / 100 + 4.5, z, 1, 1, 1, undefined, aperta ? 0x3ad04a : 0xe0412f);
+        const aperta = O[i] === OP.boccaAperta || O[i] === OP.boccaMuroAperta || O[i] === OP.boccaPaloAperta || O[i] === OP.aperta;
+        const k = this._segnali ? 1 : 0.6;
+        put("segnale", x, pelo / 100 + (this._segnali ? 4.5 : 3.2), z, k, k, k, undefined, aperta ? 0x3ad04a : 0xe0412f);
       }
       switch (O[i]) {
         case OP.palizzata: {

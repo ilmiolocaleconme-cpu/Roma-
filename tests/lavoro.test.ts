@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { Economia, giorniInFinestra, type EconomiaDati } from "../src/core/economy";
+import { gioca } from "../src/core/bilancio";
 import datiEtaRegia from "../data/economia/eta_regia.json";
 
 const DATI_GIOCO = datiEtaRegia as unknown as EconomiaDati;
@@ -126,12 +127,29 @@ describe("posti di lavoro", () => {
 });
 
 describe("partenza", () => {
-  it("si parte con i campi già seminati e nei primi 5 anni nessuno muore di fame", () => {
+  it("si parte con i campi già seminati e chi gioca prudente non muore di fame nei primi 5 anni", () => {
     const e = Economia.nuova(DATI_GIOCO, 1);
     expect(e.posti.filter((p) => p.tipo === "campo" && p.seminatoHa === p.ettari && p.ettari > 0).length).toBe(2);
-    e.creaPosto("bosco", 0, 15);
     let fame = 0;
-    for (let k = 0; k < 150; k++) fame += e.step().mortiFame;
+    for (let k = 0; k < 150; k++) { gioca(e, "prudente"); fame += e.step().mortiFame; }
     expect(fame).toBe(0);
+  });
+});
+
+describe("magazzini", () => {
+  it("le scorte si rovinano: più in casa che nel granaio, più d'estate", () => {
+    const e = Economia.nuova(statici(), 20);
+    const r = e.step();
+    expect(r.perditeKg.farro).toBeGreaterThan(0);
+    const M = DATI.magazzini;
+    expect(M.perditaAnnua.casa.farro).toBeGreaterThan(M.perditaAnnua.granaio.farro);
+    expect(M.moltiplicatoreMese[6]).toBeGreaterThan(M.moltiplicatoreMese[0]);
+  });
+  it("oltre la capienza del granaio il raccolto va perso e viene contato", () => {
+    const e = Economia.nuova(statici(), 21);
+    e.granaio.farro += DATI.magazzini.capienzaGranaioKg * 2;
+    const r = e.step();
+    expect(r.fuoriCapienzaKg).toBeGreaterThan(DATI.magazzini.capienzaGranaioKg * 0.5);
+    expect(e.granaio.farro + e.granaio.fave).toBeLessThanOrEqual(DATI.magazzini.capienzaGranaioKg);
   });
 });

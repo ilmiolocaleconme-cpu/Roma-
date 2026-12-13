@@ -31,6 +31,15 @@ export interface EconomiaDati {
     campiSeminati?: Partial<Record<Alimento, { ettari: number; lavoratori: number }>>;
   };
   lavoro: LavoroDati;
+  magazzini: MagazziniDati;
+}
+
+export interface MagazziniDati {
+  /** parte delle scorte persa in un anno, per luogo e risorsa */
+  perditaAnnua: { granaio: Record<keyof Scorte, number>; casa: Record<keyof Scorte, number> };
+  moltiplicatoreMese: number[]; // perdite più alte d'estate (caldo, insetti)
+  capienzaGranaioKg: number; // cibo (farro + fave) nel granaio comune
+  capienzaCasaKgPerPersona: number; // cibo che una famiglia tiene in casa, per persona
 }
 
 export interface ColturaDati {
@@ -62,6 +71,8 @@ export interface Posto {
 export interface EsitoLavoro {
   adulti: number; occupati: number;
   seminatoHa: number; raccoltoKg: number; persoHa: number; legnaKg: number; sementeMancante: boolean;
+  /** persone che servivano nei posti con lavoro da fare ma non c'erano (braccia mancanti) */
+  mancanti: number;
 }
 
 export interface Scorte { farro: number; fave: number; legna: number } // kg interi
@@ -82,6 +93,8 @@ export interface EsitoPasso {
   freddo: boolean; // qualcuno senza legna in un mese freddo
   nati: number; morti: number; mortiFame: number; mortiFreddo: number;
   lavoro: EsitoLavoro;
+  /** kg persi nelle scorte (topi, umidità…) e kg di raccolto buttati perché il granaio era pieno */
+  perditeKg: Scorte; fuoriCapienzaKg: number;
 }
 
 const MESE_INIZIO = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
@@ -99,6 +112,8 @@ const meseDi = (giorno: number) => { let m = 0; while (m < 11 && giorno >= MESE_
 export class Economia {
   famiglie: Famiglia[] = [];
   granaio: Scorte = { farro: 0, fave: 0, legna: 0 };
+  /** semente messa da parte al raccolto per la semina dopo: nel granaio, ma non si mangia */
+  semente: Record<Alimento, number> = { farro: 0, fave: 0 };
   posti: Posto[] = [];
   passo = 0; // passi dall'inizio della partita
   rng: Rng;
@@ -158,6 +173,7 @@ export class Economia {
   popolazione(): number { let n = 0; for (const f of this.famiglie) n += f.uomini + f.donne + f.anziani + f.bambini; return n; }
   scorteTotali(): Scorte {
     const t = { ...this.granaio };
+    for (const a of ALIMENTI) t[a] += this.semente[a];
     for (const f of this.famiglie) for (const r of RISORSE) t[r] += f.scorte[r];
     return t;
   }
@@ -174,6 +190,12 @@ export class Economia {
   }
   private posto(id: number): Posto { const p = this.posti.find((q) => q.id === id); if (!p) throw new Error(`Posto ${id} inesistente`); return p; }
   setLavoratori(id: number, n: number) { if (!Number.isInteger(n) || n < 0) throw new Error("Numero non valido"); this.posto(id).lavoratoriVoluti = n; }
+  /** cambia gli ettari di un campo; se si riduce sotto il seminato, la parte tolta va persa */
+  setEttari(id: number, ha: number) {
+    if (!(ha >= 0)) throw new Error("Ettari non validi");
+    const p = this.posto(id); p.ettari = ha;
+    if (p.seminatoHa > ha) { p.seminatoHa = ha; p.raccoltoHa = Math.min(p.raccoltoHa, ha); }
+  }
   setPriorita(id: number, p: number) { this.posto(id).priorita = p; }
   /** gestione diretta: la famiglia lavora qui per prima (una famiglia può essere fissata in un solo posto) */
   fissaFamiglia(id: number, famiglia: number, fissa = true) {
@@ -203,7 +225,7 @@ export class Economia {
   /** Assegna gli adulti ai posti (priorità, poi famiglie fissate, poi i più esperti) e fa il lavoro del passo. */
   private lavora(giorno: number, giorni: number): EsitoLavoro {
     const L = this.dati.lavoro;
-    const es: EsitoLavoro = { adulti: 0, occupati: 0, seminatoHa: 0, raccoltoKg: 0, persoHa: 0, legnaKg: 0, sementeMancante: false };
+    const es: EsitoLavoro = { adulti: 0, occupati: 0, seminatoHa: 0, raccoltoKg: 0, persoHa: 0, legnaKg: 0, sementeMancante: false, mancanti: 0 };
     const liberi = new Map<number, number>();
     for (const f of this.famiglie) { liberi.set(f.id, adultiDi(f)); es.adulti += adultiDi(f); }
     const lavorato = new Map<number, Map<string, number>>(); // famiglia → mestiere → adulti impiegati
@@ -229,7 +251,7 @@ export class Economia {
         lavoro += n * utili * L.giorniLavoroPerAdulto * this.efficienza(f, mestiere);
         const m = lavorato.get(f.id) ?? new Map<string, number>(); m.set(mestiere, (m.get(mestiere) ?? 0) + n); lavorato.set(f.id, m);
       }
-      es.occupati += presi;
+      es.occupati += presi; es.mancanti += servono - presi;
       lavoro = Math.min(lavoro, resta);
       if (fase === "taglio") {
         const kg = Math.floor(lavoro * L.bosco.legnaKgPerGiornoLavoro);
@@ -237,11 +259,13 @@ export class Economia {
       } else if (fase === "semina") {
         const C = L.colture[p.coltura!];
         let ha = lavoro / C.lavoroSeminaHa;
-        // la semente si prende dal granaio comune (i campi sono terra pubblica)
-        const maxHa = this.granaio[p.coltura!] / C.sementeKgHa;
+        // la semente si prende prima dalla riserva, poi dal granaio comune (i campi sono terra pubblica)
+        const a = p.coltura!;
+        const maxHa = (this.semente[a] + this.granaio[a]) / C.sementeKgHa;
         if (ha > maxHa) { ha = maxHa; es.sementeMancante = true; }
-        const kg = Math.ceil(ha * C.sementeKgHa - 1e-9);
-        this.granaio[p.coltura!] -= Math.min(kg, this.granaio[p.coltura!]);
+        let kg = Math.ceil(ha * C.sementeKgHa - 1e-9);
+        const daRiserva = Math.min(kg, this.semente[a]); this.semente[a] -= daRiserva; kg -= daRiserva;
+        this.granaio[a] -= Math.min(kg, this.granaio[a]);
         p.seminatoHa = Math.min(p.ettari, p.seminatoHa + ha); es.seminatoHa += ha;
       } else {
         const C = L.colture[p.coltura!];
@@ -249,7 +273,10 @@ export class Economia {
         const prima = Math.floor(p.raccoltoHa * C.resaKgHa);
         p.raccoltoHa = Math.min(p.seminatoHa, p.raccoltoHa + ha);
         const kg = Math.floor(p.raccoltoHa * C.resaKgHa) - prima; // per non perdere i decimali passo dopo passo
-        this.granaio[p.coltura!] += kg; es.raccoltoKg += kg;
+        // prima si mette da parte la semente per riseminare lo stesso campo, il resto va al granaio
+        const a = p.coltura!, serve = Math.max(0, Math.ceil(p.ettari * C.sementeKgHa) - this.semente[a] - this.sementeAltri(a, p.id));
+        const riserva = Math.min(kg, serve);
+        this.semente[a] += riserva; this.granaio[a] += kg - riserva; es.raccoltoKg += kg;
       }
     }
     // fine della mietitura: quello che non è stato raccolto marcisce nel campo; il campo torna vuoto
@@ -280,7 +307,7 @@ export class Economia {
     const mese = meseDi(giorno);
     const frazioneAnno = giorni / 365;
     const esito: EsitoPasso = { giorni, copertura: 1, freddo: false, nati: 0, morti: 0, mortiFame: 0, mortiFreddo: 0,
-      lavoro: this.lavora(giorno, giorni) };
+      lavoro: this.lavora(giorno, giorni), perditeKg: { farro: 0, fave: 0, legna: 0 }, fuoriCapienzaKg: 0 };
     let kcalChieste = 0, kcalAvute = 0;
     const freddoMese = D.mesiFreddi.includes(mese);
 
@@ -302,9 +329,41 @@ export class Economia {
       this.demografia(f, cop, alFreddo ? 1 - coperturaLegna : 0, frazioneAnno, esito);
     }
     this.famiglie = this.famiglie.filter((f) => f.uomini + f.donne + f.anziani + f.bambini > 0);
+    this.conserva(mese, frazioneAnno, esito);
     esito.copertura = kcalChieste > 0 ? kcalAvute / kcalChieste : 1;
     this.passo++;
     return esito;
+  }
+
+  /** semente già promessa agli altri campi della stessa coltura (per non riservarla due volte): oggi la riserva è comune */
+  private sementeAltri(_a: Alimento, _id: number): number { return 0; }
+
+  /** Magazzini: perdite del passo, poi capienza (le case passano l'eccesso al granaio; oltre il granaio si perde). */
+  private conserva(mese: number, fa: number, esito: EsitoPasso) {
+    const M = this.dati.magazzini;
+    if (!M) return;
+    const k = fa * (M.moltiplicatoreMese[mese] ?? 1);
+    const perdi = (s: Scorte, tassi: Record<keyof Scorte, number>) => {
+      for (const r of RISORSE) { const q = Math.min(s[r], Math.round(s[r] * tassi[r] * k)); s[r] -= q; esito.perditeKg[r] += q; }
+    };
+    perdi(this.granaio, M.perditaAnnua.granaio);
+    for (const a of ALIMENTI) { const q = Math.min(this.semente[a], Math.round(this.semente[a] * M.perditaAnnua.granaio[a] * k)); this.semente[a] -= q; esito.perditeKg[a] += q; }
+    for (const f of this.famiglie) {
+      perdi(f.scorte, M.perditaAnnua.casa);
+      const cap = (f.uomini + f.donne + f.anziani + f.bambini) * M.capienzaCasaKgPerPersona;
+      for (const a of ALIMENTI) {
+        const tot = f.scorte.farro + f.scorte.fave;
+        if (tot <= cap) break;
+        const via = Math.min(f.scorte[a], tot - cap);
+        f.scorte[a] -= via; this.granaio[a] += via;
+      }
+    }
+    let cibo = this.granaio.farro + this.granaio.fave + this.semente.farro + this.semente.fave;
+    for (const a of [...ALIMENTI].reverse()) { // si butta prima l'alimento che si conserva peggio (fave)
+      if (cibo <= M.capienzaGranaioKg) break;
+      const via = Math.min(this.granaio[a], cibo - M.capienzaGranaioKg);
+      this.granaio[a] -= via; cibo -= via; esito.fuoriCapienzaKg += via;
+    }
   }
 
   /** consuma kcal di un alimento (casa, poi granaio); restituisce le kcal ottenute */
@@ -365,7 +424,7 @@ export class Economia {
 
   // ---------- impronta e salvataggio ----------
   stateHash(): number {
-    const v: number[] = [this.passo, this.rng.state, this.nextId, ...RISORSE.map((r) => this.granaio[r])];
+    const v: number[] = [this.passo, this.rng.state, this.nextId, ...RISORSE.map((r) => this.granaio[r]), this.semente.farro, this.semente.fave];
     for (const f of this.famiglie) {
       v.push(f.id, f.uomini, f.donne, f.anziani, f.bambini, ...RISORSE.map((r) => f.scorte[r]));
       for (const k of Object.keys(f.esperienza).sort()) v.push(k.length, Math.round(f.esperienza[k] * 1000));
@@ -378,7 +437,7 @@ export class Economia {
   }
 
   toJSON(): EconomiaSalvata {
-    return { passo: this.passo, rng: this.rng.state, nextId: this.nextId, granaio: { ...this.granaio },
+    return { passo: this.passo, rng: this.rng.state, nextId: this.nextId, granaio: { ...this.granaio }, semente: { ...this.semente },
       famiglie: this.famiglie.map((f) => ({ ...f, scorte: { ...f.scorte }, esperienza: { ...f.esperienza } })),
       nextPosto: this.nextPosto, posti: this.posti.map((p) => ({ ...p, fissate: [...p.fissate] })) };
   }
@@ -388,6 +447,7 @@ export class Economia {
     const intero = (x: unknown) => { if (!Number.isInteger(x) || (x as number) < 0) throw new Error("Salvataggio economia non valido"); return x as number; };
     e.passo = intero(s.passo); e.rng.state = (s.rng >>> 0); e.nextId = intero(s.nextId);
     for (const r of RISORSE) e.granaio[r] = intero(s.granaio[r]);
+    for (const a of ALIMENTI) e.semente[a] = s.semente ? intero(s.semente[a]) : 0;
     e.famiglie = s.famiglie.map((f) => ({
       id: intero(f.id), uomini: intero(f.uomini), donne: intero(f.donne), anziani: intero(f.anziani), bambini: intero(f.bambini),
       scorte: { farro: intero(f.scorte.farro), fave: intero(f.scorte.fave), legna: intero(f.scorte.legna) },
@@ -407,6 +467,6 @@ export class Economia {
 }
 
 export interface EconomiaSalvata {
-  passo: number; rng: number; nextId: number; granaio: Scorte; famiglie: Famiglia[];
+  passo: number; rng: number; nextId: number; granaio: Scorte; semente?: Record<Alimento, number>; famiglie: Famiglia[];
   nextPosto?: number; posti?: Posto[];
 }
