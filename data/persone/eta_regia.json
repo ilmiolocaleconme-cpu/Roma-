@@ -1,0 +1,125 @@
+{
+ "_nota": "Generato da assets-src/dati_persone.py dai modelli. Lunghezze in cm, velocità in cm per tick (10 tick/s). Velocità: quelle a cui i piedi non scivolano nelle animazioni. Ingombro: raggio del corpo visto dall'alto. Portata: [Ipotesi] da verificare.",
+ "scheletro": {
+  "nome": "BIPEDE_BASE",
+  "congelato": "2026-12-13",
+  "ossa": [
+   [
+    "radice",
+    null
+   ],
+   [
+    "bacino",
+    "radice"
+   ],
+   [
+    "torace",
+    "bacino"
+   ],
+   [
+    "collo",
+    "torace"
+   ],
+   [
+    "testa",
+    "collo"
+   ],
+   [
+    "spalla_sx",
+    "torace"
+   ],
+   [
+    "braccio_sx",
+    "spalla_sx"
+   ],
+   [
+    "avambraccio_sx",
+    "braccio_sx"
+   ],
+   [
+    "mano_sx",
+    "avambraccio_sx"
+   ],
+   [
+    "coscia_sx",
+    "bacino"
+   ],
+   [
+    "gamba_sx",
+    "coscia_sx"
+   ],
+   [
+    "piede_sx",
+    "gamba_sx"
+   ],
+   [
+    "spalla_dx",
+    "torace"
+   ],
+   [
+    "braccio_dx",
+    "spalla_dx"
+   ],
+   [
+    "avambraccio_dx",
+    "braccio_dx"
+   ],
+   [
+    "mano_dx",
+    "avambraccio_dx"
+   ],
+   [
+    "coscia_dx",
+    "bacino"
+   ],
+   [
+    "gamba_dx",
+    "coscia_dx"
+   ],
+   [
+    "piede_dx",
+    "gamba_dx"
+   ]
+  ]
+ },
+ "persone": {
+  "guerriero_latino": {
+   "corpo": "uomo",
+   "era": "eta_regia",
+   "altezzaCm": 166,
+   "raggioIngombroCm": 29,
+   "passoCmTick": 12,
+   "corsaCmTick": 33,
+   "portataCm": 190,
+   "attrezzi": [
+    "lancia",
+    "scudo_rotondo"
+   ],
+   "scudo": true
+  },
+  "contadino": {
+   "corpo": "uomo",
+   "era": "eta_regia",
+   "altezzaCm": 166,
+   "raggioIngombroCm": 29,
+   "passoCmTick": 12,
+   "corsaCmTick": 33,
+   "portataCm": 120,
+   "attrezzi": [
+    "bastone"
+   ],
+   "scudo": false
+  },
+  "donna": {
+   "corpo": "donna",
+   "era": "eta_regia",
+   "altezzaCm": 154,
+   "raggioIngombroCm": 33,
+   "passoCmTick": 11,
+   "corsaCmTick": 31,
+   "portataCm": 60,
+   "attrezzi": [],
+   "scudo": false
+  }
+ }
+}
