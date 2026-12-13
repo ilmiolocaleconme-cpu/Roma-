@@ -8,7 +8,8 @@ Per ogni personaggio produce:
                     (nodi "arma_*"): il gioco può nasconderli o sostituirli.
   people/<id>.json  misure, clip, triangoli, controlli QA
   icons/<id>.png    icona 256x256
-Scheletro BIPEDE_BASE: stessi nomi e stessa gerarchia per uomini e donne, proporzioni diverse.
+Scheletro BIPEDE_BASE (congelato il 2026-12-13): stessi nomi e stessa gerarchia per uomini e donne, proporzioni diverse.
+Dati per la simulazione: dati_persone.py li ricava dai modelli in data/persone/.
 Il corpo è costruito qui (metaball): MakeHuman non è raggiungibile da questo ambiente.
 Assi come gli altri asset: Blender Z in alto, davanti = +X; Y = sinistra del personaggio.
 """
