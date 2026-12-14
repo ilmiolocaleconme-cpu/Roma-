@@ -4,9 +4,7 @@ import * as THREE from "three";
 import { AgentsRenderer } from "./render/agents";
 import { OrbitCam } from "./render/camera";
 import { Erba } from "./render/erba";
-import { AlberiRenderer } from "./render/alberi";
-import { daVegetazione, type DatiBosco } from "./core/bosco";
-import datiBosco from "../data/bosco/specie_eta_regia.json";
+import { AlberiRenderer, type StatoBosco } from "./render/alberi";
 import { Scena, telefono } from "./render/scena";
 import { TerrainRenderer } from "./render/terrain";
 import { WorksRenderer } from "./render/works";
@@ -63,6 +61,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     case "ready": start(m); break;
     case "loaded": terrain?.setState(m); works?.setState(m); toast("Salvataggio caricato"); break;
     case "patch": terrain?.patch(m.x0, m.y0, m.w, m.h, m.height, m.water, m.veg, m.opera); works?.patch(m.x0, m.y0, m.w, m.h); break;
+    case "bosco": boscoStato = m.stato; alberi?.imposta(m.stato); break;
     case "water": terrain?.waterPatch(m.x0, m.y0, m.w, m.h, m.water); break;
     case "status": {
       coreMem = m.memBytes;
@@ -127,12 +126,7 @@ async function loadBase() {
 }
 loadBase().catch((err) => { $("loading").textContent = `Impossibile caricare il terreno: ${err.message}`; });
 
-let boscoDalNucleo = false; // diventa vero quando il nucleo manderà lo stato del bosco
-function boscoIniziale(s: FullState): number {
-  const b = daVegetazione({ n: s.size, cellCm: s.cellCm, veg: s.veg, acquaMm: s.water }, datiBosco as unknown as DatiBosco, 753);
-  alberi!.imposta({ nx: b.nx, ny: b.ny, cellaM: b.dati.cellaM, specieIds: b.dati.specie.map((x) => x.id), specie: b.specie, conta: b.conta, ceppi: b.ceppi, piantati: [] });
-  return b.n;
-}
+let boscoStato: StatoBosco | null = null; // ultimo stato del bosco mandato dal nucleo (può arrivare prima della scena)
 
 function start(s: FullState) {
   gridSize = s.size;
@@ -142,10 +136,8 @@ function start(s: FullState) {
   scene.add(erba.mesh);
   alberi = new AlberiRenderer(terrain);
   scene.add(alberi.group);
+  if (boscoStato) alberi.imposta(boscoStato);
   alberi.carica(new URL("./alberi/alberi.json", document.baseURI).href)
-    // PROVVISORIO, finché il nucleo non manda lo stato del bosco (lo aggancia il banco di prova): si disegna il bosco
-    // iniziale ricavato dal terreno con la stessa funzione che userà il nucleo; tagli e crescita non si vedono ancora
-    .then(() => { if (!boscoDalNucleo) boscoIniziale(s); })
     .catch((err) => toast(`Alberi non caricati: ${err.message}`, 6000));
   works = new WorksRenderer(s, (x, y) => terrain!.toScene(x, y), terrain.cellMeters);
   scene.add(works.group);
@@ -156,8 +148,7 @@ function start(s: FullState) {
   orbit.dist = 1100;
   $("loading").style.display = "none";
   // solo per i controlli automatici: pagina aperta con #debug
-  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, get works() { return works; }, alberi,
-    boscoDiProva: () => boscoIniziale(s) };
+  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, get works() { return works; }, alberi };
   requestAnimationFrame(frame);
 }
 
