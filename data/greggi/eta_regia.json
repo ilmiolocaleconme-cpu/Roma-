@@ -1,0 +1,28 @@
+{
+  "_nota": "Greggi dell'età regia. TUTTI i numeri sono [Ipotesi] da bilanciare col simulatore: le fonti non danno consistenze delle greggi del Palatino nell'VIII sec. a.C. Ordini di grandezza da allevamento tradizionale (pecora ~1,5-2 kg di sostanza secca al giorno, bue ~10-12). Mesi 0 = gennaio.",
+  "pascoloKgHaGiorno": [4, 6, 14, 22, 26, 18, 8, 6, 10, 14, 10, 5],
+  "_pascolo": "[Ipotesi] crescita dell'erba di un ettaro di prato/macchia del Lazio, kg di sostanza secca al giorno per mese: picco in primavera, secca d'estate, ripresa d'autunno",
+  "mesiFieno": [0, 1, 11],
+  "specie": {
+    "pecora": { "pascoloKgGiorno": 1.8, "nascite": { "mesi": [1, 2, 10, 11], "perAdultoAnno": 0.55 }, "mortiAnnue": 0.08, "mortiGiovaniAnnue": 0.2, "mesiDaGiovane": 10,
+      "latte": { "mesi": [2, 3, 4, 5, 6], "litriGiorno": 0.25 }, "lana": { "mese": 4, "kgCapo": 1.2 }, "letameKgGiorno": 1.5,
+      "velocitaMs": 0.25, "raggioM": 25 },
+    "capra":  { "pascoloKgGiorno": 1.7, "nascite": { "mesi": [1, 2, 3], "perAdultoAnno": 0.6 }, "mortiAnnue": 0.08, "mortiGiovaniAnnue": 0.2, "mesiDaGiovane": 10,
+      "latte": { "mesi": [2, 3, 4, 5, 6, 7], "litriGiorno": 0.4 }, "letameKgGiorno": 1.4,
+      "velocitaMs": 0.3, "raggioM": 35 },
+    "maiale": { "pascoloKgGiorno": 2.0, "nascite": { "mesi": [2, 3, 8, 9], "perAdultoAnno": 3.0 }, "mortiAnnue": 0.1, "mortiGiovaniAnnue": 0.35, "mesiDaGiovane": 8,
+      "letameKgGiorno": 3.0, "velocitaMs": 0.3, "raggioM": 20 },
+    "bue":    { "pascoloKgGiorno": 11, "nascite": { "mesi": [3, 4], "perAdultoAnno": 0.35 }, "mortiAnnue": 0.06, "mortiGiovaniAnnue": 0.12, "mesiDaGiovane": 24,
+      "letameKgGiorno": 20, "velocitaMs": 0.35, "raggioM": 30 }
+  },
+  "_specie": "[Ipotesi] nascite = agnelli/capretti/maialini/vitelli per adulto all'anno, distribuiti sui mesi indicati; morti = frazione all'anno; la fame (pascolo + fieno sotto il fabbisogno) aggiunge morti in proporzione alla mancanza",
+  "fameMortiMese": 0.15,
+  "_fame": "[Ipotesi] con zero cibo per un mese muore il 15% dei capi; in proporzione alla quota mancante",
+  "inizio": [
+    { "specie": "pecora", "adulti": 90, "giovani": 30 },
+    { "specie": "capra", "adulti": 40, "giovani": 15 },
+    { "specie": "maiale", "adulti": 20, "giovani": 20 },
+    { "specie": "bue", "adulti": 6, "giovani": 2 }
+  ],
+  "_inizio": "[Ipotesi] DECISO utente 2026-12-11: si parte con greggi domestiche. Consistenze da bilanciare (40 famiglie)."
+}
