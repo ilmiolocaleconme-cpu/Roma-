@@ -5,10 +5,12 @@ import { EraData } from "./era";
 import { fnv1a, hex } from "./hash";
 import { AcqueData } from "./water";
 import { Economia, EconomiaSalvata } from "./economy";
-import { Command, EventoRegistro, World } from "./world";
+import { Command, EventoRegistro, PARTI_MESE_BOSCO, World } from "./world";
+import { Bosco } from "./bosco";
+import { Fuoco } from "./fuoco";
 
 export const FORMATO = "roma-salvataggio";
-export const VERSIONE = 5; // 5: economia (famiglie, scorte, posti di lavoro) e partenza al 21 aprile; 4: opere (argini, muri, paratoie); 2: acqua in mm (fase 1); 3: passo d'acqua diviso in giri (versione 6 della pagina)
+export const VERSIONE = 6; // 6: bosco vero (alberi per cella di 10 m) e zone dei posti di lavoro; 5: economia (famiglie, scorte, posti di lavoro) e partenza al 21 aprile; 4: opere (argini, muri, paratoie); 2: acqua in mm (fase 1); 3: passo d'acqua diviso in giri (versione 6 della pagina)
 
 /** Sequenze di celle cambiate: [inizio, v1, v2, ...] con valori assoluti. */
 type Runs = number[][];
@@ -33,6 +35,10 @@ export interface SaveFile {
   paratoie?: import("./works").Paratoia[];
   /** famiglie, scorte e posti di lavoro (dalla versione 5) */
   economia?: EconomiaSalvata;
+  /** bosco vero e a che punto è il suo mese (dalla versione 6) */
+  bosco?: { stato: object; mese: number; parte: number };
+  /** incendi in corso e cenere (dalla versione 6) */
+  fuoco?: object;
   registro: EventoRegistro[];
   improntaStato: string;
 }
@@ -61,6 +67,14 @@ function applyRuns(target: { [i: number]: number; length: number }, runs: Runs):
   }
 }
 
+/** il bosco cambia in quasi ogni cella ogni mese (crescita): un delta non risparmia nulla, si salva intero (~720 KB per 3×3 km) */
+function caricaBosco(w: World, sb: NonNullable<SaveFile["bosco"]>, dati: import("./bosco").DatiBosco): void {
+  const b = Bosco.deserializza(sb.stato, dati);
+  if (b.nx !== w.bosco!.nx || b.ny !== w.bosco!.ny) throw new Error("Bosco del salvataggio di misura diversa");
+  w.bosco = b;
+  w.boscoMese = sb.mese | 0; w.boscoParte = Math.max(0, Math.min(PARTI_MESE_BOSCO, sb.parte | 0));
+}
+
 export function saveWorld(w: World, baseId: string): SaveFile {
   return {
     formato: FORMATO,
@@ -83,6 +97,8 @@ export function saveWorld(w: World, baseId: string): SaveFile {
     opere: diffRuns(new Uint8Array(w.opera.length), w.opera),
     paratoie: w.paratoie.map((g) => ({ ...g, celle: [...g.celle], orig: [...g.orig] })),
     ...(w.economia ? { economia: w.economia.toJSON() } : {}),
+    ...(w.bosco ? { bosco: { stato: w.bosco.serializza(), mese: w.boscoMese, parte: w.boscoParte } } : {}),
+    ...(w.fuoco ? { fuoco: w.fuoco.serializza() } : {}),
     registro: w.registro.map((e) => ({ ...e })),
     improntaStato: w.stateHash(),
   };
@@ -134,9 +150,22 @@ export function loadWorld(raw: unknown, base: Grid, era: EraData, baseId: string
       w.economia = e;
     }
   }
+  if (w.bosco && era.bosco) {
+    if (s.bosco) caricaBosco(w, s.bosco, era.bosco);
+    if (w.fuoco && era.fuoco) {
+      // salvataggi senza fuoco: nessun incendio in corso, vento del giorno ricalcolato
+      if (s.fuoco) w.fuoco = Fuoco.deserializza(s.fuoco, era.fuoco);
+      else { w.fuoco = new Fuoco(w.bosco!.nx, w.bosco!.ny, era.fuoco, s.seme); w.fuoco.nuovoGiorno(w.meseAnno()); }
+    }
+    else {
+      // salvataggi fino alla versione 5: bosco dal terreno di base, senza la crescita dei mesi già passati
+      w.boscoMese = w.meseAssoluto(w.tick); w.boscoParte = PARTI_MESE_BOSCO;
+    }
+    w.collegaBosco();
+  }
   w.afterLoad(s.acquaAttiva, s.acquaGiro);
-  // fino alla versione 4 l'impronta copriva solo il mondo fisico
-  const got = s.versione < 5 ? w.worldHash() : w.stateHash();
+  // fino alla versione 4 l'impronta copriva solo il mondo fisico, la 5 anche l'economia
+  const got = s.versione < 5 ? w.worldHash() : s.versione < 6 ? w.stateHashV5() : w.stateHash();
   if (got !== s.improntaStato) throw new Error(`Salvataggio danneggiato: impronta ${got} invece di ${s.improntaStato}`);
   return w;
 }

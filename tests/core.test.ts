@@ -96,7 +96,10 @@ describe("salvataggio a delta", () => {
     const changed = s.delta.quota.reduce((n, r) => n + r.length - 1, 0);
     expect(changed).toBeGreaterThan(100);
     expect(changed).toBeLessThan(21 * 21);
-    expect(JSON.stringify(s).length).toBeLessThan(20_000);
+    // terreno, acqua e opere a delta; il bosco (alberi per cella di 10 m) si salva intero
+    const { bosco, ...resto } = s;
+    expect(JSON.stringify(resto).length).toBeLessThan(20_000);
+    expect(bosco).toBeDefined();
   });
   it("rifiuta salvataggi danneggiati o di un altro terreno", () => {
     const w = run(3, cmds, 500);

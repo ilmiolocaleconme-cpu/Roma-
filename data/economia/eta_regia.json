@@ -96,7 +96,10 @@
     },
     "bosco": {
       "legnaKgPerGiornoLavoro": 150,
-      "mestiere": "boscaiolo"
+      "mestiere": "boscaiolo",
+      "giornatePerCeppo": 2,
+      "debbio": {"kgAbbattutiPerGiorno": 1000, "quotaGiornateCeppo": 0.25, "_nota": "[Ipotesi] debbio: alberi abbattuti o cercinati e bruciati sul posto, niente trasporto; i ceppi bruciati si cavano con un quarto del lavoro. La cenere che concima non c'è ancora: manca la fertilità del suolo. Da verificare."},
+      "_notaCeppo": "[Ipotesi] cavare a mano un ceppo con radici (scure, zappa, leve): circa due giornate-uomo. Da verificare."
     },
     "malusSenzaSarchiatura": 0.3,
     "trasporto": {"_nota": "[Ipotesi] passo a piedi 4 km/h su terreno senza strade (percorso 1,3 volte la linea d'aria), giornata di 8 ore cammino compreso, 30 kg di legna a spalla per viaggio. Villaggio = cima del Palatino, 370 m a est del centro della mappa (stesso punto della prova folla). Da verificare.", "velocitaMh": 4000, "oreLavoro": 8, "caricoLegnaKg": 30, "fattorePercorso": 1.3, "villaggioM": [370, 0]},
