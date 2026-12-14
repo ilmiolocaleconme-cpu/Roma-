@@ -2,6 +2,7 @@
 // bordi abbassati per nascondere le fessure tra livelli diversi, acqua statica a parte.
 // Legge una copia della griglia; non contiene regole di simulazione.
 import * as THREE from "three";
+import { telefono } from "./scena";
 import type { FullState } from "../sim/protocol";
 import { onde, suolo } from "./texture";
 
@@ -87,7 +88,7 @@ if (uContour > 0.5) {
         const waterMesh = new THREE.Mesh(undefined, this.waterMat);
         waterMesh.renderOrder = 1;
         mesh.castShadow = mesh.receiveShadow = true;
-        waterMesh.receiveShadow = true;
+        waterMesh.receiveShadow = !telefono; // telefono: acqua senza ombre (risparmio per pixel)
         mesh.matrixAutoUpdate = waterMesh.matrixAutoUpdate = false;
         mesh.visible = waterMesh.visible = false;
         mesh.userData.chunk = waterMesh.userData.chunk = this.chunks.length;
