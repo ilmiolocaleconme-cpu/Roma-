@@ -29,18 +29,24 @@ const $ = (id: string) => document.getElementById(id)!;
 const canvas = $("c") as HTMLCanvasElement;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
 const RES = [1, 1.5, 2].filter((r) => r <= Math.max(1, window.devicePixelRatio || 1));
-const telefono = /Android|iPhone|iPad/i.test(navigator.userAgent) || Math.min(screen.width, screen.height) < 820;
+// ?telefono nell'indirizzo prova le scelte del telefono anche dal PC
+const telefono = /Android|iPhone|iPad/i.test(navigator.userAgent) || Math.min(screen.width, screen.height) < 820 || /[?&]telefono/.test(location.search);
 let resIdx = 0;
 renderer.setPixelRatio(RES[resIdx]);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+// telefono (come per gli alberi): ombre PCF semplici e ridisegnate solo quando la vista o la scena cambiano
+renderer.shadowMap.type = telefono ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate = !telefono;
 renderer.localClippingEnabled = true;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
+// Neutral (Khronos PBR Neutral) al posto di ACES: stesso costo, ma tiene i colori veri dei materiali
+// (ACES spinge paglia e argilla verso il verde-grigio e scurisce i mezzitoni)
+renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.toneMappingExposure = 1.0;
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(45, 1, 0.3, 600);
+const camera = new THREE.PerspectiveCamera(45, 1, 0.3, 1500);
 camera.position.set(38, 34, 48);
+Object.assign(window, { __cam: camera, __scena: scene, __renderer: renderer }); // per le misure automatiche
 const controls = new OrbitControls(camera, canvas);
 controls.target.set(2, 0, 0);
 controls.maxPolarAngle = Math.PI * 0.42;
@@ -57,7 +63,7 @@ const sc = sun.shadow.camera as THREE.OrthographicCamera;
 sc.left = -70; sc.right = 70; sc.top = 70; sc.bottom = -70; sc.near = 1; sc.far = 260;
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
 scene.add(sun, sun.target);
-const sky = new Sky(); sky.scale.setScalar(500);
+const sky = new Sky(); sky.scale.setScalar(2000);
 const su = sky.material.uniforms;
 su.turbidity.value = 6; su.rayleigh.value = 1.4; su.mieCoefficient.value = 0.004; su.mieDirectionalG.value = 0.85;
 scene.add(sky);
@@ -78,9 +84,10 @@ function setLuce() {
   sun.color.set(sera ? 0xffa868 : 0xfff1dc); sun.intensity = sera ? 2.2 : 3.0;
   hemi.intensity = sera ? 0.15 : 0.35;
   (scene as any).environmentIntensity = sera ? 0.45 : 0.8;
-  renderer.toneMappingExposure = sera ? 0.75 : 0.62;
+  renderer.toneMappingExposure = sera ? 1.0 : 0.85;
   const fogCol = sera ? 0xc99a7e : 0xb9c8d2;
   scene.fog = new THREE.Fog(fogCol, 140, 480);
+  renderer.shadowMap.needsUpdate = true;
 }
 setLuce();
 
@@ -225,14 +232,24 @@ async function loadAll() {
       o.traverse((m) => {
         if (!(m as THREE.Mesh).isMesh) return;
         const mesh = m as THREE.Mesh;
-        const mat = (mesh.material as THREE.MeshStandardMaterial).clone();
-        if (mat.map) mat.map.anisotropy = 4;
+        const mat = materialeEdificio(mesh.material as THREE.MeshStandardMaterial);
         parts.push({ geometry: mesh.geometry, material: mat, local: base.clone().multiply(mesh.matrixWorld) });
       });
       lods.push(parts);
     }
     protos[id] = { lods };
   }));
+}
+
+/** Sul telefono: Lambert col solo colore cotto (l'occlusione è già dentro la texture), niente normal map né
+ *  riflessi dell'ambiente: è la parte che pesa sui pixel. Sul PC il materiale pieno con il rilievo. */
+const CIELO_LAMBERT = 0.4; // tarato a occhio sul confronto PC/telefono con il tono Neutral
+function materialeEdificio(m: THREE.MeshStandardMaterial): THREE.Material {
+  if (!telefono) { const c = m.clone(); if (c.map) c.map.anisotropy = 4; return c; }
+  // Lambert non legge la luce del cielo (scene.environment), che in questa scena e nel gioco fa gran parte
+  // dell'illuminazione: senza, le capanne vengono quasi nere. La si rende con una luce propria uguale in ogni
+  // direzione, presa dalla stessa texture (colore × CIELO_LAMBERT): una moltiplicazione in più, niente calcolo di luce.
+  return new THREE.MeshLambertMaterial({ map: m.map, side: m.side, name: m.name, emissiveMap: m.map, emissive: new THREE.Color(CIELO_LAMBERT, CIELO_LAMBERT, CIELO_LAMBERT) });
 }
 
 type Inst = { id: string; m: THREE.Matrix4; pos: THREE.Vector3; level: number };
@@ -244,34 +261,60 @@ function place(id: string, x: number, z: number, rotY = 0, scale = 1, extra?: (o
   insts.push({ id, m: o.matrix.clone(), pos: o.position.clone(), level: 0 });
 }
 // un InstancedMesh per prototipo e livello: oggetti uguali = una sola chiamata di disegno
-const LOD_DIST = [70, 170];
+// distanze dei livelli (scelta utente 2026-12-14: telefono 70/150 m); oltre 500 m l'edificio diventa la sua icona
+const LOD_DIST = telefono ? [70, 150, 500] : [70, 170, 500];
 type Batch = { im: THREE.InstancedMesh; local: THREE.Matrix4 };
 const batches: Record<string, Batch[][]> = {};
+// icone oltre l'ultimo livello: un punto per edificio con l'icona del tipo, sempre della stessa misura sullo schermo,
+// fuori dalla nebbia; una chiamata di disegno per tipo
+const iconeLontane: Record<string, THREE.Points> = {};
+const texIcone: Record<string, THREE.Texture> = {};
+function puntiIcona(id: string, n: number) {
+  const url = Object.entries(icons).find(([p]) => idOf(p) === id)?.[1];
+  if (!url) return null;
+  texIcone[id] ??= new THREE.TextureLoader().load(url, (t) => { t.colorSpace = THREE.SRGBColorSpace; });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+  g.setDrawRange(0, 0);
+  const m = new THREE.PointsMaterial({ map: texIcone[id], size: telefono ? 30 : 36, sizeAttenuation: false, transparent: true, alphaTest: 0.2, fog: false, depthWrite: false });
+  const pt = new THREE.Points(g, m); pt.frustumCulled = false; pt.renderOrder = 2;
+  scene.add(pt); return pt;
+}
 function buildBatches() {
   const byId: Record<string, number> = {};
   for (const it of insts) byId[it.id] = (byId[it.id] ?? 0) + 1;
   for (const [id, n] of Object.entries(byId)) {
-    batches[id] = protos[id].lods.map((parts) => parts.map((pt) => {
+    // ombre portate solo dal livello vicino, il lontano non riceve nemmeno: le ombre sono il costo più grosso
+    batches[id] = protos[id].lods.map((parts, lv) => parts.map((pt) => {
       const im = new THREE.InstancedMesh(pt.geometry, pt.material, n);
-      im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false; im.count = 0;
+      im.castShadow = lv === 0; im.receiveShadow = lv < 2; im.frustumCulled = false; im.count = 0;
       scene.add(im); return { im, local: pt.local };
     }));
+    const pt = puntiIcona(id, n); if (pt) iconeLontane[id] = pt;
   }
 }
-const lodCounts = [0, 0, 0];
+const lodCounts = [0, 0, 0, 0];
 const tmpM = new THREE.Matrix4();
 function updateBatches() {
   for (const lv of Object.values(batches)) lv.forEach((parts) => parts.forEach((b) => (b.im.count = 0)));
   lodCounts.fill(0);
+  const nIcone: Record<string, number> = {};
   const cp = camera.position;
   for (const it of insts) {
     const d = cp.distanceTo(it.pos);
-    const lv = d < LOD_DIST[0] ? 0 : d < LOD_DIST[1] ? 1 : 2;
+    const lv = d < LOD_DIST[0] ? 0 : d < LOD_DIST[1] ? 1 : d < LOD_DIST[2] ? 2 : 3;
+    lodCounts[lv]++;
+    if (lv === 3) {
+      const pt = iconeLontane[it.id];
+      if (pt) { const k = nIcone[it.id] = (nIcone[it.id] ?? 0); (pt.geometry.attributes.position as THREE.BufferAttribute).setXYZ(k, it.pos.x, it.pos.y + 8, it.pos.z); nIcone[it.id] = k + 1; }
+      continue;
+    }
     const levels = batches[it.id];
     for (const b of levels[Math.min(lv, levels.length - 1)]) b.im.setMatrixAt(b.im.count++, tmpM.multiplyMatrices(it.m, b.local));
-    lodCounts[lv]++;
   }
   for (const lv of Object.values(batches)) lv.forEach((parts) => parts.forEach((b) => { b.im.instanceMatrix.needsUpdate = true; }));
+  for (const [id, pt] of Object.entries(iconeLontane)) { pt.geometry.setDrawRange(0, nIcone[id] ?? 0); pt.geometry.attributes.position.needsUpdate = true; }
+  renderer.shadowMap.needsUpdate = true;
 }
 
 // ---------- villaggio: griglia da 2 m come nel gioco ----------
@@ -279,6 +322,7 @@ const S = 64, CELLA = 2, MEZZO = (S * CELLA) / 2;
 const mondo = (cx: number, cy: number) => new THREE.Vector3(cx * CELLA - MEZZO, 0, cy * CELLA - MEZZO);
 const linee = new THREE.Group(); scene.add(linee);
 let seme = 7;
+let moltiVillaggi = false;
 const edifici: Edificio[] = [];
 
 /** zona "disegnata a mano": un contorno irregolare, poi le celle col centro dentro (pari-dispari) */
@@ -340,6 +384,15 @@ function buildVillage() {
   contorno(z.poligono.map(([x, y]) => mondo(x, y)), 0xff8a5c, 0.08);
   const posate = posaNelQuartiere(DATI, z.celle, 40, c, rng);
   for (const p of posate) segna(p.tipo, p.x, p.y, p.rot, 0xffffff);
+  // prova di carico: lo stesso villaggio ripetuto 3×3 (solo disegno, per misurare il telefono con centinaia di edifici)
+  if (moltiVillaggi) {
+    const base = insts.slice();
+    for (const ox of [-1, 0, 1]) for (const oz of [-1, 0, 1]) {
+      if (!ox && !oz) continue;
+      const sp = new THREE.Matrix4().makeTranslation(ox * 128, 0, oz * 128);
+      for (const it of base) insts.push({ id: it.id, m: sp.clone().multiply(it.m), pos: it.pos.clone().add(new THREE.Vector3(ox * 128, 0, oz * 128)), level: 0 });
+    }
+  }
   const k = capienze(DATI, edifici);
   const fuoco = vicinanzeFuoco(DATI, edifici).length;
   $("info").innerHTML = `${posate.length} capanne posate dalle famiglie nella zona · ${k.postiFamiglia} famiglie con casa<br>` +
@@ -361,10 +414,10 @@ async function caricaCantieri() {
       const mesh = m as THREE.Mesh;
       if (!mesh.isMesh) return;
       // il nome del nodo (es. capanna_ovale_F1, M_paglia) è sul genitore se il nodo ha più primitive
-      const nome = /_F\d$|^M_|^A_/.test(mesh.name) ? mesh.name : mesh.parent?.name ?? mesh.name;
-      const c = new THREE.Mesh(mesh.geometry, (mesh.material as THREE.Material).clone());
+      const nome = /_F\d+_P\d+$|^M_|^A_|^U_/.test(mesh.name) ? mesh.name : mesh.parent?.name ?? mesh.name;
+      const c = new THREE.Mesh(mesh.geometry, materialeEdificio(mesh.material as THREE.MeshStandardMaterial));
       c.applyMatrix4(mesh.matrixWorld); c.castShadow = true; c.receiveShadow = true;
-      pezzi[nome] = c;
+      c.name = nome; pezzi[nome] = c;
     });
   }));
 }
@@ -373,7 +426,7 @@ const NOMI_MAT: Record<Materiale, string> = { legnoDuro: "legno duro", legnoTene
 const NOMI_FASE: Record<string, string> = { taglio: "taglio del bosco", spianamento: "spianamento" };
 type Sito = {
   tipo: string; gruppo: THREE.Group; prev: Preventivo; stato: StatoCantiere; giorno: number; finito: boolean;
-  fasiModello: THREE.Mesh[]; hMax: number; quote: [number, number][]; piani: THREE.Plane[]; mucchi: Partial<Record<Materiale, THREE.Mesh>>; alberi: THREE.InstancedMesh | null; alberiTot: number;
+  fasiModello: THREE.Mesh[]; faseDi: number[]; passoDi: number[]; passiFase: number[]; nFasiModello: number; hMax: number; quote: [number, number][]; piani: THREE.Plane[]; mucchi: Partial<Record<Materiale, Mucchio>>; alberi: THREE.InstancedMesh | null; alberiTot: number;
   attesa: Materiale[]; fermo: string[]; scala: THREE.Object3D | null; faseScala: number;
 };
 const siti: Sito[] = [];
@@ -398,17 +451,24 @@ function nuovoSito(tipo: string, gx: number, gy: number, inBosco: boolean) {
   const prev = preventivo(DATI, tipo, celle, { height: h, veg }, { costruiti: costruiti[tipo] ?? 0 });
   const gruppo = new THREE.Group();
   const ctr = mondo(p.x0 + p.w / 2, p.y0 + p.h / 2); gruppo.position.copy(ctr); scene.add(gruppo);
-  // il modello: una mesh per fase dell'edificio (le fasi di terreno, taglio e spianamento, non hanno modello)
-  const fasiModello: THREE.Mesh[] = [];
+  // il modello: per ogni fase dell'edificio i suoi passi in ordine di lavoro (<tipo>_F<k>_P<j>): prima ciò che
+  // regge, poi ciò che vi poggia sopra (pali di colmo, trave di colmo, pali del giro, anello, puntoni...).
+  // Le fasi di terreno (taglio e spianamento) non hanno modello.
+  const fasiModello: THREE.Mesh[] = [], faseDi: number[] = [], passoDi: number[] = [], passiFase: number[] = [];
   let hMax = 0;
   const quote: [number, number][] = [];
-  for (let k = 0; pezzi[`${tipo}_F${k}`]; k++) {
-    const m = pezzi[`${tipo}_F${k}`].clone(); m.material = (m.material as THREE.Material).clone();
-    m.visible = false; gruppo.add(m); fasiModello.push(m);
-    // quota più bassa e più alta di questa fase: la fase cresce dal suo fondo alla sua cima
-    const b = new THREE.Box3().setFromObject(m);
-    quote.push([b.min.y, b.max.y]); hMax = Math.max(hMax, b.max.y);
+  for (let k = 0; pezzi[`${tipo}_F${k}_P0`]; k++) {
+    let j = 0;
+    for (; pezzi[`${tipo}_F${k}_P${j}`]; j++) {
+      const m = pezzi[`${tipo}_F${k}_P${j}`].clone(); m.material = (m.material as THREE.Material).clone();
+      m.visible = false; gruppo.add(m); fasiModello.push(m); faseDi.push(k); passoDi.push(j);
+      // quota più bassa e più alta del passo: il passo cresce dal suo fondo alla sua cima
+      const b = new THREE.Box3().setFromObject(m);
+      quote.push([b.min.y, b.max.y]); hMax = Math.max(hMax, b.max.y);
+    }
+    passiFase.push(j);
   }
+  const nFasiModello = passiFase.length;
   const piani = fasiModello.map(() => new THREE.Plane(new THREE.Vector3(0, -1, 0), 0));
   fasiModello.forEach((m, k) => { (m.material as THREE.Material).clippingPlanes = [piani[k]]; (m.material as THREE.Material).clipShadows = true; });
   // scala a pioli appoggiata al muro (lato +Z), dalle prime fasi in altezza fino alla fine
@@ -416,21 +476,22 @@ function nuovoSito(tipo: string, gx: number, gy: number, inBosco: boolean) {
   const faseScala = prev.fasi.findIndex((f) => /pareti|graticcio|travi|piano/.test(f.nome));
   if (pezzi["A_scala"] && fasiModello.length) {
     // coordinate locali: il gruppo non ha ancora la matrice del mondo aggiornata, quindi il box è nel sistema del gruppo
-    const muro = new THREE.Box3().setFromObject(fasiModello[0]);
+    const muro = new THREE.Box3();
+    fasiModello.forEach((m, i) => { if (faseDi[i] === 0) muro.union(new THREE.Box3().setFromObject(m)); });
     const lean = 0.26;
     const inner = pezzi["A_scala"].clone(); inner.rotation.y = Math.PI / 2;
     const outer = new THREE.Group(); outer.add(inner);
     outer.position.set(0, 0, muro.max.z + 0.95); outer.rotation.x = -lean;
     outer.visible = false; gruppo.add(outer); scala = outer;
   }
-  // mucchi di materiali davanti al cantiere
-  const mucchi: Partial<Record<Materiale, THREE.Mesh>> = {};
+  // materiali davanti al cantiere: un mucchio per materiale, fatto dei pezzi davvero presenti
+  const mucchi: Partial<Record<Materiale, Mucchio>> = {};
   const usati = MATERIALI.filter((m) => d.materialiKg[m]);
   usati.forEach((mat, i) => {
-    const base = pezzi[`M_${mat}`]; if (!base) return;
-    const m = base.clone(); m.visible = false;
-    m.position.set(p.w + 1.5, 0, (i - (usati.length - 1) / 2) * 3.2); m.rotation.y = Math.PI / 2;
-    gruppo.add(m); mucchi[mat] = m;
+    const kgMax = (d.materialiKg[mat] ?? 0) + (mat === "paglia" ? prev.pagliaDalTaglioKg : 0);
+    const mu = nuovoMucchio(mat, kgMax); if (!mu) return;
+    mu.oggetto.position.set(p.w + 1.5, 0, (i - (usati.length - 1) / 2) * 3.8); mu.oggetto.rotation.y = Math.PI / 2;
+    gruppo.add(mu.oggetto); mucchi[mat] = mu;
   });
   // alberi del bosco da tagliare: coni semplici, spariscono col taglio
   let alberi: THREE.InstancedMesh | null = null, alberiTot = 0;
@@ -446,20 +507,71 @@ function nuovoSito(tipo: string, gx: number, gy: number, inBosco: boolean) {
     for (let k = 0; k < alberiTot; k++) { m4.makeTranslation((r.int(1000) / 1000 - 0.5) * p.w * 2, 0, (r.int(1000) / 1000 - 0.5) * p.h * 2); alberi.setMatrixAt(k, m4); }
     gruppo.add(alberi);
   }
-  const sito: Sito = { tipo, gruppo, prev, stato: nuovoCantiere(), giorno: 0, finito: false, fasiModello, hMax, quote, piani, mucchi, alberi, alberiTot, attesa: [], fermo: [], scala, faseScala };
+  const sito: Sito = { tipo, gruppo, prev, stato: nuovoCantiere(), giorno: 0, finito: false, fasiModello, faseDi, passoDi, passiFase, nFasiModello, hMax, quote, piani, mucchi, alberi, alberiTot, attesa: [], fermo: [], scala, faseScala };
   siti.push(sito); mostraSito(sito);
+}
+
+// ---------- mucchi a pezzi: si vede esattamente quanto materiale c'è sul posto ----------
+// Pezzi [Ipotesi, misure del modello]: palo di quercia 3,2 m Ø 18 cm ≈ 60 kg; fascio di verghe 2 m Ø 28 cm ≈ 35 kg;
+// fascio di paglia 1,5 m Ø 38 cm ≈ 12 kg; sasso 26×24×20 cm ≈ 30 kg. Pila a piramide di 'base' pezzi per fila,
+// 'file' file affiancate in lunghezza, poi una pila nuova accanto. L'argilla è terra sciolta: un mucchio che cresce.
+const PEZZI: Partial<Record<Materiale, { kg: number; d: number; base: number; file: number; passo: number }>> = {
+  legnoDuro: { kg: 60, d: 0.18, base: 7, file: 1, passo: 0 },
+  legnoTenero: { kg: 35, d: 0.28, base: 5, file: 1, passo: 0 },
+  paglia: { kg: 12, d: 0.38, base: 5, file: 2, passo: 1.55 },
+  pietra: { kg: 30, d: 0.27, base: 5, file: 3, passo: 0.29 },
+};
+type Mucchio = { mat: Materiale; oggetto: THREE.Object3D; im: THREE.InstancedMesh | null; posti: THREE.Matrix4[]; kgPezzo: number; mucchio: THREE.Mesh | null };
+function nuovoMucchio(mat: Materiale, kgMax: number): Mucchio | null {
+  const P = PEZZI[mat];
+  if (!P) {
+    const base = pezzi[`M_${mat}`]; if (!base) return null;
+    const m = base.clone(); m.visible = false;
+    return { mat, oggetto: m, im: null, posti: [], kgPezzo: 0, mucchio: m };
+  }
+  const pz = pezzi[`U_${mat}`]; if (!pz) return null;
+  const n = Math.min(600, Math.ceil(kgMax / P.kg) + 2);
+  // posti dal basso verso l'alto, una pila dopo l'altra: si usano gli ultimi per primi (si prende dalla cima)
+  const posti: THREE.Matrix4[] = [];
+  const r = new Rng(n * 7 + P.base);
+  const larga = P.base * P.d + 0.5;
+  for (let pila = 0; posti.length < n; pila++) {
+    for (let fila = 0; fila < P.base && posti.length < n; fila++) {
+      const quanti = P.base - fila;
+      for (let j = 0; j < quanti && posti.length < n; j++) {
+        for (let q = 0; q < P.file && posti.length < n; q++) {
+          const z = pila * larga + P.d / 2 + (j + fila / 2) * P.d;
+          const x = (q - (P.file - 1) / 2) * P.passo + (r.int(100) / 100 - 0.5) * 0.08;
+          const y = fila * P.d * 0.87;
+          const giro = mat === "pietra" ? (r.int(628) / 100) : (r.int(100) / 100 - 0.5) * 0.06;
+          posti.push(new THREE.Matrix4().makeTranslation(x, y, z).multiply(new THREE.Matrix4().makeRotationY(giro)).multiply(pz.matrix));
+        }
+      }
+    }
+  }
+  const im = new THREE.InstancedMesh(pz.geometry, pz.material, n);
+  im.castShadow = true; im.receiveShadow = true; im.count = 0;
+  posti.forEach((m4, k) => im.setMatrixAt(k, m4));
+  return { mat, oggetto: im, im, posti, kgPezzo: P.kg, mucchio: null };
+}
+function mostraMucchio(m: Mucchio, kg: number) {
+  if (m.mucchio) { m.mucchio.visible = kg > 20; m.mucchio.scale.setScalar(Math.cbrt(Math.max(kg, 1) / 1000)); return; }
+  // pezzi interi: un fascio a metà portato non c'è ancora, uno a metà usato è già sul tetto
+  m.im!.count = Math.max(0, Math.min(m.posti.length, Math.floor(kg / m.kgPezzo + 1e-6)));
 }
 
 /** traduce lo stato del nucleo in quello che si vede */
 function mostraSito(s: Sito) {
-  const nTerreno = s.prev.fasi.length - s.fasiModello.length; // taglio e spianamento vengono prima
+  const nTerreno = s.prev.fasi.length - s.nFasiModello; // taglio e spianamento vengono prima
   const fase = s.stato.fase, quota = s.finito ? 1 : s.stato.giornateFase / (s.prev.fasi[fase]?.giornate || 1);
   s.fasiModello.forEach((m, k) => {
-    const idx = nTerreno + k;
-    m.visible = idx < fase || idx === fase;
-    // la fase in corso cresce dal basso: piano di taglio all'altezza raggiunta
+    const idx = nTerreno + s.faseDi[k];
+    // la fase in corso: i suoi passi uno dopo l'altro (parti uguali del lavoro), ognuno cresce dal basso
+    const n = s.passiFase[s.faseDi[k]];
+    const q = idx < fase || s.finito ? 1 : idx === fase ? Math.min(1, Math.max(0, quota * n - s.passoDi[k])) : 0;
+    m.visible = q > 0;
     const [h0, h1] = s.quote[k];
-    const h = idx < fase || s.finito ? s.hMax + 1 : idx === fase ? h0 + 0.03 + quota * (h1 - h0) : 0;
+    const h = q >= 1 ? s.hMax + 1 : h0 + 0.03 + q * (h1 - h0);
     s.piani[k].constant = s.gruppo.position.y + h;
   });
   if (s.scala) s.scala.visible = !s.finito && s.faseScala >= 0 && fase >= s.faseScala;
@@ -473,8 +585,7 @@ function mostraSito(s: Sito) {
     const m = s.mucchi[mat]; if (!m) continue;
     let kg = s.stato.arrivati[mat] ?? 0;
     if (f && f.materiali[mat]) kg -= f.materiali[mat]! * quota;
-    m.visible = kg > 20 && !s.finito;
-    m.scale.setScalar(Math.cbrt(Math.max(kg, 1) / 1000));
+    mostraMucchio(m, s.finito ? 0 : kg);
   }
 }
 
@@ -513,6 +624,7 @@ function aggiornaCantieri(now: number) {
   if (!corre || now - ultimoGiorno < 600) return;
   ultimoGiorno = now;
   siti.forEach(giornoDiLavoro);
+  renderer.shadowMap.needsUpdate = true; // il cantiere è cresciuto: l'ombra cambia
   calendario = (calendario + 1) % 365;
   $("cantieri").innerHTML = testoCantieri();
   if (siti.every((s) => s.finito)) { corre = false; tog("bVia", false); $("bVia").textContent = "Ricomincia"; }
@@ -536,7 +648,9 @@ const gtao = new GTAOPass(scene, camera, 1, 1);
 gtao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.5, thickness: 1.5, scale: 1.2, samples: telefono ? 8 : 12 });
 composer.addPass(gtao);
 composer.addPass(new OutputPass());
-let aoOn = true;
+// occlusione a schermo spenta sul telefono: negli edifici è già cotta nella texture
+let aoOn = !telefono;
+gtao.enabled = aoOn;
 
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
@@ -550,7 +664,7 @@ window.addEventListener("resize", resize);
 
 // ---------- pulsanti ----------
 const tog = (id: string, on: boolean) => $(id).classList.toggle("on", on);
-$("bOmbre").onclick = () => { sun.castShadow = !sun.castShadow; tog("bOmbre", sun.castShadow); };
+$("bOmbre").onclick = () => { sun.castShadow = !sun.castShadow; tog("bOmbre", sun.castShadow); renderer.shadowMap.needsUpdate = true; };
 $("bAO").onclick = () => { aoOn = !aoOn; gtao.enabled = aoOn; tog("bAO", aoOn); };
 $("bSera").onclick = () => { sera = !sera; setLuce(); tog("bSera", sera); };
 let lodColors = false;
@@ -575,11 +689,18 @@ $("bVia").onclick = () => {
 };
 $("lav").oninput = () => { lavoratori = +($("lav") as HTMLInputElement).value; $("lavN").textContent = String(lavoratori); };
 $("por").oninput = () => { portatori = +($("por") as HTMLInputElement).value; $("porN").textContent = String(portatori); };
-$("bNuovo").onclick = () => {
-  seme++; buildVillage();
+$("bNuovo").onclick = () => { seme++; rifaiVillaggio(); };
+function rifaiVillaggio() {
+  buildVillage();
   for (const lv of Object.values(batches)) lv.forEach((parts) => parts.forEach((b) => { scene.remove(b.im); b.im.dispose(); }));
   for (const k of Object.keys(batches)) delete batches[k];
+  for (const [k, pt] of Object.entries(iconeLontane)) { scene.remove(pt); pt.geometry.dispose(); (pt.material as THREE.Material).dispose(); delete iconeLontane[k]; }
   buildBatches(); updateBatches();
+}
+$("bMolti").onclick = () => {
+  moltiVillaggi = !moltiVillaggi; tog("bMolti", moltiVillaggi);
+  controls.maxDistance = moltiVillaggi ? 800 : 120; // fino a 800 m per vedere le icone oltre i 500
+  rifaiVillaggio();
 };
 $("bRes").onclick = () => { resIdx = (resIdx + 1) % RES.length; renderer.setPixelRatio(RES[resIdx]); resize(); };
 $("icone").innerHTML = Object.entries(icons).sort().map(([p, url]) =>
@@ -594,17 +715,19 @@ function measure() {
     $("fps").textContent = `${fps.toFixed(0)} fps · peggior frame ${worst.toFixed(0)} ms · risoluzione ×${RES[resIdx]}`;
     const i = renderer.info.render;
     $("gpu").textContent = `${i.calls} draw call · ${(i.triangles / 1000).toFixed(0)}k triangoli`;
-    $("lod").textContent = `LOD vicino ${lodCounts[0]} · medio ${lodCounts[1]} · lontano ${lodCounts[2]} · ${insts.length} oggetti`;
+    $("lod").textContent = `LOD vicino ${lodCounts[0]} · medio ${lodCounts[1]} · lontano ${lodCounts[2]} · icone ${lodCounts[3]} · ${insts.length} edifici · ${telefono ? "modo telefono" : "modo PC"}`;
     frames = 0; last = now; worst = 0;
   }
 }
 
 let lodTick = 0;
+const ultimaCam = new THREE.Vector3(1e9, 0, 0);
 function loop() {
   requestAnimationFrame(loop);
   controls.update();
   windUniform.value = performance.now() / 1000;
-  if (++lodTick % 6 === 0) updateBatches();
+  // i livelli si ricalcolano solo quando la camera si muove (prima: 10 volte al secondo anche da ferma)
+  if (++lodTick % 6 === 0 && (camera.position.distanceToSquared(ultimaCam) > 0.25)) { ultimaCam.copy(camera.position); updateBatches(); }
   aggiornaCantieri(performance.now());
   renderer.info.autoReset = false; renderer.info.reset();
   if (aoOn) composer.render(); else renderer.render(scene, camera);
@@ -616,5 +739,6 @@ function loop() {
   await caricaCantieri();
   grass(); buildVillage(); preparaCantieri(); buildBatches(); updateBatches(); resize();
   $("wait").remove();
+  tog("bAO", aoOn);
   loop();
 })();

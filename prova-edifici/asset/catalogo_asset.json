@@ -1,19 +1,19 @@
 [
  {
   "id": "aia",
-  "versione": "0.1.0",
+  "versione": "0.2.0",
   "era": "eta_regia",
   "categoria": "edificio",
   "dimensioni": {
-   "lunghezza_m": 9.521,
-   "larghezza_m": 9.498,
-   "altezza_m": 1.147
+   "lunghezza_m": 9.553,
+   "larghezza_m": 9.472,
+   "altezza_m": 1.15
   },
   "affidabilita_misure": "PROBABILE",
   "triangoli_lod": [
    1424,
-   305,
-   70
+   255,
+   110
   ],
   "file": {
    "glb": "props/aia.glb",
@@ -53,7 +53,7 @@
    {
     "controllo": "lod",
     "esito": "PASS",
-    "motivo": "triangoli per livello [1424, 305, 70]"
+    "motivo": "triangoli per livello [1424, 255, 110]"
    },
    {
     "controllo": "budget telefono",
@@ -68,17 +68,17 @@
    {
     "controllo": "reimportazione",
     "esito": "PASS",
-    "motivo": "altezza dopo la reimportazione 1.147 m (scarto 0.0 cm)"
+    "motivo": "altezza dopo la reimportazione 1.150 m (scarto 0.0 cm)"
    },
    {
     "controllo": "peso file",
     "esito": "PASS",
-    "motivo": "139 KB prima della compressione"
+    "motivo": "142 KB prima della compressione"
    },
    {
     "controllo": "impronta",
     "esito": "PASS",
-    "motivo": "pianta 9.50 x 9.52 m, impronta di gioco 10 x 10 m"
+    "motivo": "pianta 9.47 x 9.55 m, impronta di gioco 10 x 10 m"
    }
   ],
   "stato": "IN_REVISIONE",
@@ -86,19 +86,19 @@
  },
  {
   "id": "capanna_grande",
-  "versione": "0.1.0",
+  "versione": "0.2.0",
   "era": "eta_regia",
   "categoria": "edificio",
   "dimensioni": {
-   "lunghezza_m": 9.15,
-   "larghezza_m": 5.383,
+   "lunghezza_m": 9.155,
+   "larghezza_m": 5.402,
    "altezza_m": 5.896
   },
   "affidabilita_misure": "IPOTESI",
   "triangoli_lod": [
-   2594,
-   621,
-   117
+   2299,
+   283,
+   65
   ],
   "file": {
    "glb": "props/capanna_grande.glb",
@@ -138,17 +138,17 @@
    {
     "controllo": "lod",
     "esito": "PASS",
-    "motivo": "triangoli per livello [2594, 621, 117]"
+    "motivo": "triangoli per livello [2299, 283, 65]"
    },
    {
     "controllo": "budget telefono",
-    "esito": "WARNING",
-    "motivo": "LOD0 2594 triangoli, limite 2500"
+    "esito": "PASS",
+    "motivo": "LOD0 2299 triangoli, limite 2500"
    },
    {
     "controllo": "budget pc",
     "esito": "PASS",
-    "motivo": "LOD0 2594 triangoli, limite 8000"
+    "motivo": "LOD0 2299 triangoli, limite 8000"
    },
    {
     "controllo": "reimportazione",
@@ -158,12 +158,12 @@
    {
     "controllo": "peso file",
     "esito": "PASS",
-    "motivo": "193 KB prima della compressione"
+    "motivo": "169 KB prima della compressione"
    },
    {
     "controllo": "impronta",
     "esito": "PASS",
-    "motivo": "pianta 9.15 x 5.38 m, impronta di gioco 10 x 6 m"
+    "motivo": "pianta 9.16 x 5.40 m, impronta di gioco 10 x 6 m"
    }
   ],
   "stato": "IN_REVISIONE",
@@ -171,19 +171,19 @@
  },
  {
   "id": "capanna_ovale",
-  "versione": "0.1.0",
+  "versione": "0.2.0",
   "era": "eta_regia",
   "categoria": "edificio",
   "dimensioni": {
-   "lunghezza_m": 5.234,
-   "larghezza_m": 3.655,
-   "altezza_m": 4.598
+   "lunghezza_m": 5.336,
+   "larghezza_m": 3.689,
+   "altezza_m": 4.597
   },
   "affidabilita_misure": "PROBABILE",
   "triangoli_lod": [
-   1934,
-   475,
-   99
+   2299,
+   291,
+   27
   ],
   "file": {
    "glb": "props/capanna_ovale.glb",
@@ -223,32 +223,32 @@
    {
     "controllo": "lod",
     "esito": "PASS",
-    "motivo": "triangoli per livello [1934, 475, 99]"
+    "motivo": "triangoli per livello [2299, 291, 27]"
    },
    {
     "controllo": "budget telefono",
     "esito": "PASS",
-    "motivo": "LOD0 1934 triangoli, limite 2500"
+    "motivo": "LOD0 2299 triangoli, limite 2500"
    },
    {
     "controllo": "budget pc",
     "esito": "PASS",
-    "motivo": "LOD0 1934 triangoli, limite 8000"
+    "motivo": "LOD0 2299 triangoli, limite 8000"
    },
    {
     "controllo": "reimportazione",
     "esito": "PASS",
-    "motivo": "altezza dopo la reimportazione 4.598 m (scarto 0.0 cm)"
+    "motivo": "altezza dopo la reimportazione 4.597 m (scarto 0.0 cm)"
    },
    {
     "controllo": "peso file",
     "esito": "PASS",
-    "motivo": "163 KB prima della compressione"
+    "motivo": "160 KB prima della compressione"
    },
    {
     "controllo": "impronta",
     "esito": "PASS",
-    "motivo": "pianta 5.23 x 3.65 m, impronta di gioco 6 x 4 m"
+    "motivo": "pianta 5.34 x 3.69 m, impronta di gioco 6 x 4 m"
    }
   ],
   "stato": "IN_REVISIONE",
@@ -256,19 +256,19 @@
  },
  {
   "id": "capanna_rettangolare",
-  "versione": "0.1.0",
+  "versione": "0.2.0",
   "era": "eta_regia",
   "categoria": "edificio",
   "dimensioni": {
-   "lunghezza_m": 5.348,
-   "larghezza_m": 3.628,
-   "altezza_m": 4.798
+   "lunghezza_m": 5.437,
+   "larghezza_m": 3.6,
+   "altezza_m": 4.793
   },
   "affidabilita_misure": "PROBABILE",
   "triangoli_lod": [
-   1949,
-   464,
-   97
+   2299,
+   293,
+   41
   ],
   "file": {
    "glb": "props/capanna_rettangolare.glb",
@@ -308,32 +308,32 @@
    {
     "controllo": "lod",
     "esito": "PASS",
-    "motivo": "triangoli per livello [1949, 464, 97]"
+    "motivo": "triangoli per livello [2299, 293, 41]"
    },
    {
     "controllo": "budget telefono",
     "esito": "PASS",
-    "motivo": "LOD0 1949 triangoli, limite 2500"
+    "motivo": "LOD0 2299 triangoli, limite 2500"
    },
    {
     "controllo": "budget pc",
     "esito": "PASS",
-    "motivo": "LOD0 1949 triangoli, limite 8000"
+    "motivo": "LOD0 2299 triangoli, limite 8000"
    },
    {
     "controllo": "reimportazione",
     "esito": "PASS",
-    "motivo": "altezza dopo la reimportazione 4.798 m (scarto 0.0 cm)"
+    "motivo": "altezza dopo la reimportazione 4.793 m (scarto 0.0 cm)"
    },
    {
     "controllo": "peso file",
     "esito": "PASS",
-    "motivo": "165 KB prima della compressione"
+    "motivo": "168 KB prima della compressione"
    },
    {
     "controllo": "impronta",
     "esito": "PASS",
-    "motivo": "pianta 5.35 x 3.63 m, impronta di gioco 6 x 4 m"
+    "motivo": "pianta 5.44 x 3.60 m, impronta di gioco 6 x 4 m"
    }
   ],
   "stato": "IN_REVISIONE",
@@ -341,19 +341,19 @@
  },
  {
   "id": "fosse_granarie",
-  "versione": "0.1.0",
+  "versione": "0.2.0",
   "era": "eta_regia",
   "categoria": "edificio",
   "dimensioni": {
    "lunghezza_m": 5.6,
    "larghezza_m": 5.6,
-   "altezza_m": 0.477
+   "altezza_m": 0.48
   },
   "affidabilita_misure": "IPOTESI",
   "triangoli_lod": [
    1320,
-   337,
-   109
+   291,
+   110
   ],
   "file": {
    "glb": "props/fosse_granarie.glb",
@@ -393,7 +393,7 @@
    {
     "controllo": "lod",
     "esito": "PASS",
-    "motivo": "triangoli per livello [1320, 337, 109]"
+    "motivo": "triangoli per livello [1320, 291, 110]"
    },
    {
     "controllo": "budget telefono",
@@ -408,7 +408,7 @@
    {
     "controllo": "reimportazione",
     "esito": "PASS",
-    "motivo": "altezza dopo la reimportazione 0.477 m (scarto 0.0 cm)"
+    "motivo": "altezza dopo la reimportazione 0.480 m (scarto 0.0 cm)"
    },
    {
     "controllo": "peso file",
@@ -426,19 +426,19 @@
  },
  {
   "id": "granaio_pali",
-  "versione": "0.1.0",
+  "versione": "0.2.0",
   "era": "eta_regia",
   "categoria": "edificio",
   "dimensioni": {
    "lunghezza_m": 3.9,
-   "larghezza_m": 3.736,
-   "altezza_m": 3.575
+   "larghezza_m": 3.754,
+   "altezza_m": 3.559
   },
   "affidabilita_misure": "IPOTESI",
   "triangoli_lod": [
-   1552,
-   379,
-   91
+   1650,
+   284,
+   97
   ],
   "file": {
    "glb": "props/granaio_pali.glb",
@@ -478,32 +478,32 @@
    {
     "controllo": "lod",
     "esito": "PASS",
-    "motivo": "triangoli per livello [1552, 379, 91]"
+    "motivo": "triangoli per livello [1650, 284, 97]"
    },
    {
     "controllo": "budget telefono",
     "esito": "PASS",
-    "motivo": "LOD0 1552 triangoli, limite 2500"
+    "motivo": "LOD0 1650 triangoli, limite 2500"
    },
    {
     "controllo": "budget pc",
     "esito": "PASS",
-    "motivo": "LOD0 1552 triangoli, limite 8000"
+    "motivo": "LOD0 1650 triangoli, limite 8000"
    },
    {
     "controllo": "reimportazione",
     "esito": "PASS",
-    "motivo": "altezza dopo la reimportazione 3.575 m (scarto 0.0 cm)"
+    "motivo": "altezza dopo la reimportazione 3.559 m (scarto 0.0 cm)"
    },
    {
     "controllo": "peso file",
     "esito": "PASS",
-    "motivo": "154 KB prima della compressione"
+    "motivo": "157 KB prima della compressione"
    },
    {
     "controllo": "impronta",
     "esito": "PASS",
-    "motivo": "pianta 3.90 x 3.74 m, impronta di gioco 4 x 4 m"
+    "motivo": "pianta 3.90 x 3.75 m, impronta di gioco 4 x 4 m"
    }
   ],
   "stato": "IN_REVISIONE",
@@ -511,19 +511,19 @@
  },
  {
   "id": "legnaia",
-  "versione": "0.1.0",
+  "versione": "0.2.0",
   "era": "eta_regia",
   "categoria": "edificio",
   "dimensioni": {
-   "lunghezza_m": 5.63,
-   "larghezza_m": 3.579,
-   "altezza_m": 2.73
+   "lunghezza_m": 5.643,
+   "larghezza_m": 3.589,
+   "altezza_m": 2.732
   },
   "affidabilita_misure": "SCELTA_DI_GIOCO",
   "triangoli_lod": [
-   980,
-   350,
-   100
+   1060,
+   289,
+   78
   ],
   "file": {
    "glb": "props/legnaia.glb",
@@ -563,32 +563,32 @@
    {
     "controllo": "lod",
     "esito": "PASS",
-    "motivo": "triangoli per livello [980, 350, 100]"
+    "motivo": "triangoli per livello [1060, 289, 78]"
    },
    {
     "controllo": "budget telefono",
     "esito": "PASS",
-    "motivo": "LOD0 980 triangoli, limite 2500"
+    "motivo": "LOD0 1060 triangoli, limite 2500"
    },
    {
     "controllo": "budget pc",
     "esito": "PASS",
-    "motivo": "LOD0 980 triangoli, limite 8000"
+    "motivo": "LOD0 1060 triangoli, limite 8000"
    },
    {
     "controllo": "reimportazione",
     "esito": "PASS",
-    "motivo": "altezza dopo la reimportazione 2.730 m (scarto 0.0 cm)"
+    "motivo": "altezza dopo la reimportazione 2.732 m (scarto 0.0 cm)"
    },
    {
     "controllo": "peso file",
     "esito": "PASS",
-    "motivo": "157 KB prima della compressione"
+    "motivo": "154 KB prima della compressione"
    },
    {
     "controllo": "impronta",
     "esito": "PASS",
-    "motivo": "pianta 5.63 x 3.58 m, impronta di gioco 6 x 4 m"
+    "motivo": "pianta 5.64 x 3.59 m, impronta di gioco 6 x 4 m"
    }
   ],
   "stato": "IN_REVISIONE",
