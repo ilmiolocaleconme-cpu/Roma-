@@ -19,7 +19,7 @@ export class Scena {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 0.75;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = telefono ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap; // morbide costano troppo sul telefono
 
     this.sky = new Sky();
     this.sky.scale.setScalar(4000); // la scatola segue la telecamera e resta dentro il piano lontano (6000 m)
