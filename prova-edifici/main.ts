@@ -361,7 +361,7 @@ async function caricaCantieri() {
       const mesh = m as THREE.Mesh;
       if (!mesh.isMesh) return;
       // il nome del nodo (es. capanna_ovale_F1, M_paglia) è sul genitore se il nodo ha più primitive
-      const nome = /_F\d$|^M_/.test(mesh.name) ? mesh.name : mesh.parent?.name ?? mesh.name;
+      const nome = /_F\d$|^M_|^A_/.test(mesh.name) ? mesh.name : mesh.parent?.name ?? mesh.name;
       const c = new THREE.Mesh(mesh.geometry, (mesh.material as THREE.Material).clone());
       c.applyMatrix4(mesh.matrixWorld); c.castShadow = true; c.receiveShadow = true;
       pezzi[nome] = c;
@@ -374,10 +374,16 @@ const NOMI_FASE: Record<string, string> = { taglio: "taglio del bosco", spianame
 type Sito = {
   tipo: string; gruppo: THREE.Group; prev: Preventivo; stato: StatoCantiere; giorno: number; finito: boolean;
   fasiModello: THREE.Mesh[]; hMax: number; quote: [number, number][]; piani: THREE.Plane[]; mucchi: Partial<Record<Materiale, THREE.Mesh>>; alberi: THREE.InstancedMesh | null; alberiTot: number;
-  attesa: Materiale[];
+  attesa: Materiale[]; fermo: string[]; scala: THREE.Object3D | null; faseScala: number;
 };
 const siti: Sito[] = [];
 let lavoratori = 4, portatori = 2;
+/** calendario della prova: giorno dell'anno (0 = 1 gennaio) */
+let calendario = 110;
+const costruiti: Record<string, number> = {};
+const MESI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
+const FINE_MESE = [31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 365];
+const data = (g: number) => { const m = FINE_MESE.findIndex((f) => g < f); return `${g - (m ? FINE_MESE[m - 1] : 0) + 1} ${MESI[m]}`; };
 const KG_PORTATORE_GIORNO = 250; // [Ipotesi] kg portati al giorno da una persona da un deposito vicino (a spalla)
 
 function nuovoSito(tipo: string, gx: number, gy: number, inBosco: boolean) {
@@ -389,7 +395,7 @@ function nuovoSito(tipo: string, gx: number, gy: number, inBosco: boolean) {
   for (let y = q.y0; y < q.y0 + q.h; y++) for (let x = q.x0; x < q.x0 + q.w; x++) celle.push(y * S + x);
   const veg = new Uint8Array(S * S); if (inBosco) for (const i of celle) veg[i] = 3;
   const h = new Int32Array(S * S).fill(3000); h[celle[0]] += 60; // un po' di pendenza: 60 cm da spianare
-  const prev = preventivo(DATI, tipo, celle, { height: h, veg });
+  const prev = preventivo(DATI, tipo, celle, { height: h, veg }, { costruiti: costruiti[tipo] ?? 0 });
   const gruppo = new THREE.Group();
   const ctr = mondo(p.x0 + p.w / 2, p.y0 + p.h / 2); gruppo.position.copy(ctr); scene.add(gruppo);
   // il modello: una mesh per fase dell'edificio (le fasi di terreno, taglio e spianamento, non hanno modello)
@@ -405,6 +411,18 @@ function nuovoSito(tipo: string, gx: number, gy: number, inBosco: boolean) {
   }
   const piani = fasiModello.map(() => new THREE.Plane(new THREE.Vector3(0, -1, 0), 0));
   fasiModello.forEach((m, k) => { (m.material as THREE.Material).clippingPlanes = [piani[k]]; (m.material as THREE.Material).clipShadows = true; });
+  // scala a pioli appoggiata al muro (lato +Z), dalle prime fasi in altezza fino alla fine
+  let scala: THREE.Object3D | null = null;
+  const faseScala = prev.fasi.findIndex((f) => /pareti|graticcio|travi|piano/.test(f.nome));
+  if (pezzi["A_scala"] && fasiModello.length) {
+    // coordinate locali: il gruppo non ha ancora la matrice del mondo aggiornata, quindi il box è nel sistema del gruppo
+    const muro = new THREE.Box3().setFromObject(fasiModello[0]);
+    const lean = 0.26;
+    const inner = pezzi["A_scala"].clone(); inner.rotation.y = Math.PI / 2;
+    const outer = new THREE.Group(); outer.add(inner);
+    outer.position.set(0, 0, muro.max.z + 0.95); outer.rotation.x = -lean;
+    outer.visible = false; gruppo.add(outer); scala = outer;
+  }
   // mucchi di materiali davanti al cantiere
   const mucchi: Partial<Record<Materiale, THREE.Mesh>> = {};
   const usati = MATERIALI.filter((m) => d.materialiKg[m]);
@@ -428,7 +446,7 @@ function nuovoSito(tipo: string, gx: number, gy: number, inBosco: boolean) {
     for (let k = 0; k < alberiTot; k++) { m4.makeTranslation((r.int(1000) / 1000 - 0.5) * p.w * 2, 0, (r.int(1000) / 1000 - 0.5) * p.h * 2); alberi.setMatrixAt(k, m4); }
     gruppo.add(alberi);
   }
-  const sito: Sito = { tipo, gruppo, prev, stato: nuovoCantiere(), giorno: 0, finito: false, fasiModello, hMax, quote, piani, mucchi, alberi, alberiTot, attesa: [] };
+  const sito: Sito = { tipo, gruppo, prev, stato: nuovoCantiere(), giorno: 0, finito: false, fasiModello, hMax, quote, piani, mucchi, alberi, alberiTot, attesa: [], fermo: [], scala, faseScala };
   siti.push(sito); mostraSito(sito);
 }
 
@@ -444,6 +462,7 @@ function mostraSito(s: Sito) {
     const h = idx < fase || s.finito ? s.hMax + 1 : idx === fase ? h0 + 0.03 + quota * (h1 - h0) : 0;
     s.piani[k].constant = s.gruppo.position.y + h;
   });
+  if (s.scala) s.scala.visible = !s.finito && s.faseScala >= 0 && fase >= s.faseScala;
   if (s.alberi) {
     const tagliati = fase > 0 || s.finito ? s.alberiTot : Math.floor(quota * s.alberiTot);
     s.alberi.count = s.alberiTot - tagliati;
@@ -468,8 +487,10 @@ function giornoDiLavoro(s: Sito) {
   let capacita = portatori * KG_PORTATORE_GIORNO;
   const portati: Partial<Record<Materiale, number>> = {};
   for (const m of ordine) { if (capacita <= 0) break; const q = Math.min(capacita, manca[m]!); portati[m] = q; capacita -= q; }
-  const r = avanza(s.prev, s.stato, lavoratori, portati);
-  s.stato = r.stato; s.finito = r.finito; s.attesa = r.attesaMateriali; s.giorno++;
+  const r = avanza(s.prev, s.stato, lavoratori, portati, { giorno: calendario, giorni: 1 });
+  s.stato = r.stato; s.attesa = r.attesaMateriali; s.fermo = r.fermo; s.giorno++;
+  if (r.finito && !s.finito) costruiti[s.tipo] = (costruiti[s.tipo] ?? 0) + 1;
+  s.finito = r.finito;
   mostraSito(s);
 }
 
@@ -479,9 +500,12 @@ function testoCantieri() {
     const nome = DATI.edifici[s.tipo].nome;
     if (s.finito) return `<b>${nome}</b>: finito in ${s.giorno} giorni`;
     const fatto = s.prev.fasi.slice(0, s.stato.fase).reduce((a, x) => a + x.giornate, 0) + s.stato.giornateFase;
-    const att = s.attesa.length ? ` · aspetta ${s.attesa.map((m) => NOMI_MAT[m]).join(", ")}` : "";
+    const att = s.fermo.includes("asciugatura") ? ` · l'argilla asciuga (${s.stato.asciuga ?? 0} g)`
+      : s.fermo.includes("stagione") ? " · fermo per il gelo"
+      : s.attesa.length ? ` · aspetta ${s.attesa.map((m) => NOMI_MAT[m]).join(", ")}` : "";
     return `<b>${nome}</b>: ${NOMI_FASE[f.nome] ?? f.nome} · ${Math.round((100 * fatto) / s.prev.giornateTotali)}% · giorno ${s.giorno}${att}`;
-  }).join("<br>");
+  }).join("<br>") + `<br><i>${data(calendario)}</i>` +
+    (siti.some((s) => s.prev.riduzioneEsperienza > 0) ? ` · esperienza: ${siti.map((s) => `${DATI.edifici[s.tipo].nome.split(" ")[0].toLowerCase()} −${Math.round(s.prev.riduzioneEsperienza * 100)}%`).join(", ")}` : "");
 }
 
 let corre = false, ultimoGiorno = 0;
@@ -489,11 +513,13 @@ function aggiornaCantieri(now: number) {
   if (!corre || now - ultimoGiorno < 600) return;
   ultimoGiorno = now;
   siti.forEach(giornoDiLavoro);
+  calendario = (calendario + 1) % 365;
   $("cantieri").innerHTML = testoCantieri();
   if (siti.every((s) => s.finito)) { corre = false; tog("bVia", false); $("bVia").textContent = "Ricomincia"; }
 }
 
 function preparaCantieri() {
+  calendario = +($("inizio") as HTMLSelectElement).value;
   for (const s of siti) scene.remove(s.gruppo);
   siti.length = 0;
   nuovoSito("capanna_ovale", 12, 74, true);
@@ -542,6 +568,7 @@ $("bCantiere").onclick = () => {
   if (on) { controls.target.copy(mondo(20, 74)); camera.position.copy(mondo(20, 74)).add(new THREE.Vector3(5, 13, 22)); }
   else { controls.target.set(2, 0, 0); camera.position.set(38, 34, 48); }
 };
+$("inizio").onchange = () => { if (!corre) { preparaCantieri(); $("bVia").textContent = "Via"; } };
 $("bVia").onclick = () => {
   if (siti.every((s) => s.finito)) preparaCantieri();
   corre = !corre; tog("bVia", corre); $("bVia").textContent = corre ? "Pausa" : "Via";

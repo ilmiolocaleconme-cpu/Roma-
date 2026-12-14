@@ -172,3 +172,45 @@ describe("quartiere", () => {
     for (const p of a) for (const i of celleImpronta(impronta(D.edifici[p.tipo], p.x, p.y, p.rot), S)) expect(c.water[i]).toBe(0);
   });
 });
+
+describe("tempi: asciugatura, stagione, esperienza", () => {
+  const celle = celleImpronta(impronta(D.edifici.capanna_ovale, 20, 20, 0), S);
+  const tutto = (p: ReturnType<typeof preventivo>) => materialiMancanti(p, nuovoCantiere());
+
+  it("dopo le pareti l'argilla asciuga: giorni senza lavoro prima del tetto", () => {
+    const p = preventivo(D, "capanna_ovale", celle, piano());
+    const pareti = p.fasi.findIndex((f) => f.nome === "pareti");
+    // primavera (giorno 110), 10 giornate al giorno: pali + pareti finiscono presto, poi 6 giorni fermi
+    let r = avanza(p, nuovoCantiere(), 100, tutto(p), { giorno: 110, giorni: 10 });
+    expect(r.stato.fase).toBe(pareti + 1);
+    expect(r.fermo).toContain("asciugatura");
+    expect(r.giornateUsate).toBeLessThan(100);
+    // dopo l'attesa si finisce il tetto
+    r = avanza(p, r.stato, 100, {}, { giorno: 120, giorni: 10 });
+    expect(r.finito).toBe(true);
+    // senza calendario niente attese (vecchio comportamento)
+    expect(avanza(p, nuovoCantiere(), 1000, tutto(p)).finito).toBe(true);
+  });
+
+  it("col gelo le fasi d'argilla si fermano, le altre no", () => {
+    const p = preventivo(D, "capanna_ovale", celle, piano());
+    const r = avanza(p, nuovoCantiere(), 200, tutto(p), { giorno: 0, giorni: 20 }); // gennaio
+    expect(p.fasi[r.stato.fase].nome).toBe("pareti"); // i pali sì, le pareti no
+    expect(r.fermo).toContain("stagione");
+  });
+
+  it("le canne del canneto tagliato diventano paglia del cantiere", () => {
+    const c = piano();
+    for (const i of celle) (c.veg as Uint8Array)[i] = 4;
+    const p = preventivo(D, "capanna_ovale", celle, c);
+    expect(p.pagliaDalTaglioKg).toBe(6 * 80);
+    const r = avanza(p, nuovoCantiere(), p.fasi[0].giornate);
+    expect(r.stato.arrivati.paglia).toBe(480);
+  });
+
+  it("ogni capanna già costruita accorcia le prossime, fino al 30%", () => {
+    const g = (n: number) => preventivo(D, "capanna_ovale", celle, piano(), { costruiti: n }).giornateTotali;
+    expect(g(5)).toBeLessThan(g(0));
+    expect(g(100)).toBeCloseTo(g(0) * 0.7, 0);
+  });
+});

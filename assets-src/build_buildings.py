@@ -318,9 +318,17 @@ def mucchi():
         y = (k - 2.5) * 0.34; z = 0.14 + (0.26 if k % 2 else 0)
         p.append(cil("fascio", (-1.0, y, 0.14), (1.0, y + rng.uniform(-0.05, 0.05), 0.14 + (0.0 if k < 3 else 0.25)), 0.14, 7, m["palo"]))
     fine("M_legnoTenero", p)
-    # paglia: covone di paglia a cupola
-    c = bp.lathe("paglia", [(1.0, 0.0), (0.95, 0.4), (0.7, 0.85), (0.3, 1.1), (0.0, 1.15)], segs=16, cap_top=True)
-    c.scale = (1.0, 0.8, 1.0); bp.jitter(c, 0.03, scale=2, seed=3); bp.set_mat(c, m["paglia"]); fine("M_paglia", [c])
+    # paglia: fasci legati, impilati a piramide (così si portano e si posano sul tetto)
+    p = []
+    for fila, n in enumerate((5, 4, 3, 2)):
+        for k in range(n):
+            y = (k - (n - 1) / 2) * 0.38; z = 0.18 + fila * 0.31
+            x0 = rng.uniform(-0.08, 0.08)
+            f_ = cil("fascio", (x0 - 0.75, y, z), (x0 + 0.75, y, z), 0.19, 8, m["paglia"]); bp.jitter(f_, 0.025, scale=6, seed=fila * 10 + k)
+            p.append(f_)
+            for lx_ in (-0.35, 0.35):  # legacci di vimini
+                p.append(cil("legaccio", (x0 + lx_ - 0.03, y, z), (x0 + lx_ + 0.03, y, z), 0.2, 8, m["palo"]))
+    fine("M_paglia", p)
     # argilla: mucchio di terra argillosa
     c = bp.lathe("argilla", [(0.9, 0.0), (0.7, 0.3), (0.35, 0.55), (0.0, 0.62)], segs=16, cap_top=True)
     bp.jitter(c, 0.06, scale=3, seed=4); bp.set_mat(c, m["argilla"]); fine("M_argilla", [c])
@@ -331,6 +339,12 @@ def mucchi():
         s = scatola("sasso", (r * math.cos(a), r * math.sin(a), z), (rng.uniform(0.2, 0.32), rng.uniform(0.18, 0.3), rng.uniform(0.15, 0.25)), m["pietra"])
         s.rotation_euler = (rng.uniform(0, 1), rng.uniform(0, 1), rng.uniform(0, 3)); bp.jitter(s, 0.04, scale=5, seed=k); p.append(s)
     fine("M_pietra", p)
+    # attrezzo di cantiere: scala a pioli (appoggiata al muro durante pareti e tetto)
+    p = [cil("montante", (0, -0.24, 0), (0, -0.24, 3.6), 0.045, 6, m["palo"]), cil("montante", (0, 0.24, 0), (0, 0.24, 3.6), 0.045, 6, m["palo"])]
+    for k in range(1, 11):
+        z = k * 0.33
+        p.append(cil("piolo", (0, -0.27, z), (0, 0.27, z), 0.03, 5, m["palo"]))
+    fine("A_scala", p)
     return out
 
 def costruisci_cantieri(out_dir, solo):
