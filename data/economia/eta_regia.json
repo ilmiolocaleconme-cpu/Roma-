@@ -23,6 +23,8 @@
     "giorniDiCibo": 150,
     "giorniDiLegna": 150,
     "quotaNelleCase": 0.7,
+    "raduraVillaggioM": 60,
+    "_raduraVillaggio": "[Ipotesi] il villaggio di capanne sul Palatino stava in una radura: i dati di vegetazione (moderni) lo mettono nel bosco. Raggio in metri intorno al villaggio, tagliato a inizio partita.",
     "campiSeminati": {"_nota": "[Ipotesi] DECISO utente 2026-12-13: si parte con i campi seminati l'autunno prima (il Palatino era abitato prima del 753 a.C.). Ettari e persone da bilanciare.", "farro": {"ettari": 40, "lavoratori": 60}, "fave": {"ettari": 20, "lavoratori": 40}}
   },
   "lavoro": {
@@ -102,6 +104,11 @@
       "_notaCeppo": "[Ipotesi] cavare a mano un ceppo con radici (scure, zappa, leve): circa due giornate-uomo. Da verificare."
     },
     "malusSenzaSarchiatura": 0.3,
+    "cantieri": {
+      "_nota": "[Ipotesi] opere di terra fatte a mano con attrezzi di legno e ferro e ceste: scavo con la terra lasciata a lato, riporto con terra presa vicino, muro a secco in pietra grezza, palizzata (pali già tagliati: il legname non si conta ancora). Da verificare con il ricercatore storico. Il thread edifici usa 6 giornate per metro di dislivello su una cella da 2 m (spianare e portare via la terra, ~0,7 m³ al giorno).",
+      "mestiere": "costruttore", "lavoratoriIniziali": 10,
+      "m3ScavoGiornata": 1.5, "m3RiportoGiornata": 1.0, "m3MuroGiornata": 0.5, "giornatePalizzataCella": 1.5
+    },
     "trasporto": {"_nota": "[Ipotesi] passo a piedi 4 km/h su terreno senza strade (percorso 1,3 volte la linea d'aria), giornata di 8 ore cammino compreso, 30 kg di legna a spalla per viaggio. Villaggio = cima del Palatino, 370 m a est del centro della mappa (stesso punto della prova folla). Da verificare.", "velocitaMh": 4000, "oreLavoro": 8, "caricoLegnaKg": 30, "fattorePercorso": 1.3, "villaggioM": [370, 0]},
     "_notaCiclo": "[Ipotesi] ciclo del campo: aratura prima della semina (si semina solo terra arata), sarchiatura dopo la semina (senza, la resa cala del malus), mietitura in covoni, trebbiatura che porta il grano nel granaio (covoni non trebbiati entro la finestra = persi). Giornate per ettaro da verificare con le fonti (Columella, Varrone)."
   },

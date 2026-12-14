@@ -10,7 +10,7 @@ const grid: Grid = expandBase(parseBase(raw.buffer.slice(raw.byteOffset, raw.byt
 const DAY = ETA_REGIA.tickPerGiorno;
 const PASSO = Math.ceil(365 / ETA_REGIA.economia!.passiPerAnno) * DAY;
 const quadrato = (x: number, y: number, l: number): [number, number][] => [[x, y], [x + l, y], [x + l, y + l], [x, y + l]];
-const BOSCO = quadrato(900, 725, 50); // 1 ha di bosco sotto il Palatino
+const BOSCO = quadrato(905, 655, 50); // 1 ha di bosco sotto il Palatino
 
 describe("bosco vero: taglio e disboscamento", () => {
   it("il taglio consuma gli alberi della zona", () => {
@@ -28,7 +28,7 @@ describe("bosco vero: taglio e disboscamento", () => {
 
   it("disboscare libera la terra: poi ci si fa un campo", () => {
     const w = new World(grid, ETA_REGIA, 2);
-    const piccolo = quadrato(900, 725, 20); // 0,16 ha
+    const piccolo = quadrato(910, 675, 20); // 0,16 ha
     w.enqueue({ tick: 1, kind: "lavoro", op: { op: "crea", tipo: "campo", coltura: "farro", lavoratori: 5, zona: piccolo } });
     w.enqueue({ tick: 2, kind: "lavoro", op: { op: "crea", tipo: "bosco", disbosca: true, lavoratori: 60, zona: piccolo } });
     w.step(); w.step();
@@ -47,7 +47,7 @@ describe("bosco vero: taglio e disboscamento", () => {
   it("debbio: molto più veloce del portare via la legna, ma niente legna", () => {
     const giorniPer = (debbio: boolean) => {
       const w = new World(grid, ETA_REGIA, 4);
-      w.enqueue({ tick: 1, kind: "lavoro", op: { op: "crea", tipo: "bosco", disbosca: true, debbio, lavoratori: 6, zona: quadrato(900, 725, 20) } });
+      w.enqueue({ tick: 1, kind: "lavoro", op: { op: "crea", tipo: "bosco", disbosca: true, debbio, lavoratori: 6, zona: quadrato(910, 675, 20) } });
       w.step();
       const p = w.economia!.posti.at(-1)!;
       expect(!!p.debbio).toBe(debbio);

@@ -15,20 +15,25 @@ describe("economia dentro il mondo", () => {
   it("la partita comincia il 21 aprile 753 a.C. con i campi seminati", () => {
     const w = new World(grid, ETA_REGIA, 1);
     expect(w.calendar()).toEqual({ anno: -753, giorno: 111 });
-    expect(w.economia!.posti.filter((p) => p.tipo === "campo").length).toBe(2);
+    // campi di partenza sulla terra libera più vicina (DECISO utente 2026-12-14): tutti con una zona, 40 ha di farro e 20 di fave seminati
+    const campi = w.economia!.posti.filter((p) => p.tipo === "campo");
+    expect(campi.length).toBeGreaterThanOrEqual(2);
+    expect(campi.every((p) => p.zona && p.distanzaM > 300)).toBe(true);
+    const sem = (a: string) => campi.filter((p) => p.coltura === a).reduce((t, p) => t + p.seminatoHa, 0);
+    expect(sem("farro")).toBeCloseTo(40, 0); expect(sem("fave")).toBeCloseTo(20, 0);
   });
 
   it("l'economia avanza con i giorni del mondo e obbedisce ai comandi di lavoro", () => {
     const w = new World(grid, ETA_REGIA, 2);
     w.enqueue({ tick: 1, kind: "lavoro", op: { op: "crea", tipo: "bosco", ettari: 0, lavoratori: 10 } });
     w.enqueue({ tick: 2, kind: "lavoro", op: { op: "crea", tipo: "campo", ettari: 5, lavoratori: 3 } }); // senza coltura: rifiutato
-    const legna0 = w.economia!.granaio.legna;
+    const legna0 = w.economia!.granaio.legna, n0 = w.economia!.posti.length;
     while (w.tick < PASSO) w.step();
     expect(w.economia!.passo).toBe(1);
     expect(w.ultimoEsito!.lavoro.legnaKg).toBeGreaterThan(0);
     expect(w.economia!.granaio.legna).toBeGreaterThan(legna0 - 1); // tagliata più di quanta il granaio ne abbia data
     expect(w.registro.some((r) => r.testo.startsWith("comando lavoro rifiutato"))).toBe(true);
-    expect(w.economia!.posti.length).toBe(3);
+    expect(w.economia!.posti.length).toBe(n0 + 1);
   });
 
   it("salvataggio a metà di una giornata simbolica: ricaricato finisce identico", () => {
@@ -39,8 +44,8 @@ describe("economia dentro il mondo", () => {
     const b = new World(grid, ETA_REGIA, 3); b.enqueue(cmd);
     while (b.tick < PASSO + 333) b.step();
     const s = JSON.parse(JSON.stringify(saveWorld(b, BASE_ID)));
-    expect(s.versione).toBe(6);
-    expect(s.economia.posti.length).toBe(3);
+    expect(s.versione).toBe(7);
+    expect(s.economia.posti.length).toBe(new World(grid, ETA_REGIA, 3).economia!.posti.length + 1);
     const c = loadWorld(s, grid, ETA_REGIA, BASE_ID);
     while (c.tick < fine) c.step();
     expect(c.stateHash()).toBe(a.stateHash());
