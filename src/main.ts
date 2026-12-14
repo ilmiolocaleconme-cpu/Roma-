@@ -25,11 +25,14 @@ function toast(msg: string, ms = 2600) {
 
 // ---------- scena ----------
 const canvas = $<HTMLCanvasElement>("scene");
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" }); // MSAA: sui telefoni (GPU a tasselli) costa poco e serve ai bordi di foglie e canne
 const dpr = window.devicePixelRatio || 1;
 const RES = [1, 1.5, 2].filter((r) => r <= Math.max(1, dpr));
 let resIdx = telefono ? 0 : Math.min(1, RES.length - 1); // telefono: 1× (1,5× costa 2,25 volte i pixel)
-renderer.setPixelRatio(RES[resIdx]);
+// risoluzione dinamica sul telefono: sotto 27 fps si abbassa (fino al 70%), sopra 40 risale; il pulsante Risoluzione resta la base
+let dinScala = 1, dinUltimo = 0, dinCambia = false; // il cambio si applica all'inizio del fotogramma: ridimensionare la tela dopo il disegno la lascia vuota (lampo chiaro)
+const applicaRes = () => renderer.setPixelRatio(RES[resIdx] * dinScala);
+applicaRes();
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(50, 1, 2, 6000);
 const scena = new Scena(renderer, scene, camera); // cielo, luce, ombre, nebbia (src/render/scena.ts)
@@ -138,6 +141,8 @@ function start(s: FullState) {
   scene.add(alberi.group);
   if (boscoStato) alberi.imposta(boscoStato);
   alberi.carica(new URL("./alberi/alberi.json", document.baseURI).href)
+    // i programmi della scheda grafica si preparano tutti ora: compilarli quando un albero appare per la prima volta fa scattare il gioco
+    .then(() => { alberi!.cuoci(renderer, scene.environment); alberi!.preparaTutte(); return renderer.compileAsync(scene, camera); })
     .catch((err) => toast(`Alberi non caricati: ${err.message}`, 6000));
   works = new WorksRenderer(s, (x, y) => terrain!.toScene(x, y), terrain.cellMeters);
   scene.add(works.group);
@@ -175,6 +180,9 @@ function toggleFigures(on: boolean) {
   }
 }
 
+// se il telefono toglie la scheda grafica alla pagina (memoria), lo diciamo invece di lasciare uno schermo vuoto
+canvas.addEventListener("webglcontextlost", () => toast("La scheda grafica si è fermata (memoria del telefono): ricarica la pagina se non riparte", 8000));
+
 // ---------- misure ----------
 const frameTimes: number[] = [];
 /** per ogni fotogramma: quanto ha impiegato ogni parte (ms), per sapere chi causa il fotogramma peggiore */
@@ -187,6 +195,12 @@ function updateStats(now: number) {
   lastStats = now;
   const recent = frameTimes.filter((t) => t > now - 1000).length;
   $("fps").textContent = String(recent);
+  if (telefono && now - dinUltimo > 2000 && frameTimes.length > 30) {
+    const prima = dinScala;
+    if (recent < 27 && dinScala > 0.7) dinScala = Math.max(0.7, dinScala - 0.1);
+    else if (recent > 40 && dinScala < 1) dinScala = Math.min(1, dinScala + 0.1);
+    if (dinScala !== prima) { dinUltimo = now; dinCambia = true; }
+  }
   let worst = 0;
   let wi = -1;
   for (let i = 1; i < frameTimes.length; i++) if (frameTimes[i] - frameTimes[i - 1] > worst) { worst = frameTimes[i] - frameTimes[i - 1]; wi = i - 1; }
@@ -197,7 +211,7 @@ function updateStats(now: number) {
     causa = v >= 8 ? ` · ${k} ${Math.round(v)} ms` : " · grafica/sistema";
   }
   $("fpsmin").textContent = worst ? `${Math.round(1000 / worst)} fps${causa}` : "–";
-  $("ms").textContent = `${(1000 / Math.max(1, recent)).toFixed(1)} ms · ${RES[resIdx]}×`;
+  $("ms").textContent = `${(1000 / Math.max(1, recent)).toFixed(1)} ms · ${+(RES[resIdx] * dinScala).toFixed(2)}×`;
   $("tris").textContent = renderer.info.render.triangles.toLocaleString("it-IT");
   $("calls").textContent = String(renderer.info.render.calls);
   const pm = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory;
@@ -211,6 +225,7 @@ function frame(now: number) {
   const parts: Record<string, number> = {}; frameParts.push(parts);
   lastFrame = now;
   if (!orbit || !terrain) return;
+  if (dinCambia) { dinCambia = false; applicaRes(); resize(); }
   if (heldRot) orbit.rotate(heldRot[0], heldRot[1]);
   orbit.apply();
   let t0 = performance.now();
@@ -828,7 +843,7 @@ $("figs").addEventListener("click", () => {
   $("figs").setAttribute("aria-pressed", String(on)); toggleFigures(on);
 });
 $("res").addEventListener("click", () => {
-  resIdx = (resIdx + 1) % RES.length; renderer.setPixelRatio(RES[resIdx]); resize();
+  resIdx = (resIdx + 1) % RES.length; applicaRes(); resize();
   toast(`Risoluzione ${RES[resIdx]}× (schermo ${dpr}×)`);
 });
 $("hash").addEventListener("click", () => send({ t: "hash" }));
