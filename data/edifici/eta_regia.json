@@ -1,0 +1,408 @@
+{
+  "_nota": "Edifici dell'età regia, ondata 1. Ogni edificio serve alla simulazione (campo 'funzione'). Misure in celle da 2 m. TUTTI i numeri di lavoro, materiali, durata e rischio sono [Ipotesi] di ordine di grandezza, da far controllare al ricercatore storico e al simulatore di bilanciamento. Le forme seguono i resti delle capanne del Palatino e del Lazio della prima età del ferro: pali, graticcio e argilla, tetto di paglia o canne.",
+  "materiali": {
+    "legnoDuro": "pali e travi (quercia, castagno): legname duro del catalogo",
+    "legnoTenero": "rami e verghe per il graticcio, travetti: legname tenero del catalogo",
+    "paglia": "paglia di farro o canne di palude per il tetto",
+    "argilla": "argilla per intonacare il graticcio e i pavimenti",
+    "pietra": "pietra grezza o tufo per focolari, basi e fosse"
+  },
+  "cantiere": {
+    "_nota": "Fasi in ordine. Una fase avanza con le giornate-uomo; non va oltre la parte di materiali della fase già arrivata in cantiere.",
+    "mestiere": "costruttore",
+    "taglioGiornateCella": {
+      "2": 1,
+      "3": 4,
+      "4": 1
+    },
+    "_taglio": "giornate-uomo per togliere la vegetazione da una cella da 2 m, per codice del livello vegetazione (codici VEG di base.ts: 1 prato non si taglia, 2 macchia, 3 bosco, 4 canneto). Il legname tagliato va al cantiere.",
+    "legnaKgCellaTagliata": {
+      "2": 20,
+      "3": 150
+    },
+    "spianoGiornatePerMetro": 6,
+    "_spiano": "giornate-uomo in più per ogni metro di dislivello dentro l'impronta (terra da togliere e da portare)",
+    "dislivelloMaxCm": 250,
+    "acquaMaxMm": 30,
+    "scavoMaxCm": 30
+  },
+  "manutenzione": {
+    "_nota": "stato 1 = nuovo. Scende ogni anno di 'usuraAnnua'. Sotto 'sogliaDanno' l'edificio funziona a metà; a 0 crolla e lascia macerie con 'recuperoMacerie' dei materiali.",
+    "sogliaDanno": 0.35,
+    "recuperoMacerie": 0.3
+  },
+  "edifici": {
+    "capanna_ovale": {
+      "nome": "Capanna ovale",
+      "gruppo": "casa",
+      "impronta": [
+        3,
+        2
+      ],
+      "altezzaM": 4.2,
+      "funzione": {
+        "famiglie": 1,
+        "personeMax": 8,
+        "riparoFreddo": true,
+        "dispensaKgPerPersona": 250,
+        "focolare": true
+      },
+      "materialiKg": {
+        "legnoDuro": 900,
+        "legnoTenero": 500,
+        "paglia": 700,
+        "argilla": 2500,
+        "pietra": 150
+      },
+      "fasi": [
+        {
+          "nome": "pali",
+          "giornate": 14,
+          "materiali": [
+            "legnoDuro",
+            "pietra"
+          ]
+        },
+        {
+          "nome": "pareti",
+          "giornate": 24,
+          "materiali": [
+            "legnoTenero",
+            "argilla"
+          ]
+        },
+        {
+          "nome": "tetto",
+          "giornate": 16,
+          "materiali": [
+            "paglia"
+          ]
+        }
+      ],
+      "usuraAnnua": 0.08,
+      "rischioFuocoAnno": 0.02,
+      "distanzaFuocoM": 6,
+      "_storia": "[Probabile] capanne del Palatino di circa 5 x 4 m, pianta ovale o rettangolare ad angoli arrotondati, buche per i pali, canaletta di gronda attorno."
+    },
+    "capanna_rettangolare": {
+      "nome": "Capanna rettangolare",
+      "gruppo": "casa",
+      "impronta": [
+        3,
+        2
+      ],
+      "altezzaM": 4.4,
+      "funzione": {
+        "famiglie": 1,
+        "personeMax": 9,
+        "riparoFreddo": true,
+        "dispensaKgPerPersona": 250,
+        "focolare": true
+      },
+      "materialiKg": {
+        "legnoDuro": 1000,
+        "legnoTenero": 500,
+        "paglia": 750,
+        "argilla": 2700,
+        "pietra": 150
+      },
+      "fasi": [
+        {
+          "nome": "pali",
+          "giornate": 15,
+          "materiali": [
+            "legnoDuro",
+            "pietra"
+          ]
+        },
+        {
+          "nome": "pareti",
+          "giornate": 25,
+          "materiali": [
+            "legnoTenero",
+            "argilla"
+          ]
+        },
+        {
+          "nome": "tetto",
+          "giornate": 17,
+          "materiali": [
+            "paglia"
+          ]
+        }
+      ],
+      "usuraAnnua": 0.08,
+      "rischioFuocoAnno": 0.02,
+      "distanzaFuocoM": 6
+    },
+    "capanna_grande": {
+      "nome": "Capanna grande del capo",
+      "gruppo": "casa",
+      "impronta": [
+        5,
+        3
+      ],
+      "altezzaM": 5.5,
+      "funzione": {
+        "famiglie": 1,
+        "personeMax": 14,
+        "riparoFreddo": true,
+        "dispensaKgPerPersona": 300,
+        "focolare": true,
+        "riunioni": true
+      },
+      "materialiKg": {
+        "legnoDuro": 2600,
+        "legnoTenero": 1200,
+        "paglia": 1800,
+        "argilla": 6000,
+        "pietra": 400
+      },
+      "fasi": [
+        {
+          "nome": "pali",
+          "giornate": 22,
+          "materiali": [
+            "legnoDuro"
+          ]
+        },
+        {
+          "nome": "travi del tetto",
+          "giornate": 18,
+          "materiali": [
+            "legnoDuro"
+          ]
+        },
+        {
+          "nome": "graticcio",
+          "giornate": 25,
+          "materiali": [
+            "legnoTenero"
+          ]
+        },
+        {
+          "nome": "intonaco d'argilla",
+          "giornate": 30,
+          "materiali": [
+            "argilla"
+          ]
+        },
+        {
+          "nome": "tetto di paglia",
+          "giornate": 30,
+          "materiali": [
+            "paglia"
+          ]
+        },
+        {
+          "nome": "focolare, pavimento e portico",
+          "giornate": 12,
+          "materiali": [
+            "pietra"
+          ]
+        }
+      ],
+      "usuraAnnua": 0.07,
+      "rischioFuocoAnno": 0.025,
+      "distanzaFuocoM": 8,
+      "_storia": "[Ipotesi] una capanna più grande per il capo e le riunioni; 'riunioni' non ha ancora effetto nella simulazione finché non arrivano le istituzioni.",
+      "grande": true
+    },
+    "granaio_pali": {
+      "nome": "Granaio su pali",
+      "gruppo": "magazzino",
+      "impronta": [
+        2,
+        2
+      ],
+      "altezzaM": 3.6,
+      "funzione": {
+        "ciboKg": 12000,
+        "moltiplicatorePerdite": 0.7
+      },
+      "materialiKg": {
+        "legnoDuro": 1100,
+        "legnoTenero": 400,
+        "paglia": 500,
+        "argilla": 600
+      },
+      "fasi": [
+        {
+          "nome": "pali e lastre",
+          "giornate": 9,
+          "materiali": [
+            "legnoDuro"
+          ]
+        },
+        {
+          "nome": "piano",
+          "giornate": 6,
+          "materiali": [
+            "legnoDuro"
+          ]
+        },
+        {
+          "nome": "pareti",
+          "giornate": 11,
+          "materiali": [
+            "legnoTenero",
+            "argilla"
+          ]
+        },
+        {
+          "nome": "tetto",
+          "giornate": 10,
+          "materiali": [
+            "paglia"
+          ]
+        }
+      ],
+      "usuraAnnua": 0.07,
+      "rischioFuocoAnno": 0.005,
+      "distanzaFuocoM": 10,
+      "_storia": "[Ipotesi] granaio sollevato da terra contro topi e umidità: forma diffusa nell'Europa dell'età del ferro, non documentata con certezza sul Palatino. Perde meno, tiene meno."
+    },
+    "fosse_granarie": {
+      "nome": "Fosse granarie nel tufo",
+      "gruppo": "magazzino",
+      "impronta": [
+        3,
+        3
+      ],
+      "altezzaM": 0.6,
+      "funzione": {
+        "ciboKg": 20000,
+        "moltiplicatorePerdite": 1.0,
+        "richiedeTufo": true
+      },
+      "materialiKg": {
+        "pietra": 800,
+        "argilla": 1200,
+        "paglia": 200
+      },
+      "fasi": [
+        {
+          "nome": "scavo",
+          "giornate": 30,
+          "materiali": []
+        },
+        {
+          "nome": "rivestimento di pietra",
+          "giornate": 6,
+          "materiali": [
+            "pietra"
+          ]
+        },
+        {
+          "nome": "coperchi d'argilla",
+          "giornate": 4,
+          "materiali": [
+            "argilla",
+            "paglia"
+          ]
+        }
+      ],
+      "usuraAnnua": 0.02,
+      "rischioFuocoAnno": 0.0,
+      "distanzaFuocoM": 0,
+      "_storia": "[Ipotesi] fosse e cisterne scavate nel tufo per conservare cereali, chiuse con argilla; nel Lazio arcaico sono attestate fosse e grandi vasi (dolia), la funzione esatta va verificata. Tiene di più, non brucia, ma va solo sul tufo e si allaga se l'acqua sale."
+    },
+    "legnaia": {
+      "nome": "Legnaia coperta",
+      "gruppo": "magazzino",
+      "impronta": [
+        3,
+        2
+      ],
+      "altezzaM": 2.6,
+      "funzione": {
+        "legnaKg": 15000,
+        "moltiplicatorePerditeLegna": 0.4
+      },
+      "materialiKg": {
+        "legnoDuro": 400,
+        "legnoTenero": 200,
+        "paglia": 300
+      },
+      "fasi": [
+        {
+          "nome": "pali",
+          "giornate": 4,
+          "materiali": [
+            "legnoDuro"
+          ]
+        },
+        {
+          "nome": "travi",
+          "giornate": 3,
+          "materiali": [
+            "legnoDuro",
+            "legnoTenero"
+          ]
+        },
+        {
+          "nome": "tetto",
+          "giornate": 4,
+          "materiali": [
+            "paglia"
+          ]
+        }
+      ],
+      "usuraAnnua": 0.1,
+      "rischioFuocoAnno": 0.01,
+      "distanzaFuocoM": 8,
+      "_storia": "[Ipotesi] tettoia aperta: la legna all'asciutto si conserva e brucia meglio."
+    },
+    "aia": {
+      "nome": "Aia di battitura",
+      "gruppo": "lavoro",
+      "impronta": [
+        5,
+        5
+      ],
+      "altezzaM": 0.1,
+      "funzione": {
+        "trebbiaturaHaStagione": 25,
+        "efficienzaSenzaAia": 0.5
+      },
+      "materialiKg": {
+        "argilla": 4000,
+        "pietra": 300
+      },
+      "fasi": [
+        {
+          "nome": "spianatura",
+          "giornate": 4,
+          "materiali": []
+        },
+        {
+          "nome": "cordolo di pietre",
+          "giornate": 3,
+          "materiali": [
+            "pietra"
+          ]
+        },
+        {
+          "nome": "battitura dell'argilla",
+          "giornate": 7,
+          "materiali": [
+            "argilla"
+          ]
+        }
+      ],
+      "usuraAnnua": 0.12,
+      "rischioFuocoAnno": 0.0,
+      "distanzaFuocoM": 0,
+      "_storia": "[Probabile] spiazzo di terra battuta e argilla dove si battono i covoni con bastoni o col calpestio degli animali."
+    }
+  },
+  "quartiere": {
+    "_nota": "Zona disegnata dal giocatore (DECISO 2026-12-13): le famiglie ci posano le capanne da sole. Distanza tra capanne uguale alla distanza di sicurezza dal fuoco (6 m): le famiglie sono prudenti, il giocatore che posa a mano può stringere e rischiare; varianti scelte a caso tra quelle permesse.",
+    "varianti": [
+      "capanna_ovale",
+      "capanna_rettangolare"
+    ],
+    "spazioTraCapanneM": 6
+  },
+  "_regolaFasi": "DECISO utente 2026-12-14: almeno 3 fasi per le costruzioni piccole; per le opere grandi (gruppo 'opera grande') almeno una fase per ogni nuovo pezzo visibile."
+}

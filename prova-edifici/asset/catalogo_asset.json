@@ -1,0 +1,597 @@
+[
+ {
+  "id": "aia",
+  "versione": "0.1.0",
+  "era": "eta_regia",
+  "categoria": "edificio",
+  "dimensioni": {
+   "lunghezza_m": 9.521,
+   "larghezza_m": 9.498,
+   "altezza_m": 1.147
+  },
+  "affidabilita_misure": "PROBABILE",
+  "triangoli_lod": [
+   1424,
+   305,
+   70
+  ],
+  "file": {
+   "glb": "props/aia.glb",
+   "icona": "icons/aia.png"
+  },
+  "qa": [
+   {
+    "controllo": "scala",
+    "esito": "PASS",
+    "motivo": "misure entro lo standard (PROBABILE)"
+   },
+   {
+    "controllo": "origine",
+    "esito": "PASS",
+    "motivo": "base a quota 0.000 m"
+   },
+   {
+    "controllo": "trasformazioni",
+    "esito": "PASS",
+    "motivo": "scala (1.0, 1.0, 1.0), rotazione (0.0, 0.0, 0.0)"
+   },
+   {
+    "controllo": "geometria",
+    "esito": "PASS",
+    "motivo": "0 facce degeneri"
+   },
+   {
+    "controllo": "uv",
+    "esito": "PASS",
+    "motivo": "coordinate UV su tutti i livelli"
+   },
+   {
+    "controllo": "texture",
+    "esito": "PASS",
+    "motivo": "2 texture collegate (colore + rilievo)"
+   },
+   {
+    "controllo": "lod",
+    "esito": "PASS",
+    "motivo": "triangoli per livello [1424, 305, 70]"
+   },
+   {
+    "controllo": "budget telefono",
+    "esito": "PASS",
+    "motivo": "LOD0 1424 triangoli, limite 2500"
+   },
+   {
+    "controllo": "budget pc",
+    "esito": "PASS",
+    "motivo": "LOD0 1424 triangoli, limite 8000"
+   },
+   {
+    "controllo": "reimportazione",
+    "esito": "PASS",
+    "motivo": "altezza dopo la reimportazione 1.147 m (scarto 0.0 cm)"
+   },
+   {
+    "controllo": "peso file",
+    "esito": "PASS",
+    "motivo": "139 KB prima della compressione"
+   },
+   {
+    "controllo": "impronta",
+    "esito": "PASS",
+    "motivo": "pianta 9.50 x 9.52 m, impronta di gioco 10 x 10 m"
+   }
+  ],
+  "stato": "IN_REVISIONE",
+  "approvazione": null
+ },
+ {
+  "id": "capanna_grande",
+  "versione": "0.1.0",
+  "era": "eta_regia",
+  "categoria": "edificio",
+  "dimensioni": {
+   "lunghezza_m": 9.15,
+   "larghezza_m": 5.383,
+   "altezza_m": 5.896
+  },
+  "affidabilita_misure": "IPOTESI",
+  "triangoli_lod": [
+   2594,
+   621,
+   117
+  ],
+  "file": {
+   "glb": "props/capanna_grande.glb",
+   "icona": "icons/capanna_grande.png"
+  },
+  "qa": [
+   {
+    "controllo": "scala",
+    "esito": "PASS",
+    "motivo": "misure entro lo standard (IPOTESI)"
+   },
+   {
+    "controllo": "origine",
+    "esito": "PASS",
+    "motivo": "base a quota 0.000 m"
+   },
+   {
+    "controllo": "trasformazioni",
+    "esito": "PASS",
+    "motivo": "scala (1.0, 1.0, 1.0), rotazione (0.0, 0.0, 0.0)"
+   },
+   {
+    "controllo": "geometria",
+    "esito": "PASS",
+    "motivo": "0 facce degeneri"
+   },
+   {
+    "controllo": "uv",
+    "esito": "PASS",
+    "motivo": "coordinate UV su tutti i livelli"
+   },
+   {
+    "controllo": "texture",
+    "esito": "PASS",
+    "motivo": "2 texture collegate (colore + rilievo)"
+   },
+   {
+    "controllo": "lod",
+    "esito": "PASS",
+    "motivo": "triangoli per livello [2594, 621, 117]"
+   },
+   {
+    "controllo": "budget telefono",
+    "esito": "WARNING",
+    "motivo": "LOD0 2594 triangoli, limite 2500"
+   },
+   {
+    "controllo": "budget pc",
+    "esito": "PASS",
+    "motivo": "LOD0 2594 triangoli, limite 8000"
+   },
+   {
+    "controllo": "reimportazione",
+    "esito": "PASS",
+    "motivo": "altezza dopo la reimportazione 5.896 m (scarto 0.0 cm)"
+   },
+   {
+    "controllo": "peso file",
+    "esito": "PASS",
+    "motivo": "193 KB prima della compressione"
+   },
+   {
+    "controllo": "impronta",
+    "esito": "PASS",
+    "motivo": "pianta 9.15 x 5.38 m, impronta di gioco 10 x 6 m"
+   }
+  ],
+  "stato": "IN_REVISIONE",
+  "approvazione": null
+ },
+ {
+  "id": "capanna_ovale",
+  "versione": "0.1.0",
+  "era": "eta_regia",
+  "categoria": "edificio",
+  "dimensioni": {
+   "lunghezza_m": 5.234,
+   "larghezza_m": 3.655,
+   "altezza_m": 4.598
+  },
+  "affidabilita_misure": "PROBABILE",
+  "triangoli_lod": [
+   1934,
+   475,
+   99
+  ],
+  "file": {
+   "glb": "props/capanna_ovale.glb",
+   "icona": "icons/capanna_ovale.png"
+  },
+  "qa": [
+   {
+    "controllo": "scala",
+    "esito": "PASS",
+    "motivo": "misure entro lo standard (PROBABILE)"
+   },
+   {
+    "controllo": "origine",
+    "esito": "PASS",
+    "motivo": "base a quota 0.000 m"
+   },
+   {
+    "controllo": "trasformazioni",
+    "esito": "PASS",
+    "motivo": "scala (1.0, 1.0, 1.0), rotazione (0.0, 0.0, 0.0)"
+   },
+   {
+    "controllo": "geometria",
+    "esito": "PASS",
+    "motivo": "0 facce degeneri"
+   },
+   {
+    "controllo": "uv",
+    "esito": "PASS",
+    "motivo": "coordinate UV su tutti i livelli"
+   },
+   {
+    "controllo": "texture",
+    "esito": "PASS",
+    "motivo": "2 texture collegate (colore + rilievo)"
+   },
+   {
+    "controllo": "lod",
+    "esito": "PASS",
+    "motivo": "triangoli per livello [1934, 475, 99]"
+   },
+   {
+    "controllo": "budget telefono",
+    "esito": "PASS",
+    "motivo": "LOD0 1934 triangoli, limite 2500"
+   },
+   {
+    "controllo": "budget pc",
+    "esito": "PASS",
+    "motivo": "LOD0 1934 triangoli, limite 8000"
+   },
+   {
+    "controllo": "reimportazione",
+    "esito": "PASS",
+    "motivo": "altezza dopo la reimportazione 4.598 m (scarto 0.0 cm)"
+   },
+   {
+    "controllo": "peso file",
+    "esito": "PASS",
+    "motivo": "163 KB prima della compressione"
+   },
+   {
+    "controllo": "impronta",
+    "esito": "PASS",
+    "motivo": "pianta 5.23 x 3.65 m, impronta di gioco 6 x 4 m"
+   }
+  ],
+  "stato": "IN_REVISIONE",
+  "approvazione": null
+ },
+ {
+  "id": "capanna_rettangolare",
+  "versione": "0.1.0",
+  "era": "eta_regia",
+  "categoria": "edificio",
+  "dimensioni": {
+   "lunghezza_m": 5.348,
+   "larghezza_m": 3.628,
+   "altezza_m": 4.798
+  },
+  "affidabilita_misure": "PROBABILE",
+  "triangoli_lod": [
+   1949,
+   464,
+   97
+  ],
+  "file": {
+   "glb": "props/capanna_rettangolare.glb",
+   "icona": "icons/capanna_rettangolare.png"
+  },
+  "qa": [
+   {
+    "controllo": "scala",
+    "esito": "PASS",
+    "motivo": "misure entro lo standard (PROBABILE)"
+   },
+   {
+    "controllo": "origine",
+    "esito": "PASS",
+    "motivo": "base a quota 0.000 m"
+   },
+   {
+    "controllo": "trasformazioni",
+    "esito": "PASS",
+    "motivo": "scala (1.0, 1.0, 1.0), rotazione (0.0, 0.0, 0.0)"
+   },
+   {
+    "controllo": "geometria",
+    "esito": "PASS",
+    "motivo": "0 facce degeneri"
+   },
+   {
+    "controllo": "uv",
+    "esito": "PASS",
+    "motivo": "coordinate UV su tutti i livelli"
+   },
+   {
+    "controllo": "texture",
+    "esito": "PASS",
+    "motivo": "2 texture collegate (colore + rilievo)"
+   },
+   {
+    "controllo": "lod",
+    "esito": "PASS",
+    "motivo": "triangoli per livello [1949, 464, 97]"
+   },
+   {
+    "controllo": "budget telefono",
+    "esito": "PASS",
+    "motivo": "LOD0 1949 triangoli, limite 2500"
+   },
+   {
+    "controllo": "budget pc",
+    "esito": "PASS",
+    "motivo": "LOD0 1949 triangoli, limite 8000"
+   },
+   {
+    "controllo": "reimportazione",
+    "esito": "PASS",
+    "motivo": "altezza dopo la reimportazione 4.798 m (scarto 0.0 cm)"
+   },
+   {
+    "controllo": "peso file",
+    "esito": "PASS",
+    "motivo": "165 KB prima della compressione"
+   },
+   {
+    "controllo": "impronta",
+    "esito": "PASS",
+    "motivo": "pianta 5.35 x 3.63 m, impronta di gioco 6 x 4 m"
+   }
+  ],
+  "stato": "IN_REVISIONE",
+  "approvazione": null
+ },
+ {
+  "id": "fosse_granarie",
+  "versione": "0.1.0",
+  "era": "eta_regia",
+  "categoria": "edificio",
+  "dimensioni": {
+   "lunghezza_m": 5.6,
+   "larghezza_m": 5.6,
+   "altezza_m": 0.477
+  },
+  "affidabilita_misure": "IPOTESI",
+  "triangoli_lod": [
+   1320,
+   337,
+   109
+  ],
+  "file": {
+   "glb": "props/fosse_granarie.glb",
+   "icona": "icons/fosse_granarie.png"
+  },
+  "qa": [
+   {
+    "controllo": "scala",
+    "esito": "PASS",
+    "motivo": "misure entro lo standard (IPOTESI)"
+   },
+   {
+    "controllo": "origine",
+    "esito": "PASS",
+    "motivo": "base a quota 0.000 m"
+   },
+   {
+    "controllo": "trasformazioni",
+    "esito": "PASS",
+    "motivo": "scala (1.0, 1.0, 1.0), rotazione (0.0, 0.0, 0.0)"
+   },
+   {
+    "controllo": "geometria",
+    "esito": "PASS",
+    "motivo": "0 facce degeneri"
+   },
+   {
+    "controllo": "uv",
+    "esito": "PASS",
+    "motivo": "coordinate UV su tutti i livelli"
+   },
+   {
+    "controllo": "texture",
+    "esito": "PASS",
+    "motivo": "2 texture collegate (colore + rilievo)"
+   },
+   {
+    "controllo": "lod",
+    "esito": "PASS",
+    "motivo": "triangoli per livello [1320, 337, 109]"
+   },
+   {
+    "controllo": "budget telefono",
+    "esito": "PASS",
+    "motivo": "LOD0 1320 triangoli, limite 2500"
+   },
+   {
+    "controllo": "budget pc",
+    "esito": "PASS",
+    "motivo": "LOD0 1320 triangoli, limite 8000"
+   },
+   {
+    "controllo": "reimportazione",
+    "esito": "PASS",
+    "motivo": "altezza dopo la reimportazione 0.477 m (scarto 0.0 cm)"
+   },
+   {
+    "controllo": "peso file",
+    "esito": "PASS",
+    "motivo": "128 KB prima della compressione"
+   },
+   {
+    "controllo": "impronta",
+    "esito": "PASS",
+    "motivo": "pianta 5.60 x 5.60 m, impronta di gioco 6 x 6 m"
+   }
+  ],
+  "stato": "IN_REVISIONE",
+  "approvazione": null
+ },
+ {
+  "id": "granaio_pali",
+  "versione": "0.1.0",
+  "era": "eta_regia",
+  "categoria": "edificio",
+  "dimensioni": {
+   "lunghezza_m": 3.9,
+   "larghezza_m": 3.736,
+   "altezza_m": 3.575
+  },
+  "affidabilita_misure": "IPOTESI",
+  "triangoli_lod": [
+   1552,
+   379,
+   91
+  ],
+  "file": {
+   "glb": "props/granaio_pali.glb",
+   "icona": "icons/granaio_pali.png"
+  },
+  "qa": [
+   {
+    "controllo": "scala",
+    "esito": "PASS",
+    "motivo": "misure entro lo standard (IPOTESI)"
+   },
+   {
+    "controllo": "origine",
+    "esito": "PASS",
+    "motivo": "base a quota 0.000 m"
+   },
+   {
+    "controllo": "trasformazioni",
+    "esito": "PASS",
+    "motivo": "scala (1.0, 1.0, 1.0), rotazione (0.0, 0.0, 0.0)"
+   },
+   {
+    "controllo": "geometria",
+    "esito": "PASS",
+    "motivo": "0 facce degeneri"
+   },
+   {
+    "controllo": "uv",
+    "esito": "PASS",
+    "motivo": "coordinate UV su tutti i livelli"
+   },
+   {
+    "controllo": "texture",
+    "esito": "PASS",
+    "motivo": "2 texture collegate (colore + rilievo)"
+   },
+   {
+    "controllo": "lod",
+    "esito": "PASS",
+    "motivo": "triangoli per livello [1552, 379, 91]"
+   },
+   {
+    "controllo": "budget telefono",
+    "esito": "PASS",
+    "motivo": "LOD0 1552 triangoli, limite 2500"
+   },
+   {
+    "controllo": "budget pc",
+    "esito": "PASS",
+    "motivo": "LOD0 1552 triangoli, limite 8000"
+   },
+   {
+    "controllo": "reimportazione",
+    "esito": "PASS",
+    "motivo": "altezza dopo la reimportazione 3.575 m (scarto 0.0 cm)"
+   },
+   {
+    "controllo": "peso file",
+    "esito": "PASS",
+    "motivo": "154 KB prima della compressione"
+   },
+   {
+    "controllo": "impronta",
+    "esito": "PASS",
+    "motivo": "pianta 3.90 x 3.74 m, impronta di gioco 4 x 4 m"
+   }
+  ],
+  "stato": "IN_REVISIONE",
+  "approvazione": null
+ },
+ {
+  "id": "legnaia",
+  "versione": "0.1.0",
+  "era": "eta_regia",
+  "categoria": "edificio",
+  "dimensioni": {
+   "lunghezza_m": 5.63,
+   "larghezza_m": 3.579,
+   "altezza_m": 2.73
+  },
+  "affidabilita_misure": "SCELTA_DI_GIOCO",
+  "triangoli_lod": [
+   980,
+   350,
+   100
+  ],
+  "file": {
+   "glb": "props/legnaia.glb",
+   "icona": "icons/legnaia.png"
+  },
+  "qa": [
+   {
+    "controllo": "scala",
+    "esito": "PASS",
+    "motivo": "misure entro lo standard (SCELTA_DI_GIOCO)"
+   },
+   {
+    "controllo": "origine",
+    "esito": "PASS",
+    "motivo": "base a quota 0.000 m"
+   },
+   {
+    "controllo": "trasformazioni",
+    "esito": "PASS",
+    "motivo": "scala (1.0, 1.0, 1.0), rotazione (0.0, 0.0, 0.0)"
+   },
+   {
+    "controllo": "geometria",
+    "esito": "PASS",
+    "motivo": "0 facce degeneri"
+   },
+   {
+    "controllo": "uv",
+    "esito": "PASS",
+    "motivo": "coordinate UV su tutti i livelli"
+   },
+   {
+    "controllo": "texture",
+    "esito": "PASS",
+    "motivo": "2 texture collegate (colore + rilievo)"
+   },
+   {
+    "controllo": "lod",
+    "esito": "PASS",
+    "motivo": "triangoli per livello [980, 350, 100]"
+   },
+   {
+    "controllo": "budget telefono",
+    "esito": "PASS",
+    "motivo": "LOD0 980 triangoli, limite 2500"
+   },
+   {
+    "controllo": "budget pc",
+    "esito": "PASS",
+    "motivo": "LOD0 980 triangoli, limite 8000"
+   },
+   {
+    "controllo": "reimportazione",
+    "esito": "PASS",
+    "motivo": "altezza dopo la reimportazione 2.730 m (scarto 0.0 cm)"
+   },
+   {
+    "controllo": "peso file",
+    "esito": "PASS",
+    "motivo": "157 KB prima della compressione"
+   },
+   {
+    "controllo": "impronta",
+    "esito": "PASS",
+    "motivo": "pianta 5.63 x 3.58 m, impronta di gioco 6 x 4 m"
+   }
+  ],
+  "stato": "IN_REVISIONE",
+  "approvazione": null
+ }
+]
