@@ -1,0 +1,593 @@
+// Prova degli edifici dell'età regia: le famiglie posano le capanne in una zona disegnata a mano
+// (posaNelQuartiere del nucleo, le stesse regole del gioco), poi granaio, fosse, legnaia e aia posati "dal giocatore".
+// Mostra le impronte sulla griglia da 2 m e le capienze calcolate dal nucleo.
+import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
+import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
+import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
+import { Sky } from "three/examples/jsm/objects/Sky.js";
+import * as BufferUtils from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { avanza, nuovoCantiere, preventivo, materialiMancanti, MATERIALI, type Materiale, type Preventivo, type StatoCantiere } from "../src/core/edifici";
+import { capienze, impronta, posaNelQuartiere, puoPosare, vicinanzeFuoco, type ContestoPosa, type EdificiDati, type Edificio, type Rotazione } from "../src/core/edifici";
+import { Rng } from "../src/core/rng";
+import datiJson from "../data/edifici/eta_regia.json";
+const DATI = datiJson as unknown as EdificiDati;
+
+const NOMI: Record<string, string> = {
+  capanna_ovale: "Capanna ovale", capanna_rettangolare: "Capanna rettangolare", capanna_grande: "Capanna grande del capo",
+  granaio_pali: "Granaio su pali", fosse_granarie: "Fosse granarie nel tufo", legnaia: "Legnaia coperta", aia: "Aia di battitura",
+};
+const glbs = import.meta.glob("./asset/props/*.glb", { eager: true, query: "?url", import: "default" }) as Record<string, string>;
+const icons = import.meta.glob("./asset/icons/*.png", { eager: true, query: "?url", import: "default" }) as Record<string, string>;
+const idOf = (p: string) => p.split("/").pop()!.replace(/\.(glb|png)$/, "");
+
+const $ = (id: string) => document.getElementById(id)!;
+const canvas = $("c") as HTMLCanvasElement;
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+const RES = [1, 1.5, 2].filter((r) => r <= Math.max(1, window.devicePixelRatio || 1));
+const telefono = /Android|iPhone|iPad/i.test(navigator.userAgent) || Math.min(screen.width, screen.height) < 820;
+let resIdx = 0;
+renderer.setPixelRatio(RES[resIdx]);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.localClippingEnabled = true;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(45, 1, 0.3, 600);
+camera.position.set(38, 34, 48);
+const controls = new OrbitControls(camera, canvas);
+controls.target.set(2, 0, 0);
+controls.maxPolarAngle = Math.PI * 0.42;
+controls.minDistance = 3; controls.maxDistance = 120;
+controls.enableDamping = true;
+
+// ---------- luce: cielo fisico, sole, luce riflessa dall'ambiente, nebbia ----------
+const hemi = new THREE.HemisphereLight(0xcfe0f0, 0x5a4a32, 0.35);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff0d8, 2.6);
+sun.castShadow = true;
+sun.shadow.mapSize.set(telefono ? 1024 : 2048, telefono ? 1024 : 2048);
+const sc = sun.shadow.camera as THREE.OrthographicCamera;
+sc.left = -70; sc.right = 70; sc.top = 70; sc.bottom = -70; sc.near = 1; sc.far = 260;
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+scene.add(sun, sun.target);
+const sky = new Sky(); sky.scale.setScalar(500);
+const su = sky.material.uniforms;
+su.turbidity.value = 6; su.rayleigh.value = 1.4; su.mieCoefficient.value = 0.004; su.mieDirectionalG.value = 0.85;
+scene.add(sky);
+const pmrem = new THREE.PMREMGenerator(renderer);
+const skyScene = new THREE.Scene(); const skyForEnv = new Sky(); skyForEnv.scale.setScalar(500); skyScene.add(skyForEnv);
+let envRT: THREE.WebGLRenderTarget | null = null;
+let sera = false;
+function setLuce() {
+  const elev = sera ? 7 : 38, azim = sera ? 250 : 215;
+  const dir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - elev), THREE.MathUtils.degToRad(azim));
+  su.sunPosition.value.copy(dir);
+  const eu = skyForEnv.material.uniforms;
+  for (const k of ["turbidity", "rayleigh", "mieCoefficient", "mieDirectionalG"]) eu[k].value = su[k].value;
+  eu.sunPosition.value.copy(dir);
+  envRT?.dispose(); envRT = pmrem.fromScene(skyScene as unknown as THREE.Scene, 0.02);
+  scene.environment = envRT.texture;
+  sun.position.copy(dir).multiplyScalar(140);
+  sun.color.set(sera ? 0xffa868 : 0xfff1dc); sun.intensity = sera ? 2.2 : 3.0;
+  hemi.intensity = sera ? 0.15 : 0.35;
+  (scene as any).environmentIntensity = sera ? 0.45 : 0.8;
+  renderer.toneMappingExposure = sera ? 0.75 : 0.62;
+  const fogCol = sera ? 0xc99a7e : 0xb9c8d2;
+  scene.fog = new THREE.Fog(fogCol, 140, 480);
+}
+setLuce();
+
+// ---------- terreno: texture dipinta a mano in un canvas (erba secca, terra battuta del cortile) ----------
+// rumore di valore a più ottave, deterministico (stesso aspetto a ogni avvio)
+function hash2(x: number, y: number, seed: number) {
+  let h = (x * 374761393 + y * 668265263 + seed * 2147483647) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+}
+function vnoise(x: number, y: number, period: number, seed: number) {
+  const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi;
+  const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+  const w = (a: number, b: number) => hash2(((a % period) + period) % period, ((b % period) + period) % period, seed);
+  return (w(xi, yi) * (1 - u) + w(xi + 1, yi) * u) * (1 - v) + (w(xi, yi + 1) * (1 - u) + w(xi + 1, yi + 1) * u) * v;
+}
+function groundTextures(): { map: THREE.CanvasTexture; normal: THREE.CanvasTexture } {
+  const n = 512, cv = document.createElement("canvas"); cv.width = cv.height = n;
+  const nv = document.createElement("canvas"); nv.width = nv.height = n;
+  const g = cv.getContext("2d")!, gn = nv.getContext("2d")!;
+  const img = g.createImageData(n, n), nimg = gn.createImageData(n, n);
+  const H = new Float32Array(n * n);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    let h = 0, amp = 0.5, f = 4;
+    for (let o = 0; o < 6; o++) { h += vnoise((x / n) * f, (y / n) * f, f, o) * amp; amp *= 0.5; f *= 2; }
+    H[y * n + x] = h;
+  }
+  const pal = [[78, 86, 44], [104, 110, 56], [138, 132, 74], [118, 98, 64]];
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const h = H[y * n + x], d = vnoise((x / n) * 8, (y / n) * 8, 8, 9), k = vnoise((x / n) * 64, (y / n) * 64, 64, 11);
+    const t = Math.min(0.999, Math.max(0, h * 1.6 - 0.3));
+    const a = pal[Math.floor(t * 3)], b = pal[Math.floor(t * 3) + 1], f = t * 3 - Math.floor(t * 3);
+    let r = a[0] + (b[0] - a[0]) * f, gg = a[1] + (b[1] - a[1]) * f, bb = a[2] + (b[2] - a[2]) * f;
+    const dirt = d > 0.68 ? (d - 0.68) * 2.2 : 0;
+    r = r * (1 - dirt) + 120 * dirt; gg = gg * (1 - dirt) + 100 * dirt; bb = bb * (1 - dirt) + 70 * dirt;
+    const sh = 0.82 + k * 0.3;
+    const i = (y * n + x) * 4;
+    img.data[i] = r * sh; img.data[i + 1] = gg * sh; img.data[i + 2] = bb * sh; img.data[i + 3] = 255;
+    const hx = H[y * n + ((x + 1) % n)] - H[y * n + ((x + n - 1) % n)], hy = H[((y + 1) % n) * n + x] - H[((y + n - 1) % n) * n + x];
+    const nx = -hx * 6, ny = -hy * 6, inv = 1 / Math.hypot(nx, ny, 1);
+    nimg.data[i] = (nx * inv * 0.5 + 0.5) * 255; nimg.data[i + 1] = (ny * inv * 0.5 + 0.5) * 255; nimg.data[i + 2] = (inv * 0.5 + 0.5) * 255; nimg.data[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0); gn.putImageData(nimg, 0, 0);
+  const map = new THREE.CanvasTexture(cv), normal = new THREE.CanvasTexture(nv);
+  for (const t of [map, normal]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(40, 40); t.anisotropy = 8; }
+  map.colorSpace = THREE.SRGBColorSpace;
+  return { map, normal };
+}
+function yardTexture(): THREE.CanvasTexture {
+  const n = 512, cv = document.createElement("canvas"); cv.width = cv.height = n;
+  const g = cv.getContext("2d")!;
+  const grd = g.createRadialGradient(n / 2, n / 2, n * 0.15, n / 2, n / 2, n * 0.5);
+  grd.addColorStop(0, "rgba(128,104,72,1)"); grd.addColorStop(0.75, "rgba(122,100,66,.85)"); grd.addColorStop(1, "rgba(122,100,66,0)");
+  g.fillStyle = grd; g.fillRect(0, 0, n, n);
+  let s = 3; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 6000; i++) {
+    const x = rnd() * n, y = rnd() * n, d = Math.hypot(x - n / 2, y - n / 2) / (n / 2);
+    if (d > 0.9) continue;
+    g.fillStyle = rnd() < 0.5 ? "rgba(90,72,50,.35)" : "rgba(160,140,105,.3)";
+    g.fillRect(x, y, 1 + rnd() * 3, 1 + rnd() * 3);
+  }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const gt = groundTextures();
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ map: gt.map, normalMap: gt.normal, normalScale: new THREE.Vector2(0.8, 0.8), roughness: 1 }));
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+const yard = new THREE.Mesh(new THREE.PlaneGeometry(90, 70), new THREE.MeshStandardMaterial({ map: yardTexture(), transparent: true, roughness: 1, depthWrite: false }));
+yard.rotation.x = -Math.PI / 2; yard.position.y = 0.01; yard.receiveShadow = true; scene.add(yard);
+
+// ---------- erba: ciuffi a piani incrociati, tutti in una sola chiamata, mossi dal vento ----------
+const windUniform = { value: 0 };
+function grass() {
+  const cv = document.createElement("canvas"); cv.width = 128; cv.height = 128;
+  const g = cv.getContext("2d")!;
+  let s2 = 5; const rnd = () => ((s2 = (s2 * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 46; i++) {
+    const x = 10 + rnd() * 108, h = 50 + rnd() * 75, bend = (rnd() - 0.5) * 30;
+    const c = rnd(); g.strokeStyle = c < 0.4 ? "#6d7a3a" : c < 0.75 ? "#8c8a4c" : "#a59a5e";
+    g.lineWidth = 1.5 + rnd() * 2; g.beginPath(); g.moveTo(x, 128); g.quadraticCurveTo(x + bend * 0.3, 128 - h * 0.6, x + bend, 128 - h); g.stroke();
+  }
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  const quad = new THREE.PlaneGeometry(0.7, 0.45); quad.translate(0, 0.225, 0);
+  const q2 = quad.clone().rotateY(Math.PI / 2);
+  const geo = new THREE.BufferGeometry();
+  const merged = [quad, q2];
+  const pos: number[] = [], uv: number[] = [], nor: number[] = [], idx: number[] = [];
+  let off = 0;
+  for (const q of merged) {
+    pos.push(...(q.attributes.position.array as Float32Array)); uv.push(...(q.attributes.uv.array as Float32Array));
+    for (let i = 0; i < q.attributes.position.count; i++) nor.push(0, 1, 0);
+    idx.push(...Array.from(q.index!.array as Uint16Array, (v) => v + off)); off += q.attributes.position.count;
+  }
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  geo.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); geo.setIndex(idx);
+  const mat = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 1 });
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uWind = windUniform;
+    sh.vertexShader = "uniform float uWind;\n" + sh.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
+      vec4 wp = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+      float sway = sin(uWind * 1.7 + wp.x * 0.35 + wp.z * 0.2) * 0.08 * position.y / 0.45;
+      transformed.x += sway; transformed.z += sway * 0.5;`);
+  };
+  const N = telefono ? 4500 : 9000;
+  const mesh = new THREE.InstancedMesh(geo, mat, N);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc3 = new THREE.Vector3(), p3 = new THREE.Vector3();
+  let k = 0, s3 = 21; const r2 = () => ((s3 = (s3 * 16807) % 2147483647) / 2147483647);
+  while (k < N) {
+    const x = (r2() - 0.5) * 120, z = (r2() - 0.5) * 120;
+    if (Math.hypot(x, z) < 12.5 && r2() < 0.97) continue;
+    if (vnoise(x * 0.08 + 50, z * 0.08 + 50, 1e6, 3) < 0.35) continue;
+    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), r2() * Math.PI);
+    const sz = 0.6 + r2() * 0.9; sc3.set(sz, sz * (0.7 + r2() * 0.6), sz);
+    m4.compose(p3.set(x, 0, z), q, sc3); mesh.setMatrixAt(k++, m4);
+  }
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+}
+
+// ---------- oggetti ----------
+type Part = { geometry: THREE.BufferGeometry; material: THREE.Material; local: THREE.Matrix4 };
+type Proto = { lods: Part[][] };
+const protos: Record<string, Proto> = {};
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const lodTint = [new THREE.Color(0x4caf50), new THREE.Color(0xffc107), new THREE.Color(0xf44336)];
+
+async function loadAll() {
+  await Promise.all(Object.entries(glbs).map(async ([path, url]) => {
+    // i modelli sono incorporati come data URL: li decodifico senza fetch, che la pagina pubblicata non permette
+    const b64 = url.slice(url.indexOf(",") + 1);
+    const bin = atob(b64); const buf = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+    const g = await loader.parseAsync(buf.buffer, "");
+    const id = idOf(path);
+    g.scene.updateMatrixWorld(true);
+    const lods: Part[][] = [];
+    for (let i = 0; i < 3; i++) {
+      const o = g.scene.getObjectByName(`${id}_LOD${i}`);
+      if (!o) continue;
+      // la trasformazione del nodo va tenuta: la compressione (quantizzazione) ci mette la scala e lo spostamento
+      // che riportano i vertici alle misure vere; toglierla affondava gli oggetti di metà altezza
+      const base = new THREE.Matrix4();
+      const parts: Part[] = [];
+      o.traverse((m) => {
+        if (!(m as THREE.Mesh).isMesh) return;
+        const mesh = m as THREE.Mesh;
+        const mat = (mesh.material as THREE.MeshStandardMaterial).clone();
+        if (mat.map) mat.map.anisotropy = 4;
+        parts.push({ geometry: mesh.geometry, material: mat, local: base.clone().multiply(mesh.matrixWorld) });
+      });
+      lods.push(parts);
+    }
+    protos[id] = { lods };
+  }));
+}
+
+type Inst = { id: string; m: THREE.Matrix4; pos: THREE.Vector3; level: number };
+const insts: Inst[] = [];
+function place(id: string, x: number, z: number, rotY = 0, scale = 1, extra?: (o: THREE.Object3D) => void) {
+  if (!protos[id]) return;
+  const o = new THREE.Object3D(); o.position.set(x, 0, z); o.rotation.y = rotY; o.scale.setScalar(scale);
+  extra?.(o); o.updateMatrix();
+  insts.push({ id, m: o.matrix.clone(), pos: o.position.clone(), level: 0 });
+}
+// un InstancedMesh per prototipo e livello: oggetti uguali = una sola chiamata di disegno
+const LOD_DIST = [70, 170];
+type Batch = { im: THREE.InstancedMesh; local: THREE.Matrix4 };
+const batches: Record<string, Batch[][]> = {};
+function buildBatches() {
+  const byId: Record<string, number> = {};
+  for (const it of insts) byId[it.id] = (byId[it.id] ?? 0) + 1;
+  for (const [id, n] of Object.entries(byId)) {
+    batches[id] = protos[id].lods.map((parts) => parts.map((pt) => {
+      const im = new THREE.InstancedMesh(pt.geometry, pt.material, n);
+      im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false; im.count = 0;
+      scene.add(im); return { im, local: pt.local };
+    }));
+  }
+}
+const lodCounts = [0, 0, 0];
+const tmpM = new THREE.Matrix4();
+function updateBatches() {
+  for (const lv of Object.values(batches)) lv.forEach((parts) => parts.forEach((b) => (b.im.count = 0)));
+  lodCounts.fill(0);
+  const cp = camera.position;
+  for (const it of insts) {
+    const d = cp.distanceTo(it.pos);
+    const lv = d < LOD_DIST[0] ? 0 : d < LOD_DIST[1] ? 1 : 2;
+    const levels = batches[it.id];
+    for (const b of levels[Math.min(lv, levels.length - 1)]) b.im.setMatrixAt(b.im.count++, tmpM.multiplyMatrices(it.m, b.local));
+    lodCounts[lv]++;
+  }
+  for (const lv of Object.values(batches)) lv.forEach((parts) => parts.forEach((b) => { b.im.instanceMatrix.needsUpdate = true; }));
+}
+
+// ---------- villaggio: griglia da 2 m come nel gioco ----------
+const S = 64, CELLA = 2, MEZZO = (S * CELLA) / 2;
+const mondo = (cx: number, cy: number) => new THREE.Vector3(cx * CELLA - MEZZO, 0, cy * CELLA - MEZZO);
+const linee = new THREE.Group(); scene.add(linee);
+let seme = 7;
+const edifici: Edificio[] = [];
+
+/** zona "disegnata a mano": un contorno irregolare, poi le celle col centro dentro (pari-dispari) */
+function zonaAMano(rng: Rng): { poligono: [number, number][]; celle: Int32Array } {
+  const pts: [number, number][] = [];
+  const n = 14;
+  for (let k = 0; k < n; k++) {
+    const a = (2 * Math.PI * k) / n, r = 13 + (rng.int(1000) / 1000) * 6;
+    pts.push([Math.round(30 + Math.cos(a) * r * 1.15), Math.round(30 + Math.sin(a) * r * 0.8)]);
+  }
+  const celle: number[] = [];
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const px = x + 0.5, py = y + 0.5; let dentro = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [xi, yi] = pts[i], [xj, yj] = pts[j];
+      if ((yi > py) !== (yj > py) && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) dentro = !dentro;
+    }
+    if (dentro) celle.push(y * S + x);
+  }
+  return { poligono: pts, celle: Int32Array.from(celle) };
+}
+
+function contesto(occupa: Int32Array): ContestoPosa {
+  const h = new Int32Array(S * S);
+  for (let i = 0; i < S * S; i++) { const x = i % S, y = (i / S) | 0; h[i] = 3000 + Math.round(40 * Math.sin(x / 6) + 30 * Math.cos(y / 5)); }
+  return { size: S, height: h, baseHeight: h, opera: new Uint8Array(S * S), water: new Uint16Array(S * S), veg: new Uint8Array(S * S), edificio: occupa };
+}
+
+function contorno(punti: THREE.Vector3[], colore: number, y = 0.06) {
+  const g = new THREE.BufferGeometry().setFromPoints(punti.map((p) => p.clone().setY(y)));
+  linee.add(new THREE.LineLoop(g, new THREE.LineBasicMaterial({ color: colore })));
+}
+
+function buildVillage() {
+  insts.length = 0; edifici.length = 0; linee.clear();
+  const rng = new Rng(seme);
+  const occupa = new Int32Array(S * S);
+  const c = contesto(occupa);
+  const segna = (tipo: string, x: number, y: number, rot: Rotazione, colore: number) => {
+    const p = impronta(DATI.edifici[tipo], x, y, rot);
+    const ok = puoPosare(DATI, tipo, p, c);
+    if (!ok.ok) return false;
+    const e: Edificio = { id: edifici.length + 1, tipo, x, y, rot, cantiere: null, stato: 1 };
+    edifici.push(e);
+    for (const i of ok.celle) occupa[i] = e.id;
+    const ctr = mondo(p.x0 + p.w / 2, p.y0 + p.h / 2);
+    place(tipo, ctr.x, ctr.z, (rot * Math.PI) / 2);
+    contorno([mondo(p.x0, p.y0), mondo(p.x0 + p.w, p.y0), mondo(p.x0 + p.w, p.y0 + p.h), mondo(p.x0, p.y0 + p.h)], colore);
+    return true;
+  };
+  // edifici posati "dal giocatore": esattamente nella cella toccata
+  segna("capanna_grande", 30, 30, 0, 0xffd27a);
+  segna("granaio_pali", 36, 26, 1, 0x9fd3ff);
+  segna("fosse_granarie", 23, 25, 0, 0x9fd3ff);
+  segna("legnaia", 24, 35, 0, 0x9fd3ff);
+  segna("aia", 50, 31, 0, 0xc6f28a);
+  // zona del quartiere disegnata a mano: le famiglie posano le capanne da sole
+  const z = zonaAMano(rng);
+  contorno(z.poligono.map(([x, y]) => mondo(x, y)), 0xff8a5c, 0.08);
+  const posate = posaNelQuartiere(DATI, z.celle, 40, c, rng);
+  for (const p of posate) segna(p.tipo, p.x, p.y, p.rot, 0xffffff);
+  const k = capienze(DATI, edifici);
+  const fuoco = vicinanzeFuoco(DATI, edifici).length;
+  $("info").innerHTML = `${posate.length} capanne posate dalle famiglie nella zona · ${k.postiFamiglia} famiglie con casa<br>` +
+    `granai ${(k.ciboKg / 1000).toFixed(0)} t di cibo (perdite ×${k.moltiplicatorePerditeCibo.toFixed(2)}) · legnaia ${(k.legnaKg / 1000).toFixed(0)} t · aia ${k.trebbiaturaHaStagione} ha a stagione<br>` +
+    `coppie troppo vicine per il fuoco: ${fuoco}`;
+}
+
+// ---------- cantieri: il modello diviso per fasi, i mucchi di materiali, l'avanzamento del nucleo ----------
+const glbCantieri = import.meta.glob("./asset/cantieri/*.glb", { eager: true, query: "?url", import: "default" }) as Record<string, string>;
+const pezzi: Record<string, THREE.Mesh> = {};
+async function caricaCantieri() {
+  await Promise.all(Object.values(glbCantieri).map(async (url) => {
+    const b64 = url.slice(url.indexOf(",") + 1);
+    const bin = atob(b64); const buf = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+    const g = await loader.parseAsync(buf.buffer, "");
+    g.scene.updateMatrixWorld(true);
+    g.scene.traverse((m) => {
+      const mesh = m as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      // il nome del nodo (es. capanna_ovale_F1, M_paglia) è sul genitore se il nodo ha più primitive
+      const nome = /_F\d$|^M_/.test(mesh.name) ? mesh.name : mesh.parent?.name ?? mesh.name;
+      const c = new THREE.Mesh(mesh.geometry, (mesh.material as THREE.Material).clone());
+      c.applyMatrix4(mesh.matrixWorld); c.castShadow = true; c.receiveShadow = true;
+      pezzi[nome] = c;
+    });
+  }));
+}
+
+const NOMI_MAT: Record<Materiale, string> = { legnoDuro: "legno duro", legnoTenero: "legno tenero", paglia: "paglia", argilla: "argilla", pietra: "pietra" };
+const NOMI_FASE: Record<string, string> = { taglio: "taglio del bosco", spianamento: "spianamento" };
+type Sito = {
+  tipo: string; gruppo: THREE.Group; prev: Preventivo; stato: StatoCantiere; giorno: number; finito: boolean;
+  fasiModello: THREE.Mesh[]; hMax: number; quote: [number, number][]; piani: THREE.Plane[]; mucchi: Partial<Record<Materiale, THREE.Mesh>>; alberi: THREE.InstancedMesh | null; alberiTot: number;
+  attesa: Materiale[];
+};
+const siti: Sito[] = [];
+let lavoratori = 4, portatori = 2;
+const KG_PORTATORE_GIORNO = 250; // [Ipotesi] kg portati al giorno da una persona da un deposito vicino (a spalla)
+
+function nuovoSito(tipo: string, gx: number, gy: number, inBosco: boolean) {
+  const d = DATI.edifici[tipo];
+  const p = impronta(d, gx, gy, 0);
+  // il preventivo si calcola su una griglia locale (i cantieri stanno fuori dalla griglia del villaggio)
+  const q = impronta(d, 10, 10, 0);
+  const celle: number[] = [];
+  for (let y = q.y0; y < q.y0 + q.h; y++) for (let x = q.x0; x < q.x0 + q.w; x++) celle.push(y * S + x);
+  const veg = new Uint8Array(S * S); if (inBosco) for (const i of celle) veg[i] = 3;
+  const h = new Int32Array(S * S).fill(3000); h[celle[0]] += 60; // un po' di pendenza: 60 cm da spianare
+  const prev = preventivo(DATI, tipo, celle, { height: h, veg });
+  const gruppo = new THREE.Group();
+  const ctr = mondo(p.x0 + p.w / 2, p.y0 + p.h / 2); gruppo.position.copy(ctr); scene.add(gruppo);
+  // il modello: una mesh per fase dell'edificio (le fasi di terreno, taglio e spianamento, non hanno modello)
+  const fasiModello: THREE.Mesh[] = [];
+  let hMax = 0;
+  const quote: [number, number][] = [];
+  for (let k = 0; pezzi[`${tipo}_F${k}`]; k++) {
+    const m = pezzi[`${tipo}_F${k}`].clone(); m.material = (m.material as THREE.Material).clone();
+    m.visible = false; gruppo.add(m); fasiModello.push(m);
+    // quota più bassa e più alta di questa fase: la fase cresce dal suo fondo alla sua cima
+    const b = new THREE.Box3().setFromObject(m);
+    quote.push([b.min.y, b.max.y]); hMax = Math.max(hMax, b.max.y);
+  }
+  const piani = fasiModello.map(() => new THREE.Plane(new THREE.Vector3(0, -1, 0), 0));
+  fasiModello.forEach((m, k) => { (m.material as THREE.Material).clippingPlanes = [piani[k]]; (m.material as THREE.Material).clipShadows = true; });
+  // mucchi di materiali davanti al cantiere
+  const mucchi: Partial<Record<Materiale, THREE.Mesh>> = {};
+  const usati = MATERIALI.filter((m) => d.materialiKg[m]);
+  usati.forEach((mat, i) => {
+    const base = pezzi[`M_${mat}`]; if (!base) return;
+    const m = base.clone(); m.visible = false;
+    m.position.set(p.w + 1.5, 0, (i - (usati.length - 1) / 2) * 3.2); m.rotation.y = Math.PI / 2;
+    gruppo.add(m); mucchi[mat] = m;
+  });
+  // alberi del bosco da tagliare: coni semplici, spariscono col taglio
+  let alberi: THREE.InstancedMesh | null = null, alberiTot = 0;
+  if (inBosco) {
+    alberiTot = Math.max(3, Math.round(celle.length * 0.7));
+    const geo = new THREE.ConeGeometry(1.1, 4.5, 7); geo.translate(0, 3.1, 0);
+    const tronco = new THREE.CylinderGeometry(0.15, 0.2, 1.2, 6); tronco.translate(0, 0.6, 0);
+    const { mergeGeometries } = BufferUtils;
+    const g = mergeGeometries([geo.toNonIndexed(), tronco.toNonIndexed()]);
+    alberi = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ color: 0x3f5a2a, roughness: 0.95 }), alberiTot);
+    alberi.castShadow = true;
+    const r = new Rng(gx * 31 + gy); const m4 = new THREE.Matrix4();
+    for (let k = 0; k < alberiTot; k++) { m4.makeTranslation((r.int(1000) / 1000 - 0.5) * p.w * 2, 0, (r.int(1000) / 1000 - 0.5) * p.h * 2); alberi.setMatrixAt(k, m4); }
+    gruppo.add(alberi);
+  }
+  const sito: Sito = { tipo, gruppo, prev, stato: nuovoCantiere(), giorno: 0, finito: false, fasiModello, hMax, quote, piani, mucchi, alberi, alberiTot, attesa: [] };
+  siti.push(sito); mostraSito(sito);
+}
+
+/** traduce lo stato del nucleo in quello che si vede */
+function mostraSito(s: Sito) {
+  const nTerreno = s.prev.fasi.length - s.fasiModello.length; // taglio e spianamento vengono prima
+  const fase = s.stato.fase, quota = s.finito ? 1 : s.stato.giornateFase / (s.prev.fasi[fase]?.giornate || 1);
+  s.fasiModello.forEach((m, k) => {
+    const idx = nTerreno + k;
+    m.visible = idx < fase || idx === fase;
+    // la fase in corso cresce dal basso: piano di taglio all'altezza raggiunta
+    const [h0, h1] = s.quote[k];
+    const h = idx < fase || s.finito ? s.hMax + 1 : idx === fase ? h0 + 0.03 + quota * (h1 - h0) : 0;
+    s.piani[k].constant = s.gruppo.position.y + h;
+  });
+  if (s.alberi) {
+    const tagliati = fase > 0 || s.finito ? s.alberiTot : Math.floor(quota * s.alberiTot);
+    s.alberi.count = s.alberiTot - tagliati;
+  }
+  // mucchi: i kg arrivati e non ancora usati (la fase in corso consuma in proporzione al lavoro fatto)
+  const f = s.prev.fasi[fase];
+  for (const mat of MATERIALI) {
+    const m = s.mucchi[mat]; if (!m) continue;
+    let kg = s.stato.arrivati[mat] ?? 0;
+    if (f && f.materiali[mat]) kg -= f.materiali[mat]! * quota;
+    m.visible = kg > 20 && !s.finito;
+    m.scale.setScalar(Math.cbrt(Math.max(kg, 1) / 1000));
+  }
+}
+
+function giornoDiLavoro(s: Sito) {
+  if (s.finito) return;
+  // i portatori portano prima ciò che serve alla fase in corso, poi il resto
+  const manca = materialiMancanti(s.prev, s.stato);
+  const fase = s.prev.fasi[s.stato.fase];
+  const ordine = MATERIALI.filter((m) => manca[m]).sort((a, b) => Number(!fase?.materiali[b]) - Number(!fase?.materiali[a]) || 0);
+  let capacita = portatori * KG_PORTATORE_GIORNO;
+  const portati: Partial<Record<Materiale, number>> = {};
+  for (const m of ordine) { if (capacita <= 0) break; const q = Math.min(capacita, manca[m]!); portati[m] = q; capacita -= q; }
+  const r = avanza(s.prev, s.stato, lavoratori, portati);
+  s.stato = r.stato; s.finito = r.finito; s.attesa = r.attesaMateriali; s.giorno++;
+  mostraSito(s);
+}
+
+function testoCantieri() {
+  return siti.map((s) => {
+    const f = s.prev.fasi[s.stato.fase];
+    const nome = DATI.edifici[s.tipo].nome;
+    if (s.finito) return `<b>${nome}</b>: finito in ${s.giorno} giorni`;
+    const fatto = s.prev.fasi.slice(0, s.stato.fase).reduce((a, x) => a + x.giornate, 0) + s.stato.giornateFase;
+    const att = s.attesa.length ? ` · aspetta ${s.attesa.map((m) => NOMI_MAT[m]).join(", ")}` : "";
+    return `<b>${nome}</b>: ${NOMI_FASE[f.nome] ?? f.nome} · ${Math.round((100 * fatto) / s.prev.giornateTotali)}% · giorno ${s.giorno}${att}`;
+  }).join("<br>");
+}
+
+let corre = false, ultimoGiorno = 0;
+function aggiornaCantieri(now: number) {
+  if (!corre || now - ultimoGiorno < 600) return;
+  ultimoGiorno = now;
+  siti.forEach(giornoDiLavoro);
+  $("cantieri").innerHTML = testoCantieri();
+  if (siti.every((s) => s.finito)) { corre = false; tog("bVia", false); $("bVia").textContent = "Ricomincia"; }
+}
+
+function preparaCantieri() {
+  for (const s of siti) scene.remove(s.gruppo);
+  siti.length = 0;
+  nuovoSito("capanna_ovale", 12, 74, true);
+  nuovoSito("capanna_grande", 21, 74, false);
+  nuovoSito("granaio_pali", 30, 74, false);
+  nuovoSito("legnaia", 37, 74, true);
+  $("cantieri").innerHTML = testoCantieri();
+}
+
+// ---------- post-processing: occlusione ambientale ----------
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const gtao = new GTAOPass(scene, camera, 1, 1);
+gtao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.5, thickness: 1.5, scale: 1.2, samples: telefono ? 8 : 12 });
+composer.addPass(gtao);
+composer.addPass(new OutputPass());
+let aoOn = true;
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false); composer.setSize(w, h);
+  composer.setPixelRatio(RES[resIdx]);
+  // occlusione a metà risoluzione: costa un quarto e si vede quasi uguale
+  gtao.setSize(Math.round((w * RES[resIdx]) / 2), Math.round((h * RES[resIdx]) / 2));
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+window.addEventListener("resize", resize);
+
+// ---------- pulsanti ----------
+const tog = (id: string, on: boolean) => $(id).classList.toggle("on", on);
+$("bOmbre").onclick = () => { sun.castShadow = !sun.castShadow; tog("bOmbre", sun.castShadow); };
+$("bAO").onclick = () => { aoOn = !aoOn; gtao.enabled = aoOn; tog("bAO", aoOn); };
+$("bSera").onclick = () => { sera = !sera; setLuce(); tog("bSera", sera); };
+let lodColors = false;
+$("bLod").onclick = () => {
+  lodColors = !lodColors; tog("bLod", lodColors);
+  for (const lv of Object.values(batches)) lv.forEach((parts, i) => parts.forEach(({ im }) => {
+    const mat = im.material as THREE.MeshStandardMaterial;
+    mat.emissive.copy(lodColors ? lodTint[i] : new THREE.Color(0)); mat.emissiveIntensity = lodColors ? 0.45 : 0;
+  }));
+};
+$("bIcone").onclick = () => { const el = $("icone"); const on = el.style.display !== "block"; el.style.display = on ? "block" : "none"; tog("bIcone", on); };
+$("bCantiere").onclick = () => {
+  const on = $("pannello").style.display !== "block";
+  $("pannello").style.display = on ? "block" : "none"; tog("bCantiere", on);
+  if (on) { controls.target.copy(mondo(20, 74)); camera.position.copy(mondo(20, 74)).add(new THREE.Vector3(5, 13, 22)); }
+  else { controls.target.set(2, 0, 0); camera.position.set(38, 34, 48); }
+};
+$("bVia").onclick = () => {
+  if (siti.every((s) => s.finito)) preparaCantieri();
+  corre = !corre; tog("bVia", corre); $("bVia").textContent = corre ? "Pausa" : "Via";
+};
+$("lav").oninput = () => { lavoratori = +($("lav") as HTMLInputElement).value; $("lavN").textContent = String(lavoratori); };
+$("por").oninput = () => { portatori = +($("por") as HTMLInputElement).value; $("porN").textContent = String(portatori); };
+$("bNuovo").onclick = () => {
+  seme++; buildVillage();
+  for (const lv of Object.values(batches)) lv.forEach((parts) => parts.forEach((b) => { scene.remove(b.im); b.im.dispose(); }));
+  for (const k of Object.keys(batches)) delete batches[k];
+  buildBatches(); updateBatches();
+};
+$("bRes").onclick = () => { resIdx = (resIdx + 1) % RES.length; renderer.setPixelRatio(RES[resIdx]); resize(); };
+$("icone").innerHTML = Object.entries(icons).sort().map(([p, url]) =>
+  `<div class="it"><img src="${url}" alt=""/><span>${NOMI[idOf(p)] ?? idOf(p)}</span></div>`).join("");
+
+// ---------- misure ----------
+let frames = 0, last = performance.now(), worst = 0, prev = performance.now();
+function measure() {
+  const now = performance.now(); worst = Math.max(worst, now - prev); prev = now; frames++;
+  if (now - last > 1000) {
+    const fps = (frames * 1000) / (now - last);
+    $("fps").textContent = `${fps.toFixed(0)} fps · peggior frame ${worst.toFixed(0)} ms · risoluzione ×${RES[resIdx]}`;
+    const i = renderer.info.render;
+    $("gpu").textContent = `${i.calls} draw call · ${(i.triangles / 1000).toFixed(0)}k triangoli`;
+    $("lod").textContent = `LOD vicino ${lodCounts[0]} · medio ${lodCounts[1]} · lontano ${lodCounts[2]} · ${insts.length} oggetti`;
+    frames = 0; last = now; worst = 0;
+  }
+}
+
+let lodTick = 0;
+function loop() {
+  requestAnimationFrame(loop);
+  controls.update();
+  windUniform.value = performance.now() / 1000;
+  if (++lodTick % 6 === 0) updateBatches();
+  aggiornaCantieri(performance.now());
+  renderer.info.autoReset = false; renderer.info.reset();
+  if (aoOn) composer.render(); else renderer.render(scene, camera);
+  measure();
+}
+
+(async () => {
+  await loadAll();
+  await caricaCantieri();
+  grass(); buildVillage(); preparaCantieri(); buildBatches(); updateBatches(); resize();
+  $("wait").remove();
+  loop();
+})();

@@ -1,0 +1,345 @@
+// Edifici dell'età regia (ondata 1): capanne, granai, legnaia, aia.
+// Funzioni pure, senza World: le usa il nucleo (aggancio in economy/world, thread banco Palatino)
+// e l'anteprima dell'interfaccia. Nessun numero di gioco è scritto qui: arrivano da data/edifici/*.json.
+//
+// Divisione dei compiti concordata (2026-12-13):
+// - qui: dati, impronta sulla griglia da 2 m, controllo della posa, preventivo del cantiere,
+//   avanzamento puro di un cantiere, usura/crollo/macerie, capienze, posa automatica nella zona del quartiere;
+// - economy.ts: chi lavora e quante giornate-uomo arrivano (unico scheduler delle braccia), trasporto materiali.
+import { Rng } from "./rng";
+
+export type Materiale = "legnoDuro" | "legnoTenero" | "paglia" | "argilla" | "pietra";
+export const MATERIALI: Materiale[] = ["legnoDuro", "legnoTenero", "paglia", "argilla", "pietra"];
+export type MaterialiKg = Partial<Record<Materiale, number>>;
+
+export interface FaseDati { nome: string; giornate: number; materiali: Materiale[] }
+
+export interface FunzioneEdificio {
+  famiglie?: number; personeMax?: number; riparoFreddo?: boolean; dispensaKgPerPersona?: number; focolare?: boolean; riunioni?: boolean;
+  ciboKg?: number; moltiplicatorePerdite?: number; richiedeTufo?: boolean;
+  legnaKg?: number; moltiplicatorePerditeLegna?: number;
+  trebbiaturaHaStagione?: number; efficienzaSenzaAia?: number;
+}
+
+export interface EdificioDati {
+  nome: string;
+  gruppo: "casa" | "magazzino" | "lavoro";
+  impronta: [number, number]; // celle da 2 m, [larghezza x, profondità y] con rotazione 0
+  altezzaM: number;
+  funzione: FunzioneEdificio;
+  materialiKg: MaterialiKg;
+  fasi: FaseDati[];
+  usuraAnnua: number;
+  rischioFuocoAnno: number;
+  distanzaFuocoM: number;
+  /** opera grande: una fase per ogni pezzo nuovo (DECISO utente 2026-12-14) */
+  grande?: boolean;
+}
+
+export interface EdificiDati {
+  cantiere: {
+    mestiere: string;
+    taglioGiornateCella: Record<string, number>;
+    legnaKgCellaTagliata: Record<string, number>;
+    spianoGiornatePerMetro: number;
+    dislivelloMaxCm: number;
+    acquaMaxMm: number;
+    scavoMaxCm: number;
+  };
+  manutenzione: { sogliaDanno: number; recuperoMacerie: number };
+  edifici: Record<string, EdificioDati>;
+  quartiere: { varianti: string[]; spazioTraCapanneM: number };
+}
+
+/** rotazione in quarti di giro (0..3): con 1 e 3 larghezza e profondità si scambiano */
+export type Rotazione = 0 | 1 | 2 | 3;
+
+export interface Impronta { x0: number; y0: number; w: number; h: number }
+
+/**
+ * Impronta sulla griglia. La cella toccata dal giocatore (x, y) è il centro dell'impronta
+ * (con lato pari: la cella in basso a sinistra del centro). Nessuno spostamento automatico.
+ */
+export function impronta(d: EdificioDati, x: number, y: number, rot: Rotazione): Impronta {
+  const [a, b] = d.impronta;
+  const w = rot % 2 === 0 ? a : b, h = rot % 2 === 0 ? b : a;
+  return { x0: x - ((w - 1) >> 1), y0: y - ((h - 1) >> 1), w, h };
+}
+
+export function celleImpronta(p: Impronta, size: number): number[] {
+  const out: number[] = [];
+  for (let y = p.y0; y < p.y0 + p.h; y++) for (let x = p.x0; x < p.x0 + p.w; x++) out.push(y * size + x);
+  return out;
+}
+
+/** Quello che la posa deve sapere del mondo. Tutti gli array sono indicizzati y*size+x. */
+export interface ContestoPosa {
+  size: number;
+  height: ArrayLike<number>; // quota attuale (cm)
+  baseHeight: ArrayLike<number>; // quota naturale (cm): sotto di oltre scavoMaxCm = fossato/scavo
+  opera: ArrayLike<number>; // != 0 = opera (argine, palizzata, muro, botole…)
+  water: ArrayLike<number>; // mm
+  veg?: ArrayLike<number>; // codice VEG di base.ts (0 nessuna, 1 prato, 2 macchia, 3 bosco, 4 canneto)
+  /** id dell'edificio che occupa la cella (0 = libera) */
+  edificio?: ArrayLike<number>;
+  /** celle (ordinate) dei posti di lavoro: campi, tagli… non ci si costruisce sopra */
+  aree?: Int32Array[];
+  /** solo per edifici con richiedeTufo */
+  tufo?: (i: number) => boolean;
+  /** se false, la vegetazione blocca la posa invece di entrare nel cantiere come taglio */
+  taglioNelCantiere?: boolean;
+}
+
+export type EsitoPosa = { ok: true; celle: number[] } | { ok: false; motivo: string; cella?: number };
+
+const contiene = (ordinati: Int32Array, v: number) => {
+  let lo = 0, hi = ordinati.length - 1;
+  while (lo <= hi) { const m = (lo + hi) >> 1; const c = ordinati[m]; if (c === v) return true; if (c < v) lo = m + 1; else hi = m - 1; }
+  return false;
+};
+
+/** Si può costruire qui? Restituisce il primo motivo di rifiuto, in italiano, con la cella colpevole. */
+export function puoPosare(dati: EdificiDati, tipo: string, p: Impronta, c: ContestoPosa): EsitoPosa {
+  const d = dati.edifici[tipo];
+  if (!d) return { ok: false, motivo: `edificio sconosciuto: ${tipo}` };
+  const S = c.size, K = dati.cantiere;
+  if (p.x0 < 0 || p.y0 < 0 || p.x0 + p.w > S || p.y0 + p.h > S) return { ok: false, motivo: "fuori dalla mappa" };
+  const celle = celleImpronta(p, S);
+  let hMin = Infinity, hMax = -Infinity;
+  for (const i of celle) {
+    if (c.opera[i] !== 0) return { ok: false, motivo: "c'è già un'opera (argine, palizzata, muro o botola)", cella: i };
+    if (c.edificio && c.edificio[i] !== 0) return { ok: false, motivo: "c'è già un altro edificio", cella: i };
+    if (c.baseHeight[i] - c.height[i] > K.scavoMaxCm) return { ok: false, motivo: "terreno scavato (fossato)", cella: i };
+    if (c.water[i] > K.acquaMaxMm) return { ok: false, motivo: "c'è acqua", cella: i };
+    if (c.aree) for (const a of c.aree) if (contiene(a, i)) return { ok: false, motivo: "dentro un campo o un'area di lavoro", cella: i };
+    if (c.taglioNelCantiere === false && c.veg && K.taglioGiornateCella[String(c.veg[i])]) return { ok: false, motivo: "c'è vegetazione: prima va tagliata", cella: i };
+    if (d.funzione.richiedeTufo && c.tufo && !c.tufo(i)) return { ok: false, motivo: "serve roccia di tufo", cella: i };
+    hMin = Math.min(hMin, c.height[i]); hMax = Math.max(hMax, c.height[i]);
+  }
+  if (hMax - hMin > K.dislivelloMaxCm) return { ok: false, motivo: `terreno troppo ripido (${((hMax - hMin) / 100).toFixed(1)} m di dislivello)` };
+  return { ok: true, celle };
+}
+
+// ---------------------------------------------------------------- cantiere
+
+export interface FaseCantiere { nome: string; giornate: number; materiali: MaterialiKg }
+
+export interface Preventivo {
+  fasi: FaseCantiere[];
+  giornateTotali: number;
+  materialiKg: MaterialiKg;
+  /** legna che esce dal taglio della vegetazione dell'impronta */
+  legnaDalTaglioKg: number;
+  quotaSpiano: number; // quota (cm) a cui viene spianato il fondo: la media dell'impronta
+}
+
+/**
+ * Fasi del cantiere per un edificio in un posto preciso: prima taglio della vegetazione
+ * e spianamento (se servono), poi le fasi dell'edificio. I materiali di ogni fase sono la
+ * parte dei materiali totali dei suoi tipi, divisa tra le fasi che usano lo stesso tipo.
+ */
+export function preventivo(dati: EdificiDati, tipo: string, celle: number[], c: Pick<ContestoPosa, "height" | "veg">): Preventivo {
+  const d = dati.edifici[tipo], K = dati.cantiere;
+  const fasi: FaseCantiere[] = [];
+  let taglio = 0, legna = 0;
+  // solo la vegetazione che si taglia (macchia, bosco, canneto): il prato resta
+  if (c.veg) for (const i of celle) { const v = String(c.veg[i]); taglio += K.taglioGiornateCella[v] ?? 0; legna += K.legnaKgCellaTagliata[v] ?? 0; }
+  if (taglio > 0) fasi.push({ nome: "taglio", giornate: taglio, materiali: {} });
+  let hMin = Infinity, hMax = -Infinity, somma = 0;
+  for (const i of celle) { hMin = Math.min(hMin, c.height[i]); hMax = Math.max(hMax, c.height[i]); somma += c.height[i]; }
+  const spiano = Math.round(((hMax - hMin) / 100) * K.spianoGiornatePerMetro * celle.length / 4);
+  if (spiano > 0) fasi.push({ nome: "spianamento", giornate: spiano, materiali: {} });
+  const usi: Partial<Record<Materiale, number>> = {};
+  for (const f of d.fasi) for (const m of f.materiali) usi[m] = (usi[m] ?? 0) + 1;
+  for (const f of d.fasi) {
+    const mat: MaterialiKg = {};
+    for (const m of f.materiali) mat[m] = Math.round((d.materialiKg[m] ?? 0) / (usi[m] ?? 1));
+    fasi.push({ nome: f.nome, giornate: f.giornate, materiali: mat });
+  }
+  return {
+    fasi, giornateTotali: fasi.reduce((s, f) => s + f.giornate, 0), materialiKg: { ...d.materialiKg },
+    legnaDalTaglioKg: legna, quotaSpiano: Math.round(somma / celle.length),
+  };
+}
+
+export interface StatoCantiere {
+  fase: number; // indice in preventivo.fasi; = fasi.length a lavoro finito
+  giornateFase: number; // giornate già fatte nella fase corrente
+  arrivati: MaterialiKg; // materiali portati in cantiere e non ancora usati nelle fasi finite
+}
+
+export const nuovoCantiere = (): StatoCantiere => ({ fase: 0, giornateFase: 0, arrivati: {} });
+
+export interface EsitoAvanza { stato: StatoCantiere; giornateUsate: number; finito: boolean; fasiFinite: string[]; attesaMateriali: Materiale[] }
+
+/**
+ * Avanza un cantiere (puro: non tocca lo stato in ingresso). `giornate` sono le giornate-uomo
+ * del passo, `portati` i materiali arrivati nel passo. Una fase non supera la parte del suo lavoro
+ * coperta dai materiali arrivati (con metà dei pali si fa metà della fase dei pali).
+ * Le giornate non usate (materiali mancanti) tornano allo scheduler tramite `giornateUsate`.
+ */
+export function avanza(p: Preventivo, s0: StatoCantiere, giornate: number, portati: MaterialiKg = {}): EsitoAvanza {
+  const s: StatoCantiere = { fase: s0.fase, giornateFase: s0.giornateFase, arrivati: { ...s0.arrivati } };
+  for (const m of MATERIALI) if (portati[m]) s.arrivati[m] = (s.arrivati[m] ?? 0) + portati[m]!;
+  let resto = giornate;
+  const fasiFinite: string[] = [];
+  const attesa = new Set<Materiale>();
+  while (s.fase < p.fasi.length && resto > 1e-9) {
+    const f = p.fasi[s.fase];
+    // quota della fase sbloccata dai materiali presenti (minimo tra i materiali della fase)
+    let quota = 1;
+    for (const m of Object.keys(f.materiali) as Materiale[]) {
+      const serve = f.materiali[m]!;
+      if (serve > 0) { const q = Math.min(1, (s.arrivati[m] ?? 0) / serve); if (q < 1) attesa.add(m); quota = Math.min(quota, q); }
+    }
+    const fattibili = f.giornate * quota - s.giornateFase;
+    if (fattibili <= 1e-9) break;
+    const fatte = Math.min(resto, fattibili);
+    s.giornateFase += fatte; resto -= fatte;
+    if (s.giornateFase >= f.giornate - 1e-9) {
+      for (const m of Object.keys(f.materiali) as Materiale[]) s.arrivati[m] = Math.max(0, (s.arrivati[m] ?? 0) - f.materiali[m]!);
+      s.fase++; s.giornateFase = 0; fasiFinite.push(f.nome);
+    }
+  }
+  const finito = s.fase >= p.fasi.length;
+  return { stato: s, giornateUsate: giornate - resto, finito, fasiFinite, attesaMateriali: finito ? [] : [...attesa] };
+}
+
+/** Materiali che mancano ancora per finire il cantiere (per i portatori). */
+export function materialiMancanti(p: Preventivo, s: StatoCantiere): MaterialiKg {
+  const out: MaterialiKg = {};
+  const serve: MaterialiKg = {};
+  for (let k = s.fase; k < p.fasi.length; k++) for (const m of Object.keys(p.fasi[k].materiali) as Materiale[]) serve[m] = (serve[m] ?? 0) + p.fasi[k].materiali[m]!;
+  for (const m of Object.keys(serve) as Materiale[]) { const q = serve[m]! - (s.arrivati[m] ?? 0); if (q > 0) out[m] = q; }
+  return out;
+}
+
+// ---------------------------------------------------------------- vita dell'edificio
+
+export interface Edificio {
+  id: number;
+  tipo: string;
+  x: number; y: number; rot: Rotazione; // cella toccata dal giocatore (o scelta dalla famiglia nel quartiere)
+  /** null = finito */
+  cantiere: StatoCantiere | null;
+  /** 1 = nuovo, 0 = crollato */
+  stato: number;
+  /** famiglia che ci abita (solo case) */
+  famiglia?: number;
+}
+
+/** Quanto funziona l'edificio: 0 in cantiere o crollato, 0,5 se danneggiato, 1 se buono. */
+export function efficienza(dati: EdificiDati, e: Edificio): number {
+  if (e.cantiere || e.stato <= 0) return 0;
+  return e.stato < dati.manutenzione.sogliaDanno ? 0.5 : 1;
+}
+
+/** Usura di `giorni` giorni. Restituisce i materiali delle macerie se l'edificio è crollato nel periodo. */
+export function usura(dati: EdificiDati, e: Edificio, giorni: number): { crollato: boolean; macerieKg: MaterialiKg } {
+  if (e.cantiere || e.stato <= 0) return { crollato: false, macerieKg: {} };
+  const d = dati.edifici[e.tipo];
+  e.stato = Math.max(0, e.stato - d.usuraAnnua * giorni / 365);
+  if (e.stato > 0) return { crollato: false, macerieKg: {} };
+  return { crollato: true, macerieKg: macerie(dati, e.tipo) };
+}
+
+export function macerie(dati: EdificiDati, tipo: string): MaterialiKg {
+  const d = dati.edifici[tipo], out: MaterialiKg = {};
+  for (const m of Object.keys(d.materialiKg) as Materiale[]) out[m] = Math.round(d.materialiKg[m]! * dati.manutenzione.recuperoMacerie);
+  return out;
+}
+
+/** Manutenzione: giornate-uomo e materiali per riportare lo stato a 1 (proporzionali all'usura). */
+export function costoRiparazione(dati: EdificiDati, e: Edificio): { giornate: number; materialiKg: MaterialiKg } {
+  const d = dati.edifici[e.tipo], danno = 1 - e.stato;
+  // si rifà soprattutto l'ultima fase (il tetto): metà del suo lavoro e dei suoi materiali per danno pieno
+  const ultima = d.fasi[d.fasi.length - 1];
+  const usi: Partial<Record<Materiale, number>> = {};
+  for (const f of d.fasi) for (const m of f.materiali) usi[m] = (usi[m] ?? 0) + 1;
+  const mat: MaterialiKg = {};
+  for (const m of ultima.materiali) mat[m] = Math.round((d.materialiKg[m] ?? 0) / (usi[m] ?? 1) * danno);
+  return { giornate: Math.round(ultima.giornate * danno * 10) / 10, materialiKg: mat };
+}
+
+/** Capienze sommate degli edifici finiti (sostituiscono capienzaGranaioKg in economy.ts). */
+export function capienze(dati: EdificiDati, edifici: Edificio[]) {
+  let ciboKg = 0, legnaKg = 0, perditeCibo = 0, perditeLegna = 0, trebbiaturaHa = 0, posti = 0, riparo = 0;
+  for (const e of edifici) {
+    const f = dati.edifici[e.tipo].funzione, k = efficienza(dati, e);
+    if (k === 0) continue;
+    if (f.ciboKg) { ciboKg += f.ciboKg * k; perditeCibo += f.ciboKg * k * (f.moltiplicatorePerdite ?? 1); }
+    if (f.legnaKg) { legnaKg += f.legnaKg * k; perditeLegna += f.legnaKg * k * (f.moltiplicatorePerditeLegna ?? 1); }
+    if (f.trebbiaturaHaStagione) trebbiaturaHa += f.trebbiaturaHaStagione * k;
+    if (f.famiglie) { posti += f.famiglie; if (f.riparoFreddo && k === 1) riparo += f.famiglie; }
+  }
+  return {
+    ciboKg: Math.round(ciboKg), legnaKg: Math.round(legnaKg),
+    /** moltiplicatore medio delle perdite (pesato sulla capienza): 1 se non c'è nessun magazzino */
+    moltiplicatorePerditeCibo: ciboKg > 0 ? perditeCibo / ciboKg : 1,
+    moltiplicatorePerditeLegna: legnaKg > 0 ? perditeLegna / legnaKg : 1,
+    trebbiaturaHaStagione: trebbiaturaHa,
+    /** case: famiglie che possono abitarci e famiglie riparate dal freddo (casa non danneggiata) */
+    postiFamiglia: posti, famiglieRiparate: riparo,
+  };
+}
+
+/** Coppie di edifici con focolare/fuoco più vicine della distanza di sicurezza (avviso e rischio di propagazione). */
+export function vicinanzeFuoco(dati: EdificiDati, edifici: Edificio[], cellaM = 2): [number, number][] {
+  const out: [number, number][] = [];
+  for (let a = 0; a < edifici.length; a++) for (let b = a + 1; b < edifici.length; b++) {
+    const A = edifici[a], B = edifici[b];
+    const dmin = Math.max(dati.edifici[A.tipo].distanzaFuocoM, dati.edifici[B.tipo].distanzaFuocoM);
+    if (dmin <= 0) continue;
+    const pa = impronta(dati.edifici[A.tipo], A.x, A.y, A.rot), pb = impronta(dati.edifici[B.tipo], B.x, B.y, B.rot);
+    // distanza tra i bordi delle impronte, in metri
+    const gx = Math.max(0, pb.x0 - (pa.x0 + pa.w), pa.x0 - (pb.x0 + pb.w));
+    const gy = Math.max(0, pb.y0 - (pa.y0 + pa.h), pa.y0 - (pb.y0 + pb.h));
+    if (Math.hypot(gx, gy) * cellaM < dmin) out.push([A.id, B.id]);
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- quartiere
+
+/**
+ * Le famiglie scelgono dove posare le capanne dentro la zona disegnata dal giocatore
+ * (celle ordinate, come da poligonoInCelle). Deterministico con lo stesso seme.
+ * Regole: tutta l'impronta dentro la zona, posa valida, spazio libero attorno (spazioTraCapanneM),
+ * preferenza per il terreno più piano. Restituisce al massimo `quante` posizioni.
+ */
+export function posaNelQuartiere(dati: EdificiDati, zona: Int32Array, quante: number, c: ContestoPosa, rng: Rng):
+  { tipo: string; x: number; y: number; rot: Rotazione }[] {
+  const S = c.size, Q = dati.quartiere;
+  const margine = Math.ceil(Q.spazioTraCapanneM / 2); // celle da 2 m
+  const occupato = new Uint8Array(S * S);
+  if (c.edificio) for (let i = 0; i < zona.length; i++) if (c.edificio[zona[i]] !== 0) occupato[zona[i]] = 1;
+  const out: { tipo: string; x: number; y: number; rot: Rotazione }[] = [];
+  // candidati: celle della zona, ordinate per pendenza locale (poi per indice, per determinismo)
+  const pend = (i: number) => {
+    const x = i % S, y = (i / S) | 0;
+    const h = c.height[i];
+    const dx = x + 1 < S ? Math.abs(c.height[i + 1] - h) : 0, dy = y + 1 < S ? Math.abs(c.height[i + S] - h) : 0;
+    return dx + dy;
+  };
+  const candidati = Array.from(zona).sort((a, b) => pend(a) - pend(b) || a - b);
+  for (const i of candidati) {
+    if (out.length >= quante) break;
+    if (occupato[i]) continue;
+    const tipo = Q.varianti[rng.int(Q.varianti.length)];
+    const rot = rng.int(4) as Rotazione;
+    const x = i % S, y = (i / S) | 0;
+    const p = impronta(dati.edifici[tipo], x, y, rot);
+    const larga: Impronta = { x0: p.x0 - margine, y0: p.y0 - margine, w: p.w + 2 * margine, h: p.h + 2 * margine };
+    let libera = larga.x0 >= 0 && larga.y0 >= 0 && larga.x0 + larga.w <= S && larga.y0 + larga.h <= S;
+    if (libera) for (const j of celleImpronta(larga, S)) if (occupato[j]) { libera = false; break; }
+    if (!libera) continue;
+    let dentro = true;
+    for (const j of celleImpronta(p, S)) if (!contiene(zona, j)) { dentro = false; break; }
+    if (!dentro) continue;
+    // la zona del quartiere è dell'abitato: non conta come area di lavoro che vieta la posa
+    if (!puoPosare(dati, tipo, p, { ...c, aree: c.aree?.filter((a) => a !== zona) }).ok) continue;
+    for (const j of celleImpronta(p, S)) occupato[j] = 1;
+    out.push({ tipo, x, y, rot });
+  }
+  return out;
+}
