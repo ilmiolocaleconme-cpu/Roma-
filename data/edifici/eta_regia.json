@@ -24,7 +24,11 @@
     "_spiano": "giornate-uomo in più per ogni metro di dislivello dentro l'impronta (terra da togliere e da portare)",
     "dislivelloMaxCm": 250,
     "acquaMaxMm": 30,
-    "scavoMaxCm": 30
+    "scavoMaxCm": 30,
+    "canneKgCellaTagliata": {
+      "4": 80
+    },
+    "_canne": "[Probabile] le canne di palude servivano per i tetti; [Ipotesi] 80 kg per cella da 2 m di canneto. Finito il taglio entrano nel cantiere come paglia."
   },
   "manutenzione": {
     "_nota": "stato 1 = nuovo. Scende ogni anno di 'usuraAnnua'. Sotto 'sogliaDanno' l'edificio funziona a metà; a 0 crolla e lascia macerie con 'recuperoMacerie' dei materiali.",
@@ -69,6 +73,11 @@
           "materiali": [
             "legnoTenero",
             "argilla"
+          ],
+          "attesaGiorni": 6,
+          "vietata": [
+            345,
+            45
           ]
         },
         {
@@ -121,6 +130,11 @@
           "materiali": [
             "legnoTenero",
             "argilla"
+          ],
+          "attesaGiorni": 6,
+          "vietata": [
+            345,
+            45
           ]
         },
         {
@@ -185,6 +199,11 @@
           "giornate": 30,
           "materiali": [
             "argilla"
+          ],
+          "attesaGiorni": 8,
+          "vietata": [
+            345,
+            45
           ]
         },
         {
@@ -247,6 +266,11 @@
           "materiali": [
             "legnoTenero",
             "argilla"
+          ],
+          "attesaGiorni": 5,
+          "vietata": [
+            345,
+            45
           ]
         },
         {
@@ -299,6 +323,11 @@
           "materiali": [
             "argilla",
             "paglia"
+          ],
+          "attesaGiorni": 3,
+          "vietata": [
+            345,
+            45
           ]
         }
       ],
@@ -387,6 +416,11 @@
           "giornate": 7,
           "materiali": [
             "argilla"
+          ],
+          "attesaGiorni": 5,
+          "vietata": [
+            345,
+            45
           ]
         }
       ],
@@ -404,5 +438,11 @@
     ],
     "spazioTraCapanneM": 6
   },
-  "_regolaFasi": "DECISO utente 2026-12-14: almeno 3 fasi per le costruzioni piccole; per le opere grandi (gruppo 'opera grande') almeno una fase per ogni nuovo pezzo visibile."
+  "_regolaFasi": "DECISO utente 2026-12-14: almeno 3 fasi per le costruzioni piccole; per le opere grandi (gruppo 'opera grande') almeno una fase per ogni nuovo pezzo visibile.",
+  "_tempi": "DECISO utente 2026-12-14: attese senza lavoro (asciugatura dell'argilla), limiti di stagione (niente argilla col gelo), esperienza che accorcia i tempi. 'vietata' = giorni dell'anno (0 = 1 gennaio) senza quella fase: [345, 45] = metà dicembre-metà febbraio [Ipotesi: gelate nel Lazio occasionali, finestra da bilanciare]. Attese in giorni di calendario [Ipotesi].",
+  "esperienza": {
+    "riduzionePerEdificio": 0.04,
+    "riduzioneMax": 0.3,
+    "_nota": "[Ipotesi] scoperte dall'uso (DECISO 2026-12-11): ogni edificio dello stesso tipo già finito toglie il 4% del lavoro ai successivi, fino al 30%. Si somma all'esperienza delle persone (mestiere costruttore) gestita dall'economia."
+  }
 }
