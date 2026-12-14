@@ -3,9 +3,9 @@ import { expandBase, Grid, parseBase } from "../core/base";
 import { ETA_REGIA } from "../core/era";
 import { loadWorld, saveWorld } from "../core/save";
 import { TILE, type AcqueData } from "../core/water";
-import { World } from "../core/world";
+import { PARTI_MESE_BOSCO, World } from "../core/world";
 import acqueJson from "../../data/terrain/palatino_acque.json";
-import type { EconomiaInfo, FromWorker, ToWorker } from "./protocol";
+import type { EconomiaInfo, FromWorker, StatoBosco, ToWorker } from "./protocol";
 import type * as Nav from "./nav";
 
 export const BASE_ID = "palatino_base_v2";
@@ -126,18 +126,34 @@ function economiaInfo(w: World): EconomiaInfo | null {
   const u = w.ultimoEsito;
   return {
     passo: e.passo, giorniPasso: e.giorniPasso().giorni,
+    fuoco: w.fuoco && w.bosco ? { accese: w.fuoco.inCorso(), fuoriZonaHa: (w.ultimoIncendio.fuoriZona * w.bosco.dati.cellaM ** 2) / 10000 } : null,
     popolazione: uomini + donne + anziani + bambini, famiglie: e.famiglie.length, adulti: uomini + donne, occupati: u?.lavoro.occupati ?? 0,
     uomini, donne, anziani, bambini, scorte: s, granaio: { ...e.granaio },
     giorniDiCibo: kcal > 0 ? Math.floor(kcalScorte / kcal) : 0,
     posti: e.posti.map((p) => ({ id: p.id, tipo: p.tipo, coltura: p.coltura, ettari: p.ettari, voluti: p.lavoratoriVoluti, priorita: p.priorita,
       aratoHa: Math.round(p.aratoHa * 10) / 10, seminatoHa: Math.round(p.seminatoHa * 10) / 10, sarchiatoHa: Math.round(p.sarchiatoHa * 10) / 10,
       raccoltoHa: Math.round(p.raccoltoHa * 10) / 10, covoniKg: p.covoniKg, distanzaM: p.distanzaM, zona: p.zona ? p.zona.map(([x, y]) => [x, y] as [number, number]) : undefined,
-      resa: p.tipo === "bosco" ? e.legnaPerGiorno(p) / D.lavoro.bosco.legnaKgPerGiornoLavoro : e.fattoreCammino(p) })),
+      resa: p.tipo === "bosco" ? e.legnaPerGiorno(p) / D.lavoro.bosco.legnaKgPerGiornoLavoro : e.fattoreCammino(p),
+      disbosca: !!p.disbosca, debbio: !!p.debbio, legnaRestaKg: p.tipo === "bosco" && p.zona && w.bosco ? Math.round(w.legnaNellaZona(p)) : null })),
     ultimo: u ? { copertura: u.copertura, freddo: u.freddo, nati: u.nati, morti: u.morti, mortiFame: u.mortiFame, mortiFreddo: u.mortiFreddo,
       seminatoHa: u.lavoro.seminatoHa, raccoltoKg: u.lavoro.raccoltoKg, persoHa: u.lavoro.persoHa, legnaKg: u.lavoro.legnaKg, sementeMancante: u.lavoro.sementeMancante,
       aratoHa: u.lavoro.aratoHa, sarchiatoHa: u.lavoro.sarchiatoHa, trebbiatoKg: u.lavoro.trebbiatoKg, persoCovoniKg: u.lavoro.persoCovoniKg,
-      perditeKg: u.perditeKg.farro + u.perditeKg.fave, fuoriCapienzaKg: u.fuoriCapienzaKg, camminoGiorni: Math.round(u.lavoro.camminoGiorni) } : null,
+      perditeKg: u.perditeKg.farro + u.perditeKg.fave, fuoriCapienzaKg: u.fuoriCapienzaKg, camminoGiorni: Math.round(u.lavoro.camminoGiorni), boscoVuoto: u.lavoro.boscoVuoto } : null,
   };
+}
+
+/** il bosco cambia solo con il lavoro (passi di economia) e a fine mese: si manda solo allora */
+let boscoFirma = "";
+function sendBosco(forza = false) {
+  const b = world?.bosco;
+  if (!world || !b) return;
+  const firma = `${world.economia?.passo ?? 0}:${world.boscoMese}:${world.boscoParte}`;
+  if (!forza && (firma === boscoFirma || world.boscoParte < PARTI_MESE_BOSCO)) return;
+  boscoFirma = firma;
+  const stato: StatoBosco = { nx: b.nx, ny: b.ny, cellaM: b.dati.cellaM, specieIds: b.dati.specie.map((s) => s.id),
+    specie: b.specie.slice(), conta: b.conta.map((c) => c.slice()), ceppi: b.ceppi.slice(),
+    piantati: b.piantati.filter((a) => !a.tagliato).map((a) => ({ xCm: a.xCm, yCm: a.yCm, specie: a.specie, fase: b.fasePiantato(a) })) };
+  post({ t: "bosco", stato }, [stato.specie.buffer, ...stato.conta.map((c) => c.buffer), stato.ceppi.buffer]);
 }
 
 function loop() {
@@ -166,6 +182,7 @@ function loop() {
   }
   last = now;
   flushDirty();
+  sendBosco();
   if (now - lastWater > 400) { lastWater = now; flushWater(); }
   if (now - lastStatus > 500) {
     lastStatus = now;
@@ -186,6 +203,7 @@ ctx.onmessage = (e) => {
         world = new World(grid, ETA_REGIA, m.seed, ACQUE);
         world.waterSim.takeChangedTiles();
         sendFull("ready");
+        sendBosco(true);
         last = performance.now();
         if (!timer) timer = setInterval(loop, 25);
         break;
@@ -243,6 +261,7 @@ ctx.onmessage = (e) => {
         world.waterSim.takeChangedTiles();
         navDirty = true;
         sendFull("loaded");
+        sendBosco(true);
         break;
       }
       case "crowd":

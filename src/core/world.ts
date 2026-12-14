@@ -6,8 +6,10 @@ import { fnv1a, hex } from "./hash";
 import { Rng } from "./rng";
 import { AcqueData, WaterSim } from "./water";
 import { Alimento, Economia, EsitoPasso, Posto } from "./economy";
+import { Adatta, Bosco, creaAdatta, daVegetazione } from "./bosco";
+import { Fuoco } from "./fuoco";
 import { distanzaCelle, ettariCelle, MAX_LATO_AREA, MIN_CELLE_ZONA } from "./area";
-import { celleSiToccano, controllaPoligono, Poligono, poligonoInCelle } from "./poligono";
+import { celleSiToccano, controllaPoligono, inMetri, Poligono, poligonoInCelle } from "./poligono";
 import { codiceBotola, lineCells, MAX_DIGA_CM, OPERA, Paratoia, TipoOpera } from "./works";
 
 export type Command =
@@ -29,7 +31,9 @@ export type Command =
 
 export type ComandoLavoro =
   /** con `zona` (disegnata a mano sulla mappa, vertici in celle) gli ettari si contano dalla terra adatta e `ettari` è ignorato */
-  | { op: "crea"; tipo: "campo" | "bosco"; coltura?: Alimento; ettari?: number; lavoratori: number; priorita?: number; zona?: Poligono }
+  | { op: "crea"; tipo: "campo" | "bosco"; coltura?: Alimento; ettari?: number; lavoratori: number; priorita?: number; zona?: Poligono;
+      /** solo bosco: disboscare la zona (tutto tagliato, ceppi cavati, terra libera per i campi); debbio = la legna si brucia sul posto */
+      disbosca?: boolean; debbio?: boolean }
   | { op: "lavoratori"; id: number; n: number }
   | { op: "priorita"; id: number; p: number }
   | { op: "fissa"; id: number; famiglia: number; fissa: boolean }
@@ -41,6 +45,11 @@ export interface DirtyRect { x0: number; y0: number; x1: number; y1: number } //
 
 /** scavo massimo di un fossato sotto il terreno alle estremità (cm) */
 export const MAX_SCAVO_CM = 1500;
+/** in quanti tick si spezza il mese del bosco (39 ms su 3×3 km in un colpo solo: troppo per un tick sul telefono) */
+export const PARTI_MESE_BOSCO = 40;
+const MESE_INIZIO = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+const meseDi = (g: number) => { let m = 0; while (m < 11 && g >= MESE_INIZIO[m + 1]) m++; return m; };
+
 /** punti di un tracciato (uno ogni ~8 m: circa 2 km) */
 export const MAX_PUNTI_FOSSATO = 256;
 
@@ -65,6 +74,18 @@ export class World {
   economia: Economia | null;
   /** esito dell'ultimo passo di economia (per l'interfaccia; non fa parte dello stato) */
   ultimoEsito: EsitoPasso | null = null;
+  /** alberi veri su celle di 10 m (src/core/bosco.ts); null = bosco infinito */
+  bosco: Bosco | null = null;
+  private adattaBosco: Adatta | null = null;
+
+  /** ultimo mese (contato dall'anno 0 della partita) il cui passo del bosco è cominciato */
+  boscoMese = 0;
+  /** parte del mese del bosco da fare al prossimo tick; PARTI_MESE_BOSCO = nessun mese in corso */
+  boscoParte = PARTI_MESE_BOSCO;
+  /** incendi (celle da 10 m come il bosco); null = niente fuoco */
+  fuoco: Fuoco | null = null;
+  /** celle bruciate fuori dalle zone di debbio nell'ultimo giorno (per gli avvisi; non fa parte dello stato) */
+  ultimoIncendio = { accese: 0, fuoriZona: 0 };
 
   constructor(readonly base: Grid, readonly era: EraData, readonly seed: number, readonly acque: AcqueData = { sorgenti: [] }) {
     this.size = base.size;
@@ -79,6 +100,127 @@ export class World {
     this.waterSim.setRiverLevelFor(this.calendar().giorno);
     if (era.economia && era.economia.giornoInizio !== era.giornoInizio) throw new Error("Economia e calendario dell'era partono da giorni diversi");
     this.economia = era.economia ? Economia.nuova(era.economia, seed) : null;
+    if (era.bosco) {
+      const t = { n: this.size, cellCm: this.cellCm, veg: base.veg, acquaMm: base.water };
+      this.bosco = daVegetazione(t, era.bosco, seed);
+      this.adattaBosco = creaAdatta(t, era.bosco);
+      this.boscoMese = this.meseAssoluto(0);
+      if (era.fuoco) { this.fuoco = new Fuoco(this.bosco.nx, this.bosco.ny, era.fuoco, seed); this.fuoco.nuovoGiorno(this.meseAnno()); }
+    }
+    this.collegaBosco();
+  }
+
+  meseAnno(): number { return meseDi((Math.floor(this.tick / this.era.tickPerGiorno) + this.era.giornoInizio) % 365); }
+  /** combustibile di una cella da 10 m (0..1000): alberi, poi sottobosco, erba, macchia, canneto; niente su acqua e opere */
+  combustibile(c: number): number {
+    const b = this.bosco!, C = this.era.fuoco!.combustibile, k = Math.round((b.dati.cellaM * 100) / this.cellCm);
+    const x = (c % b.nx) * k + (k >> 1), y = Math.floor(c / b.nx) * k + (k >> 1);
+    if (x >= this.size || y >= this.size) return 0;
+    const i = y * this.size + x;
+    if (this.water[i] > 0 || this.opera[i] !== 0) return 0;
+    const r = b.disponibile([c]), legna = r.duro + r.tenero + r.ardere + r.canne;
+    const v = this.veg[i];
+    const erba = v === 1 ? C.prato : v === 2 ? C.macchia : v === 4 ? C.canneto : 0;
+    return Math.min(1000, Math.round((legna * 1000) / C.kgPieno) + (legna > 0 ? C.sottobosco : erba));
+  }
+  /** celle di bosco delle zone di debbio in corso: il fuoco lì dentro è voluto */
+  private zoneDebbio(): Set<number> {
+    const s = new Set<number>();
+    for (const p of this.economia?.posti ?? []) if (p.debbio) for (const c of this.celleBoscoDelPosto(p)) s.add(c);
+    return s;
+  }
+  private avanzaFuoco(): void {
+    const f = this.fuoco, b = this.bosco;
+    if (!f || !b) return;
+    if (this.tick % this.era.tickPerGiorno === 0) f.nuovoGiorno(this.meseAnno());
+    if (this.tick % f.dati.tickPerPasso !== 0) return;
+    const spente = f.passo(this.meseAnno(), (c) => this.combustibile(c));
+    if (!spente.length) return;
+    const zona = this.zoneDebbio();
+    let fuori = 0;
+    for (const c of spente) {
+      // il fuoco uccide alberi e piantine; restano i ceppi, che ricacciano
+      b.taglia([c], Infinity, true); b.conta[0][c] = 0;
+      if (!zona.has(c)) fuori++;
+    }
+    if (fuori > 0) {
+      const ha = (fuori * b.dati.cellaM * b.dati.cellaM) / 10000;
+      this.ultimoIncendio.fuoriZona += fuori;
+      this.registro.push({ tick: this.tick, testo: `incendio: bruciati ${Math.round(ha * 100) / 100} ha fuori dalle zone di debbio` });
+    }
+  }
+
+  /** mesi passati dall'anno di inizio, al tick dato */
+  meseAssoluto(tick: number): number {
+    const g = Math.floor(tick / this.era.tickPerGiorno) + this.era.giornoInizio;
+    return Math.floor(g / 365) * 12 + meseDi(g % 365);
+  }
+  /** Ogni mese il bosco cresce, muore, si semina: un pezzo per tick, così nessun tick si blocca. */
+  private avanzaBosco(): void {
+    const b = this.bosco;
+    if (!b) return;
+    if (this.boscoParte >= PARTI_MESE_BOSCO) {
+      if (this.meseAssoluto(this.tick) <= this.boscoMese) return;
+      this.boscoMese++; this.boscoParte = 0;
+      this.fuoco?.nuovoMese();
+    }
+    b.passoMeseParte(this.boscoMese % 12, this.adattaBosco!, this.boscoParte, PARTI_MESE_BOSCO);
+    this.boscoParte++;
+  }
+
+  /** celle di 10 m del bosco dentro la zona di un posto */
+  private celleBosco = new Map<number, number[]>();
+  celleBoscoDelPosto(p: Posto): number[] {
+    let c = this.celleBosco.get(p.id);
+    if (!c) { c = p.zona && this.bosco ? this.bosco.celleInPoligono(inMetri(p.zona, this.cellCm / 100)) : []; this.celleBosco.set(p.id, c); }
+    return c;
+  }
+  /** legna (kg) ancora in piedi nella zona di un posto */
+  legnaNellaZona(p: Posto): number {
+    if (!this.bosco) return Infinity;
+    const r = this.bosco.disponibile(this.celleBoscoDelPosto(p));
+    return r.duro + r.tenero + r.ardere;
+  }
+  /** Le celle fini di una cella di bosco ripulita tornano terra libera (prato), così ci si può fare un campo. */
+  private liberaCelleFini(c: number): void {
+    const b = this.bosco!, k = Math.round((b.dati.cellaM * 100) / this.cellCm), S = this.size;
+    const x0 = (c % b.nx) * k, y0 = Math.floor(c / b.nx) * k;
+    for (let y = y0; y < Math.min(S, y0 + k); y++)
+      for (let x = x0, i = y * S + x0; x < Math.min(S, x0 + k); x++, i++) {
+        const v = this.veg[i];
+        if (v === 2 || v === 3 || (v === 4 && this.water[i] === 0)) this.veg[i] = 1;
+      }
+    this.dirty.push({ x0, y0, x1: Math.min(S - 1, x0 + k - 1), y1: Math.min(S - 1, y0 + k - 1) });
+  }
+  /** L'economia taglia e disbosca sugli alberi veri. */
+  collegaBosco(): void {
+    const e = this.economia, b = this.bosco;
+    if (!e || !b) return;
+    const legna = (r: { duro: number; tenero: number; ardere: number }) => r.duro + r.tenero + r.ardere;
+    e.boscoReale = {
+      taglia: (p, kg) => kg > 0 ? legna(b.taglia(this.celleBoscoDelPosto(p), kg)) : 0,
+      disbosca: (p, giornate, perGiorno, quotaCeppo, brucia) => {
+        const gpc = e.dati.lavoro.bosco.giornatePerCeppo ?? 2;
+        let budget = giornate + (p.avanzoGiorni ?? 0), kg = 0, finito = true;
+        for (const c of this.celleBoscoDelPosto(p)) {
+          if (b.libera(c)) continue;
+          const d = b.disponibile([c]);
+          const costo = legna(d) / perGiorno + (b.ceppi[c] + d.fusti) * gpc * quotaCeppo;
+          if (budget >= costo) {
+            const r = legna(b.disbosca([c])); if (!brucia) kg += r; budget -= costo; this.liberaCelleFini(c);
+            if (brucia) this.fuoco?.accendi(c); // il debbio è fuoco vero: può passare alle celle vicine
+            continue;
+          }
+          finito = false;
+          // non basta per tutta la cella: si abbatte quello che si può, i ceppi restano per il passo dopo
+          const taglio = Math.floor(budget * perGiorno);
+          if (legna(d) > 0 && taglio > 0) { const r = legna(b.taglia([c], taglio, true)); if (!brucia) kg += r; budget = 0; }
+          break;
+        }
+        p.avanzoGiorni = finito ? 0 : budget;
+        return { kg, finito };
+      },
+    };
   }
 
   /** giorni interi passati dall'inizio della partita */
@@ -95,6 +237,11 @@ export class World {
       if (d < fine) break;
       this.aggiornaAree();
       this.ultimoEsito = e.step();
+      // disboscamenti finiti: il posto si chiude da solo, la terra è libera per un campo
+      for (const p of e.posti.filter((q) => q.finito)) {
+        e.chiudiPosto(p.id);
+        this.registro.push({ tick: this.tick, testo: `disboscamento finito (posto ${p.id}): terra libera per un campo` });
+      }
     }
   }
 
@@ -151,6 +298,8 @@ export class World {
       for (const c of now) this.apply(c);
     }
     if (this.tick % this.era.tickPerGiorno === 0) { this.waterSim.onNewDay(this.calendar().giorno); this.avanzaEconomia(); }
+    this.avanzaBosco();
+    this.avanzaFuoco();
     this.waterSim.tickStep(this.tick % this.era.acqua.tickPerPasso);
     // Il generatore avanza a ogni tick, così il determinismo è verificato anche su di lui.
     this.rng.nextU32();
@@ -463,10 +612,10 @@ export class World {
             luogo = { zona: z.zona, distanzaM: distanzaCelle(celle, this.size, this.cellCm, e.dati.lavoro.trasporto) };
           }
           const p = e.creaPosto(o.tipo, ettari, Math.max(0, Math.min(5000, o.lavoratori | 0)),
-            o.tipo === "campo" ? o.coltura : undefined, Number(o.priorita) || 0, luogo);
+            o.tipo === "campo" ? o.coltura : undefined, Number(o.priorita) || 0, luogo, o.tipo === "bosco" && !!o.disbosca && !!luogo ? (o.debbio ? "debbio" : "porta") : false);
           if (celle) this.celleZone.set(p.id, celle);
           const dove = luogo ? `, a ${luogo.distanzaM} m dal villaggio` : "";
-          this.registro.push({ tick: this.tick, testo: p.tipo === "campo" ? `campo di ${p.coltura}, ${Math.round(p.ettari * 100) / 100} ha, ${p.lavoratoriVoluti} persone${dove}` : `taglio del bosco, ${Math.round(p.ettari * 100) / 100} ha, ${p.lavoratoriVoluti} persone${dove}` });
+          this.registro.push({ tick: this.tick, testo: p.tipo === "campo" ? `campo di ${p.coltura}, ${Math.round(p.ettari * 100) / 100} ha, ${p.lavoratoriVoluti} persone${dove}` : `${p.disbosca ? (p.debbio ? "debbio" : "disboscamento") : "taglio del bosco"}, ${Math.round(p.ettari * 100) / 100} ha, ${p.lavoratoriVoluti} persone${dove}` });
           break;
         }
         case "lavoratori": e.setLavoratori(o.id | 0, Math.max(0, Math.min(5000, o.n | 0))); break;
@@ -490,6 +639,15 @@ export class World {
 
   /** Impronta dell'intero stato: uguale se e solo se (salvo collisioni) lo stato è uguale. */
   stateHash(): string {
+    const w = this.worldHash();
+    const parti = [parseInt(w, 16) >>> 0];
+    if (this.economia) parti.push(this.economia.stateHash() >>> 0);
+    if (this.bosco) parti.push(parseInt(this.bosco.impronta(), 16) >>> 0, this.boscoMese, this.boscoParte);
+    if (this.fuoco) parti.push(parseInt(this.fuoco.impronta(), 16) >>> 0);
+    return parti.length === 1 ? w : hex(fnv1a([new Uint32Array(parti)]));
+  }
+  /** impronta dei salvataggi di versione 5 (mondo + economia, senza bosco) */
+  stateHashV5(): string {
     const w = this.worldHash();
     return this.economia ? hex(fnv1a([new Uint32Array([parseInt(w, 16) >>> 0, this.economia.stateHash() >>> 0])])) : w;
   }

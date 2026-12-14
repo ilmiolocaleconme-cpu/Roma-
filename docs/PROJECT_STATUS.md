@@ -200,3 +200,14 @@ Versione 12 (stesso giorno): su indicazione del proprietario la botola sta sull'
 ## Versione 26 (2026-12-13) — zone disegnate a mano (DECISO utente)
 - Tutte le aree tracciate (campi, taglio, rimboschimento, case) sono zone a mano libera, non rettangoli. Forma unica di progetto in `src/core/poligono.ts`: vertici [x, y] interi in celle da 2 m, 3..32; semplifica (Douglas-Peucker), siIncrocia, poligonoInCelle (centri dentro, mezzo aperto), celleSiToccano, controllaPoligono, inMetri (per bosco.ts). Concordata con i thread edifici e alberi.
 - Posto.zona sostituisce l'area rettangolare della v25; nel salvataggio va solo il poligono, le celle si ricalcolano. Il dito traccia il contorno, si chiude da solo alzandolo; forme a otto e sotto 100 m² rifiutate. 59/59 test.
+
+## Versione 27 (2026-12-14) — bosco vero e disboscamento
+- `world.bosco` (src/core/bosco.ts del thread grafica) creato dal livello vegetazione; mese spezzato su 40 tick (~0,8 ms/tick sul server); salvataggio versione 6 con il bosco intero (~720 KB: cambia ogni mese in quasi ogni cella, il delta non serve).
+- Taglio: consuma gli alberi della zona (vecchi e adulti, restano i ceppi che ricacciano); avviso se la legna finisce.
+- DECISO utente: disboscamento a scelta per zona: "porta la legna" (taglio + trasporto + 2 giornate per ceppo) o "debbio" (1000 kg abbattuti/giorno, ceppi a 1/4, niente legna). [Ipotesi] 1 ha con 10 persone: ~1,4 anni contro ~4 mesi. A fine lavoro il posto si chiude e le celle tornano prato: ci si fa un campo. Cenere che concima: non ancora (manca la fertilità).
+- Messaggio worker {t:"bosco"} per il disegno degli alberi (thread grafica).
+
+## Versione 28 (2026-12-14) — fuoco che si propaga (senza disegno, DECISO utente: prima il nucleo)
+- `src/core/fuoco.ts`: celle da 10 m, passo ogni 37 tick, combustibile dagli alberi/erba/macchia/canneto, secchezza per mese e vento del giorno (dati [Ipotesi] in data/fuoco/eta_regia.json). Le celle bruciate perdono alberi e piantine, restano i ceppi.
+- Il debbio accende davvero il fuoco: d'inverno resta nella zona, ad agosto si allarga (mediana 4×, punte 10× la zona accesa). Tagliafuoco (strisce senza combustibile) lo fermano. Avvisi nel pannello e un avviso a schermo quando esce dalla zona.
+- 79/79 test.

@@ -10,7 +10,7 @@ const dove = (p: EconomiaInfo["posti"][number]) => p.zona
   : "vicino al villaggio";
 const NOMI: Record<string, string> = { farro: "Campo di farro", fave: "Campo di fave" };
 
-export function creaPannelloPersone(send: (m: ToWorker) => void, disegnaSullaMappa: (tipo: "farro" | "fave" | "bosco") => void) {
+export function creaPannelloPersone(send: (m: ToWorker) => void, disegnaSullaMappa: (tipo: "farro" | "fave" | "bosco" | "disbosca" | "debbio") => void) {
   const panel = document.getElementById("persone")!;
   const body = document.getElementById("personebody")!;
   let ultimo: EconomiaInfo | null = null;
@@ -30,7 +30,7 @@ export function creaPannelloPersone(send: (m: ToWorker) => void, disegnaSullaMap
       case "su": if (p) send({ t: "lavoro", op: { op: "priorita", id, p: p.priorita + 1 } }); break;
       case "giu": if (p) send({ t: "lavoro", op: { op: "priorita", id, p: p.priorita - 1 } }); break;
       case "chiudi": if (p) send({ t: "lavoro", op: { op: "chiudi", id } }); break;
-      case "nuovo": disegnaSullaMappa(b.dataset.tipo as "farro" | "fave" | "bosco"); break;
+      case "nuovo": disegnaSullaMappa(b.dataset.tipo as "farro" | "fave" | "bosco" | "disbosca" | "debbio"); break;
     }
   });
 
@@ -50,8 +50,11 @@ export function creaPannelloPersone(send: (m: ToWorker) => void, disegnaSullaMap
     if (u && u.persoHa > 0.05) avvisi.push(`⚠ Raccolto perso nei campi: ${ha(u.persoHa)}`);
     if (u?.sementeMancante) avvisi.push("⚠ Manca la semente nel granaio");
     if (u && u.persoCovoniKg > 0) avvisi.push(`⚠ Covoni non trebbiati, marciti: ${kg(u.persoCovoniKg)}`);
+    if (e.fuoco && e.fuoco.accese > 0) avvisi.push(`🔥 Fuoco acceso: ${e.fuoco.accese} celle da 10 m bruciano adesso`);
+    if (e.fuoco && e.fuoco.fuoriZonaHa > 0) avvisi.push(`⚠ Il fuoco è uscito dalle zone di debbio: ${ha(e.fuoco.fuoriZonaHa)} di bosco bruciati in tutto`);
     const lontani = e.posti.filter((p) => p.voluti > 0 && p.resa < 0.75);
     if (lontani.length) avvisi.push(`⚠ ${lontani.length === 1 ? "Un posto è lontano" : `${lontani.length} posti sono lontani`}: più di un quarto della giornata se ne va in cammino`);
+    if (u && u.boscoVuoto > 0) avvisi.push("⚠ Taglio senza legna: gli alberi della zona sono finiti, disegna un taglio altrove o aspetta che ricresca");
     if (u && u.fuoriCapienzaKg > 0) avvisi.push(`⚠ Granaio pieno: buttati ${kg(u.fuoriCapienzaKg)}`);
     body.innerHTML = `
       <p><b>${e.popolazione}</b> persone in ${e.famiglie} famiglie: ${e.uomini} uomini, ${e.donne} donne, ${e.anziani} anziani, ${e.bambini} bambini.</p>
@@ -62,13 +65,13 @@ export function creaPannelloPersone(send: (m: ToWorker) => void, disegnaSullaMap
       <h3>Posti di lavoro</h3>
       ${e.posti.length ? "" : "<p>Nessuno: tutti gli adulti restano a casa.</p>"}
       ${e.posti.map((p) => `<div class="pposto">
-        <div><b>${p.tipo === "bosco" ? "Taglio del bosco" : esc(NOMI[p.coltura ?? ""] ?? "Campo")}</b>${p.tipo === "campo" ? ` · ${ha(p.ettari)} · arati ${ha(p.aratoHa)}, seminati ${ha(p.seminatoHa)}, sarchiati ${ha(p.sarchiatoHa)}${p.raccoltoHa ? `, mietuti ${ha(p.raccoltoHa)}` : ""}${p.covoniKg ? `, covoni ${kg(p.covoniKg)}` : ""}` : ` · ${ha(p.ettari)} di bosco`} · ${dove(p)} · priorità ${p.priorita}</div>
+        <div><b>${p.tipo === "bosco" ? (p.disbosca ? (p.debbio ? "Debbio" : "Disboscamento") : "Taglio del bosco") : esc(NOMI[p.coltura ?? ""] ?? "Campo")}</b>${p.tipo === "campo" ? ` · ${ha(p.ettari)} · arati ${ha(p.aratoHa)}, seminati ${ha(p.seminatoHa)}, sarchiati ${ha(p.sarchiatoHa)}${p.raccoltoHa ? `, mietuti ${ha(p.raccoltoHa)}` : ""}${p.covoniKg ? `, covoni ${kg(p.covoniKg)}` : ""}` : ` · ${ha(p.ettari)} di bosco${p.legnaRestaKg !== null ? ` · legna in piedi ${kg(p.legnaRestaKg)}` : ""}`} · ${dove(p)} · priorità ${p.priorita}</div>
         <div class="prow"><button data-a="meno" data-id="${p.id}" aria-label="Meno persone">−5</button><span>${p.voluti} persone</span><button data-a="piu" data-id="${p.id}" aria-label="Più persone">+5</button>
         <button data-a="su" data-id="${p.id}" aria-label="Priorità più alta">▲</button><button data-a="giu" data-id="${p.id}" aria-label="Priorità più bassa">▼</button>
         <button data-a="chiudi" data-id="${p.id}">Chiudi</button></div></div>`).join("")}
       <h3>Nuovo posto: disegnalo sulla mappa</h3>
-      <div class="prow"><button data-a="nuovo" data-tipo="farro">Campo di farro</button><button data-a="nuovo" data-tipo="fave">Campo di fave</button><button data-a="nuovo" data-tipo="bosco">Taglio del bosco</button></div>
-      <p class="pnota">Disegna col dito il contorno della zona sulla mappa: i campi contano solo la terra libera e asciutta (prato), il taglio solo bosco e macchia. Il cammino dal villaggio sul Palatino toglie ore di lavoro; la legna si porta a spalla, un carico per viaggio. I campi iniziali non hanno ancora un posto sulla mappa. Il bosco per ora non si esaurisce. Farro: aratura ago–nov, semina ott–nov, sarchiatura gen–mar, mietitura giu–lug, trebbiatura fino a set. Fave: aratura lug–nov, semina nov–gen, sarchiatura feb–apr, mietitura mag–giu, trebbiatura fino ad ago. Numeri [Ipotesi].</p>`;
+      <div class="prow"><button data-a="nuovo" data-tipo="farro">Campo di farro</button><button data-a="nuovo" data-tipo="fave">Campo di fave</button><button data-a="nuovo" data-tipo="bosco">Taglio del bosco</button><button data-a="nuovo" data-tipo="disbosca">Disbosca, porta la legna</button><button data-a="nuovo" data-tipo="debbio">Debbio, brucia</button></div>
+      <p class="pnota">Disegna col dito il contorno della zona sulla mappa: i campi contano solo la terra libera e asciutta (prato), il taglio solo bosco e macchia. Il cammino dal villaggio sul Palatino toglie ore di lavoro; la legna si porta a spalla, un carico per viaggio. Il taglio prende gli alberi vecchi e adulti e lascia i ceppi: il bosco ricresce. Disbosca taglia tutto, porta a casa la legna e cava i ceppi (lento); il debbio brucia tutto sul posto (molto più veloce, niente legna). A lavoro finito il posto si chiude e la terra è libera per un campo. I campi iniziali non hanno ancora un posto sulla mappa. Farro: aratura ago–nov, semina ott–nov, sarchiatura gen–mar, mietitura giu–lug, trebbiatura fino a set. Fave: aratura lug–nov, semina nov–gen, sarchiatura feb–apr, mietitura mag–giu, trebbiatura fino ad ago. Numeri [Ipotesi].</p>`;
   }
 
   return {

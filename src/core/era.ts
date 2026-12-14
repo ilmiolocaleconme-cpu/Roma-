@@ -1,6 +1,10 @@
 // Dati dell'era: nessuna regola scritta fissa nel codice.
 import type { EconomiaDati } from "./economy";
 import economiaEtaRegia from "../../data/economia/eta_regia.json";
+import boscoEtaRegia from "../../data/bosco/specie_eta_regia.json";
+import type { DatiBosco } from "./bosco";
+import type { DatiFuoco } from "./fuoco";
+import fuocoEtaRegia from "../../data/fuoco/eta_regia.json";
 
 export interface EraData {
   id: string;
@@ -13,6 +17,10 @@ export interface EraData {
   giornoInizio: number;
   /** economia dell'era (famiglie, scorte, lavoro); assente = mondo senza persone (alcuni test) */
   economia?: EconomiaDati;
+  /** specie e crescita del bosco; assente = bosco infinito (alcuni test) */
+  bosco?: DatiBosco;
+  /** fuoco che si propaga (con il bosco); assente = niente incendi */
+  fuoco?: DatiFuoco & { combustibile: { kgPieno: number; sottobosco: number; prato: number; macchia: number; canneto: number } };
   acqua: {
     tickPerPasso: number; // durata di un passo di scorrimento in tick: un giro per tick (lavoro spalmato)
     sottopassi: number; // giri di livellamento per passo: più giri, acqua più veloce, più calcolo
@@ -31,6 +39,8 @@ export const ETA_REGIA: EraData = {
   giorniPerAnno: 365,
   giornoInizio: 110, // 21 aprile, Natale di Roma (data della tradizione)
   economia: economiaEtaRegia as unknown as EconomiaDati,
+  bosco: boscoEtaRegia as unknown as DatiBosco,
+  fuoco: fuocoEtaRegia,
   acqua: {
     tickPerPasso: 10,
     sottopassi: 8,
