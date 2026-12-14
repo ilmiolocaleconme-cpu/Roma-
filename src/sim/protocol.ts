@@ -12,7 +12,23 @@ export type ToWorker =
   | { t: "speed"; x: number }
   | { t: "opera"; punti: [number, number][]; tipo: "argine" | "palizzata" | "muro" | "paratoia" | "diga" | "chiavica"; altezzaCm: number; cimaCm?: number; boccaCm?: number }
   | { t: "paratoia"; x: number; y: number }
-  | { t: "lavoro"; op: import("../core/world").ComandoLavoro };
+  | { t: "lavoro"; op: import("../core/world").ComandoLavoro }
+  /** scheda di un abitante toccato sulla mappa */
+  | { t: "abitante"; id: number };
+
+/** Scheda di un abitante (solo lettura). */
+export interface AbitanteInfo {
+  id: number; tipo: number; famiglia: number; famigliaPersone: number;
+  /** posto in cui lavora (0 = nessuno), suo nome e fase del lavoro (null = niente da fare lì in questa giornata) */
+  posto: number; postoNome: string; fase: string | null;
+  /** deciso dal giocatore (gestione diretta) e se è tenuto al villaggio */
+  diretto: boolean; alVillaggio: boolean;
+  mestiere: string | null; esperienza: number | null;
+  /** può lavorare (adulto) */
+  adulto: boolean;
+  /** posti a cui si può mandare */
+  posti: { id: number; nome: string; zona: boolean }[];
+}
 
 /** Riassunto dell'economia per il pannello Persone (solo lettura: l'interfaccia non simula nulla). */
 export interface EconomiaInfo {
@@ -21,11 +37,13 @@ export interface EconomiaInfo {
   uomini: number; donne: number; anziani: number; bambini: number;
   scorte: { farro: number; fave: number; legna: number }; granaio: { farro: number; fave: number; legna: number };
   giorniDiCibo: number; // a questo ritmo di consumo
-  posti: { id: number; tipo: "campo" | "bosco"; coltura?: string; ettari: number; voluti: number; priorita: number; aratoHa: number; seminatoHa: number; sarchiatoHa: number; raccoltoHa: number; covoniKg: number;
+  posti: { id: number; tipo: "campo" | "bosco" | "cantiere"; coltura?: string; ettari: number; voluti: number; priorita: number; aratoHa: number; seminatoHa: number; sarchiatoHa: number; raccoltoHa: number; covoniKg: number;
     /** metri dal villaggio, zona disegnata sulla mappa (vertici in celle), parte del lavoro che resta dopo il cammino (0..1) */
     distanzaM: number; zona?: [number, number][]; resa: number;
     /** solo bosco: disboscamento, e legna ancora in piedi nella zona (kg; null = bosco infinito) */
-    disbosca: boolean; debbio: boolean; legnaRestaKg: number | null }[];
+    disbosca: boolean; debbio: boolean; legnaRestaKg: number | null;
+    /** solo cantiere: che opera è, quanto è fatto (0..1), giornate-uomo che mancano, linea tracciata (celle) */
+    cantiere?: { nome: string; fatto: number; strato: number; strati: number; restaGiornate: number; traccia: [number, number][]; chiusa: boolean } }[];
   /** incendi: celle da 10 m che bruciano ora, ettari bruciati fuori dalle zone di debbio dall'inizio */
   fuoco: { accese: number; fuoriZonaHa: number } | null;
   ultimo: null | { copertura: number; freddo: boolean; nati: number; morti: number; mortiFame: number; mortiFreddo: number;
@@ -57,4 +75,10 @@ export type FromWorker =
   | { t: "hash"; hash: string; tick: number }
   | { t: "error"; msg: string }
   | { t: "agents"; data: Float32Array; count: number }
-  | { t: "crowdInfo"; count: number; buildMs: number; tris: number; tiles: number; stepMs: number; loading?: boolean };
+  | { t: "crowdInfo"; count: number; buildMs: number; tris: number; tiles: number; stepMs: number; loading?: boolean }
+  /** abitanti per il disegno (thread personaggi: AbitantiRenderer.imposta), 5 volte al secondo.
+   *  xz = coppie x, z in metri di scena; stato 0 fermo, 1 cammina, 2 lavora, 3 corre, 4 cammina portando un carico (legna); tipo 0 uomo, 1 donna, 2 anziano, 3 bambino;
+   *  dir = angolo di marcia (NaN = fermo) */
+  | { t: "abitanti"; n: number; id: Uint32Array; xz: Float32Array; y: Float32Array; stato: Uint8Array; tipo: Uint8Array; dir: Float32Array; stepMs: number }
+  | { t: "info"; msg: string }
+  | { t: "abitanteInfo"; info: AbitanteInfo | null };
