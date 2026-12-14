@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>Prova alberi e canneti dell'età regia</title>
+<meta name="claude:search" content="Scena 3D di prova con gli alberi e le piante d'acqua di un gioco di strategia sulla Roma dell'età regia: quercia, leccio, olmo, pioppo bianco, salice, ontano nero, fico, corniolo in cinque fasi di crescita (piantina, giovane, adulto, vecchio, ceppo), più canna palustre, tifa e giunco lungo un corso d'acqua. Si cambia stagione, si accendono vento e ombre e si misurano fps e triangoli di un bosco intero." />
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #2b2f2a; font-family: system-ui, sans-serif; color: #f2ead8; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  #hud { position: fixed; left: 8px; top: 8px; background: rgba(30,26,20,.72); padding: 6px 10px; border-radius: 8px; font-size: 13px; line-height: 1.5; max-width: 70vw; }
+  #bar { position: fixed; left: 8px; bottom: 8px; display: flex; gap: 6px; flex-wrap: wrap; max-width: 96vw; }
+  button { background: rgba(40,34,26,.85); color: #f2ead8; border: 1px solid #8a7556; border-radius: 8px; padding: 0 12px; min-height: 44px; font-size: 14px; }
+  button.on { background: #8a5a2b; }
+  button:focus-visible { outline: 2px solid #fff; }
+  #nomi { position: fixed; inset: 0; pointer-events: none; }
+  #nomi span { position: absolute; transform: translate(-50%, -100%); background: rgba(30,26,20,.75); padding: 2px 8px; border-radius: 6px; font-size: 12px; white-space: nowrap; }
+  #wait { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 16px; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="nomi"></div>
+<div id="wait">Carico gli alberi…</div>
+<div id="hud"><b>Alberi e canneti dell'età regia</b><br /><span id="info">–</span><br /><span id="fps">–</span></div>
+<div id="bar">
+  <button id="bVista">Vista: crescita</button>
+  <button id="bStag">Estate</button>
+  <button id="bVento" class="on">Vento</button>
+  <button id="bOmbre" class="on">Ombre</button>
+  <button id="bNomi" class="on">Nomi</button>
+</div>
+<script type="module" src="./main.ts"></script>
+</body>
+</html>

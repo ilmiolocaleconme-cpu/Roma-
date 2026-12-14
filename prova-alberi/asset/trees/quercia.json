@@ -1,0 +1,85 @@
+{
+ "id": "quercia",
+ "nome": "Quercia (roverella, cerro)",
+ "tipo": "albero",
+ "sempreverde": false,
+ "legname": "duro",
+ "eta_fasi_anni": {
+  "piantina": 2,
+  "giovane": 15,
+  "adulto": 60,
+  "vecchio": 200
+ },
+ "fasi": [
+  {
+   "fase": "piantina",
+   "altezza_m": 0.8,
+   "triangoli_lod": [
+    96,
+    40,
+    36
+   ],
+   "carte_foglie": 5
+  },
+  {
+   "fase": "giovane",
+   "altezza_m": 5.6,
+   "triangoli_lod": [
+    1224,
+    378,
+    73
+   ],
+   "carte_foglie": 81
+  },
+  {
+   "fase": "adulto",
+   "altezza_m": 16.0,
+   "triangoli_lod": [
+    3368,
+    995,
+    152
+   ],
+   "carte_foglie": 292
+  },
+  {
+   "fase": "vecchio",
+   "altezza_m": 17.92,
+   "triangoli_lod": [
+    4320,
+    1309,
+    181
+   ],
+   "carte_foglie": 430
+  },
+  {
+   "fase": "ceppo",
+   "altezza_m": 0.5,
+   "triangoli_lod": [
+    84,
+    24,
+    24
+   ],
+   "carte_foglie": 0
+  }
+ ],
+ "qa": [
+  {
+   "controllo": "scala",
+   "esito": "PASS",
+   "motivo": "altezza adulta 16.0 m; atteso [10, 25] (PROBABILE)"
+  },
+  {
+   "controllo": "budget_telefono",
+   "esito": "PASS",
+   "motivo": "LOD0 più pesante 4320 triangoli, massimo 6000 (albero vicino)"
+  },
+  {
+   "controllo": "budget_lontano",
+   "esito": "PASS",
+   "motivo": "LOD2 più pesante 181 triangoli (boschi interi: obiettivo 400)"
+  }
+ ],
+ "stato": "IN_REVISIONE",
+ "versione": "0.1.0",
+ "approvazione": null
+}

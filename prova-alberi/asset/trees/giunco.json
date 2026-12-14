@@ -1,0 +1,36 @@
+{
+ "id": "giunco",
+ "nome": "Giunco",
+ "tipo": "canneto",
+ "fasi": [
+  {
+   "fase": "cespo",
+   "altezza_m": 1.1,
+   "triangoli_lod": [
+    880,
+    240,
+    8
+   ]
+  }
+ ],
+ "qa": [
+  {
+   "controllo": "scala",
+   "esito": "PASS",
+   "motivo": "altezza adulta 1.1 m; atteso [0.3, 1.5] (PROBABILE)"
+  },
+  {
+   "controllo": "budget_telefono",
+   "esito": "PASS",
+   "motivo": "LOD0 più pesante 880 triangoli, massimo 6000 (albero vicino)"
+  },
+  {
+   "controllo": "budget_lontano",
+   "esito": "PASS",
+   "motivo": "LOD2 più pesante 8 triangoli (boschi interi: obiettivo 400)"
+  }
+ ],
+ "stato": "IN_REVISIONE",
+ "versione": "0.1.0",
+ "approvazione": null
+}

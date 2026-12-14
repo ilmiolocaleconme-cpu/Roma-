@@ -23,10 +23,10 @@ function fabbisogni(e: Economia) {
 }
 
 /** quante persone servono per seminare e per mietere `ha` ettari dentro le finestre */
-function personePerCampo(e: Economia, a: Alimento, ha: number): number {
+function personePerCampo(e: Economia, a: Alimento, ha: number, cammino = 1): number {
   const L = e.dati.lavoro, C = L.colture[a];
   const fin = (w: [number, number]) => giorniInFinestra(w[0], 365, w);
-  const g = L.giorniLavoroPerAdulto * L.efficienzaBase;
+  const g = L.giorniLavoroPerAdulto * L.efficienzaBase * Math.max(0.05, cammino);
   // la fase più stretta decide (aratura e semina si sommano: si ara anche in finestra di semina)
   const fasi = [
     (ha * (C.lavoroAraturaHa + C.lavoroSeminaHa)) / (fin(C.aratura) * g),
@@ -37,7 +37,9 @@ function personePerCampo(e: Economia, a: Alimento, ha: number): number {
 }
 
 /** decide prima di ogni passo, come farebbe un giocatore con quella strategia */
-export function gioca(e: Economia, s: Strategia): void {
+export function gioca(e: Economia, s: Strategia, distanzaM = 0): void {
+  // posti nuovi a `distanzaM` dal villaggio (la zona è finta: al simulatore serve solo la distanza)
+  const luogo = distanzaM > 0 ? { zona: [[0, 0], [1, 0], [0, 1]] as [number, number][], distanzaM } : undefined;
   if (s === "inerte") return;
   const margineCibo = s === "avida" ? 2.5 : 1.4, margineLegna = s === "prudente" ? 1.3 : s === "avida" ? 1.0 : 0;
   const F = fabbisogni(e), L = e.dati.lavoro;
@@ -49,16 +51,15 @@ export function gioca(e: Economia, s: Strategia): void {
     const campi = e.posti.filter((p) => p.tipo === "campo" && p.coltura === a);
     const { giorno, giorni } = e.giorniPasso();
     if (giorniInFinestra(giorno, giorni, [C.aratura[0], C.aratura[0] + 20]) > 0 && campi.every((p) => p.seminatoHa === 0 && p.aratoHa === 0)) {
-      if (campi.length === 0) e.creaPosto("campo", voluti, 0, a, 1);
+      if (campi.length === 0) e.creaPosto("campo", voluti, 0, a, 1, luogo);
       else { e.setEttari(campi[0].id, voluti); for (const p of campi.slice(1)) e.chiudiPosto(p.id); }
     }
     for (const p of e.posti) if (p.tipo === "campo" && p.coltura === a)
-      e.setLavoratori(p.id, s === "campi" ? adulti : personePerCampo(e, a, p.ettari));
+      e.setLavoratori(p.id, s === "campi" ? adulti : personePerCampo(e, a, p.ettari, e.fattoreCammino(p)));
   }
-  const bosco = e.posti.find((p) => p.tipo === "bosco");
-  const boscaioli = Math.ceil((F.legna * margineLegna) / (L.bosco.legnaKgPerGiornoLavoro * L.giorniLavoroPerAdulto * 0.8 * 365));
-  if (bosco) e.setLavoratori(bosco.id, boscaioli);
-  else if (boscaioli > 0) e.creaPosto("bosco", 0, boscaioli);
+  let bosco = e.posti.find((p) => p.tipo === "bosco");
+  if (!bosco && margineLegna > 0) bosco = e.creaPosto("bosco", 0, 0, undefined, 0, luogo);
+  if (bosco) e.setLavoratori(bosco.id, Math.ceil((F.legna * margineLegna) / (e.legnaPerGiorno(bosco) * L.giorniLavoroPerAdulto * 0.8 * 365)));
 }
 
 export interface Anno {
@@ -68,13 +69,13 @@ export interface Anno {
 }
 export interface Partita { strategia: Strategia; seme: number; anni: Anno[]; estinta: boolean }
 
-export function partita(dati: EconomiaDati, s: Strategia, seme: number, anni: number): Partita {
+export function partita(dati: EconomiaDati, s: Strategia, seme: number, anni: number, distanzaM = 0): Partita {
   const e = Economia.nuova(dati, seme), P = dati.passiPerAnno, out: Anno[] = [];
   for (let y = 0; y < anni; y++) {
     let cop = 0, n = 0, mf = 0, mfr = 0, nati = 0, morti = 0, occ = 0, ad = 0, man = 0, perso = 0, racc = 0, leg = 0;
     for (let k = 0; k < P; k++) {
       if (e.famiglie.length === 0) break;
-      gioca(e, s);
+      gioca(e, s, distanzaM);
       const r = e.step();
       cop += r.copertura; n++; mf += r.mortiFame; mfr += r.mortiFreddo; nati += r.nati; morti += r.morti;
       occ += r.lavoro.occupati; ad += r.lavoro.adulti; man += r.lavoro.mancanti; perso += r.lavoro.persoHa; racc += r.lavoro.raccoltoKg; leg += r.lavoro.legnaKg;
