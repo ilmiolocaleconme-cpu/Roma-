@@ -15,10 +15,15 @@ export class Scena {
   private sunDir = new THREE.Vector3();
   private _ombre = true;
 
-  constructor(renderer: THREE.WebGLRenderer, private scene: THREE.Scene, private camera: THREE.PerspectiveCamera) {
+  private ombraChiave = "";
+  private ombraTempo = 0;
+
+  constructor(private renderer: THREE.WebGLRenderer, private scene: THREE.Scene, private camera: THREE.PerspectiveCamera) {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 0.75;
     renderer.shadowMap.enabled = true;
+    // telefono: mappa delle ombre in cache, si ridisegna solo se la vista si sposta o ogni mezzo secondo (cose che si muovono)
+    renderer.shadowMap.autoUpdate = !telefono;
     renderer.shadowMap.type = telefono ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap; // morbide costano troppo sul telefono
 
     this.sky = new Sky();
@@ -86,5 +91,12 @@ export class Scena {
     const tx = Math.round(target.x / texel) * texel, tz = Math.round(target.z / texel) * texel;
     this.sun.target.position.set(tx, target.y, tz);
     this.sun.position.set(tx, target.y, tz).addScaledVector(this.sunDir, half + 700);
+    if (!this.renderer.shadowMap.autoUpdate) {
+      const chiave = `${tx.toFixed(1)},${tz.toFixed(1)},${half},${this.sunDir.x.toFixed(3)},${this.sunDir.y.toFixed(3)}`;
+      const ora = performance.now();
+      if (chiave !== this.ombraChiave || ora - this.ombraTempo > 500) {
+        this.ombraChiave = chiave; this.ombraTempo = ora; this.renderer.shadowMap.needsUpdate = true;
+      }
+    }
   }
 }
