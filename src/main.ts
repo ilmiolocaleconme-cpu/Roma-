@@ -12,7 +12,10 @@ import { TerrainRenderer } from "./render/terrain";
 import { WorksRenderer } from "./render/works";
 import { creaPannelloPersone } from "./ui/persone";
 import { creaBarra } from "./ui/barra";
-import type { FromWorker, FullState, ToWorker } from "./sim/protocol";
+import type { EconomiaInfo, FromWorker, FullState, ToWorker } from "./sim/protocol";
+import { distanzaCelle, ettariCelle, MAX_LATO_AREA, MIN_CELLE_ZONA } from "./core/area";
+import { controllaPoligono, Poligono, semplifica } from "./core/poligono";
+import { ETA_REGIA } from "./core/era";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const toastEl = $("toast");
@@ -71,6 +74,11 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
         + (m.acquaPersaM3 > 0 ? ` · ⚠ persi ${m.acquaPersaM3} m³ (celle piene oltre 65 m)` : "");
       $("foro").textContent = `Palude del Foro: ${num(m.foro.ora)} ha allagati (all'inizio ${num(m.foro.inizio)})`;
       persone.aggiorna(m.economia);
+      if (m.economia?.fuoco && m.economia.fuoco.fuoriZonaHa > fuocoVisto) {
+        fuocoVisto = m.economia.fuoco.fuoriZonaHa;
+        toast(`🔥 Il fuoco del debbio è uscito dalla zona: ${fuocoVisto.toLocaleString("it-IT", { maximumFractionDigits: 2 })} ha di bosco bruciati. D'estate e col vento il debbio è rischioso`, 7000);
+      }
+      disegnaPosti(m.economia);
       $("tevere").textContent = `${(m.tevereCm / 100).toFixed(2).replace(".", ",")} m${m.speed > 1 ? ` · tempo ×${m.speed}` : ""}`;
       break;
     }
@@ -229,7 +237,7 @@ function frame(now: number) {
 void lastFrame;
 
 // ---------- input: mouse e dita ----------
-type Mode = "guarda" | "scava" | "alza" | "fossato" | "opere" | "botola" | "soldati";
+type Mode = "guarda" | "scava" | "alza" | "fossato" | "opere" | "botola" | "soldati" | "lavoro";
 let mode: Mode = "guarda";
 const pts = new Map<number, { x: number; y: number }>();
 let gesture: { kind: "none" | "pan" | "tool" | "pinch" | "rotate" | "mouserot"; cx: number; cy: number; d: number; lastTool: number } =
@@ -586,10 +594,109 @@ function ditchPoint(px: number, py: number, first: boolean) {
   drawDitch();
 }
 
+// ---------- campi e taglio del bosco: zona disegnata a mano (DECISO utente), poi conferma ----------
+let fuocoVisto = 0;
+let lavTipo: "farro" | "fave" | "bosco" | "disbosca" | "debbio" = "farro";
+/** punti del dito (celle) mentre si disegna; zona chiusa e semplificata dopo */
+let lavTratto: [number, number][] = [];
+let lavZona: Poligono | null = null;
+let lavLine: THREE.Line | null = null;
+let lavN = 10;
+const ettari = (h: number) => h.toLocaleString("it-IT", { maximumFractionDigits: 2 });
+const LAV_NOME = { farro: "Campo di farro", fave: "Campo di fave", bosco: "Taglio del bosco", disbosca: "Disboscamento", debbio: "Debbio" };
+const LAV_COLORE = { farro: 0xf2d35b, fave: 0x9fd86b, bosco: 0xc58a4a, disbosca: 0xe0603a, debbio: 0xff3d1f };
+/** linea appoggiata sul terreno lungo i vertici (celle), un punto ogni ~4 m; chiusa = torna al primo */
+function lineaSulTerreno(p: [number, number][], colore: number, chiusa: boolean, alto = 1.2): THREE.Line {
+  const t = terrain!, v: number[] = [];
+  const n = p.length, lati = chiusa ? n : n - 1;
+  for (let k = 0; k < lati; k++) {
+    const [ax, ay] = p[k], [bx, by] = p[(k + 1) % n];
+    const m = Math.max(1, Math.round(Math.hypot(bx - ax, by - ay) / 2));
+    for (let j = 0; j < m; j++) { const [x, z] = t.toScene(ax + ((bx - ax) * j) / m, ay + ((by - ay) * j) / m); v.push(x, t.heightAt(x, z) + alto, z); }
+  }
+  if (!chiusa && n) { const [x, z] = t.toScene(p[n - 1][0], p[n - 1][1]); v.push(x, t.heightAt(x, z) + alto, z); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(v, 3));
+  const mat = new THREE.LineBasicMaterial({ color: colore, depthTest: false, transparent: true, opacity: 0.95 });
+  const l = chiusa ? new THREE.LineLoop(g, mat) : new THREE.Line(g, mat);
+  l.renderOrder = 3;
+  return l;
+}
+function drawLav() {
+  if (lavLine) { scene.remove(lavLine); lavLine.geometry.dispose(); (lavLine.material as THREE.Material).dispose(); lavLine = null; }
+  if (!terrain) return;
+  if (lavZona) lavLine = lineaSulTerreno(lavZona, 0xffffff, true, 1.5);
+  else if (lavTratto.length >= 2) lavLine = lineaSulTerreno(lavTratto, 0xffffff, false, 1.5);
+  if (lavLine) scene.add(lavLine);
+}
+function clearLav() { lavTratto = []; lavZona = null; drawLav(); $("lavbar").hidden = true; }
+/** fine del tratto: si chiude da solo sul primo punto, si semplifica (al massimo 32 vertici) e si controlla come farà il nucleo */
+function chiudiTratto() {
+  if (!terrain) return;
+  const st = terrain.state;
+  const z = semplifica(lavTratto);
+  const r = controllaPoligono(z, st.size, { minCelle: MIN_CELLE_ZONA, maxLato: MAX_LATO_AREA });
+  if (!r.ok) {
+    clearLav();
+    toast(lavTratto.length < 3 ? "Disegna col dito il contorno della zona: si chiude da solo quando alzi il dito" : `Zona non valida: ${r.motivo}. Ridisegnala`, 5000);
+    return;
+  }
+  lavZona = r.p; lavTratto = [];
+  drawLav();
+  const tipo = lavTipo === "bosco" || lavTipo === "disbosca" || lavTipo === "debbio" ? "bosco" : "campo";
+  // stima con le stesse regole del nucleo (senza contare i fossati scavati: lo fa il nucleo)
+  const ha = ettariCelle(tipo, r.celle, st.cellCm, st.opera, st.veg, st.water);
+  const T = ETA_REGIA.economia?.lavoro.trasporto;
+  const d = distanzaCelle(r.celle, st.size, st.cellCm, T);
+  const lordo = (r.celle.length * (st.cellCm / 100) ** 2) / 10000;
+  let costo = "";
+  if (T) {
+    const viaggio = (2 * d) / (T.velocitaMh * T.oreLavoro); // parte della giornata
+    if (lavTipo === "debbio") costo = " · la legna brucia sul posto";
+    else if (tipo === "bosco") {
+      const k = ETA_REGIA.economia!.lavoro.bosco.legnaKgPerGiornoLavoro, kg = 1 / (1 / k + viaggio / T.caricoLegnaKg);
+      costo = ` · ${Math.round(kg)} kg di legna al giorno a persona (vicino ${k})`;
+    } else costo = ` · ${Math.round(Math.min(1, viaggio) * 100)}% della giornata in cammino`;
+  }
+  $("lavinfo").textContent = `${LAV_NOME[lavTipo]}: ${ettari(ha)} ha utili su ${ettari(lordo)} · ${Math.round(d).toLocaleString("it-IT")} m dal villaggio${costo}`;
+  $("lavn").textContent = `${lavN} persone`;
+  $("lavok").toggleAttribute("disabled", ha <= 0);
+  $("lavbar").hidden = false;
+  if (ha <= 0) toast(tipo === "bosco" ? "Nessun bosco nella zona" : "Nessuna terra libera e asciutta nella zona: bosco, macchia e canneto non si coltivano (il disboscamento non c'è ancora)", 6000);
+}
+$("lavmeno").addEventListener("click", () => { lavN = Math.max(0, lavN - 5); $("lavn").textContent = `${lavN} persone`; });
+$("lavpiu").addEventListener("click", () => { lavN = Math.min(5000, lavN + 5); $("lavn").textContent = `${lavN} persone`; });
+$("lavno").addEventListener("click", () => clearLav());
+$("lavok").addEventListener("click", () => {
+  const zona = lavZona;
+  if (!zona) return;
+  send({ t: "lavoro", op: lavTipo === "bosco" || lavTipo === "disbosca" || lavTipo === "debbio" ? { op: "crea", tipo: "bosco", lavoratori: lavN, zona, disbosca: lavTipo !== "bosco", debbio: lavTipo === "debbio" } : { op: "crea", tipo: "campo", coltura: lavTipo, lavoratori: lavN, zona } });
+  toast(`${LAV_NOME[lavTipo]} creato: lo trovi in Persone`, 3000);
+  clearLav();
+});
+/** contorni dei posti di lavoro sulla mappa, ridisegnati solo se cambiano */
+const postiGroup = new THREE.Group();
+scene.add(postiGroup);
+let postiFirma = "";
+function disegnaPosti(e: EconomiaInfo | null) {
+  if (!terrain) return;
+  const conArea = (e?.posti ?? []).filter((p) => p.zona);
+  const f = JSON.stringify(conArea.map((p) => [p.id, p.tipo, p.coltura, p.disbosca, p.zona]));
+  if (f === postiFirma) return;
+  postiFirma = f;
+  for (const c of [...postiGroup.children]) { const l = c as THREE.Line; l.geometry.dispose(); (l.material as THREE.Material).dispose(); postiGroup.remove(l); }
+  for (const p of conArea) postiGroup.add(lineaSulTerreno(p.zona!, p.tipo === "bosco" ? (p.disbosca ? (p.debbio ? LAV_COLORE.debbio : LAV_COLORE.disbosca) : LAV_COLORE.bosco) : LAV_COLORE[(p.coltura as "farro" | "fave") ?? "farro"], true));
+}
+
 function useTool(px: number, py: number) {
   if (!terrain || mode === "guarda") return;
   if (mode === "fossato" || mode === "opere") { ditchPoint(px, py, false); return; }
   if (mode === "botola") { hatchPlace(px, py); return; }
+  if (mode === "lavoro") {
+    const g = groundAt(px, py), l = lavTratto[lavTratto.length - 1];
+    if (g && l && Math.hypot(g[0] - l[0], g[1] - l[1]) >= 1.5 && lavTratto.length < 2000) { lavTratto.push(g); drawLav(); }
+    return;
+  }
   if (mode === "soldati") {
     const ndc = new THREE.Vector2((px / window.innerWidth) * 2 - 1, -(py / window.innerHeight) * 2 + 1);
     raycaster.setFromCamera(ndc, camera);
@@ -619,6 +726,7 @@ canvas.addEventListener("pointerdown", (e) => {
   if (gesture.kind === "tool") {
     if (mode === "fossato" || mode === "opere") { tapStart = { x: e.clientX, y: e.clientY }; ditchPoint(e.clientX, e.clientY, true); }
     else if (mode === "botola") { tapStart = { x: e.clientX, y: e.clientY }; hatchPlace(e.clientX, e.clientY); }
+    else if (mode === "lavoro") { const g = groundAt(e.clientX, e.clientY); lavTratto = g ? [g] : []; lavZona = null; $("lavbar").hidden = true; drawLav(); }
     else useTool(e.clientX, e.clientY);
   }
 });
@@ -663,6 +771,7 @@ const up = (e: PointerEvent) => {
     if (moved < 10 && g && terrain && botolaVicina(g[0], g[1])) { clearHatch(); send({ t: "paratoia", x: g[0], y: g[1] }); toast("Apro o chiudo la botola"); }
     else if (hatch) $("hatchbar").hidden = false;
   }
+  if (wasTool && mode === "lavoro") chiudiTratto();
   if (wasTool && mode === "opere") {
     if (ditch.length >= 2) showWorkBar(true);
     else {
@@ -691,7 +800,7 @@ holdButton("tiltu", [0, 0.015]); holdButton("tiltd", [0, -0.015]);
 function setMode(m: Mode) {
     mode = m;
     for (const o of document.querySelectorAll<HTMLButtonElement>("#modes button")) o.setAttribute("aria-pressed", String(o.dataset.mode === m));
-    clearDitch(); clearHatch();
+    clearDitch(); clearHatch(); clearLav();
     if (works) works.segnali = mode === "botola";
     if (mode === "botola") toast("Tocca vicino a un argine, una diga, un muro o una palizzata: la botola si aggancia e si gira da sola. Trascinala per spostarla, poi Costruisci. Toccane una costruita per aprirla o chiuderla", 7000);
     if ((mode as Mode) === "botola" && terrain && terrain.contour.value < 0.5) { terrain.contour.value = 1; $("contour").setAttribute("aria-pressed", "true"); }
@@ -702,12 +811,20 @@ function setMode(m: Mode) {
       if (!crowdActive && crowdIdx === 0) setCrowd(1);
       toast("Tocca il terreno: i soldati ci vanno scansandosi. Due dita muovono la telecamera", 4000);
     }
+    else if (mode === "lavoro") toast(lavTipo === "debbio"
+      ? "Disegna col dito il contorno della zona: gli alberi si abbattono e si bruciano sul posto. Molto più veloce, ma niente legna, e il fuoco può uscire dalla zona: d'inverno è quasi sicuro, d'estate col vento no"
+      : lavTipo === "disbosca"
+      ? "Disegna col dito il contorno della zona da disboscare: si taglia tutto, si cavano i ceppi, e a lavoro finito la terra è libera per un campo"
+      : lavTipo === "bosco"
+      ? "Disegna col dito il contorno della zona sul bosco (verde scuro): si chiude da solo. Lì si taglia la legna e si porta al villaggio; più è lontano, più tempo va in viaggi"
+      : "Disegna col dito il contorno del campo: si chiude da solo. Conta solo la terra libera e asciutta (prato), non bosco, macchia, canneto, acqua o opere. Più è lontano, più ore vanno in cammino", 7000);
     else if (mode === "scava" || mode === "alza") toast("Tocca o trascina con un dito per modificare; due dita muovono la telecamera");
 }
 for (const b of document.querySelectorAll<HTMLButtonElement>("#modes button")) b.addEventListener("click", () => setMode(b.dataset.mode as Mode));
 // pulsanti laterali: Costruisci → Acqua / Terra / Strade (DECISO utente 2026-12-13)
-creaBarra((a) => {
+const barra = creaBarra((a) => {
   if (a.mode === "opere") { const k = WORK_T.findIndex((t) => t.tipo === a.tipo); if (k >= 0) workT = k; }
+  if (a.mode === "lavoro") lavTipo = a.tipo;
   setMode(a.mode);
 }, () => $("personeBtn").click());
 let paused = false;
@@ -851,4 +968,8 @@ function dataDelGiorno(g: number): string {
   while (m < 11 && d > L[m]) { d -= L[m]; m++; }
   return `${d} ${M[m]}`;
 }
-const persone = creaPannelloPersone(send);
+const persone = creaPannelloPersone(send, (tipo) => {
+  // dal pannello: chiude il pannello e attiva il disegno del rettangolo sulla mappa
+  $("persone").hidden = true;
+  lavTipo = tipo; barra.attivo({ mode: "lavoro", tipo }); setMode("lavoro");
+});

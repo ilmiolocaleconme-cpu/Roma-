@@ -187,3 +187,27 @@ Versione 12 (stesso giorno): su indicazione del proprietario la botola sta sull'
 - Pannello Persone mostra arati/seminati/sarchiati/mietuti/trebbiati, perdite in magazzino, avvisi covoni marciti e granaio pieno.
 - Simulatore (docs/bilancio_1.md per il primo giro; dati: /mnt/project-files/economia/bilancio_2.json): prudente 228 → ~292 in 100 anni, 23% adulti al lavoro; avida 36% al lavoro con posti scoperti 99 anni su 100 (le braccia ora contano); fave spesso a zero.
 - Suite 48/48.
+
+## Versione 25 (2026-12-13) — campi e taglio del bosco sulla mappa, con trasporto
+- DECISO utente: il giocatore sceglie l'area trascinando un rettangolo su terra libera, come per i campi. Costruisci → Lavoro → Campo di farro / Campo di fave / Taglio del bosco; anche dal pannello Persone.
+- `src/core/area.ts` (funzioni pure usate da nucleo e anteprima): campo = celle asciutte (acqua < 20 mm), senza opere, senza bosco/macchia/canneto, non scavate oltre 30 cm; bosco = bosco o macchia. Aree che si toccano rifiutate, lato massimo 1,5 km.
+- Gli ettari seguono il terreno: ricalcolati prima di ogni passo di economia (un fossato dentro un campo lo riduce).
+- Trasporto [Ipotesi] in `lavoro.trasporto`: 4 km/h, giornata 8 h, percorso 1,3 × linea d'aria, 30 kg di legna a viaggio, villaggio a 370 m est del centro. Campi: il cammino toglie ore. Legna: kg/giornata = 1/(1/150 + viaggio/30).
+- Salvataggio: area e distanza nei posti; l'impronta cambia solo per i posti con area (salvataggi vecchi validi). 54/54 test.
+- Trovato: sulla mappa ci sono solo ~131 ha di terra libera adatta ai campi (23 ha entro 1 km di cammino); il Palatino stesso è bosco nel livello vegetazione. Senza disboscamento la terra coltivabile è il vincolo vero. La distanza pesa poco (prudente: 23% → 25% adulti al lavoro con posti a 3 km).
+- Limiti: campi iniziali senza posto sulla mappa; bosco infinito finché non arriva src/core/bosco.ts (thread grafica).
+
+## Versione 26 (2026-12-13) — zone disegnate a mano (DECISO utente)
+- Tutte le aree tracciate (campi, taglio, rimboschimento, case) sono zone a mano libera, non rettangoli. Forma unica di progetto in `src/core/poligono.ts`: vertici [x, y] interi in celle da 2 m, 3..32; semplifica (Douglas-Peucker), siIncrocia, poligonoInCelle (centri dentro, mezzo aperto), celleSiToccano, controllaPoligono, inMetri (per bosco.ts). Concordata con i thread edifici e alberi.
+- Posto.zona sostituisce l'area rettangolare della v25; nel salvataggio va solo il poligono, le celle si ricalcolano. Il dito traccia il contorno, si chiude da solo alzandolo; forme a otto e sotto 100 m² rifiutate. 59/59 test.
+
+## Versione 27 (2026-12-14) — bosco vero e disboscamento
+- `world.bosco` (src/core/bosco.ts del thread grafica) creato dal livello vegetazione; mese spezzato su 40 tick (~0,8 ms/tick sul server); salvataggio versione 6 con il bosco intero (~720 KB: cambia ogni mese in quasi ogni cella, il delta non serve).
+- Taglio: consuma gli alberi della zona (vecchi e adulti, restano i ceppi che ricacciano); avviso se la legna finisce.
+- DECISO utente: disboscamento a scelta per zona: "porta la legna" (taglio + trasporto + 2 giornate per ceppo) o "debbio" (1000 kg abbattuti/giorno, ceppi a 1/4, niente legna). [Ipotesi] 1 ha con 10 persone: ~1,4 anni contro ~4 mesi. A fine lavoro il posto si chiude e le celle tornano prato: ci si fa un campo. Cenere che concima: non ancora (manca la fertilità).
+- Messaggio worker {t:"bosco"} per il disegno degli alberi (thread grafica).
+
+## Versione 28 (2026-12-14) — fuoco che si propaga (senza disegno, DECISO utente: prima il nucleo)
+- `src/core/fuoco.ts`: celle da 10 m, passo ogni 37 tick, combustibile dagli alberi/erba/macchia/canneto, secchezza per mese e vento del giorno (dati [Ipotesi] in data/fuoco/eta_regia.json). Le celle bruciate perdono alberi e piantine, restano i ceppi.
+- Il debbio accende davvero il fuoco: d'inverno resta nella zona, ad agosto si allarga (mediana 4×, punte 10× la zona accesa). Tagliafuoco (strisce senza combustibile) lo fermano. Avvisi nel pannello e un avviso a schermo quando esce dalla zona.
+- 79/79 test.
