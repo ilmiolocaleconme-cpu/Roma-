@@ -4,7 +4,8 @@ import * as THREE from "three";
 import { AgentsRenderer } from "./render/agents";
 import { OrbitCam } from "./render/camera";
 import { Erba } from "./render/erba";
-import { Scena } from "./render/scena";
+import { AlberiRenderer, type StatoBosco } from "./render/alberi";
+import { Scena, telefono } from "./render/scena";
 import { TerrainRenderer } from "./render/terrain";
 import { WorksRenderer } from "./render/works";
 import { creaPannelloPersone } from "./ui/persone";
@@ -27,11 +28,12 @@ const canvas = $<HTMLCanvasElement>("scene");
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
 const dpr = window.devicePixelRatio || 1;
 const RES = [1, 1.5, 2].filter((r) => r <= Math.max(1, dpr));
-let resIdx = Math.min(1, RES.length - 1);
+let resIdx = telefono ? 0 : Math.min(1, RES.length - 1); // telefono: 1× (1,5× costa 2,25 volte i pixel)
 renderer.setPixelRatio(RES[resIdx]);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(50, 1, 2, 6000);
 const scena = new Scena(renderer, scene, camera); // cielo, luce, ombre, nebbia (src/render/scena.ts)
+let alberi: AlberiRenderer | null = null; // alberi e canneti del bosco (src/render/alberi.ts), stato dal nucleo
 let erba: Erba | null = null; // erba e canne lette dallo strato vegetazione (src/render/erba.ts)
 
 function resize() {
@@ -59,11 +61,13 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     case "ready": start(m); break;
     case "loaded": terrain?.setState(m); works?.setState(m); toast("Salvataggio caricato"); break;
     case "patch": terrain?.patch(m.x0, m.y0, m.w, m.h, m.height, m.water, m.veg, m.opera); works?.patch(m.x0, m.y0, m.w, m.h); break;
+    case "bosco": boscoStato = m.stato; alberi?.imposta(m.stato); break;
     case "water": terrain?.waterPatch(m.x0, m.y0, m.w, m.h, m.water); break;
     case "status": {
       coreMem = m.memBytes;
       const anno = m.anno < 0 ? `${-m.anno} a.C.` : `${m.anno} d.C.`;
       $("date").textContent = `${dataDelGiorno(m.giorno)} ${anno}${m.paused ? " ⏸" : ""}`;
+      alberi?.giorno(m.giorno); // stagione delle foglie
       $("core").textContent = `${mb(coreMem)} · ${m.stepMs.toFixed(2)} ms/tick`;
       $("acqua").textContent = `${m.acquaMs.toFixed(1)} ms/tick (max ${m.acquaMax.toFixed(0)}) · ${m.zone} zone · ${m.tratti} tratti`
         + (m.acquaPersaM3 > 0 ? ` · ⚠ persi ${m.acquaPersaM3} m³ (celle piene oltre 65 m)` : "");
@@ -122,12 +126,19 @@ async function loadBase() {
 }
 loadBase().catch((err) => { $("loading").textContent = `Impossibile caricare il terreno: ${err.message}`; });
 
+let boscoStato: StatoBosco | null = null; // ultimo stato del bosco mandato dal nucleo (può arrivare prima della scena)
+
 function start(s: FullState) {
   gridSize = s.size;
   terrain = new TerrainRenderer(s);
   scene.add(terrain.group);
   erba = new Erba(terrain);
   scene.add(erba.mesh);
+  alberi = new AlberiRenderer(terrain);
+  scene.add(alberi.group);
+  if (boscoStato) alberi.imposta(boscoStato);
+  alberi.carica(new URL("./alberi/alberi.json", document.baseURI).href)
+    .catch((err) => toast(`Alberi non caricati: ${err.message}`, 6000));
   works = new WorksRenderer(s, (x, y) => terrain!.toScene(x, y), terrain.cellMeters);
   scene.add(works.group);
   const half = (s.size * s.cellCm) / 200;
@@ -137,7 +148,7 @@ function start(s: FullState) {
   orbit.dist = 1100;
   $("loading").style.display = "none";
   // solo per i controlli automatici: pagina aperta con #debug
-  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, get works() { return works; } };
+  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, get works() { return works; }, alberi };
   requestAnimationFrame(frame);
 }
 
@@ -166,17 +177,26 @@ function toggleFigures(on: boolean) {
 
 // ---------- misure ----------
 const frameTimes: number[] = [];
+/** per ogni fotogramma: quanto ha impiegato ogni parte (ms), per sapere chi causa il fotogramma peggiore */
+const frameParts: Record<string, number>[] = [];
 let lastFrame = performance.now(), lastStats = 0;
 function mb(b: number) { return `${(b / 1048576).toFixed(1)} MB`; }
 function updateStats(now: number) {
-  while (frameTimes.length && frameTimes[0] < now - 5000) frameTimes.shift();
+  while (frameTimes.length && frameTimes[0] < now - 5000) { frameTimes.shift(); frameParts.shift(); }
   if (now - lastStats < 500) return;
   lastStats = now;
   const recent = frameTimes.filter((t) => t > now - 1000).length;
   $("fps").textContent = String(recent);
   let worst = 0;
-  for (let i = 1; i < frameTimes.length; i++) worst = Math.max(worst, frameTimes[i] - frameTimes[i - 1]);
-  $("fpsmin").textContent = worst ? `${Math.round(1000 / worst)} fps` : "–";
+  let wi = -1;
+  for (let i = 1; i < frameTimes.length; i++) if (frameTimes[i] - frameTimes[i - 1] > worst) { worst = frameTimes[i] - frameTimes[i - 1]; wi = i - 1; }
+  // la parte più lenta del fotogramma peggiore; se il codice è stato veloce il tempo è andato alla scheda grafica o al sistema
+  let causa = "";
+  if (wi >= 0 && frameParts[wi]) {
+    const [k, v] = Object.entries(frameParts[wi]).sort((a, b) => b[1] - a[1])[0] ?? ["", 0];
+    causa = v >= 8 ? ` · ${k} ${Math.round(v)} ms` : " · grafica/sistema";
+  }
+  $("fpsmin").textContent = worst ? `${Math.round(1000 / worst)} fps${causa}` : "–";
   $("ms").textContent = `${(1000 / Math.max(1, recent)).toFixed(1)} ms · ${RES[resIdx]}×`;
   $("tris").textContent = renderer.info.render.triangles.toLocaleString("it-IT");
   $("calls").textContent = String(renderer.info.render.calls);
@@ -188,17 +208,21 @@ function updateStats(now: number) {
 function frame(now: number) {
   requestAnimationFrame(frame);
   frameTimes.push(now);
+  const parts: Record<string, number> = {}; frameParts.push(parts);
   lastFrame = now;
   if (!orbit || !terrain) return;
   if (heldRot) orbit.rotate(heldRot[0], heldRot[1]);
   orbit.apply();
-  terrain.update(camera.position);
-  terrain.animate(now / 1000);
-  scena.update(orbit.target, orbit.dist);
-  erba?.update(orbit.target, orbit.dist, now / 1000);
-  works?.update();
-  agents?.update(now);
-  renderer.render(scene, camera);
+  let t0 = performance.now();
+  const passo = (nome: string) => { const t = performance.now(); parts[nome] = (parts[nome] ?? 0) + t - t0; t0 = t; };
+  terrain.update(camera.position); passo("terreno");
+  terrain.animate(now / 1000); passo("acqua");
+  scena.update(orbit.target, orbit.dist); passo("luce");
+  erba?.update(orbit.target, orbit.dist, now / 1000); passo("erba");
+  alberi?.update(camera, orbit.target, now / 1000); passo("alberi");
+  works?.update(); passo("opere");
+  agents?.update(now); passo("soldati");
+  renderer.render(scene, camera); passo("disegno");
   updateStats(now);
 }
 void lastFrame;
@@ -834,6 +858,10 @@ $("ditchnext").addEventListener("click", () => {
 });
 // grafica: interruttori per misurare quanto costano sul telefono
 $("ombre").addEventListener("click", () => { scena.ombre = !scena.ombre; $("ombre").setAttribute("aria-pressed", String(scena.ombre)); });
+$("alberiBtn").addEventListener("click", () => {
+  if (!alberi) return;
+  alberi.attivo = !alberi.attivo; $("alberiBtn").setAttribute("aria-pressed", String(alberi.attivo));
+});
 $("erbaBtn").addEventListener("click", () => {
   if (!erba) return;
   erba.attiva = !erba.attiva; $("erbaBtn").setAttribute("aria-pressed", String(erba.attiva));

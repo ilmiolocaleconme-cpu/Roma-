@@ -17,7 +17,7 @@
    "triangoli_lod": [
     96,
     40,
-    36
+    32
    ],
    "carte_foglie": 5
   },
@@ -25,9 +25,9 @@
    "fase": "giovane",
    "altezza_m": 5.6,
    "triangoli_lod": [
-    1224,
-    378,
-    73
+    924,
+    288,
+    140
    ],
    "carte_foglie": 81
   },
@@ -35,9 +35,9 @@
    "fase": "adulto",
    "altezza_m": 16.0,
    "triangoli_lod": [
-    3368,
-    995,
-    152
+    2568,
+    806,
+    160
    ],
    "carte_foglie": 292
   },
@@ -45,9 +45,9 @@
    "fase": "vecchio",
    "altezza_m": 17.92,
    "triangoli_lod": [
-    4320,
-    1309,
-    181
+    3420,
+    1082,
+    160
    ],
    "carte_foglie": 430
   },
@@ -71,12 +71,12 @@
   {
    "controllo": "budget_telefono",
    "esito": "PASS",
-   "motivo": "LOD0 più pesante 4320 triangoli, massimo 6000 (albero vicino)"
+   "motivo": "LOD0 più pesante 3420 triangoli, massimo 6000 (albero vicino)"
   },
   {
    "controllo": "budget_lontano",
-   "esito": "PASS",
-   "motivo": "LOD2 più pesante 181 triangoli (boschi interi: obiettivo 400)"
+   "esito": "WARNING",
+   "motivo": "LOD2 più pesante 160 triangoli (boschi interi: obiettivo 150)"
   }
  ],
  "stato": "IN_REVISIONE",

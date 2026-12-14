@@ -155,9 +155,10 @@ def texture_canne(ident, sp):
             img[pm2] = (0.45, 0.36, 0.32, 1.0)
     return _immagine(f"{ident}_canne", img)
 
-def _immagine(nome, arr):
+def _immagine(nome, arr, dati=False):
     n = arr.shape[0]
     im = bpy.data.images.new(nome, n, n, alpha=True)
+    if dati: im.colorspace_settings.name = 'Non-Color'
     im.pixels[:] = arr.reshape(-1).tolist()
     im.file_format = 'PNG'
     im.pack()
@@ -291,13 +292,14 @@ class Albero:
 
 # ---------- mesh ----------
 
-def mesh_rami(rami, nome, lati_tronco=8):
+def mesh_rami(rami, nome, lati_tronco=8, res_grossi=2):
     """tutti i rami in due curve (tronchi e rami grossi più rotondi), convertite in mesh"""
     oggetti = []
-    for gruppo, res in (([r for r in rami if r[3] <= 1], 2), ([r for r in rami if r[3] >= 2], 0)):
+    for gruppo, res in (([r for r in rami if r[3] <= 1], res_grossi), ([r for r in rami if r[3] >= 2], 0)):
         if not gruppo: continue
         cu = bpy.data.curves.new(nome, 'CURVE'); cu.dimensions = '3D'
         cu.bevel_depth = 1.0; cu.bevel_resolution = res; cu.resolution_u = 2 if res else 1
+        if res_grossi == 0: cu.use_fill_caps = False
         cu.use_fill_caps = True
         for pts, r0, r1, _ in gruppo:
             spl = cu.splines.new('POLY'); spl.points.add(len(pts) - 1)
@@ -361,56 +363,150 @@ def decima(o, bersaglio):
         d = o.modifiers.new("dec", 'DECIMATE'); d.ratio = max(0.02, bersaglio / t); apply_all(o)
     return o
 
-def costruisci_albero(ident, fase):
+def texture_corteccia(ident, sp, n=256):
+    """corteccia ripetibile (si ripete senza giunture) disegnata con funzioni periodiche, più la sua normal map"""
+    rng = np.random.default_rng(zlib.crc32(ident.encode()))
+    Y, X = np.mgrid[0:n, 0:n].astype(np.float32) / n
+    h = np.zeros((n, n), np.float32)
+    for k in range(6):  # solchi verticali ondulati
+        f = int(rng.integers(3, 9)); ph = rng.uniform(0, 2 * np.pi); a = rng.uniform(0.3, 1.0)
+        w = int(rng.integers(1, 4))
+        h += a * np.abs(np.sin(np.pi * f * X + 0.6 * np.sin(2 * np.pi * w * Y + ph)))
+    for k in range(4):  # placche orizzontali
+        f = int(rng.integers(4, 12)); ph = rng.uniform(0, 2 * np.pi)
+        h += 0.25 * np.sin(2 * np.pi * f * Y + ph) * np.sin(2 * np.pi * int(rng.integers(2, 6)) * X)
+    h = (h - h.min()) / (h.max() - h.min() + 1e-6)
+    c1, c2 = np.array(sp["cort"][0]), np.array(sp["cort"][1])
+    col = c1[None, None, :] * (1 - h[..., None]) + c2[None, None, :] * h[..., None]
+    col *= (0.7 + 0.3 * h[..., None])
+    img = np.concatenate([col, np.ones((n, n, 1), np.float32)], -1)
+    gx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * 3; gy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * 3
+    nz = 1 / np.sqrt(gx ** 2 + gy ** 2 + 1)
+    nm = np.stack([(-gx * nz + 1) / 2, (-gy * nz + 1) / 2, (nz + 1) / 2, np.ones_like(nz)], -1)
+    return _immagine(f"{ident}_corteccia", img.astype(np.float32)), _immagine(f"{ident}_corteccia_nrm", nm.astype(np.float32), dati=True)
+
+def materiale_corteccia(ident, sp):
+    col, nrm = texture_corteccia(ident, sp)
+    m = bpy.data.materials.new(ident + "_corteccia"); m.use_nodes = True
+    nt = m.node_tree; b = nt.nodes["Principled BSDF"]
+    b.inputs["Roughness"].default_value = 0.9
+    t = nt.nodes.new("ShaderNodeTexImage"); t.image = col
+    nt.links.new(t.outputs["Color"], b.inputs["Base Color"])
+    tn = nt.nodes.new("ShaderNodeTexImage"); tn.image = nrm
+    nm = nt.nodes.new("ShaderNodeNormalMap"); nm.inputs["Strength"].default_value = 0.8
+    nt.links.new(tn.outputs["Color"], nm.inputs["Color"]); nt.links.new(nm.outputs["Normal"], b.inputs["Normal"])
+    m.use_backface_culling = True  # i rami sono chiusi: niente facce interne da disegnare
+    return m
+
+def materiale_tinta(nome, c):
+    m = bpy.data.materials.new(nome); m.use_nodes = True
+    m.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (*c, 1)
+    m.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.85
+    return m
+
+def uv_tubi(o, lato=1.2):
+    """UV della corteccia in metri: lungo il ramo (u) e attorno (v), così una sola texture ripetuta va bene
+    per tutti i rami e tutte le fasi. Le curve convertite danno u = 0..1 lungo il ramo e v = 0..1 attorno."""
+    import bmesh
+    bm = bmesh.new(); bm.from_mesh(o.data)
+    uv = bm.loops.layers.uv.active
+    visti = set()
+    for f0 in bm.faces:
+        if f0.index in visti: continue
+        isola, pila = [], [f0]; visti.add(f0.index)
+        while pila:
+            f = pila.pop(); isola.append(f)
+            for e in f.edges:
+                for g in e.link_faces:
+                    if g.index not in visti: visti.add(g.index); pila.append(g)
+        loops = [l for f in isola for l in f.loops]
+        base = [l.vert.co for l in loops if l[uv].uv.x < 0.01]; cima = [l.vert.co for l in loops if l[uv].uv.x > 0.99]
+        if not base or not cima: continue
+        cb = sum(base, Vector()) / len(base); cc = sum(cima, Vector()) / len(cima)
+        L = max(0.05, (cc - cb).length)
+        r = sum((p - cb).length for p in base) / len(base)
+        giri = max(1, round(2 * math.pi * r / lato))
+        for l in loops:
+            l[uv].uv = (l[uv].uv.x * L / lato, l[uv].uv.y * giri)
+    bm.to_mesh(o.data); bm.free()
+
+def uv_ceppo(o, lato=1.2):
+    """ceppo: corteccia avvolta attorno (cilindrica)"""
+    if not o.data.uv_layers: o.data.uv_layers.new(name="UVMap")
+    uvl = o.data.uv_layers.active
+    for p in o.data.polygons:
+        for li in p.loop_indices:
+            v = o.data.vertices[o.data.loops[li].vertex_index].co
+            uvl.data[li].uv = ((math.atan2(v.y, v.x) / (2 * math.pi) + 0.5) * 2, v.z / lato)
+
+def costruisci_fase(ident, fase, mats):
+    """una fase (piantina, giovane, adulto, vecchio, ceppo) nella scena già pronta; restituisce i LOD"""
     sp = SPECIE[ident]; nome = f"{ident}_{fase}"
-    bp.reset()
     rng = random.Random(zlib.crc32(nome.encode()))
-    cort = material("corteccia", *sp["cort"], scale=10, wave=(5, 'Z', 8), bump_strength=0.9)
-    taglio = material("taglio", (0.55, 0.42, 0.26), (0.72, 0.58, 0.38), scale=30, bump_strength=0.3)
+    cort, taglio, mf = mats
     if fase == "ceppo":
-        legno = ceppo(sp, nome + "_LOD0_legno")
+        legno = ceppo(sp, nome + "_LOD0_legno"); uv_ceppo(legno)
         legno.data.materials.clear(); legno.data.materials.append(cort); legno.data.materials.append(taglio)
         for p_ in legno.data.polygons: p_.material_index = 1 if p_.normal.z > 0.8 else 0
         foglie = []
         H = 0.5
     else:
         al = Albero(sp, fase, rng.randrange(1 << 30)); al.cresci()
-        legno = mesh_rami(al.rami, nome + "_LOD0_legno"); bp.set_mat(legno, cort)
+        legno = mesh_rami(al.rami, nome + "_LOD0_legno"); uv_tubi(legno); bp.set_mat(legno, cort)
         foglie = al.foglie; H = al.H
-    decima(legno, {"piantina": 150, "giovane": 900, "adulto": 2200, "vecchio": 2600, "ceppo": 200}[fase])
-    bp.bake(legno, nome)
+    decima(legno, {"piantina": 100, "giovane": 600, "adulto": 1400, "vecchio": 1700, "ceppo": 200}[fase])
     legno.name = nome + "_LOD0_legno"
     lods = [[legno]]
-    for i, quota in ((1, 0.3), (2, 0.08)):
-        c = legno.copy(); c.data = legno.data.copy(); link(c); c.name = f"{nome}_LOD{i}_legno"
-        decima(c, max(24, int(tri_count(legno) * quota)))
-        lods.append([c])
+    c = legno.copy(); c.data = legno.data.copy(); link(c); c.name = f"{nome}_LOD1_legno"
+    decima(c, max(24, int(tri_count(legno) * 0.3)))
+    lods.append([c])
+    # da lontano: solo tronco e i rami principali più lunghi, con metà dei punti e quattro lati (boschi interi)
+    if fase == "ceppo":
+        c2 = legno.copy(); c2.data = legno.data.copy(); link(c2); decima(c2, 24)
+    else:
+        grossi = [r for r in al.rami if r[3] == 0] + sorted([r for r in al.rami if r[3] == 1], key=lambda r: -len(r[0]))[:5]
+        semplici = [(r[0][::2] + ([r[0][-1]] if len(r[0]) % 2 == 0 else []), r[1], r[2], 0) for r in grossi]
+        c2 = mesh_rami(semplici, f"{nome}_LOD2_legno", res_grossi=0); uv_tubi(c2); bp.set_mat(c2, cort)
+    c2.name = f"{nome}_LOD2_legno"
+    lods.append([c2])
     if foglie:
-        img = texture_foglie(ident, sp)
-        mf = materiale_carte(ident + "_foglie", img)
         r2 = random.Random(7)
-        for i, quota in ((0, len(foglie)), (1, max(4, len(foglie) // 3)), (2, max(3, min(30, len(foglie) // 10)))):
+        for i, quota in ((0, len(foglie)), (1, max(4, len(foglie) // 3)), (2, max(3, min(16, len(foglie) // 12)))):
             o = mesh_carte(riduci_carte(foglie, quota, r2), f"{nome}_LOD{i}_foglie", r2, croce=(i < 2 or fase == "piantina"))
             bp.set_mat(o, mf)
             lods[i].append(o)
-    # esporta
+    tri = [sum(tri_count(o) for o in g) for g in lods]
+    return lods, {"fase": fase, "altezza_m": round(H, 2), "triangoli_lod": tri, "carte_foglie": len(foglie)}
+
+def costruisci_albero(ident):
+    """tutte le fasi di una specie in un solo file: corteccia e foglie condivise (una texture ciascuna)"""
+    sp = SPECIE[ident]
+    bp.reset()
+    mats = (materiale_corteccia(ident, sp), materiale_tinta("taglio", (0.62, 0.48, 0.3)), materiale_carte(ident + "_foglie", texture_foglie(ident, sp)))
+    tutte, fasi = [], []
+    for fase in FASI + ("ceppo",):
+        lods, info = costruisci_fase(ident, fase, mats)
+        tutte.append((fase, lods)); fasi.append(info)
     os.makedirs(os.path.join(OUT, "trees"), exist_ok=True)
     bpy.ops.object.select_all(action='DESELECT')
-    for g in lods:
-        for o in g: o.select_set(True)
-    bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, "trees", nome + ".glb"), use_selection=True, export_format='GLB',
+    for _, lods in tutte:
+        for g in lods:
+            for o in g: o.select_set(True)
+    bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, "trees", ident + ".glb"), use_selection=True, export_format='GLB',
                               export_yup=True, export_apply=True)
-    # icona: solo LOD0
-    for g in lods[1:]:
-        for o in g: o.hide_render = True
-    # icona: un oggetto senza facce con gli estremi di tutto l'albero serve solo a inquadrare
-    pts = [o.matrix_world @ Vector(c) for o in lods[0] for c in o.bound_box]
-    lo = Vector((min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts)))
-    hi = Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))
-    cornice = bp.mesh_obj("cornice", [tuple(lo), tuple(hi)], [])
-    bp.icon([cornice], nome)
-    tri = [sum(tri_count(o) for o in g) for g in lods]
-    return {"fase": fase, "altezza_m": round(H, 2), "triangoli_lod": tri, "carte_foglie": len(foglie)}
+    # icone: una per fase, solo il LOD0 di quella fase visibile
+    for fase, lods in tutte:
+        for f2, l2 in tutte:
+            for i, g in enumerate(l2):
+                for o in g: o.hide_render = not (f2 == fase and i == 0)
+        pts = [o.matrix_world @ Vector(c) for o in lods[0] for c in o.bound_box]
+        lo = Vector((min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts)))
+        hi = Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))
+        cornice = bp.mesh_obj("cornice", [tuple(lo), tuple(hi)], [])
+        for ob in [o for o in bpy.data.objects if o.type in ('CAMERA', 'LIGHT')]: bpy.data.objects.remove(ob)
+        bp.icon([cornice], f"{ident}_{fase}")
+        bpy.data.objects.remove(cornice)
+    return fasi
 
 # ---------- canne ----------
 
@@ -488,7 +584,7 @@ def costruisci_canne(ident):
     os.makedirs(os.path.join(OUT, "trees"), exist_ok=True)
     bpy.ops.object.select_all(action='DESELECT')
     for x in lods: x.select_set(True)
-    bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, "trees", nome + ".glb"), use_selection=True, export_format='GLB',
+    bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, "trees", ident + ".glb"), use_selection=True, export_format='GLB',
                               export_yup=True, export_apply=True)
     bp.icon(lods, nome)
     return {"fase": "cespo", "altezza_m": sp["H"], "triangoli_lod": [tri_count(x) for x in lods]}
@@ -508,13 +604,13 @@ def qa(ident, fasi):
     peg = max(f["triangoli_lod"][0] for f in fasi)
     r("budget_telefono", "PASS" if peg <= lim else "FAIL", f"LOD0 più pesante {peg} triangoli, massimo {lim} (albero vicino)")
     lon = max(f["triangoli_lod"][2] for f in fasi)
-    r("budget_lontano", "PASS" if lon <= 400 else "WARNING", f"LOD2 più pesante {lon} triangoli (boschi interi: obiettivo 400)")
+    r("budget_lontano", "PASS" if lon <= 150 else "WARNING", f"LOD2 più pesante {lon} triangoli (boschi interi: obiettivo 150)")
     return out
 
 def main():
     for ident, sp in SPECIE.items():
         if ONLY and ident not in ONLY: continue
-        fasi = [costruisci_albero(ident, f) for f in FASI + ("ceppo",)]
+        fasi = costruisci_albero(ident)
         meta = {"id": ident, "nome": sp["nome"], "tipo": "albero", "sempreverde": bool(sp.get("sempre")), "legname": sp["legno"],
                 "eta_fasi_anni": dict(zip(FASI, sp["eta"])), "fasi": fasi}
         meta["qa"] = qa(ident, fasi)

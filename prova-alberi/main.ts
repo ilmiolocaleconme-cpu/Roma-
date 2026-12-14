@@ -81,33 +81,38 @@ for (const [p, m] of Object.entries(metas)) metaDi[m.id] = m;
 
 async function carica() {
   const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
+  // un file per specie con tutte le fasi: i nodi si chiamano <specie>_<fase>_LOD<n>_<legno|foglie>
   for (const [path, url] of Object.entries(glbs)) {
-    const nome = path.split("/").pop()!.replace(".glb", "");
-    const specie = nome.replace(/_(piantina|giovane|adulto|vecchio|ceppo|cespo)$/, "");
+    const specie = path.split("/").pop()!.replace(".glb", "");
     const meta = metaDi[specie];
     const g = await loader.parseAsync(decodifica(url), "");
-    const lods: Parte[][] = [[], [], []];
     g.scene.updateMatrixWorld(true);
     g.scene.traverse((o) => {
       const m = o as THREE.Mesh; if (!m.isMesh) return;
-      const r = /_LOD(\d)_(legno|foglie)/.exec(o.name) || /_LOD(\d)_(legno|foglie)/.exec(o.parent?.name ?? "");
+      // con più materiali il nodo diventa un gruppo e le mesh figlie prendono il nome della mesh, non del nodo:
+      // vale il nome del gruppo
+      const re = /^(.+)_LOD(\d)_(legno|foglie)/;
+      const r = re.exec(o.parent?.name ?? "") || re.exec(o.name);
       if (!r) return;
+      const nome = r[1];
       // la quantizzazione meshopt salva le posizioni come interi normalizzati in [-1, 1] e mette la scala nel nodo:
       // si passa a float prima di applicare la matrice, altrimenti i valori vengono tagliati a [-1, 1]
       const geo = m.geometry.clone();
-      for (const nome of ["position", "normal"]) {
-        const a = geo.getAttribute(nome) as THREE.BufferAttribute | undefined; if (!a) continue;
+      for (const at of ["position", "normal"]) {
+        const a = geo.getAttribute(at) as THREE.BufferAttribute | undefined; if (!a) continue;
         const f = new Float32Array(a.count * 3);
         for (let i = 0; i < a.count; i++) { f[i * 3] = a.getX(i); f[i * 3 + 1] = a.getY(i); f[i * 3 + 2] = a.getZ(i); }
-        geo.setAttribute(nome, new THREE.BufferAttribute(f, 3));
+        geo.setAttribute(at, new THREE.BufferAttribute(f, 3));
       }
       geo.applyMatrix4(m.matrixWorld);
       const mat = m.material as THREE.MeshStandardMaterial;
-      if (r[2] === "foglie" && !fogliame.some((f) => f.mat === mat)) preparaFoglie(mat, !!meta?.sempreverde || meta?.tipo === "canneto");
-      lods[+r[1]].push({ geo, mat, foglie: r[2] === "foglie" });
+      if (r[3] === "foglie" && !fogliame.some((x) => x.mat === mat)) preparaFoglie(mat, !!meta?.sempreverde || meta?.tipo === "canneto");
+      if (!protos[nome]) {
+        const fase = meta?.fasi.find((x) => nome.endsWith("_" + x.fase));
+        protos[nome] = { lods: [[], [], []], altezza: fase?.altezza_m ?? 1, tri: fase?.triangoli_lod ?? [0, 0, 0] };
+      }
+      protos[nome].lods[+r[2]].push({ geo, mat, foglie: r[3] === "foglie" });
     });
-    const fase = meta?.fasi.find((f) => nome.endsWith(f.fase));
-    protos[nome] = { lods, altezza: fase?.altezza_m ?? 1, tri: fase?.triangoli_lod ?? [0, 0, 0] };
   }
 }
 
