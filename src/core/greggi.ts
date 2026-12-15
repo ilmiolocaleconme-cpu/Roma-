@@ -8,7 +8,7 @@ import { Rng } from "./rng";
 import { fnv1a, hex } from "./hash";
 import { poligonoInCelle, type Poligono } from "./poligono";
 
-export type SpecieGregge = "pecora" | "capra" | "maiale" | "bue";
+export type SpecieGregge = "pecora" | "capra" | "maiale" | "bue" | "asino" | "cavallo";
 export const SPECIE_GREGGE: SpecieGregge[] = ["pecora", "capra", "maiale", "bue"];
 
 export interface DatiSpecieGregge {
@@ -33,6 +33,7 @@ const VEG = { prato: 1, macchia: 2, bosco: 3 };
 /** dove trova da mangiare ogni specie: prato per tutti, macchia per le capre, bosco (ghiande) per i maiali */
 const VEG_PASCOLO: Record<SpecieGregge, number[]> = {
   pecora: [VEG.prato], capra: [VEG.prato, VEG.macchia], maiale: [VEG.prato, VEG.bosco], bue: [VEG.prato],
+  asino: [VEG.prato, VEG.macchia], cavallo: [VEG.prato],
 };
 const HA_CELLA = 0.0004; // 2 m × 2 m
 
@@ -53,7 +54,7 @@ export interface Gregge {
 export interface ProdottiGreggi { latte: number; lana: number; letame: number; carne: number }
 export interface EsitoMeseGreggi { prodotti: ProdottiGreggi; nati: number; morti: number; mortiDiFame: number; fienoUsatoKg: number }
 
-const KG_CARNE: Record<SpecieGregge, number> = { pecora: 18, capra: 16, maiale: 45, bue: 180 }; // [Ipotesi] resa in carne di un adulto
+const KG_CARNE: Record<SpecieGregge, number> = { pecora: 18, capra: 16, maiale: 45, bue: 180, asino: 70, cavallo: 120 }; // [Ipotesi] resa in carne di un adulto
 
 export class Greggi {
   readonly greggi: Gregge[] = [];

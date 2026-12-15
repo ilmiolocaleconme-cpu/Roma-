@@ -7,7 +7,7 @@ import { Rng } from "../core/rng";
 import type { SpecieGregge } from "../core/greggi";
 
 export const AZIONE = { fermo: 0, passo: 1, pascolo: 2 } as const;
-export const SPECIE_MOTO: SpecieGregge[] = ["pecora", "capra", "maiale", "bue"];
+export const SPECIE_MOTO: SpecieGregge[] = ["pecora", "capra", "maiale", "bue", "asino", "cavallo"];
 const MAX_PER_GREGGE = 300;            // oltre, si disegnano 300 capi (il conto vero resta quello del nucleo)
 const SECONDI_TICK = 0.1;
 

@@ -1,0 +1,21 @@
+{
+  "_nota": "Animali da lavoro dell'età regia. Numeri [Ipotesi] salvo dove indicato; da verificare su Columella (De re rustica II) e Varrone (Res rusticae II).",
+  "aratura": {
+    "_nota": "[Probabile] Plinio (NH XVIII, 9): lo iugero è la terra che una coppia di buoi ara in un giorno (0,25 ha). Quindi 4 giornate di coppia + bifolco per ettaro, una passata. A zappa i dati dell'economia dicono 10-12 giornate/ha.",
+    "haGiornoCoppia": 0.25, "buoiPerCoppia": 2, "personePerCoppia": 1
+  },
+  "traino": {
+    "_nota": "[Ipotesi] un bue trascina un tronco (o un fascio di legna) a strascico su terreno senza strade, al passo lento; una persona lo guida. Il carico non ha fonte: ordine di grandezza da esbosco tradizionale con buoi.",
+    "kgViaggioBue": 500, "velocitaMh": 2500, "personePerBue": 1
+  },
+  "soma": {
+    "_nota": "[Probabile] asino da basto 60-90 kg per viaggi di una giornata (letteratura sul trasporto antico, es. Adams 2007 per l'Egitto romano); cavallo e mulo di più. Una persona guida più animali in fila.",
+    "asino": { "kgViaggio": 80, "velocitaMh": 4000 },
+    "cavallo": { "kgViaggio": 110, "velocitaMh": 5000 },
+    "animaliPerPersona": 3
+  },
+  "fatica": {
+    "_nota": "[Ipotesi] giorni di lavoro su 30 prima che l'animale cali (riposo, feste, tempo cattivo) e cibo in più nei giorni di lavoro, come quota del fabbisogno al pascolo",
+    "giorniLavoroMese": 22, "ciboInPiuLavoro": 0.5
+  }
+}

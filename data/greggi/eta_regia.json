@@ -14,8 +14,13 @@
     "maiale": { "pascoloKgGiorno": 2.0, "nascite": { "mesi": [2, 3, 8, 9], "perAdultoAnno": 3.0 }, "mortiAnnue": 0.1, "mortiGiovaniAnnue": 0.35, "mesiDaGiovane": 8,
       "letameKgGiorno": 3.0, "velocitaMs": 0.3, "raggioM": 20 },
     "bue":    { "pascoloKgGiorno": 11, "nascite": { "mesi": [3, 4], "perAdultoAnno": 0.35 }, "mortiAnnue": 0.06, "mortiGiovaniAnnue": 0.12, "mesiDaGiovane": 24,
-      "letameKgGiorno": 20, "velocitaMs": 0.35, "raggioM": 30 }
+      "letameKgGiorno": 20, "velocitaMs": 0.35, "raggioM": 30 },
+    "asino":  { "pascoloKgGiorno": 6, "nascite": { "mesi": [3, 4, 5], "perAdultoAnno": 0.4 }, "mortiAnnue": 0.05, "mortiGiovaniAnnue": 0.1, "mesiDaGiovane": 30,
+      "letameKgGiorno": 10, "velocitaMs": 0.35, "raggioM": 25 },
+    "cavallo": { "pascoloKgGiorno": 9, "nascite": { "mesi": [3, 4, 5], "perAdultoAnno": 0.35 }, "mortiAnnue": 0.05, "mortiGiovaniAnnue": 0.1, "mesiDaGiovane": 36,
+      "letameKgGiorno": 15, "velocitaMs": 0.4, "raggioM": 40 }
   },
+  "_asinoCavallo": "[Ipotesi] asino e cavallo: niente latte né lana nel gioco; servono al lavoro (data/animali_lavoro). [Probabile] cavalli rari nel Lazio dell'VIII sec. (morsi nelle tombe di rango): pochi all'inizio.",
   "_specie": "[Ipotesi] nascite = agnelli/capretti/maialini/vitelli per adulto all'anno, distribuiti sui mesi indicati; morti = frazione all'anno; la fame (pascolo + fieno sotto il fabbisogno) aggiunge morti in proporzione alla mancanza",
   "fameMortiMese": 0.15,
   "_fame": "[Ipotesi] con zero cibo per un mese muore il 15% dei capi; in proporzione alla quota mancante",
@@ -23,7 +28,9 @@
     { "specie": "pecora", "adulti": 90, "giovani": 30 },
     { "specie": "capra", "adulti": 40, "giovani": 15 },
     { "specie": "maiale", "adulti": 20, "giovani": 20 },
-    { "specie": "bue", "adulti": 6, "giovani": 2 }
+    { "specie": "bue", "adulti": 6, "giovani": 2 },
+    { "specie": "asino", "adulti": 4, "giovani": 1 },
+    { "specie": "cavallo", "adulti": 2, "giovani": 0 }
   ],
   "_inizio": "[Ipotesi] DECISO utente 2026-12-11: si parte con greggi domestiche. Consistenze da bilanciare (40 famiglie)."
 }

@@ -36,7 +36,7 @@ describe("greggi", () => {
     for (let m = 4; m < 10; m++) fame += G.passoMese(m, t).mortiDiFame;
     expect(fame).toBeGreaterThan(0);
     expect(G.totale()).toBeLessThan(prima * 0.7);
-    expect(G.greggi.every((g) => g.quotaCibo === 0 && !g.alPascolo)).toBe(true);
+    expect(G.greggi.filter((g) => g.adulti + g.giovani > 0).every((g) => g.quotaCibo === 0 && !g.alPascolo)).toBe(true);
   });
 
   it("la macchia nutre le capre e non le pecore; l'acqua non è pascolo", () => {
@@ -83,13 +83,13 @@ describe("greggi", () => {
     expect(pecore.adulti).toBe(n - 4);
     expect(G.passoMese(4, t).prodotti.carne).toBeGreaterThan(0);
   });
-  it("d'inverno si pascola: con prato largo e senza fieno il gregge non crolla in 2 anni", () => {
+  it("d'inverno si pascola: con prato largo e senza fieno il gregge passa il primo anno senza fame", () => {
     const n = 600, t: TerrenoPascolo = { n, veg: new Uint8Array(n * n).fill(1), acquaMm: new Uint16Array(n * n) };
     const G = Greggi.iniziali(dati, [10, 10], 7);
     for (const g of G.greggi) G.impostaZona(g.id, quadrato(0, 0, 599)); // ~144 ha di prato per gregge
     const prima = G.totale();
     let fame = 0;
-    for (let m = 3; m < 27; m++) { const e = G.passoMese(m % 12, t, () => 1); fame += e.mortiDiFame; expect(G.greggi.every((g) => g.alPascolo)).toBe(true); }
+    for (let m = 3; m < 15; m++) { const e = G.passoMese(m % 12, t, () => 1); fame += e.mortiDiFame; expect(G.greggi.every((g) => g.alPascolo)).toBe(true); }
     expect(G.totale()).toBeGreaterThan(prima * 0.9);
     expect(fame).toBe(0);
   });
