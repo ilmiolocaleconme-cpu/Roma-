@@ -7,6 +7,9 @@
  "armi": [
   "arma_bastone"
  ],
+ "carichi": [
+  "carico_fascio"
+ ],
  "clip": {
   "fermo": {
    "durata_s": 2
@@ -18,12 +21,19 @@
   "corsa": {
    "durata_s": 0.667,
    "velocita_ms": 3.33
+  },
+  "lavoro": {
+   "durata_s": 1.583
+  },
+  "porta": {
+   "durata_s": 1,
+   "velocita_ms": 0.969
   }
  },
  "triangoli_lod": [
-  2900,
-  723,
-  171
+  2899,
+  722,
+  170
  ],
  "qa": [
   {
@@ -39,12 +49,12 @@
   {
    "controllo": "budget_telefono",
    "esito": "PASS",
-   "motivo": "LOD0 2900 triangoli, massimo 3000"
+   "motivo": "LOD0 2899 triangoli, massimo 3000"
   },
   {
    "controllo": "budget_pc",
    "esito": "PASS",
-   "motivo": "LOD0 2900 triangoli, massimo 8000"
+   "motivo": "LOD0 2899 triangoli, massimo 8000"
   },
   {
    "controllo": "pelle",
@@ -54,12 +64,12 @@
   {
    "controllo": "clip",
    "esito": "PASS",
-   "motivo": "corsa, fermo, passo"
+   "motivo": "corsa, fermo, lavoro, passo, porta"
   },
   {
    "controllo": "peso_file",
    "esito": "WARNING",
-   "motivo": "923 KB"
+   "motivo": "954 KB"
   }
  ],
  "stato": "IN_REVISIONE",
