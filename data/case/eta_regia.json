@@ -1,0 +1,24 @@
+{
+  "_nota": "Casa degli abitanti, età regia (DECISO utente 2026-12-15: ogni famiglia ha la sua capanna, il tetto limita la crescita, il cammino si conta da casa). Tutti i numeri sono [Ipotesi] da bilanciare con il simulatore e da far controllare al ricercatore storico.",
+  "nascite": {
+    "casaPiena": 0.4,
+    "senzaCasa": 0.25,
+    "_nascite": "[Ipotesi] moltiplicatore delle nascite: casa piena (persone >= personeMax) o famiglia senza capanna. Con una capanna e posto libero le nascite restano quelle dell'economia."
+  },
+  "divisione": {
+    "probAnno": 0.5,
+    "adultiMinimi": 4,
+    "esperienzaPortata": 0.8,
+    "_divisione": "[Ipotesi] Una famiglia con almeno 2 uomini e 2 donne adulti che sta stretta (persone >= personeMax della sua capanna) si divide con questa probabilità annua, se c'è una capanna libera: una coppia giovane va nella capanna nuova con una quota delle scorte proporzionale alle persone e l'80% dell'esperienza dei genitori. Senza capanne libere non si divide: è il motore della crescita (costruire case = crescere)."
+  },
+  "immigrazione": {
+    "famiglieAnnoMax": 2,
+    "coperturaMin": 0.95,
+    "persone": { "uomini": [1, 1], "donne": [1, 1], "anziani": [0, 1], "bambini": [0, 2] },
+    "esperienzaContadino": 20,
+    "_immigrazione": "[Ipotesi] Famiglie di pastori e contadini latini che arrivano (asilo di Romolo, Livio I.8, [Probabile] come racconto): al massimo 2 all'anno, solo se ci sono capanne libere dopo le divisioni e il cibo dell'ultimo passo copriva almeno il 95% del fabbisogno. Arrivano senza scorte."
+  },
+  "cammino": {
+    "_cammino": "Il cammino al lavoro si misura dalla capanna della famiglia al baricentro della zona del posto (linea d'aria × fattorePercorso dei dati di trasporto). Chi non ha casa parte dal centro del villaggio."
+  }
+}

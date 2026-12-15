@@ -13,7 +13,7 @@ from build_people import OSSA, PERSONAGGI
 
 TICK_S = 10
 # portata dell'attacco oltre la spalla: braccio teso più la parte dell'arma oltre la mano [Ipotesi]
-PORTATA_CM = {"lancia": 190, "bastone": 120, None: 60}
+PORTATA_CM = {"lancia": 190, "bastone": 120, "ascia": 85, None: 60}
 
 def raggio_corpo(glb):
     bpy.ops.wm.read_factory_settings(use_empty=True)

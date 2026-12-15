@@ -12,8 +12,9 @@ import { campiIniziali } from "./campi_iniziali";
 import { EdificiMondo, MondoPerEdifici } from "./edifici_mondo";
 import { Greggi, type EsitoMeseGreggi, type SpecieGregge } from "./greggi";
 import { AnimaliLavoro, SPECIE_LAVORO, type SpecieLavoro } from "./animali_lavoro";
-import type { Rotazione } from "./edifici";
-import { CantiereTerra, costoCella, improntaCantiere, NOME_CANTIERE, quotaStrato, restaGiornate, stratiCantiere } from "./cantieri_terra";
+import { impronta, posaNelQuartiere, type Rotazione } from "./edifici";
+import { assegnaCase } from "./case";
+import { CantiereTerra, costoCella, improntaCantiere, NOME_CANTIERE, quotaStrato, quotaTrasportoTerra, restaGiornate, stratiCantiere } from "./cantieri_terra";
 import { cellaAdatta, distanzaCelle, ettariCelle, MAX_LATO_AREA, MIN_CELLE_ZONA, SCAVO_MAX_CAMPO_CM } from "./area";
 import { preparaCelleCampo, statiCelle, type CelleCampo } from "./campo_celle";
 import { celleSiToccano, controllaPoligono, inMetri, Poligono, poligonoInCelle } from "./poligono";
@@ -36,7 +37,18 @@ export type Command =
   /** Posti di lavoro (economia): il giocatore decide dove e quante persone. */
   | { tick: number; kind: "lavoro"; op: ComandoLavoro }
   /** Edificio posato dal giocatore: (x, y) = cella toccata, centro dell'impronta; rot in quarti di giro. Diventa un cantiere. */
-  | { tick: number; kind: "edificio"; tipo: string; x: number; y: number; rot: number };
+  | { tick: number; kind: "edificio"; tipo: string; x: number; y: number; rot: number }
+  | { tick: number; kind: "amplia"; id: number }
+  | { tick: number; kind: "demolisci"; id: number }
+  /** zona per abitazioni (richiesta utente 2026-12-15): disegnata come i campi; dentro le capanne le posa posaNelQuartiere, ognuna è un cantiere */
+  | { tick: number; kind: "quartiere"; op: ComandoQuartiere };
+
+export type ComandoQuartiere =
+  | { op: "crea"; zona: Poligono; capanne: number }
+  | { op: "capanne"; id: number; n: number }
+  | { op: "togli"; id: number };
+
+export interface Quartiere { id: number; zona: Poligono }
 
 export type ComandoLavoro =
   /** con `zona` (disegnata a mano sulla mappa, vertici in celle) gli ettari si contano dalla terra adatta e `ettari` è ignorato */
@@ -50,7 +62,7 @@ export type ComandoLavoro =
   /** gestione diretta di una persona (id da abitanti.ts): posto > 0 lavora lì, 0 resta al villaggio, null decide la famiglia */
   | { op: "dirigi"; persona: number; posto: number | null }
   /** animali da lavoro su un posto: buoi (aratura, legna a strascico), asini e cavalli (basto); n = quanti in tutto */
-  | { op: "animali"; id: number; specie: SpecieLavoro; n: number };
+  | { op: "animali"; id: number; specie: SpecieLavoro; n: number; /** aia toccata (id dell'edificio) al posto del posto di lavoro */ edificio?: number };
 
 export interface EventoRegistro { tick: number; testo: string }
 
@@ -123,6 +135,9 @@ export class World {
   animali: AnimaliLavoro | null = null;
   /** edifici e loro cantieri; null se l'era non ha dati di edifici */
   edifici: EdificiMondo | null = null;
+  /** zone per abitazioni; la prima è la radura del villaggio di partenza */
+  quartieri: Quartiere[] = [];
+  nextQuartiere = 1;
 
   constructor(readonly base: Grid, readonly era: EraData, readonly seed: number, readonly acque: AcqueData = { sorgenti: [] }) {
     this.size = base.size;
@@ -147,6 +162,7 @@ export class World {
     if (era.edifici) this.edifici = new EdificiMondo(era.edifici, this.size);
     this.collegaBosco();
     this.raduraVillaggio();
+    this.capanneIniziali();
     this.zoneCampiIniziali();
     this.greggiIniziali();
     if (era.animaliLavoro && this.greggi && this.economia) { this.animali = new AnimaliLavoro(era.animaliLavoro); this.economia.animali = this.animali; }
@@ -179,6 +195,28 @@ export class World {
       // al via (21 aprile) le greggi stanno già al pascolo, se ne hanno uno
       g.alPascolo = !!z && !D.mesiFieno.includes(this.greggiMese % 12);
     }
+    // pastori (richiesta utente 2026-12-15: ogni zona ha le sue persone ±): un posto "pascolo" per gregge, quanti ne servono
+    this.aggiornaPascoli(true);
+  }
+
+  /**
+   * Un posto di lavoro "pascolo" per ogni gregge con una zona: la sua zona è il pascolo, le persone sono i pastori.
+   * Nuova partita: tanti pastori quanti ne servono (greggi.pastoriVoluti); salvataggi vecchi: 0 (come prima), li mette il giocatore.
+   */
+  private aggiornaPascoli(nuova = false): void {
+    const G = this.greggi, e = this.economia;
+    if (!G || !e) return;
+    const t = { n: this.size, veg: this.veg, acquaMm: this.water };
+    for (const p of [...e.posti]) if (p.tipo === "pascolo" && !G.greggi.some((g) => g.id === p.gregge && g.zona)) { e.chiudiPosto(p.id); e.pulisciDiretti(); }
+    for (const g of G.greggi) {
+      if (!g.zona) continue;
+      let p = e.posti.find((q) => q.tipo === "pascolo" && q.gregge === g.id);
+      if (!p) {
+        p = e.creaPosto("pascolo", 0, nuova ? G.pastoriVoluti(g) : 0, undefined, 1, { zona: g.zona, distanzaM: 0 });
+        p.gregge = g.id;
+      } else if (JSON.stringify(p.zona) !== JSON.stringify(g.zona)) p.zona = g.zona.map(([x, y]) => [x, y] as [number, number]);
+      p.ettari = G.ettariPascolo(g, t);
+    }
   }
   /** Ogni nuovo mese: pascolo, nascite, morti e prodotti delle greggi (conteggi interi, deterministico). */
   private avanzaGreggi(): void {
@@ -194,7 +232,10 @@ export class World {
       const sp = g.specie as SpecieLavoro, F = A.dati.fatica;
       return A.alLavoro(sp) * G.dati.specie[sp].pascoloKgGiorno * F.ciboInPiuLavoro * F.giorniLavoroMese;
     };
-    const e = G.passoMese(mese, t, undefined, undefined, extra);
+    // pastori: le persone del posto "pascolo" di ogni gregge nell'ultimo passo dell'economia
+    const ec = this.economia;
+    const pastori = (g: { id: number }) => ec ? ec.posti.reduce((n, p) => n + (p.tipo === "pascolo" && p.gregge === g.id ? p.pastori ?? 0 : 0), 0) : 0;
+    const e = G.passoMese(mese, t, pastori, undefined, extra);
     // maiali: crescono di ~3 volte l'anno; a novembre (mese della ghianda finita) si macella quello che il pascolo non regge [Ipotesi]
     if (mese === 10) {
       const erbaMedia = G.dati.pascoloKgHaGiorno.reduce((a, b) => a + b, 0) / 12;
@@ -250,6 +291,95 @@ export class World {
   }
 
   /** A inizio partita il villaggio sta in una radura (dato [Ipotesi] dell'economia): alberi tolti, terra a prato. */
+  /**
+   * Capanne di partenza (thread casa, DECISO utente 2026-12-15): una capanna finita per famiglia nella radura del villaggio,
+   * posate come farebbero le famiglie nel quartiere (posaNelQuartiere: 6 m tra capanne, terra più piana prima).
+   */
+  private capanneIniziali(): void {
+    const E = this.edifici, e = this.economia, T = e?.dati.lavoro.trasporto, r = e?.dati.inizio.raduraVillaggioM;
+    if (!E || !e || !T || !r || !this.era.case) return;
+    const m = this.cellCm / 100, half = (this.size * m) / 2, S = this.size;
+    const vx = (T.villaggioM[0] + half) / m, vy = (half - T.villaggioM[1]) / m, rc = r / m;
+    // la radura è il primo quartiere: un poligono di 16 lati, così si tocca e si allarga come le zone disegnate
+    const poli: Poligono = [];
+    for (let k = 0; k < 16; k++) {
+      const a = (k / 16) * Math.PI * 2;
+      poli.push([Math.max(0, Math.min(S - 1, Math.round(vx + rc * Math.cos(a)))), Math.max(0, Math.min(S - 1, Math.round(vy + rc * Math.sin(a))))]);
+    }
+    this.quartieri.push({ id: this.nextQuartiere++, zona: poli });
+    const fam = [...e.famiglie].sort((a, b) => a.id - b.id);
+    const pose = posaNelQuartiere(E.dati, poligonoInCelle(poli, S), fam.length, E.contesto(this.mondoEdifici()), new Rng((this.seed ^ 0xca5e) >>> 0));
+    pose.forEach((q, k) => E.posaFinita(this.mondoEdifici(), q.tipo, q.x, q.y, q.rot, fam[k].id));
+    this.aggiornaCase();
+  }
+
+  /** Chi abita dove (case.ts): Edificio.famiglia e, per l'economia, capanna e posti letto di ogni famiglia. */
+  private aggiornaCase(): void {
+    const E = this.edifici, e = this.economia;
+    if (!E || !e || !this.era.case || !E.haCapanne()) { if (e) { e.case.clear(); e.caseDati = null; } return; }
+    e.caseDati = this.era.case; e.cellM = this.cellCm / 100;
+    const capanne = E.capanneAbitabili();
+    const vecchie = new Map<number, { x: number; y: number }>();
+    for (const [f, c] of e.case) vecchie.set(f, { x: c.x, y: c.y });
+    const a = assegnaCase(e.famiglie, capanne, vecchie);
+    const perId = new Map(capanne.map((c) => [c.id, c]));
+    const abitata = new Map([...a].map(([f, c]) => [c, f]));
+    for (const ed of E.lista) {
+      if (!perId.has(ed.id)) continue;
+      const f = abitata.get(ed.id);
+      if (f === undefined) delete ed.famiglia; else ed.famiglia = f;
+    }
+    e.case.clear();
+    for (const [f, cid] of a) { const c = perId.get(cid)!; e.case.set(f, { x: c.x, y: c.y, personeMax: c.personeMax }); }
+  }
+
+  /** Dove possono andare `quante` capanne nuove nella zona (senza posarle). */
+  poseNelQuartiere(zona: Poligono, quante: number): { tipo: string; x: number; y: number; rot: Rotazione }[] {
+    const E = this.edifici;
+    if (!E) return [];
+    return posaNelQuartiere(E.dati, poligonoInCelle(zona, this.size), quante, E.contesto(this.mondoEdifici()), new Rng((this.seed ^ 0xca5e ^ this.tick) >>> 0));
+  }
+  /** Zona per abitazioni valida: poligono come le altre zone. Si può disegnare sopra i campi, ma lì le capanne non vanno. */
+  provaQuartiere(raw: unknown): { ok: true; zona: Poligono; entrano: number } | { ok: false; motivo: string } {
+    if (!this.edifici || !this.era.case) return { ok: false, motivo: "in quest'era non ci sono case" };
+    const r = controllaPoligono(raw, this.size, { minCelle: MIN_CELLE_ZONA, maxLato: MAX_LATO_AREA });
+    if (!r.ok) return { ok: false, motivo: r.motivo };
+    return { ok: true, zona: r.p, entrano: this.poseNelQuartiere(r.p, 500).length };
+  }
+  /** capanne (finite e in cantiere) con il centro nella zona del quartiere */
+  capanneDelQuartiere(q: Quartiere): { id: number; finita: boolean; famiglia?: number }[] {
+    const E = this.edifici;
+    if (!E) return [];
+    const celle = new Set(poligonoInCelle(q.zona, this.size));
+    return E.lista.filter((ed) => E.dati.edifici[ed.tipo]?.funzione?.famiglie && celle.has(ed.y * this.size + ed.x))
+      .map((ed) => ({ id: ed.id, finita: !ed.cantiere && !E.demol.has(ed.id), ...(ed.famiglia !== undefined ? { famiglia: ed.famiglia } : {}) }));
+  }
+  private applyQuartiere(op: ComandoQuartiere): void {
+    const E = this.edifici;
+    if (!E) return;
+    const posa = (zona: Poligono, n: number) => {
+      let fatte = 0;
+      for (const q of this.poseNelQuartiere(zona, Math.max(0, Math.min(100, n | 0)))) if (E.posa(this.mondoEdifici(), q.tipo, q.x, q.y, q.rot).ok) fatte++;
+      return fatte;
+    };
+    if (op.op === "crea") {
+      const r = this.provaQuartiere(op.zona);
+      if (!r.ok) { this.registro.push({ tick: this.tick, testo: `Zona per abitazioni non valida: ${r.motivo}` }); return; }
+      const q = { id: this.nextQuartiere++, zona: r.zona };
+      this.quartieri.push(q);
+      const n = posa(q.zona, op.capanne);
+      this.registro.push({ tick: this.tick, testo: `Zona per abitazioni: ${n} capanne in cantiere${n < (op.capanne | 0) ? ` (ne entravano solo ${n})` : ""}` });
+    } else if (op.op === "capanne") {
+      const q = this.quartieri.find((k) => k.id === op.id);
+      if (!q) return;
+      const n = posa(q.zona, op.n);
+      this.registro.push({ tick: this.tick, testo: `Quartiere ${q.id}: ${n} capanne nuove in cantiere` });
+    } else if (op.op === "togli") {
+      // si toglie solo la zona: le capanne restano dove sono
+      this.quartieri = this.quartieri.filter((k) => k.id !== op.id);
+    }
+  }
+
   private raduraVillaggio(): void {
     const r = this.economia?.dati.inizio.raduraVillaggioM, T = this.economia?.dati.lavoro.trasporto, b = this.bosco;
     if (!r || !T || !b) return;
@@ -376,6 +506,30 @@ export class World {
     };
   }
 
+  /** Aie finite → Economia.aie (stato, una volta sola) e, per ogni campo, l'aia più vicina con i metri da fare coi covoni. */
+  private aggiornaAie(): void {
+    const e = this.economia, E = this.edifici;
+    if (!e || !E || !e.dati.lavoro.aia) return;
+    const m = this.cellCm / 100, f = e.dati.lavoro.trasporto?.fattorePercorso ?? 1, centri: { id: number; x: number; y: number }[] = [];
+    for (const ed of E.lista) {
+      if (ed.tipo !== "aia" || ed.cantiere || E.inDemolizione(ed.id)) continue;
+      if (!e.aie.some((a) => a.id === ed.id)) e.aie.push({ id: ed.id, covoni: { farro: 0, fave: 0 }, grano: { farro: 0, fave: 0 }, pagliaKg: 0 });
+      const im = impronta(E.dati.edifici[ed.tipo], ed.x, ed.y, ed.rot);
+      centri.push({ id: ed.id, x: im.x0 + im.w / 2, y: im.y0 + im.h / 2 });
+    }
+    e.aiaDelPosto.clear();
+    if (!centri.length) return;
+    for (const p of e.posti) {
+      if (p.tipo !== "campo" || !p.zona?.length) continue;
+      let cx = 0, cy = 0;
+      for (const [x, y] of p.zona) { cx += x; cy += y; }
+      cx /= p.zona.length; cy /= p.zona.length;
+      let best = centri[0], d = Infinity;
+      for (const c of centri) { const q = Math.hypot(c.x - cx, c.y - cy); if (q < d) { d = q; best = c; } }
+      e.aiaDelPosto.set(p.id, { aia: best.id, m: Math.round(d * m * f) });
+    }
+  }
+
   /** giorni interi passati dall'inizio della partita */
   giorniPassati(): number { return Math.floor(this.tick / this.era.tickPerGiorno); }
 
@@ -389,15 +543,24 @@ export class World {
       const fine = anno * 365 + Math.floor(((k + 1) * 365) / P);
       if (d < fine) break;
       this.aggiornaAree();
-      if (this.edifici) { const c = this.edifici.capienze(); e.capienzaEdifici = { ciboKg: c.ciboKg, moltiplicatorePerditeCibo: c.moltiplicatorePerditeCibo }; }
+      if (this.edifici) { const c = this.edifici.capienze(); e.capienzaEdifici = { ciboKg: c.ciboKg, moltiplicatorePerditeCibo: c.moltiplicatorePerditeCibo, legnaKg: c.legnaKg, moltiplicatorePerditeLegna: c.moltiplicatorePerditeLegna }; }
+      this.aggiornaAie();
+      this.aggiornaPascoli();
+      this.aggiornaCase();
       this.ultimoEsito = e.step();
+      // case: famiglie che si dividono o arrivano, se ci sono capanne libere
+      if (e.caseDati) {
+        const libere = this.edifici!.capanneAbitabili().length - e.case.size;
+        const nuove = e.caseDopoPasso(libere, this.ultimoEsito.giorni / 365, this.ultimoEsito.copertura);
+        if (nuove.length) { this.aggiornaCase(); this.registro.push({ tick: this.tick, testo: `${nuove.length} famiglie nuove nelle capanne libere (coppie che si sposano o immigrati)` }); }
+      }
       // disboscamenti finiti: il posto si chiude da solo, la terra è libera per un campo
       for (const p of e.posti.filter((q) => q.finito)) {
         e.chiudiPosto(p.id);
         this.registro.push({ tick: this.tick, testo: `disboscamento finito (posto ${p.id}): terra libera per un campo` });
       }
       // posti chiusi (disboscamenti e cantieri finiti): gli animali tornano al gregge
-      if (this.animali) for (const id of [...this.animali.assegnati.keys()]) if (!e.posti.some((q) => q.id === id)) this.animali.togliPosto(id);
+      if (this.animali) for (const id of [...this.animali.assegnati.keys()]) if (id < 0 ? !e.aie.some((A) => A.id === -id) : !e.posti.some((q) => q.id === id)) this.animali.togliPosto(id);
     }
   }
 
@@ -463,7 +626,7 @@ export class World {
   private aggiornaAree(): void {
     const e = this.economia!;
     for (const p of e.posti) {
-      if (!p.zona || p.tipo === "cantiere") continue;
+      if (!p.zona || p.tipo === "cantiere" || p.tipo === "pascolo") continue;
       const ha = this.ettariCelle(p.tipo, this.celleDelPosto(p));
       if (ha === p.ettari) continue;
       if (p.tipo === "campo") e.setEttari(p.id, ha); else p.ettari = ha;
@@ -473,7 +636,8 @@ export class World {
   private controllaZona(raw: unknown, posti: Posto[]): { zona: Poligono; celle: Int32Array } {
     const r = controllaPoligono(raw, this.size, { minCelle: MIN_CELLE_ZONA, maxLato: MAX_LATO_AREA });
     if (!r.ok) throw new Error(r.motivo);
-    for (const p of posti) if (p.zona && celleSiToccano(r.celle, this.celleDelPosto(p))) throw new Error(`la zona tocca il posto ${p.id}`);
+    // i pascoli no: per ora si possono sovrapporre (si ridisegnano più avanti)
+    for (const p of posti) if (p.zona && p.tipo !== "pascolo" && celleSiToccano(r.celle, this.celleDelPosto(p))) throw new Error(`la zona tocca il posto ${p.id}`);
     return { zona: r.p, celle: r.celle };
   }
 
@@ -510,6 +674,9 @@ export class World {
   }
 
   private apply(c: Command): void {
+    if (c.kind === "amplia") { this.edifici?.amplia(this.mondoEdifici(), c.id | 0); return; }
+    if (c.kind === "demolisci") { this.edifici?.demolisci(this.mondoEdifici(), c.id | 0); return; }
+    if (c.kind === "quartiere") { this.applyQuartiere(c.op); return; }
     if (c.kind === "edificio") { this.edifici?.posa(this.mondoEdifici(), String(c.tipo), c.x | 0, c.y | 0, ((c.rot | 0) & 3) as Rotazione); return; }
     if ((c.kind === "scava" || c.kind === "alza" || c.kind === "fossato" || c.kind === "opera") && this.cantieriAttivi && this.economia?.dati.lavoro.cantieri) { this.creaCantiere(c); return; }
     this.applyNow(c);
@@ -523,7 +690,7 @@ export class World {
       economia: w.economia, dirty: w.dirty, registro: w.registro, waterSim: w.waterSim,
       celleOccupate: () => {
         const out: Int32Array[] = [];
-        for (const p of w.economia?.posti ?? []) if (p.tipo !== "cantiere" && p.zona) out.push(w.celleDelPosto(p));
+        for (const p of w.economia?.posti ?? []) if (p.tipo !== "cantiere" && p.tipo !== "pascolo" && p.zona) out.push(w.celleDelPosto(p));
         for (const k of w.cantieri.values()) out.push(Int32Array.from(k.celle).sort());
         return out;
       },
@@ -596,6 +763,26 @@ export class World {
     if (!unisci) this.registro.push({ tick: this.tick, testo: `cantiere ${p.id}: ${testo} — ${Math.ceil(tot)} giornate di lavoro` });
   }
 
+  /**
+   * Animali su un'opera di terra (richiesta utente 2026-12-15: ogni trasporto si fa con gli animali se assegnati).
+   * Una parte della giornata del riporto (terra presa vicino) o del muro (pietre) è trasporto; con buoi a strascico e asini col basto
+   * le persone scavano e caricano soltanto, le guide non scavano. Restituisce le giornate "equivalenti" del costo dell'opera:
+   * mai meno di quelle lavorate (se gli animali non convengono, si lavora come prima). [Ipotesi] nei dati lavoro.cantieri.
+   */
+  private conAnimaliTerra(pid: number, k: CantiereTerra, g: number): number {
+    const e = this.economia, An = this.animali, T = e?.dati.lavoro.trasporto, CD = e?.dati.lavoro.cantieri;
+    if (!e || !An || !T || !CD || g <= 1e-9 || !An.assegnati.has(pid)) return g;
+    const q = Math.min(0.9, quotaTrasportoTerra(e.dati, k.tipo));
+    if (q <= 0) return g;
+    const muro = k.tipo === "muro", kgM3 = muro ? CD.kgM3Pietra ?? 2000 : CD.kgM3Terra ?? 1600;
+    const r = (muro ? CD.m3MuroGiornata : CD.m3RiportoGiornata) * kgM3, r2 = r / (1 - q); // kg per giornata: a mano, e solo scavo+carico
+    const t = An.trasportoGiorno(pid, CD.distanzaTerraM ?? 60, Math.max(1, Math.floor(g)), T);
+    const cap = t.kg * (An.dati.fatica.giorniLavoroMese / 30);
+    if (cap <= 0) return g;
+    const kg = (g * r2) / (1 + (t.persone * r2) / cap);
+    return Math.max(g, kg / r);
+  }
+
   /** Ogni giorno i cantieri spendono le giornate lavorate: le celle cambiano in ordine. */
   private avanzaCantieri(): void {
     const e = this.economia;
@@ -606,6 +793,7 @@ export class World {
       if (!k || !c) continue;
       let spesa = Math.min(c.credito, c.perGiorno);
       c.credito -= spesa;
+      spesa = this.conAnimaliTerra(p.id, k, spesa);
       let x0 = S, y0 = S, x1 = -1, y1 = -1;
       const n = k.celle.length, tot = n * k.strati;
       while (spesa > 1e-9 && k.fatte < tot) {
@@ -639,7 +827,7 @@ export class World {
     if (c.kind === "opera") { this.applyWork(c); return; }
     if (c.kind === "paratoia") { this.toggleGate(c.x | 0, c.y | 0); return; }
     if (c.kind === "lavoro") { this.applyLavoro(c.op); return; }
-    if (c.kind === "edificio") return;
+    if (c.kind === "edificio" || c.kind === "amplia" || c.kind === "demolisci" || c.kind === "quartiere") return;
     const r = Math.max(1, Math.min(40, c.raggio | 0));
     const amount = Math.max(1, Math.min(500, c.cm | 0)) * (c.kind === "scava" ? -1 : 1);
     const r2 = r * r;
@@ -957,12 +1145,18 @@ export class World {
           const A = this.animali, sp = o.specie, p = e.posti.find((q) => q.id === (o.id | 0));
           if (!A || !this.greggi) throw new Error("niente animali da lavoro in quest'era");
           if (!SPECIE_LAVORO.includes(sp)) throw new Error("specie da lavoro sconosciuta");
-          if (!p) throw new Error("posto inesistente");
-          if (p.tipo === "cantiere") throw new Error("nei cantieri gli animali non servono ancora");
-          if (p.tipo === "campo" && sp !== "bue") throw new Error("ad arare servono i buoi");
+          // un'aia si sceglie toccando l'edificio: chiave −id; gli animali portano lì i covoni dei campi vicini
+          const aia = o.edificio !== undefined ? e.aie.find((A) => A.id === (o.edificio! | 0)) : undefined;
+          if (o.edificio !== undefined && !aia) throw new Error("gli animali si assegnano solo a un'aia finita");
+          if (!aia && !p) throw new Error("posto inesistente");
+          if (p?.tipo === "campo" && sp !== "bue") throw new Error("ad arare servono i buoi");
+          if (p?.tipo === "pascolo") throw new Error("al pascolo gli animali da lavoro non servono");
+          if (p?.tipo === "cantiere" && !this.edifici?.edificioDelPosto(p.id) && !(this.cantieri.get(p.id) && quotaTrasportoTerra(this.economia!.dati, this.cantieri.get(p.id)!.tipo) > 0))
+            throw new Error("qui non c'è niente da portare: la terra scavata resta a lato del fosso");
+          if (sp === "cavallo" && !A.cavalliDaSoma && (aia || p?.tipo === "cantiere")) throw new Error("i cavalli non portano carichi in quest'era");
           let adulti = 0; for (const g of this.greggi.greggi) if (g.specie === sp) adulti += g.adulti;
-          const n = A.assegna(p.id, sp, Math.max(0, Math.min(1000, o.n | 0)), adulti);
-          this.registro.push({ tick: this.tick, testo: `posto ${p.id}: ${n} ${sp === "bue" ? "buoi" : sp === "asino" ? "asini" : "cavalli"} al lavoro` });
+          const n = A.assegna(aia ? -aia.id : p!.id, sp, Math.max(0, Math.min(1000, o.n | 0)), adulti);
+          this.registro.push({ tick: this.tick, testo: `${aia ? `aia ${aia.id}` : `posto ${p!.id}`}: ${n} ${sp === "bue" ? "buoi" : sp === "asino" ? "asini" : "cavalli"} al lavoro` });
           break;
         }
       }
@@ -993,6 +1187,7 @@ export class World {
       for (const id of [...this.cantieri.keys()].sort((a, b) => a - b)) parti.push(...improntaCantiere(this.cantieri.get(id)!));
     }
     if (this.edifici?.lista.length || (this.edifici?.next ?? 1) > 1) parti.push(...this.edifici!.impronta());
+    if (this.quartieri.length || this.nextQuartiere > 1) { parti.push(0x7175, this.nextQuartiere, this.quartieri.length); for (const q of this.quartieri) { parti.push(q.id, q.zona.length); for (const [x, y] of q.zona) parti.push(x, y); } }
     if (this.animali && (this.animali.assegnati.size || this.animali.cavalliDaSoma)) parti.push(0xa1a7, parseInt(hex(fnv1a([new TextEncoder().encode(this.animali.impronta())])), 16) >>> 0);
     if (this.greggi && conGreggi) { const P = this.prodottiGreggi; parti.push(0x6e66, parseInt(this.greggi.impronta(), 16) >>> 0, this.greggiMese, P.latte, P.lana, P.letame, P.carne); }
     return parti.length === 1 ? w : hex(fnv1a([new Uint32Array(parti.map((v) => v >>> 0))]));

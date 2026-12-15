@@ -98,7 +98,9 @@ describe("salvataggio a delta", () => {
     expect(changed).toBeLessThan(21 * 21);
     // terreno, acqua e opere a delta; il bosco (alberi per cella di 10 m) si salva intero
     const { bosco, ...resto } = s;
-    expect(JSON.stringify(resto).length).toBeLessThan(20_000);
+    // dal 2026-12-15 anche i posti "pascolo" (pastori) con la zona di ogni gregge
+    // e le 40 capanne di partenza (thread casa)
+    expect(JSON.stringify(resto).length).toBeLessThan(30_000);
     expect(bosco).toBeDefined();
   });
   it("rifiuta salvataggi danneggiati o di un altro terreno", () => {

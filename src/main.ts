@@ -12,6 +12,8 @@ import { TerrainRenderer } from "./render/terrain";
 import { WorksRenderer } from "./render/works";
 import { creaPannelloPersone } from "./ui/persone";
 import { creaSchedaAbitante } from "./ui/abitante";
+import { creaSchedaLuogo } from "./ui/luogo";
+import { EvidenziaZona } from "./render/evidenzia";
 import { creaBarra } from "./ui/barra";
 import { EdificiRenderer } from "./render/edifici";
 import { creaPannelloEdifici } from "./ui/edifici";
@@ -68,8 +70,8 @@ let orbit: OrbitCam | null = null;
 let coreMem = 0;
 let gridSize = 0;
 let agents: AgentsRenderer | null = null;
+let ultimaEconomia: import("./sim/protocol").EconomiaInfo | null = null;
 let idAbitanti: Uint32Array = new Uint32Array(0); // id dell'ultimo messaggio "abitanti", per il tocco
-let crowdActive = false;
 
 worker.onmessage = (e: MessageEvent<FromWorker>) => {
   const m = e.data;
@@ -81,7 +83,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     case "animaliLavoro": ultimiAlLavoro = m.lista; animali?.impostaLavoroLista(m.lista); break;
     case "campi": ultimiCampi = m.lista; edifici?.raccolto(m.lista); break; // biche di covoni (thread edifici); terra per stato: thread grafica (passo 5)
     case "greggi": ultimiGreggi = m.stato; animali?.imposta(ultimiGreggi); break;
-    case "edifici": edificiLista = m.lista; edifici?.imposta(m.lista); break;
+    case "edifici": edificiLista = m.lista; edifici?.imposta(m.lista); luogo.edifici(m.lista); break;
     case "edificioEsito": {
       if (m.prova) {
         if (mode !== "edifici" || !posaEdificio || posaEdificio.x !== m.x || posaEdificio.y !== m.y || pannelloEdifici.scelta().tipo !== m.tipo || pannelloEdifici.scelta().rot !== m.rot) break;
@@ -89,7 +91,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
         edifici?.anteprima(m.tipo, m.x, m.y, m.rot, m.ok);
         pannelloEdifici.esito(m.ok, m.motivo ?? "Si può costruire qui");
       } else {
-        pannelloEdifici.esito(m.ok, m.ok ? "Cantiere aperto: le persone ci vanno al prossimo passo di lavoro (Persone per il numero)" : m.motivo ?? "Non si può costruire qui");
+        pannelloEdifici.esito(m.ok, m.ok ? "Cantiere aperto: le persone ci vanno al prossimo passo di lavoro (tocca il cantiere per persone e animali)" : m.motivo ?? "Non si può costruire qui");
         if (m.ok) { edifici?.anteprima(null); posaEdificio = null; }
       }
       break;
@@ -104,7 +106,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
       $("acqua").textContent = `${m.acquaMs.toFixed(1)} ms/tick (max ${m.acquaMax.toFixed(0)}) · ${m.zone} zone · ${m.tratti} tratti`
         + (m.acquaPersaM3 > 0 ? ` · ⚠ persi ${m.acquaPersaM3} m³ (celle piene oltre 65 m)` : "");
       $("foro").textContent = `Palude del Foro: ${num(m.foro.ora)} ha allagati (all'inizio ${num(m.foro.inizio)})`;
-      persone.aggiorna(m.economia);
+      ultimaEconomia = m.economia; persone.aggiorna(m.economia); luogo.economia(m.economia);
       if (m.economia?.fuoco && m.economia.fuoco.fuoriZonaHa > fuocoVisto) {
         fuocoVisto = m.economia.fuoco.fuoriZonaHa;
         toast(`🔥 Il fuoco del debbio è uscito dalla zona: ${fuocoVisto.toLocaleString("it-IT", { maximumFractionDigits: 2 })} ha di bosco bruciati. D'estate e col vento il debbio è rischioso`, 7000);
@@ -120,24 +122,39 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
       abitanti.imposta(m);
       break;
     case "abitanteInfo": scheda.mostra(m.info); break;
+    case "toccato": {
+      if (m.celle && m.cosa) { celleZone.set(`${m.cosa.kind}:${m.cosa.id}`, { celle: m.celle, size: m.size! }); if (celleZone.size > 6) celleZone.delete(celleZone.keys().next().value!); }
+      if (m.hover) { sottoMouse = m.cosa ? `${m.cosa.kind}:${m.cosa.id}` : ""; aggiornaEvidenza(); break; }
+      selezionata = m.cosa ? `${m.cosa.kind}:${m.cosa.id}` : "";
+      if (luogo.apri(m.cosa)) scheda.chiudi(); else luogo.chiudi(); // toccare altrove spegne il giallo
+      aggiornaEvidenza();
+      break;
+    }
+    case "quartiereEsito": {
+      if (lavTipo !== "case" || !lavZona) break;
+      if (!m.ok) { toast(`Zona non valida: ${m.motivo ?? ""}`, 5000); clearLav(); break; }
+      caseEntrano = m.entrano;
+      lavN = Math.max(1, Math.min(40, m.entrano, m.servono || 1));
+      $("lavinfo").textContent = m.entrano ? `Zona per abitazioni: ci stanno ${m.entrano >= 500 ? "500 e più" : m.entrano} capanne · ne servono ${m.servono} adesso` : "Zona per abitazioni: qui non ci sta nessuna capanna (campi, acqua, opere o terra troppo ripida)";
+      $("lavn").textContent = `${lavN} capanne`;
+      $("lavok").toggleAttribute("disabled", m.entrano <= 0);
+      break;
+    }
+    case "demolisciEsito":
+      luogo.esitoDemolisci(m);
+      toast(m.ok ? "Demolizione avviata: le persone del posto smontano dall'alto in basso" : `Demolizione rifiutata: ${m.motivo ?? ""}`);
+      break;
+    case "ampliaEsito":
+      luogo.esitoAmplia(m);
+      if (!m.prova) toast(m.ok ? "Campata in cantiere: le persone del posto la costruiscono un pezzo alla volta" : `Ampliamento rifiutato: ${m.motivo ?? ""}`);
+      break;
     case "info": toast(m.msg, 3000); break;
     case "agents":
       if (!agents) { agents = new AgentsRenderer(500); scene.add(agents.group); }
       agents.setSnapshot(m.data, m.count, performance.now());
       break;
-    case "crowdInfo": {
-      $("crowd").textContent = m.loading ? "carico i percorsi…" : m.count
-        ? `${m.count} · ${m.stepMs.toFixed(2)} ms/passo · navmesh ${(m.buildMs / 1000).toFixed(1)} s`
-        : "nessuno";
-      const badge = $("crowdbadge");
-      badge.hidden = !m.loading && !m.count;
-      badge.textContent = m.loading ? "Preparo i percorsi dei soldati…" : `Soldati in campo: ${m.count}`;
-      crowdActive = !m.loading && m.count > 0;
-      break;
-    }
     case "error":
       toast(`Errore: ${m.msg}`, 8000);
-      if (m.msg.startsWith("Folla")) { const b = $("crowdbadge"); b.hidden = false; b.textContent = `Soldati non disponibili: ${m.msg}`; }
       break;
   }
 };
@@ -198,7 +215,7 @@ function start(s: FullState) {
   orbit.dist = 1100;
   $("loading").style.display = "none";
   // solo per i controlli automatici: pagina aperta con #debug
-  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, get works() { return works; }, alberi, get abitanti() { return abitanti; }, camera, get animali() { return animali; }, get edifici() { return edifici; }, get edificiLista() { return edificiLista; }, get campi() { return ultimiCampi; } };
+  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, get works() { return works; }, alberi, get abitanti() { return abitanti; }, camera, get animali() { return animali; }, get edifici() { return edifici; }, get edificiLista() { return edificiLista; }, get campi() { return ultimiCampi; }, get evidenza() { return evidenza; }, get economia() { return ultimaEconomia; } };
   requestAnimationFrame(frame);
 }
 
@@ -293,7 +310,7 @@ function frame(now: number) {
 void lastFrame;
 
 // ---------- input: mouse e dita ----------
-type Mode = "guarda" | "scava" | "alza" | "fossato" | "opere" | "botola" | "soldati" | "lavoro" | "edifici";
+type Mode = "guarda" | "scava" | "alza" | "fossato" | "opere" | "botola" | "lavoro" | "edifici";
 let mode: Mode = "guarda";
 const pts = new Map<number, { x: number; y: number }>();
 let gesture: { kind: "none" | "pan" | "tool" | "pinch" | "rotate" | "mouserot"; cx: number; cy: number; d: number; lastTool: number } =
@@ -540,7 +557,7 @@ $("workok").addEventListener("click", () => {
   if (ditch.length < 2) return;
   const t = WORK_T[workT];
   send({ t: "opera", punti: ditch, tipo: t.tipo, altezzaCm: WORK_H[workH], ...(t.tipo === "diga" ? { cimaCm: damProfile().top } : {}) });
-  toast(`Cantiere aperto: ${t.nome.toLowerCase()} di ${Math.round(ditchLength())} m. Le persone ci lavorano dalla prossima giornata; il numero lo cambi in Persone`, 5000);
+  toast(`Cantiere aperto: ${t.nome.toLowerCase()} di ${Math.round(ditchLength())} m. Le persone ci lavorano dalla prossima giornata; tocca il cantiere per cambiarne il numero`, 5000);
   clearDitch();
 });
 
@@ -651,15 +668,16 @@ function ditchPoint(px: number, py: number, first: boolean) {
 
 // ---------- campi e taglio del bosco: zona disegnata a mano (DECISO utente), poi conferma ----------
 let fuocoVisto = 0;
-let lavTipo: "farro" | "fave" | "bosco" | "disbosca" | "debbio" = "farro";
+let lavTipo: "farro" | "fave" | "bosco" | "disbosca" | "debbio" | "case" = "farro";
+/** zona per abitazioni: capanne che ci stanno (risposta del nucleo) */
+let caseEntrano = 0;
 /** punti del dito (celle) mentre si disegna; zona chiusa e semplificata dopo */
 let lavTratto: [number, number][] = [];
 let lavZona: Poligono | null = null;
 let lavLine: THREE.Line | null = null;
 let lavN = 10;
 const ettari = (h: number) => h.toLocaleString("it-IT", { maximumFractionDigits: 2 });
-const LAV_NOME = { farro: "Campo di farro", fave: "Campo di fave", bosco: "Taglio del bosco", disbosca: "Disboscamento", debbio: "Debbio" };
-const LAV_COLORE = { farro: 0xf2d35b, fave: 0x9fd86b, bosco: 0xc58a4a, disbosca: 0xe0603a, debbio: 0xff3d1f };
+const LAV_NOME = { farro: "Campo di farro", fave: "Campo di fave", bosco: "Taglio del bosco", disbosca: "Disboscamento", debbio: "Debbio", case: "Zona per abitazioni" };
 /** linea appoggiata sul terreno lungo i vertici (celle), un punto ogni ~4 m; chiusa = torna al primo */
 function lineaSulTerreno(p: [number, number][], colore: number, chiusa: boolean, alto = 1.2): THREE.Line {
   const t = terrain!, v: number[] = [];
@@ -698,6 +716,16 @@ function chiudiTratto() {
   }
   lavZona = r.p; lavTratto = [];
   drawLav();
+  if (lavTipo === "case") {
+    // quante capanne ci stanno lo sa solo il nucleo (posa come le famiglie): si chiede e si aspetta quartiereEsito
+    caseEntrano = 0;
+    $("lavinfo").textContent = "Zona per abitazioni: conto quante capanne ci stanno…";
+    $("lavn").textContent = `${lavN} capanne`;
+    $("lavok").toggleAttribute("disabled", true);
+    $("lavbar").hidden = false;
+    send({ t: "quartiere", op: { op: "prova", zona: r.p } });
+    return;
+  }
   const tipo = lavTipo === "bosco" || lavTipo === "disbosca" || lavTipo === "debbio" ? "bosco" : "campo";
   // stima con le stesse regole del nucleo (senza contare i fossati scavati: lo fa il nucleo)
   const ha = ettariCelle(tipo, r.celle, st.cellCm, st.opera, st.veg, st.water);
@@ -719,32 +747,41 @@ function chiudiTratto() {
   $("lavbar").hidden = false;
   if (ha <= 0) toast(tipo === "bosco" ? "Nessun bosco nella zona" : "Nessuna terra libera e asciutta nella zona: bosco, macchia e canneto non si coltivano (il disboscamento non c'è ancora)", 6000);
 }
-$("lavmeno").addEventListener("click", () => { lavN = Math.max(0, lavN - 5); $("lavn").textContent = `${lavN} persone`; });
-$("lavpiu").addEventListener("click", () => { lavN = Math.min(5000, lavN + 5); $("lavn").textContent = `${lavN} persone`; });
+$("lavmeno").addEventListener("click", () => {
+  if (lavTipo === "case") { lavN = Math.max(1, lavN - 1); $("lavn").textContent = `${lavN} capanne`; return; }
+  lavN = Math.max(0, lavN - 5); $("lavn").textContent = `${lavN} persone`;
+});
+$("lavpiu").addEventListener("click", () => {
+  if (lavTipo === "case") { lavN = Math.min(Math.max(1, Math.min(40, caseEntrano)), lavN + 1); $("lavn").textContent = `${lavN} capanne`; return; }
+  lavN = Math.min(5000, lavN + 5); $("lavn").textContent = `${lavN} persone`;
+});
 $("lavno").addEventListener("click", () => clearLav());
 $("lavok").addEventListener("click", () => {
   const zona = lavZona;
   if (!zona) return;
+  if (lavTipo === "case") {
+    send({ t: "quartiere", op: { op: "crea", zona, capanne: lavN } });
+    toast(`${lavN} capanne in cantiere: tocca la zona per costruirne altre, tocca una capanna per persone e animali`, 4000);
+    clearLav(); return;
+  }
   send({ t: "lavoro", op: lavTipo === "bosco" || lavTipo === "disbosca" || lavTipo === "debbio" ? { op: "crea", tipo: "bosco", lavoratori: lavN, zona, disbosca: lavTipo !== "bosco", debbio: lavTipo === "debbio" } : { op: "crea", tipo: "campo", coltura: lavTipo, lavoratori: lavN, zona } });
-  toast(`${LAV_NOME[lavTipo]} creato: lo trovi in Persone`, 3000);
+  toast(`${LAV_NOME[lavTipo]} creato: toccalo sulla mappa per persone e animali`, 3000);
   clearLav();
 });
-/** contorni dei posti di lavoro sulla mappa, ridisegnati solo se cambiano */
-const postiGroup = new THREE.Group();
-scene.add(postiGroup);
-let postiFirma = "";
-function disegnaPosti(e: EconomiaInfo | null) {
-  if (!terrain) return;
-  const conArea = (e?.posti ?? []).filter((p) => p.zona);
-  const cantieri = (e?.posti ?? []).filter((p) => p.cantiere && p.cantiere.traccia.length >= 2);
-  const f = JSON.stringify([conArea.map((p) => [p.id, p.tipo, p.coltura, p.disbosca, p.zona]), cantieri.map((p) => [p.id, p.cantiere!.traccia.length])]);
-  if (f === postiFirma) return;
-  postiFirma = f;
-  for (const c of [...postiGroup.children]) { const l = c as THREE.Line; l.geometry.dispose(); (l.material as THREE.Material).dispose(); postiGroup.remove(l); }
-  // progetto dei cantieri: la linea tracciata (bianca), così si vede dove arriverà l'opera
-  for (const p of cantieri) postiGroup.add(lineaSulTerreno(p.cantiere!.traccia, 0xffffff, p.cantiere!.chiusa));
-  for (const p of conArea) postiGroup.add(lineaSulTerreno(p.zona!, p.tipo === "bosco" ? (p.disbosca ? (p.debbio ? LAV_COLORE.debbio : LAV_COLORE.disbosca) : LAV_COLORE.bosco) : LAV_COLORE[(p.coltura as "farro" | "fave") ?? "farro"], true));
+// ---------- zona evidenziata (DECISO utente 2026-12-15): niente linee dopo la conferma, giallo chiarissimo al passaggio del mouse o al tocco ----------
+const evidenza = new EvidenziaZona(scene, () => terrain);
+/** celle delle ultime zone ricevute dal nucleo, per chiave "tipo:id" */
+const celleZone = new Map<string, { celle: Int32Array; size: number }>();
+let selezionata = "", sottoMouse = "", ultimoHover = 0;
+/** sotto il mouse vince; altrimenti resta colorata la zona con la scheda aperta */
+function aggiornaEvidenza() {
+  const k = sottoMouse || selezionata, c = k ? celleZone.get(k) : undefined;
+  if (k && c) evidenza.mostra(k, c.celle, c.size); else evidenza.togli();
 }
+canvas.addEventListener("pointerleave", () => { if (sottoMouse) { sottoMouse = ""; aggiornaEvidenza(); } });
+/** DECISO utente 2026-12-15: dopo la conferma le zone (campi, taglio, cantieri, opere) non hanno più la linea tracciata:
+ *  si vedono solo colorate sotto il mouse o al tocco (vedi aggiornaEvidenza). */
+function disegnaPosti(_e: EconomiaInfo | null) { /* niente linee */ }
 
 function useTool(px: number, py: number) {
   if (!terrain || mode === "guarda") return;
@@ -754,13 +791,6 @@ function useTool(px: number, py: number) {
   if (mode === "lavoro") {
     const g = groundAt(px, py), l = lavTratto[lavTratto.length - 1];
     if (g && l && Math.hypot(g[0] - l[0], g[1] - l[1]) >= 1.5 && lavTratto.length < 2000) { lavTratto.push(g); drawLav(); }
-    return;
-  }
-  if (mode === "soldati") {
-    const ndc = new THREE.Vector2((px / window.innerWidth) * 2 - 1, -(py / window.innerHeight) * 2 + 1);
-    raycaster.setFromCamera(ndc, camera);
-    const hit = raycaster.intersectObjects(terrain.meshes().filter((m) => m.visible), false)[0];
-    if (hit) { send({ t: "crowdGo", x: hit.point.x, z: hit.point.z }); toast("Soldati in marcia verso quel punto"); }
     return;
   }
   const now = performance.now();
@@ -792,6 +822,15 @@ canvas.addEventListener("pointerdown", (e) => {
 });
 canvas.addEventListener("pointermove", (e) => {
   const p = pts.get(e.pointerId);
+  // PC: il mouse che passa sopra una zona la colora (senza aprire la scheda), al massimo ~8 domande al secondo
+  if (!p && e.pointerType === "mouse" && e.buttons === 0 && mode === "guarda") {
+    const ora = performance.now();
+    if (ora - ultimoHover > 120) {
+      ultimoHover = ora;
+      const g = groundAt(e.clientX, e.clientY);
+      if (g) send({ t: "tocca", x: g[0], y: g[1], hover: true }); else if (sottoMouse) { sottoMouse = ""; aggiornaEvidenza(); }
+    }
+  }
   if (!p || !orbit) return;
   p.x = e.clientX; p.y = e.clientY;
   const c = centroid();
@@ -818,11 +857,13 @@ const up = (e: PointerEvent) => {
   if (wasPan && tocco && pts.size === 0 && performance.now() - tocco.t < 400 && Math.hypot(e.clientX - tocco.x, e.clientY - tocco.y) < 10) {
     const g = groundAt(tocco.x, tocco.y);
     const chi = orbit ? toccaAbitante(tocco.x, tocco.y) : null;
-    if (chi !== null) { abitanti.evidenzia(chi); scheda.apri(chi); }
+    if (chi !== null) { luogo.chiudi(); abitanti.evidenzia(chi); scheda.apri(chi); }
     else if (g && gateNear(g[0], g[1])) { send({ t: "paratoia", x: g[0], y: g[1] }); toast("Apro o chiudo"); }
+    // altrimenti: edificio o zona di un posto di lavoro sotto il dito → scheda con persone e animali
+    else if (g && mode === "guarda") send({ t: "tocca", x: g[0], y: g[1] });
   }
   tocco = null;
-  if (wasTool && (mode === "scava" || mode === "alza")) toast(`Cantiere di ${mode === "scava" ? "scavo" : "riporto"}: la terra cambia man mano che le persone ci lavorano (Persone per il numero)`, 4000);
+  if (wasTool && (mode === "scava" || mode === "alza")) toast(`Cantiere di ${mode === "scava" ? "scavo" : "riporto"}: la terra cambia man mano che le persone ci lavorano (tocca il cantiere per il numero)`, 4000);
   if (wasTool && mode === "fossato") {
     if (ditch.length >= 2) showDitchBar(true);
     else { clearDitch(); toast("Trascina il dito lungo il percorso del fossato"); }
@@ -879,14 +920,12 @@ function setMode(m: Mode) {
     if (mode === "opere") toast("Trascina un dito per tracciare argine, palizzata, muro, paratoia o diga; poi scegli tipo e altezza. Tocca una paratoia per aprirla o chiuderla", 6000);
     if ((mode === "fossato" || mode === "opere") && terrain && terrain.contour.value < 0.5) { terrain.contour.value = 1; $("contour").setAttribute("aria-pressed", "true"); }
     if (mode === "fossato") toast("Trascina un dito dal punto più alto al più basso; poi scegli larghezza e profondità e premi Scava. Due dita muovono la telecamera", 6000);
-    else if (mode === "soldati") {
-      if (!crowdActive && crowdIdx === 0) setCrowd(1);
-      toast("Tocca il terreno: i soldati ci vanno scansandosi. Due dita muovono la telecamera", 4000);
-    }
     else if (mode === "lavoro") toast(lavTipo === "debbio"
       ? "Disegna col dito il contorno della zona: gli alberi si abbattono e si bruciano sul posto. Molto più veloce, ma niente legna, e il fuoco può uscire dalla zona: d'inverno è quasi sicuro, d'estate col vento no"
       : lavTipo === "disbosca"
       ? "Disegna col dito il contorno della zona da disboscare: si taglia tutto, si cavano i ceppi, e a lavoro finito la terra è libera per un campo"
+      : lavTipo === "case"
+      ? "Disegna col dito il contorno della zona per le abitazioni: si chiude da solo. Poi scegli quante capanne costruire: le famiglie le posano sulla terra più piana, a 6 m l'una dall'altra"
       : lavTipo === "bosco"
       ? "Disegna col dito il contorno della zona sul bosco (verde scuro): si chiude da solo. Lì si taglia la legna e si porta al villaggio; più è lontano, più tempo va in viaggi"
       : "Disegna col dito il contorno del campo: si chiude da solo. Conta solo la terra libera e asciutta (prato), non bosco, macchia, canneto, acqua o opere. Più è lontano, più ore vanno in cammino", 7000);
@@ -907,7 +946,7 @@ const pannelloEdifici = creaPannelloEdifici((tipo, rot) => {
 // pulsanti laterali: Costruisci → Acqua / Terra / Strade (DECISO utente 2026-12-13)
 const barra = creaBarra((a) => {
   if (a.mode === "opere") { const k = WORK_T.findIndex((t) => t.tipo === a.tipo); if (k >= 0) workT = k; }
-  if (a.mode === "lavoro") lavTipo = a.tipo;
+  if (a.mode === "lavoro") { if ((a.tipo === "case") !== (lavTipo === "case")) lavN = 10; lavTipo = a.tipo; }
   setMode(a.mode);
 }, () => $("personeBtn").click());
 let paused = false;
@@ -924,16 +963,6 @@ $("res").addEventListener("click", () => {
   toast(`Risoluzione ${RES[resIdx]}× (schermo ${dpr}×)`);
 });
 $("hash").addEventListener("click", () => send({ t: "hash" }));
-const CROWD_STEPS = [0, 100, 250, 500];
-let crowdIdx = 0;
-function setCrowd(idx: number) {
-  crowdIdx = idx % CROWD_STEPS.length;
-  const n = CROWD_STEPS[crowdIdx];
-  $("crowdbtn").textContent = `Soldati: ${n || "nessuno"}`;
-  send({ t: "crowd", count: n });
-  if (n && orbit) { orbit.target.set(370, 0, 0); orbit.dist = 75; orbit.pitch = 0.55; }
-}
-$("crowdbtn").addEventListener("click", () => setCrowd(crowdIdx + 1));
 $("ditchw").addEventListener("click", () => { ditchW = (ditchW + 1) % DITCH_W.length; showDitchBar(true); });
 $("ditchd").addEventListener("click", () => { ditchD = (ditchD + 1) % DITCH_D.length; bedA = bedB = null; showDitchBar(true); });
 $("ditchno").addEventListener("click", clearDitch);
@@ -1055,7 +1084,7 @@ async function onSaved(json: string) {
   toast(`File salvato (${kb})`);
 }
 
-// ---------- pannello Persone (economia) ----------
+// ---------- pannello Magazzini (ex Persone: economia) ----------
 /** giorno dell'anno (1..365) → "21 apr" */
 function dataDelGiorno(g: number): string {
   const L = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31], M = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
@@ -1064,6 +1093,7 @@ function dataDelGiorno(g: number): string {
   return `${d} ${M[m]}`;
 }
 const scheda = creaSchedaAbitante(send, () => abitanti.evidenzia(null));
+const luogo = creaSchedaLuogo(send, () => { selezionata = ""; aggiornaEvidenza(); });
 /** abitante più vicino al tocco sullo schermo (entro 28 px), dalla posizione interpolata del disegno */
 function toccaAbitante(sx: number, sy: number, raggio = 28): number | null {
   let best: number | null = null, bd = raggio * raggio;
@@ -1077,10 +1107,15 @@ function toccaAbitante(sx: number, sy: number, raggio = 28): number | null {
   }
   return best;
 }
-const persone = creaPannelloPersone(send, (tipo) => {
-  // dal pannello: chiude il pannello e attiva il disegno del rettangolo sulla mappa
+const persone = creaPannelloPersone(send, (id) => {
+  // dal pannello Magazzini: la telecamera va sul posto e si apre la sua scheda
+  const p = ultimaEconomia?.posti.find((q) => q.id === id);
+  if (p?.zona?.length && terrain && orbit) {
+    const cx = p.zona.reduce((t, v) => t + v[0], 0) / p.zona.length, cy = p.zona.reduce((t, v) => t + v[1], 0) / p.zona.length;
+    const q = terrain.toScene(cx, cy); orbit.target.set(q[0], 0, q[1]); orbit.dist = Math.min(orbit.dist, 160);
+  }
   $("persone").hidden = true;
-  lavTipo = tipo; barra.attivo({ mode: "lavoro", tipo }); setMode("lavoro");
+  luogo.apri({ kind: "posto", id });
 });
 
 // ---------- abitanti del villaggio (solo disegno: src/render/abitanti.ts) ----------

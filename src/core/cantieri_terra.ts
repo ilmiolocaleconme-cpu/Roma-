@@ -2,7 +2,7 @@
 // L'opera si calcola subito per intero (stesse regole di prima), ma il terreno cambia una cella alla volta,
 // man mano che le persone del posto di lavoro "cantiere" spendono le loro giornate. DECISO utente 2026-12-11:
 // ogni lavoro è fatto da persone, con tempo. Le velocità sono [Ipotesi] (data/economia: lavoro.cantieri).
-import type { CantieriDati } from "./economy";
+import type { CantieriDati, EconomiaDati } from "./economy";
 import type { Canale } from "./water";
 import type { Paratoia } from "./works";
 import { fnv1a } from "./hash";
@@ -33,6 +33,11 @@ export const NOME_CANTIERE: Record<string, string> = {
   scava: "Scavo", alza: "Riporto di terra", fossato: "Fossato", argine: "Argine", palizzata: "Palizzata", muro: "Muro in pietra",
   paratoia: "Paratoia", diga: "Diga", chiavica: "Bocca con botola",
 };
+
+/** parte della giornata che è trasporto (la possono fare gli animali); 0 = niente da portare (scavi: la terra resta a lato) */
+export function quotaTrasportoTerra(d: EconomiaDati, tipo: string): number {
+  return d.lavoro.cantieri?.quotaTrasportoTerra?.[tipo] ?? 0;
+}
 
 /** giornate-uomo per una cella: m³ di terra mossa (2 m × 2 m × dislivello) o cella di palizzata */
 export function costoCella(D: CantieriDati, tipo: string, prima: number, dopo: number, operaCambia: boolean, cellM2: number): number {

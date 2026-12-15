@@ -120,6 +120,92 @@
    "portataCm": 60,
    "attrezzi": [],
    "scudo": false
+  },
+  "anziano": {
+   "corpo": "anziano",
+   "era": "eta_regia",
+   "altezzaCm": 163,
+   "raggioIngombroCm": 30,
+   "passoCmTick": 12,
+   "corsaCmTick": 33,
+   "portataCm": 120,
+   "attrezzi": [
+    "bastone"
+   ],
+   "scudo": false
+  },
+  "anziana": {
+   "corpo": "anziana",
+   "era": "eta_regia",
+   "altezzaCm": 150,
+   "raggioIngombroCm": 32,
+   "passoCmTick": 11,
+   "corsaCmTick": 30,
+   "portataCm": 60,
+   "attrezzi": [],
+   "scudo": false
+  },
+  "bambino": {
+   "corpo": "bambino",
+   "era": "eta_regia",
+   "altezzaCm": 121,
+   "raggioIngombroCm": 21,
+   "passoCmTick": 8,
+   "corsaCmTick": 21,
+   "portataCm": 60,
+   "attrezzi": [],
+   "scudo": false
+  },
+  "bambina": {
+   "corpo": "bambino",
+   "era": "eta_regia",
+   "altezzaCm": 121,
+   "raggioIngombroCm": 26,
+   "passoCmTick": 8,
+   "corsaCmTick": 21,
+   "portataCm": 60,
+   "attrezzi": [],
+   "scudo": false
+  },
+  "boscaiolo": {
+   "corpo": "uomo",
+   "era": "eta_regia",
+   "altezzaCm": 166,
+   "raggioIngombroCm": 32,
+   "passoCmTick": 12,
+   "corsaCmTick": 33,
+   "portataCm": 85,
+   "attrezzi": [
+    "ascia"
+   ],
+   "scudo": false
+  },
+  "pastore": {
+   "corpo": "uomo",
+   "era": "eta_regia",
+   "altezzaCm": 166,
+   "raggioIngombroCm": 32,
+   "passoCmTick": 12,
+   "corsaCmTick": 33,
+   "portataCm": 120,
+   "attrezzi": [
+    "bastone"
+   ],
+   "scudo": false
+  },
+  "guerriero_leva": {
+   "corpo": "uomo",
+   "era": "eta_regia",
+   "altezzaCm": 166,
+   "raggioIngombroCm": 32,
+   "passoCmTick": 12,
+   "corsaCmTick": 33,
+   "portataCm": 190,
+   "attrezzi": [
+    "lancia",
+    "scudo_rotondo"
+   ],
+   "scudo": true
   }
  }
 }

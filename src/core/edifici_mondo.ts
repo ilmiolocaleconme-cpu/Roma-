@@ -6,7 +6,7 @@
 // paglia, argilla e pietra le raccolgono i costruttori stessi, a giornate in più (lavoro.cantieri.raccoltaKgGiornata).
 import type { Economia, Posto } from "./economy";
 import {
-  avanza, celleImpronta, Edificio, EdificiDati, EsitoPosa, impronta, MATERIALI, Materiale, MaterialiKg, nuovoCantiere,
+  improntaCampata, avanza, celleImpronta, Edificio, EdificiDati, EsitoPosa, impronta, MATERIALI, Materiale, MaterialiKg, nuovoCantiere,
   Preventivo, preventivo, puoPosare, Rotazione, StatoCantiere, ContestoPosa, capienze,
 } from "./edifici";
 import { fnv1a } from "./hash";
@@ -32,15 +32,34 @@ export interface MondoPerEdifici {
 export interface EdificioInfo {
   id: number; tipo: string; x: number; y: number; rot: Rotazione;
   cant: null | { fase: number; nFasi: number; nome: string; quota: number; kg: MaterialiKg; fermo: string[] };
+  /** campate finite e cantiere della campata in corso (la numero campate+1), come cant */
+  campate?: number;
+  campataCant?: null | { fase: number; nFasi: number; nome: string; quota: number; kg: MaterialiKg; fermo: string[] };
+  /** si sta demolendo: cant/campataCant raccontano il cantiere al contrario */
+  demolizione?: boolean;
+  /** solo aie finite: grano in covoni in attesa, grano trebbiato non ancora nel granaio, paglia (kg) */
+  aia?: { covoniKg: number; granoKg: number; pagliaKg: number; pulaKg: number;
+    /** aiata in lavorazione (kg di grano, esclusi da covoniKg): fase 1 stendere, 2 battere, 3 spagliare, 4 ventilare; quota 0..1 della fase */
+    aiata?: { kg: number; fase: 1 | 2 | 3 | 4; quota: number } };
+  /** solo capanne finite: chi ci abita (famiglia, persone per tipo) e posti letto; null = libera */
+  casa?: null | { famiglia: number; uomini: number; donne: number; anziani: number; bambini: number; personeMax: number;
+    /** aggiunti dal worker: dispensa in casa (kg), quanti giorni dura, dove lavorano gli adulti, stato della capanna, crescita */
+    dispensa?: { farro: number; fave: number; legna: number }; giorniCibo?: number; giorniLegna?: number;
+    lavoro?: { nome: string; n: number; m: number }[]; stato?: number; crescita?: "dividersi" | "piena" | "spazio" };
 }
 
 export class EdificiMondo {
   lista: Edificio[] = [];
   prev = new Map<number, Preventivo>();
+  /** preventivo della campata in costruzione, per edificio */
+  prevCampata = new Map<number, Preventivo>();
   /** edificio → posto di lavoro del suo cantiere */
   posto = new Map<number, number>();
   /** perché il cantiere è fermo all'ultimo giorno (non entra nello stato) */
   fermo = new Map<number, string[]>();
+  /** demolizioni in corso (DECISO utente 2026-12-15: cantiere al contrario). campata = si smonta l'ultima campata;
+   *  fase = indice della fase che si smonta ora (dall'ultima alla prima), fatto = giornate già spese su quella fase */
+  demol = new Map<number, Demolizione>();
   cella: Int32Array;
   next = 1;
   constructor(public dati: EdificiDati, size: number) { this.cella = new Int32Array(size * size); }
@@ -76,6 +95,170 @@ export class EdificiMondo {
     return es;
   }
 
+  /** Edificio già finito a inizio partita (capanne di partenza, thread casa): niente cantiere, niente posto. */
+  posaFinita(w: MondoPerEdifici, tipo: string, x: number, y: number, rot: Rotazione, famiglia?: number): Edificio | null {
+    const d = this.dati.edifici[tipo];
+    if (!d) return null;
+    const im = impronta(d, x, y, rot), celle = celleImpronta(im, w.size);
+    if (celle.some((i) => this.cella[i] !== 0)) return null;
+    const ed: Edificio = { id: this.next++, tipo, x, y, rot, cantiere: null, stato: 1, ...(famiglia !== undefined ? { famiglia } : {}) };
+    this.lista.push(ed); // finito: il preventivo non serve
+    for (const i of celle) this.cella[i] = ed.id;
+    return ed;
+  }
+
+  /** capanne dove si può abitare: finite, in piedi, non in demolizione, con posto per una famiglia */
+  capanneAbitabili(): { id: number; x: number; y: number; personeMax: number; famiglia?: number }[] {
+    const out: { id: number; x: number; y: number; personeMax: number; famiglia?: number }[] = [];
+    for (const ed of this.lista) {
+      const f = this.dati.edifici[ed.tipo]?.funzione;
+      if (!f?.famiglie || !f.personeMax || ed.cantiere || ed.stato <= 0 || this.demol.has(ed.id)) continue;
+      out.push({ id: ed.id, x: ed.x, y: ed.y, personeMax: f.personeMax, ...(ed.famiglia !== undefined ? { famiglia: ed.famiglia } : {}) });
+    }
+    return out;
+  }
+  /** ci sono capanne (anche in cantiere)? Senza, il sistema delle case resta spento (salvataggi vecchi) */
+  haCapanne(): boolean { return this.lista.some((ed) => !!this.dati.edifici[ed.tipo]?.funzione?.famiglie); }
+
+  /** cantiere in corso dell'edificio: quello dell'edificio o della campata in più */
+  private cantDi(ed: Edificio): StatoCantiere | null { return ed.cantiere ?? ed.campataCantiere ?? null; }
+  private prevDi(ed: Edificio): Preventivo | undefined { return ed.cantiere ? this.prev.get(ed.id) : this.prevCampata.get(ed.id); }
+
+  /** Si può allungare di una campata? (edificio finito, ampliabile, sotto il massimo, striscia libera) */
+  provaAmplia(w: MondoPerEdifici, id: number): EsitoPosa {
+    const ed = this.lista.find((b) => b.id === id), d = ed ? this.dati.edifici[ed.tipo] : undefined;
+    if (!ed || !d) return { ok: false, motivo: "edificio inesistente" };
+    if (!d.campata) return { ok: false, motivo: `${d.nome} non si allunga` };
+    if (ed.cantiere) return { ok: false, motivo: "prima va finito l'edificio" };
+    if (ed.campataCantiere) return { ok: false, motivo: "c'è già una campata in costruzione" };
+    if ((ed.campate ?? 0) >= d.campata.max) return { ok: false, motivo: `al massimo ${d.campata.max} campate` };
+    if (!w.economia?.dati.lavoro.cantieri) return { ok: false, motivo: "in questo mondo non ci sono persone per costruire" };
+    return puoPosare(this.dati, ed.tipo, improntaCampata(d, ed.x, ed.y, ed.rot, (ed.campate ?? 0) + 1), this.contesto(w));
+  }
+
+  /** Ampliamento deciso dal giocatore: la campata nuova è un cantiere con le sue fasi e il suo posto di lavoro. */
+  amplia(w: MondoPerEdifici, id: number): EsitoPosa {
+    const es = this.provaAmplia(w, id), ed = this.lista.find((b) => b.id === id);
+    if (!es.ok || !ed) { w.registro.push({ tick: w.tick, testo: `ampliamento rifiutato: ${es.ok ? "" : es.motivo}` }); return es; }
+    const d = this.dati.edifici[ed.tipo], e = w.economia!, D = e.dati.lavoro.cantieri!;
+    const prev = preventivo(this.dati, ed.tipo, es.celle, { height: w.height, veg: w.veg }, { campata: true });
+    ed.campataCantiere = nuovoCantiere(); this.prevCampata.set(ed.id, prev);
+    for (const i of es.celle) this.cella[i] = ed.id;
+    const im = improntaCampata(d, ed.x, ed.y, ed.rot, (ed.campate ?? 0) + 1);
+    const p = e.creaPosto("cantiere", 0, D.lavoratoriIniziali, undefined, 1);
+    p.zona = [[im.x0, im.y0], [im.x0 + im.w, im.y0], [im.x0 + im.w, im.y0 + im.h], [im.x0, im.y0 + im.h]];
+    p.distanzaM = w.distanzaM(es.celle);
+    this.posto.set(ed.id, p.id);
+    p.cantiere!.restaGiornate = this.restaGiornate(ed, e);
+    w.registro.push({ tick: w.tick, testo: `cantiere ${p.id}: campata ${(ed.campate ?? 0) + 1} di ${d.nome} — ${Math.ceil(prev.giornateTotali)} giornate di lavoro più la raccolta dei materiali` });
+    return es;
+  }
+
+  /** fasi della parte che si smonta ora: l'ultima campata, poi l'edificio */
+  private fasiDemol(ed: Edificio, dm: Demolizione) {
+    const d = this.dati.edifici[ed.tipo];
+    return dm.campata ? d.campata!.fasi : d.fasi;
+  }
+  private quotaDemol(e: Economia) { return e.dati.lavoro.cantieri?.demolizioneQuota ?? 0.25; }
+
+  /** Si può demolire? Solo edifici finiti (un cantiere si smonta chiudendo il suo posto), non già in demolizione. */
+  provaDemolisci(w: MondoPerEdifici, id: number): EsitoPosa {
+    const ed = this.lista.find((b) => b.id === id);
+    if (!ed) return { ok: false, motivo: "edificio non trovato" };
+    if (!w.economia?.dati.lavoro.cantieri) return { ok: false, motivo: "in questo mondo non ci sono persone per lavorare" };
+    if (ed.cantiere || ed.campataCantiere) return { ok: false, motivo: "è in cantiere: per smontarlo chiudi il suo posto di lavoro" };
+    if (this.demol.has(id)) return { ok: false, motivo: "si sta già demolendo" };
+    return { ok: true, celle: [] };
+  }
+
+  /** Demolizione decisa dal giocatore: un cantiere al contrario, prima le campate poi l'edificio, ogni fase dall'ultima
+   *  (tetto) alla prima (pali). L'edificio smette di servire subito; alla fine la terra è libera e torna parte del legno. */
+  demolisci(w: MondoPerEdifici, id: number): EsitoPosa {
+    const es = this.provaDemolisci(w, id), ed = this.lista.find((b) => b.id === id);
+    if (!es.ok || !ed) { w.registro.push({ tick: w.tick, testo: `demolizione rifiutata: ${es.ok ? "" : es.motivo}` }); return es; }
+    const d = this.dati.edifici[ed.tipo], e = w.economia!, D = e.dati.lavoro.cantieri!;
+    const campata = (ed.campate ?? 0) > 0, dm: Demolizione = { campata, fase: (campata ? d.campata!.fasi : d.fasi).length - 1, fatto: 0 };
+    this.demol.set(ed.id, dm);
+    const p = e.creaPosto("cantiere", 0, D.lavoratoriIniziali, undefined, 1);
+    const im = impronta(d, ed.x, ed.y, ed.rot, ed.campate ?? 0);
+    p.zona = [[im.x0, im.y0], [im.x0 + im.w, im.y0], [im.x0 + im.w, im.y0 + im.h], [im.x0, im.y0 + im.h]];
+    p.distanzaM = w.distanzaM(celleImpronta(im, w.size));
+    this.posto.set(ed.id, p.id);
+    p.cantiere!.restaGiornate = this.restaDemol(ed, e);
+    w.registro.push({ tick: w.tick, testo: `cantiere ${p.id}: demolizione di ${d.nome} — ${Math.ceil(p.cantiere!.restaGiornate)} giornate` });
+    return es;
+  }
+
+  /** giornate che mancano alla demolizione (campate e edificio) */
+  private restaDemol(ed: Edificio, e: Economia): number {
+    const dm = this.demol.get(ed.id); if (!dm) return 0;
+    const q = this.quotaDemol(e), d = this.dati.edifici[ed.tipo];
+    const tot = (f: { giornate: number }[]) => f.reduce((t, x) => t + x.giornate, 0) * q;
+    const f = this.fasiDemol(ed, dm);
+    let r = f.slice(0, dm.fase + 1).reduce((t, x) => t + x.giornate, 0) * q - dm.fatto;
+    if (dm.campata) r += tot(d.campata!.fasi) * ((ed.campate ?? 1) - 1) + tot(d.fasi);
+    return Math.max(0, r);
+  }
+
+  /** legno che torna dalla parte smontata (pali e travi riusabili) [Ipotesi]: lavoro.cantieri.recuperoLegno */
+  private recupera(ed: Edificio, e: Economia, campata: boolean): number {
+    const d = this.dati.edifici[ed.tipo], m = campata ? d.campata!.materialiKg : d.materialiKg;
+    const kg = ((m.legnoDuro ?? 0) + (m.legnoTenero ?? 0)) * (e.dati.lavoro.cantieri?.recuperoLegno ?? 0.5);
+    e.granaio.legna += Math.round(kg);
+    return Math.round(kg);
+  }
+
+  /** un giorno di demolizione */
+  private giornoDemol(w: MondoPerEdifici, ed: Edificio, dm: Demolizione, e: Economia): void {
+    const pid = this.posto.get(ed.id), p = pid !== undefined ? e.posti.find((q) => q.id === pid) : undefined;
+    if (!p?.cantiere) return;
+    const c = p.cantiere, q = this.quotaDemol(e), d = this.dati.edifici[ed.tipo], S = w.size;
+    let g = Math.min(c.credito, c.perGiorno);
+    c.credito -= g;
+    while (g > 1e-9) {
+      const f = this.fasiDemol(ed, dm), serve = f[dm.fase].giornate * q - dm.fatto;
+      if (g + 1e-9 < serve) { dm.fatto += g; g = 0; break; }
+      g -= serve; dm.fatto = 0; dm.fase--;
+      if (dm.fase >= 0) continue;
+      // parte finita: una campata torna terra libera, oppure l'edificio intero
+      const legno = this.recupera(ed, e, dm.campata);
+      if (dm.campata) {
+        for (const i of celleImpronta(improntaCampata(d, ed.x, ed.y, ed.rot, ed.campate ?? 1), S)) if (this.cella[i] === ed.id) this.cella[i] = 0;
+        ed.campate = (ed.campate ?? 1) - 1; if (!ed.campate) delete ed.campate;
+        w.registro.push({ tick: w.tick, testo: `demolita una campata di ${d.nome}: ${legno} kg di legno recuperati` });
+        dm.campata = (ed.campate ?? 0) > 0; dm.fase = this.fasiDemol(ed, dm).length - 1;
+        continue;
+      }
+      this.finisciDemol(w, ed, e, p.id);
+      w.registro.push({ tick: w.tick, testo: `demolito ${d.nome}: terra libera, ${legno} kg di legno recuperati` });
+      c.credito += g;
+      return;
+    }
+    c.restaGiornate = this.restaDemol(ed, e);
+  }
+
+  private finisciDemol(_w: MondoPerEdifici, ed: Edificio, e: Economia, pid: number): void {
+    // aia: il grano già battuto va al granaio, paglia nelle scorte; covoni e aiata a metà si perdono
+    const A = e.aie.find((a) => a.id === ed.id);
+    if (A) {
+      e.granaio.farro += A.grano.farro; e.granaio.fave += A.grano.fave; e.pagliaKg += A.pagliaKg;
+      e.aie = e.aie.filter((a) => a !== A); // gli animali dell'aia tornano al gregge col controllo dei posti del World
+    }
+    this.demol.delete(ed.id); this.posto.delete(ed.id);
+    this.togli(ed);
+    e.chiudiPosto(pid); e.pulisciDiretti();
+  }
+
+  /** l'edificio si sta demolendo (non serve più a nulla) */
+  inDemolizione(id: number) { return this.demol.has(id); }
+
+  /** stato della demolizione per le schede: parte, fase, quota */
+  infoDemol(ed: Edificio, e: Economia | null | undefined): null | { campata: boolean; fase: number; nFasi: number; nome: string; quota: number } {
+    const dm = this.demol.get(ed.id); if (!dm) return null;
+    const f = this.fasiDemol(ed, dm), g = f[dm.fase]?.giornate ?? 1, q = e ? this.quotaDemol(e) : 0.25;
+    return { campata: dm.campata, fase: dm.fase, nFasi: f.length, nome: f[dm.fase]?.nome ?? "", quota: Math.min(1, dm.fatto / Math.max(1e-9, g * q)) };
+  }
+
   edificioDelPosto(postoId: number): Edificio | undefined {
     for (const [id, p] of this.posto) if (p === postoId) return this.lista.find((b) => b.id === id);
     return undefined;
@@ -86,12 +269,20 @@ export class EdificiMondo {
     const ed = this.edificioDelPosto(postoId);
     if (!ed) return false;
     this.posto.delete(ed.id);
+    // demolizione interrotta: si lascia stare, l'edificio resta (le parti tolte si rimettono: semplificazione, nessun costo)
+    if (this.demol.has(ed.id)) { this.demol.delete(ed.id); return true; }
     if (ed.cantiere) this.togli(ed);
+    else if (ed.campataCantiere) {
+      // campata non finita: si smonta solo lei, la sua striscia torna libera
+      const d = this.dati.edifici[ed.tipo], S = Math.round(Math.sqrt(this.cella.length));
+      for (const i of celleImpronta(improntaCampata(d, ed.x, ed.y, ed.rot, (ed.campate ?? 0) + 1), S)) if (this.cella[i] === ed.id) this.cella[i] = 0;
+      ed.campataCantiere = null; this.prevCampata.delete(ed.id); this.fermo.delete(ed.id);
+    }
     return true;
   }
 
   private togli(ed: Edificio): void {
-    this.lista = this.lista.filter((b) => b !== ed); this.prev.delete(ed.id); this.fermo.delete(ed.id);
+    this.lista = this.lista.filter((b) => b !== ed); this.prev.delete(ed.id); this.prevCampata.delete(ed.id); this.fermo.delete(ed.id);
     for (let i = 0; i < this.cella.length; i++) if (this.cella[i] === ed.id) this.cella[i] = 0;
   }
 
@@ -101,13 +292,15 @@ export class EdificiMondo {
 
   /** giornate che mancano: lavoro delle fasi + raccolta dei materiali non ancora arrivati (il legno viene dalla scorta) */
   restaGiornate(ed: Edificio, e: Economia): number {
-    const p = this.prev.get(ed.id)!, s = ed.cantiere;
-    if (!s) return 0;
+    const p = this.prevDi(ed)!, s = this.cantDi(ed);
+    if (!s || !p) return 0;
     let r = -s.giornateFase;
     for (let k = s.fase; k < p.fasi.length; k++) r += p.fasi[k].giornate;
     const R = this.raccolta(e), serve: MaterialiKg = {};
     for (let k = s.fase; k < p.fasi.length; k++) for (const m of Object.keys(p.fasi[k].materiali) as Materiale[]) serve[m] = (serve[m] ?? 0) + p.fasi[k].materiali[m]!;
-    for (const m of ["paglia", "argilla", "pietra"] as const) r += Math.max(0, (serve[m] ?? 0) - (s.arrivati[m] ?? 0)) / R[m];
+    // la paglia delle aie (trebbiatura) si prende prima di raccoglierne
+    const scorta: Record<string, number> = { paglia: e.pagliaDisponibile() };
+    for (const m of ["paglia", "argilla", "pietra"] as const) r += Math.max(0, (serve[m] ?? 0) - (s.arrivati[m] ?? 0) - (scorta[m] ?? 0)) / R[m];
     return Math.max(0, r);
   }
 
@@ -117,41 +310,76 @@ export class EdificiMondo {
     if (!e) return;
     const R = this.raccolta(e);
     for (const ed of [...this.lista]) {
-      if (!ed.cantiere) continue;
+      const dm = this.demol.get(ed.id);
+      if (dm) { this.giornoDemol(w, ed, dm, e); continue; }
+      const s = this.cantDi(ed), prev = this.prevDi(ed), campata = !ed.cantiere;
+      if (!s || !prev) continue;
       const pid = this.posto.get(ed.id), p = pid !== undefined ? e.posti.find((q) => q.id === pid) : undefined;
       if (!p?.cantiere) continue;
-      const c = p.cantiere, prev = this.prev.get(ed.id)!, s = ed.cantiere;
+      const c = p.cantiere;
       let g = Math.min(c.credito, c.perGiorno);
       c.credito -= g;
       // materiali della fase in corso: legno dalla scorta, il resto raccolto con le giornate del giorno
       const portati: MaterialiKg = {};
       const f = prev.fasi[s.fase];
+      // animali sul cantiere: portano ciò che si raccoglie, le persone scavano e caricano soltanto (le guide non raccolgono)
+      let capAnimali = 0;
+      const An = e.animali, T = e.dati.lavoro.trasporto, CD = e.dati.lavoro.cantieri;
+      const quota = Math.min(0.9, CD?.quotaTrasportoRaccolta ?? 0.5);
+      // kg da raccogliere oggi (paglia: solo quella che le aie non danno) e il ritmo più lento di chi scava e carica soltanto
+      let mancaTot = 0, r2 = Infinity;
+      if (f) for (const m of Object.keys(f.materiali) as Materiale[]) {
+        if (LEGNO.includes(m)) continue;
+        const q = f.materiali[m]! - (s.arrivati[m] ?? 0) - (m === "paglia" ? e.pagliaDisponibile() : 0);
+        const rate = R[m as keyof RaccoltaDati];
+        if (q > 0 && rate) { mancaTot += q; r2 = Math.min(r2, rate / (1 - quota)); }
+      }
+      if (An && T && pid !== undefined && An.assegnati.has(pid) && g > 1e-9 && mancaTot > 0) {
+        const t = An.trasportoGiorno(pid, CD?.distanzaRaccoltaM ?? 300, Math.max(1, Math.floor(g)), T);
+        const cap = t.kg * (An.dati.fatica.giorniLavoroMese / 30);
+        if (cap > 0) {
+          // le guide servono solo per la parte di giornata in cui gli animali portano davvero: kg = (g − guide)·r2, guide = persone·kg/cap
+          const kg = Math.min(mancaTot, (g * r2) / (1 + (t.persone * r2) / cap));
+          const guide = Math.min(g, (t.persone * kg) / cap);
+          capAnimali = kg; g -= guide;
+        }
+      }
       if (f) for (const m of Object.keys(f.materiali) as Materiale[]) {
         let manca = f.materiali[m]! - (s.arrivati[m] ?? 0);
         if (manca <= 0) continue;
         if (LEGNO.includes(m)) { const da = Math.min(manca, e.granaio.legna); e.granaio.legna -= da; portati[m] = da; continue; }
+        if (m === "paglia") { const da = e.prendiPaglia(manca); portati[m] = da; manca -= da; if (manca <= 0) continue; }
         const rate = R[m as keyof RaccoltaDati];
         if (!rate || g <= 1e-9) continue;
+        if (capAnimali > 0) {
+          const r2 = rate / (1 - quota), ka = Math.min(manca, g * r2, capAnimali);
+          g -= ka / r2; capAnimali -= ka; portati[m] = (portati[m] ?? 0) + ka; manca -= ka;
+          if (manca <= 0 || g <= 1e-9) continue;
+        }
         const kg = Math.min(manca, g * rate);
-        g -= kg / rate; portati[m] = kg; manca -= kg;
+        g -= kg / rate; portati[m] = (portati[m] ?? 0) + kg; manca -= kg;
       }
+     
       const r = avanza(prev, s, g, portati, { giorno: giornoAnno, giorni: 1 });
       c.credito += g - r.giornateUsate;
-      ed.cantiere = r.stato;
+      if (campata) ed.campataCantiere = r.stato; else ed.cantiere = r.stato;
       const fermo = [...r.fermo, ...r.attesaMateriali.filter((m) => LEGNO.includes(m) && e.granaio.legna <= 0).map(() => "legna")];
       this.fermo.set(ed.id, [...new Set(fermo)]);
-      for (const nome of r.fasiFinite) this.dopoFase(w, ed, prev, nome);
+      for (const nome of r.fasiFinite) this.dopoFase(w, ed, prev, nome, campata);
       if (r.finito) {
-        ed.cantiere = null; this.fermo.delete(ed.id); this.posto.delete(ed.id);
+        if (campata) { ed.campataCantiere = null; ed.campate = (ed.campate ?? 0) + 1; this.prevCampata.delete(ed.id); }
+        else { ed.cantiere = null; this.prev.delete(ed.id); }
+        this.fermo.delete(ed.id); this.posto.delete(ed.id);
         e.chiudiPosto(p.id); e.pulisciDiretti();
-        w.registro.push({ tick: w.tick, testo: `cantiere ${p.id} finito: ${this.dati.edifici[ed.tipo].nome}` });
+        w.registro.push({ tick: w.tick, testo: `cantiere ${p.id} finito: ${campata ? `campata ${ed.campate} di ` : ""}${this.dati.edifici[ed.tipo].nome}` });
       } else c.restaGiornate = this.restaGiornate(ed, e);
     }
   }
 
   /** Il taglio e lo spianamento cambiano davvero il terreno. */
-  private dopoFase(w: MondoPerEdifici, ed: Edificio, prev: Preventivo, nome: string): void {
-    const S = w.size, d = this.dati.edifici[ed.tipo], im = impronta(d, ed.x, ed.y, ed.rot), celle = celleImpronta(im, S);
+  private dopoFase(w: MondoPerEdifici, ed: Edificio, prev: Preventivo, nome: string, campata = false): void {
+    const S = w.size, d = this.dati.edifici[ed.tipo];
+    const im = campata ? improntaCampata(d, ed.x, ed.y, ed.rot, (ed.campate ?? 0) + 1) : impronta(d, ed.x, ed.y, ed.rot), celle = celleImpronta(im, S);
     if (nome === "taglio") {
       for (const i of celle) if (w.veg[i] >= 2) w.veg[i] = 1;
       const kg = w.tagliaAlberi(celle);
@@ -164,18 +392,39 @@ export class EdificiMondo {
   }
 
   /** capienze degli edifici finiti, per i magazzini dell'economia */
-  capienze() { return capienze(this.dati, this.lista); }
+  capienze() { return capienze(this.dati, this.demol.size ? this.lista.filter((b) => !this.demol.has(b.id)) : this.lista); }
 
-  info(): EdificioInfo[] {
+  /** fase, quota e materiali sul posto di un cantiere (edificio o campata) */
+  private statoCant(id: number, s: StatoCantiere, p: Preventivo) {
+    const f = p.fasi[s.fase], quota = f ? Math.min(1, s.giornateFase / Math.max(1e-9, f.giornate)) : 1;
+    // materiali in cantiere per la fase in corso: arrivati meno quanto la fase ha già messo in opera
+    const kg: MaterialiKg = {};
+    if (f) for (const m of Object.keys(f.materiali) as Materiale[]) kg[m] = Math.max(0, Math.round((s.arrivati[m] ?? 0) - quota * f.materiali[m]!));
+    return { fase: s.fase, nFasi: p.fasi.length, nome: f?.nome ?? "", quota, kg, fermo: this.fermo.get(id) ?? [] };
+  }
+
+  info(e?: Economia | null): EdificioInfo[] {
     return this.lista.map((ed) => {
       const s = ed.cantiere, p = this.prev.get(ed.id)!;
-      if (!s) return { id: ed.id, tipo: ed.tipo, x: ed.x, y: ed.y, rot: ed.rot, cant: null };
-      const f = p.fasi[s.fase], quota = f ? Math.min(1, s.giornateFase / Math.max(1e-9, f.giornate)) : 1;
-      // materiali in cantiere per la fase in corso: arrivati meno quanto la fase ha già messo in opera
-      const kg: MaterialiKg = {};
-      if (f) for (const m of Object.keys(f.materiali) as Materiale[]) kg[m] = Math.max(0, Math.round((s.arrivati[m] ?? 0) - quota * f.materiali[m]!));
-      return { id: ed.id, tipo: ed.tipo, x: ed.x, y: ed.y, rot: ed.rot,
-        cant: { fase: s.fase, nFasi: p.fasi.length, nome: f?.nome ?? "", quota, kg, fermo: this.fermo.get(ed.id) ?? [] } };
+      const dm = this.infoDemol(ed, e);
+      if (dm) {
+        // il disegno mostra il cantiere al contrario: la fase che si smonta cala da 1 a 0, quelle dopo non ci sono più
+        const k = { fase: dm.fase, nFasi: dm.nFasi, nome: dm.nome, quota: 1 - dm.quota, kg: {}, fermo: [] as string[] };
+        return { id: ed.id, tipo: ed.tipo, x: ed.x, y: ed.y, rot: ed.rot, demolizione: true,
+          ...(dm.campata ? { cant: null, campate: (ed.campate ?? 1) - 1, campataCant: k } : { cant: k }) };
+      }
+      const camp = ed.campate || ed.campataCantiere ? { campate: ed.campate ?? 0,
+        campataCant: ed.campataCantiere ? this.statoCant(ed.id, ed.campataCantiere, this.prevCampata.get(ed.id)!) : null } : {};
+      if (!s) {
+        const A = e?.aie.find((a) => a.id === ed.id);
+        const fz = this.dati.edifici[ed.tipo]?.funzione, f = ed.famiglia !== undefined ? e?.famiglie.find((q) => q.id === ed.famiglia) : undefined;
+        const casa = fz?.famiglie && fz.personeMax ? { casa: f ? { famiglia: f.id, uomini: f.uomini, donne: f.donne, anziani: f.anziani, bambini: f.bambini, personeMax: fz.personeMax } : null } : {};
+        return { id: ed.id, tipo: ed.tipo, x: ed.x, y: ed.y, rot: ed.rot, cant: null, ...camp, ...casa,
+          ...(A ? { aia: { covoniKg: A.covoni.farro + A.covoni.fave, granoKg: A.grano.farro + A.grano.fave, pagliaKg: A.pagliaKg, pulaKg: A.pulaKg ?? 0,
+            ...(A.aiata ? { aiata: { kg: A.aiata.kg, fase: A.aiata.fase,
+              quota: Math.min(1, A.aiata.fatto / Math.max(1e-9, e!.giornateFaseAiata(A.aiata))) } } : {}) } } : {}) };
+      }
+      return { id: ed.id, tipo: ed.tipo, x: ed.x, y: ed.y, rot: ed.rot, cant: this.statoCant(ed.id, s, p), ...camp };
     });
   }
 
@@ -185,35 +434,59 @@ export class EdificiMondo {
       v.push(ed.id, fnv1a([new TextEncoder().encode(ed.tipo)]) >>> 0, ed.x, ed.y, ed.rot, Math.round(ed.stato * 1e6), this.posto.get(ed.id) ?? 0);
       const s = ed.cantiere;
       if (s) { v.push(s.fase, Math.round(s.giornateFase * 1e6), s.asciuga ?? 0); for (const m of MATERIALI) v.push(Math.round((s.arrivati[m] ?? 0) * 1000)); }
+      // campate: solo se ce ne sono (salvataggi vecchi: impronta uguale)
+      const c = ed.campataCantiere;
+      if (ed.campate || c) {
+        v.push(-15, ed.campate ?? 0);
+        if (c) { v.push(c.fase, Math.round(c.giornateFase * 1e6), c.asciuga ?? 0); for (const m of MATERIALI) v.push(Math.round((c.arrivati[m] ?? 0) * 1000)); }
+      }
     }
     return v;
   }
 
   salva(): EdificiSalvati {
     return { next: this.next, lista: this.lista.map((ed) => ({ ...ed, cantiere: ed.cantiere ? { ...ed.cantiere, arrivati: { ...ed.cantiere.arrivati } } : null,
-      prev: JSON.parse(JSON.stringify(this.prev.get(ed.id))), posto: this.posto.get(ed.id) ?? null })) };
+      ...(ed.campataCantiere ? { campataCantiere: { ...ed.campataCantiere, arrivati: { ...ed.campataCantiere.arrivati } },
+        prevCampata: JSON.parse(JSON.stringify(this.prevCampata.get(ed.id))) } : { campataCantiere: undefined }),
+      // il preventivo serve solo finché c'è il cantiere (salvataggi più piccoli: 40 capanne di partenza)
+      ...(ed.cantiere ? { prev: JSON.parse(JSON.stringify(this.prev.get(ed.id))) } : { prev: undefined }), posto: this.posto.get(ed.id) ?? null,
+      ...(this.demol.has(ed.id) ? { demol: { ...this.demol.get(ed.id)! } } : {}) })) };
   }
 
   carica(s: EdificiSalvati, size: number): void {
     if (!s || !Array.isArray(s.lista) || !Number.isInteger(s.next)) throw new Error("Salvataggio danneggiato: edifici non validi");
-    this.next = s.next; this.lista = []; this.prev.clear(); this.posto.clear(); this.fermo.clear(); this.cella.fill(0);
+    this.next = s.next; this.lista = []; this.prev.clear(); this.prevCampata.clear(); this.posto.clear(); this.fermo.clear(); this.demol.clear(); this.cella.fill(0);
     for (const r of s.lista) {
       const d = this.dati.edifici[r.tipo];
-      if (!d || !Number.isInteger(r.id) || !Number.isInteger(r.x) || !Number.isInteger(r.y) || ![0, 1, 2, 3].includes(r.rot) || !r.prev || !Array.isArray(r.prev.fasi))
+      if (!d || !Number.isInteger(r.id) || !Number.isInteger(r.x) || !Number.isInteger(r.y) || ![0, 1, 2, 3].includes(r.rot) || (r.cantiere && (!r.prev || !Array.isArray(r.prev.fasi))))
         throw new Error("Salvataggio danneggiato: edificio non valido");
       const c: StatoCantiere | null = r.cantiere ? { fase: r.cantiere.fase | 0, giornateFase: Number(r.cantiere.giornateFase) || 0, arrivati: { ...r.cantiere.arrivati },
         ...(r.cantiere.asciuga ? { asciuga: r.cantiere.asciuga | 0 } : {}) } : null;
-      const ed: Edificio = { id: r.id, tipo: r.tipo, x: r.x, y: r.y, rot: r.rot as Rotazione, cantiere: c, stato: Number(r.stato), ...(r.famiglia !== undefined ? { famiglia: r.famiglia } : {}) };
-      this.lista.push(ed); this.prev.set(ed.id, r.prev);
+      const campate = r.campate === undefined ? 0 : r.campate | 0;
+      if (campate < 0 || campate > (d.campata?.max ?? 0) || (r.campataCantiere && (!d.campata || !r.prevCampata || !Array.isArray(r.prevCampata.fasi))))
+        throw new Error("Salvataggio danneggiato: campate non valide");
+      const cc: StatoCantiere | null = r.campataCantiere ? { fase: r.campataCantiere.fase | 0, giornateFase: Number(r.campataCantiere.giornateFase) || 0,
+        arrivati: { ...r.campataCantiere.arrivati }, ...(r.campataCantiere.asciuga ? { asciuga: r.campataCantiere.asciuga | 0 } : {}) } : null;
+      const ed: Edificio = { id: r.id, tipo: r.tipo, x: r.x, y: r.y, rot: r.rot as Rotazione, cantiere: c, stato: Number(r.stato), ...(r.famiglia !== undefined ? { famiglia: r.famiglia } : {}),
+        ...(campate ? { campate } : {}), ...(cc ? { campataCantiere: cc } : {}) };
+      this.lista.push(ed); if (r.prev && c) this.prev.set(ed.id, r.prev);
+      if (cc) this.prevCampata.set(ed.id, r.prevCampata!);
       if (r.posto !== null && r.posto !== undefined) this.posto.set(ed.id, r.posto);
-      for (const i of celleImpronta(impronta(d, ed.x, ed.y, ed.rot), size)) this.cella[i] = ed.id;
+      if (r.demol) {
+        const f = r.demol.campata ? d.campata?.fasi : d.fasi;
+        if (!f || !Number.isInteger(r.demol.fase) || r.demol.fase < 0 || r.demol.fase >= f.length || (r.demol.campata && !campate)) throw new Error("Salvataggio danneggiato: demolizione non valida");
+        this.demol.set(ed.id, { campata: !!r.demol.campata, fase: r.demol.fase, fatto: Number(r.demol.fatto) || 0 });
+      }
+      for (const i of celleImpronta(impronta(d, ed.x, ed.y, ed.rot, campate + (cc ? 1 : 0)), size)) this.cella[i] = ed.id;
     }
   }
 }
 
 export interface EdificiSalvati {
   next: number;
-  lista: (Edificio & { prev: Preventivo; posto: number | null })[];
+  lista: (Edificio & { prev?: Preventivo; posto: number | null; prevCampata?: Preventivo; demol?: Demolizione })[];
 }
+
+export interface Demolizione { campata: boolean; fase: number; fatto: number }
 
 export type { Posto };

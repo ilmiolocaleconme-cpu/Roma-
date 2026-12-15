@@ -34,6 +34,14 @@ for (const [x, z] of CAPANNE) {
   const tetto = new THREE.Mesh(new THREE.ConeGeometry(3, 2.6, 10), paglia); tetto.position.set(x, 2.9, z);
   for (const m of [muro, tetto]) { m.castShadow = true; m.receiveShadow = true; scene.add(m); }
 }
+// qualche tronco nel bosco di prova (zona dei boscaioli)
+for (let i = 0; i < 9; i++) {
+  const a = i * 2.4, r = 2 + (i % 3) * 2.6;
+  const t = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 6, 7), fango); t.position.set(-34 + Math.cos(a) * r, 3, -26 + Math.sin(a) * r);
+  const c = new THREE.Mesh(new THREE.IcosahedronGeometry(2.2, 0), new THREE.MeshStandardMaterial({ color: new THREE.Color(0.2, 0.32, 0.14).convertSRGBToLinear(), roughness: 1 }));
+  c.position.set(t.position.x, 6.5, t.position.z);
+  for (const m of [t, c]) { m.castShadow = true; scene.add(m); }
+}
 // campo da lavorare (riferimento visivo della zona di lavoro del finto nucleo)
 const CAMPO = { x: 30, z: 20, r: 12 };
 const terra = new THREE.Mesh(new THREE.CircleGeometry(CAMPO.r, 24).rotateX(-Math.PI / 2),
@@ -48,8 +56,11 @@ window.addEventListener("resize", resize); resize();
 
 // ---------- finto nucleo ----------
 const NOMI_TIPO = ["Uomo", "Donna", "Anziano", "Bambino"];
-const STATI = ["fermo", "cammina", "lavora", "corre", "porta legna"];
-type P = { id: number; x: number; z: number; tx: number; tz: number; dir: number; stato: number; tipo: number; fino: number; ordine: "" | "vai" | "corri" | "porta" | "lavora" | "fermo" };
+const NOMI_MESTIERE = ["", "contadino", "boscaiolo", "pastore", "guerriero della leva"];
+const STATI = ["fermo", "cammina", "lavora", "corre", "porta legna", "colpito", "caduto"];
+const BOSCO = { x: -34, z: -26, r: 9 }, RADUNO = { x: -30, z: 22 };
+type P = { id: number; x: number; z: number; tx: number; tz: number; dir: number; stato: number; tipo: number; fino: number; ordine: "" | "vai" | "corri" | "porta" | "lavora" | "fermo";
+  mestiere: number; lavoro: number; finoColpo: number };
 const gente: P[] = [];
 let seme = 7;
 const rnd = () => ((seme = (seme * 16807) % 2147483647) / 2147483647);
@@ -58,7 +69,9 @@ function aggiungi(n: number) {
   for (let i = 0; i < n; i++) {
     const r = rnd(), tipo = r < 0.4 ? 0 : r < 0.75 ? 1 : r < 0.85 ? 2 : 3;
     const a = rnd() * Math.PI * 2, d = 4 + rnd() * 40;
-    gente.push({ id: prossimoId++, x: Math.cos(a) * d, z: Math.sin(a) * d, tx: 0, tz: 0, dir: rnd() * 6.28, stato: 0, tipo, fino: rnd() * 4, ordine: "" });
+    const q = rnd(), mestiere = tipo !== 0 ? (tipo === 1 ? 1 : 0) : q < 0.45 ? 1 : q < 0.65 ? 2 : q < 0.8 ? 3 : 4;
+    gente.push({ id: prossimoId++, x: Math.cos(a) * d, z: Math.sin(a) * d, tx: 0, tz: 0, dir: rnd() * 6.28, stato: 0, tipo, fino: rnd() * 4, ordine: "",
+      mestiere, lavoro: mestiere === 2 ? 3 : Math.floor(rnd() * 3), finoColpo: 0 });
   }
 }
 aggiungi(120);
@@ -73,22 +86,30 @@ function passoNucleo(dt: number) {
       if (d <= v) {
         p.x = p.tx; p.z = p.tz;
         if (p.ordine === "vai" || p.ordine === "corri" || p.ordine === "porta") { p.stato = 0; p.ordine = "fermo"; }
-        else { const alCampo = Math.hypot(p.x - CAMPO.x, p.z - CAMPO.z) < CAMPO.r; p.stato = alCampo && p.tipo !== 3 ? 2 : 0; p.fino = tSim + 4 + rnd() * 10; }
+        else {
+          const alCampo = Math.hypot(p.x - CAMPO.x, p.z - CAMPO.z) < CAMPO.r, alBosco = Math.hypot(p.x - BOSCO.x, p.z - BOSCO.z) < BOSCO.r + 2;
+          const alRaduno = Math.hypot(p.x - RADUNO.x, p.z - RADUNO.z) < 8;
+          p.stato = (alCampo && p.tipo < 2) || (alBosco && p.mestiere === 2) || (alRaduno && p.mestiere === 4) ? 2 : 0;
+          p.fino = tSim + 4 + rnd() * 10;
+        }
       } else { p.x += (dx / d) * v; p.z += (dz / d) * v; p.dir = Math.atan2(dx, dz); }
       continue;
     }
+    if (p.stato === 5 && tSim > p.finoColpo) { p.stato = 0; p.ordine = "fermo"; }
     if (p.ordine) continue; // fermo o lavoro per ordine: resta finché non riceve un altro ordine
     if (tSim < p.fino) continue;
     // vita del villaggio: chi va al campo, chi gira tra le capanne
-    if (rnd() < 0.35 && p.tipo !== 3) { const a = rnd() * 6.28, r = Math.sqrt(rnd()) * (CAMPO.r - 1); p.tx = CAMPO.x + Math.cos(a) * r; p.tz = CAMPO.z + Math.sin(a) * r; }
+    const meta = p.mestiere === 2 ? BOSCO : p.mestiere === 4 ? { ...RADUNO, r: 6 } : CAMPO;
+    if (rnd() < (p.mestiere >= 2 && p.mestiere !== 3 ? 0.7 : 0.35) && p.tipo < 2) { const a = rnd() * 6.28, r = Math.sqrt(rnd()) * (meta.r - 1); p.tx = meta.x + Math.cos(a) * r; p.tz = meta.z + Math.sin(a) * r; }
     else { const a = rnd() * 6.28, r = 3 + rnd() * 30; p.tx = Math.cos(a) * r; p.tz = Math.sin(a) * r; }
     p.stato = 1;
   }
 }
 function messaggio(): MsgAbitanti {
   const n = gente.length;
-  const m: MsgAbitanti = { t: "abitanti", n, id: new Uint32Array(n), xz: new Float32Array(n * 2), stato: new Uint8Array(n), tipo: new Uint8Array(n), dir: new Float32Array(n) };
-  gente.forEach((p, i) => { m.id[i] = p.id; m.xz[i * 2] = p.x; m.xz[i * 2 + 1] = p.z; m.stato[i] = p.stato; m.tipo[i] = p.tipo; m.dir[i] = p.dir; });
+  const m: MsgAbitanti = { t: "abitanti", n, id: new Uint32Array(n), xz: new Float32Array(n * 2), stato: new Uint8Array(n), tipo: new Uint8Array(n), dir: new Float32Array(n),
+    mestiere: new Uint8Array(n), lavoro: new Uint8Array(n) };
+  gente.forEach((p, i) => { m.id[i] = p.id; m.xz[i * 2] = p.x; m.xz[i * 2 + 1] = p.z; m.stato[i] = p.stato; m.tipo[i] = p.tipo; m.dir[i] = p.dir; m.mestiere![i] = p.mestiere; m.lavoro![i] = p.lavoro; });
   return m;
 }
 
@@ -125,7 +146,7 @@ canvas.addEventListener("pointerup", (e) => {
 });
 function aggiornaPannello() {
   $("cmd").style.display = scelto ? "flex" : "none";
-  if (scelto) $("nome").textContent = `${NOMI_TIPO[scelto.tipo]} n. ${scelto.id} · ${STATI[scelto.stato]}`;
+  if (scelto) $("nome").textContent = `${NOMI_TIPO[scelto.tipo]}${NOMI_MESTIERE[scelto.mestiere] ? " (" + NOMI_MESTIERE[scelto.mestiere] + ")" : ""} n. ${scelto.id} · ${STATI[scelto.stato]}`;
   $("aiuto").textContent = attesa ? "Tocca il punto dove deve andare" : "Tocca un abitante per sceglierlo";
   $("cPorta").classList.toggle("on", attesa === "porta");
   $("cVai").classList.toggle("on", attesa === "vai"); $("cCorri").classList.toggle("on", attesa === "corri");
@@ -133,7 +154,11 @@ function aggiornaPannello() {
 $("cVai").onclick = () => { attesa = attesa === "vai" ? "" : "vai"; aggiornaPannello(); };
 $("cCorri").onclick = () => { attesa = attesa === "corri" ? "" : "corri"; aggiornaPannello(); };
 $("cPorta").onclick = () => { attesa = attesa === "porta" ? "" : "porta"; aggiornaPannello(); };
-$("cLavora").onclick = () => { if (scelto) { scelto.stato = 2; scelto.ordine = "lavora"; } aggiornaPannello(); };
+$("cLavora").onclick = () => { if (scelto) { scelto.stato = 2; scelto.lavoro = scelto.mestiere === 2 ? 3 : 0; scelto.ordine = "lavora"; } aggiornaPannello(); };
+const lavora = (l: number) => () => { if (scelto) { scelto.stato = 2; scelto.lavoro = l; scelto.ordine = "lavora"; } aggiornaPannello(); };
+$("cSemina").onclick = lavora(1); $("cMiete").onclick = lavora(2); $("cTaglia").onclick = lavora(3);
+$("cColpito").onclick = () => { if (scelto) { scelto.stato = 5; scelto.finoColpo = tSim + 0.7; scelto.ordine = "fermo"; } aggiornaPannello(); };
+$("cCade").onclick = () => { if (scelto) { scelto.stato = 6; scelto.ordine = "fermo"; } aggiornaPannello(); };
 $("cFermo").onclick = () => { if (scelto) { scelto.stato = 0; scelto.ordine = "fermo"; } aggiornaPannello(); };
 $("cChiudi").onclick = () => { if (scelto) scelto.ordine = ""; scelto = null; attesa = ""; ab.evidenzia(null); aggiornaPannello(); };
 $("bPiu").onclick = () => aggiungi(100);

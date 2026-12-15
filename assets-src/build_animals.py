@@ -424,12 +424,13 @@ def posa_mondo(pb, q_mondo):
     r = pb.bone.matrix_local.to_quaternion()
     return r.inverted() @ q_mondo @ r
 
-def clip(arm, nome, frames, fn):
-    """fn(t in [0,1)) -> {osso: (gradi attorno a Y laterale, gradi attorno a Z, gradi attorno a X)}, e 'sobbalzo' in metri"""
+def clip(arm, nome, frames, fn, ciclo=True):
+    """fn(t in [0,1)) -> {osso: (gradi attorno a Y laterale, gradi attorno a Z, gradi attorno a X)}, e 'sobbalzo' in metri.
+    ciclo=False: clip che non si ripete (caduta, colpo ricevuto): l'ultimo fotogramma è t=1, non di nuovo t=0"""
     act = bpy.data.actions.new(nome)
     arm.animation_data_create(); arm.animation_data.action = act
     for f in range(frames + 1):
-        t = (f % frames) / frames
+        t = (f % frames) / frames if ciclo else f / frames
         pose = fn(t)
         for pb in arm.pose.bones:
             pb.rotation_mode = 'QUATERNION'
