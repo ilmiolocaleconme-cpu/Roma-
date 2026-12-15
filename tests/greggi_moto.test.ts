@@ -55,4 +55,10 @@ describe("movimento greggi (solo disegno)", () => {
       p = s;
     }
   });
+  it("al primo arrivo al pascolo i capi nascono nella zona, non al recinto lontano", () => {
+    const M = new MotoGreggi(N, 2, specie);
+    M.imposta([{ id: 1, specie: "pecora", capi: 50, celleZona: zona(300, 300, 30), recinto: [10, 10], alPascolo: true }]);
+    const s = M.stato();
+    for (let i = 0; i < s.n; i++) { expect(s.x[i]).toBeGreaterThan(298); expect(s.y[i]).toBeGreaterThan(298); }
+  });
 });
