@@ -1,0 +1,47 @@
+{
+  "_nota": "Fauna selvatica dell'età regia. Densità = capi ogni 100 ha di habitat pieno (peso 1), da densità moderne in Italia [Probabile]; nel 753 a.C. forse più alte [Ipotesi]. Nascite, morti, rese di caccia, danni e fughe sono [Ipotesi] da bilanciare. passoMs/fugaMs = velocità delle clip passo/trotto dei modelli (i piedi non scivolano). Mesi da 0 (gennaio).",
+  "zonaM": 500,
+  "disturboTaglia": 0.8,
+  "immigrazioneBordo": 0.08,
+  "dispersione": 0.5,
+  "pauraCaccia": 0.15,
+  "pauraCalaMese": 0.25,
+  "cacciaMaxMese": 0.3,
+  "specie": {
+    "capriolo": {
+      "habitat": { "prato": 0.3, "macchia": 1, "bosco": 1, "canneto": 0 },
+      "densita100ha": 14, "nascite": { "mesi": [4], "perCapoAnno": 0.8 }, "mortiAnnue": 0.25,
+      "kgCarne": 13, "pelle": true, "fugaM": 80, "dannoCampiKgMese": 3, "cacciaCapiGiornata": 0.05,
+      "passoMs": 0.308, "fugaMs": 0.656, "inizioQuota": 0.9
+    },
+    "cinghiale": {
+      "habitat": { "prato": 0.2, "macchia": 0.8, "bosco": 1, "canneto": 0.6 },
+      "densita100ha": 7, "nascite": { "mesi": [3], "perCapoAnno": 1.5 }, "mortiAnnue": 0.4,
+      "kgCarne": 45, "pelle": true, "fugaM": 50, "dannoCampiKgMese": 15, "cacciaCapiGiornata": 0.04,
+      "passoMs": 0.282, "fugaMs": 0.6, "inizioQuota": 0.9
+    },
+    "cervo": {
+      "habitat": { "prato": 0.4, "macchia": 0.6, "bosco": 1, "canneto": 0 },
+      "densita100ha": 4, "nascite": { "mesi": [5], "perCapoAnno": 0.4 }, "mortiAnnue": 0.15,
+      "kgCarne": 80, "pelle": true, "fugaM": 150, "dannoCampiKgMese": 10, "cacciaCapiGiornata": 0.02,
+      "passoMs": 0.518, "fugaMs": 1.102, "inizioQuota": 0.9
+    },
+    "lepre": {
+      "habitat": { "prato": 1, "macchia": 0.5, "bosco": 0.1, "canneto": 0 },
+      "densita100ha": 12, "nascite": { "mesi": [2, 4, 6], "perCapoAnno": 3 }, "mortiAnnue": 0.6,
+      "kgCarne": 2.5, "pelle": true, "fugaM": 30, "dannoCampiKgMese": 0.5, "cacciaCapiGiornata": 0.2,
+      "passoMs": 0.18, "fugaMs": 0.943, "inizioQuota": 0.9
+    },
+    "volpe": {
+      "habitat": { "prato": 0.6, "macchia": 1, "bosco": 0.8, "canneto": 0.4 },
+      "densita100ha": 1.2, "nascite": { "mesi": [3], "perCapoAnno": 1.2 }, "mortiAnnue": 0.4,
+      "kgCarne": 0, "pelle": true, "fugaM": 60, "dannoCampiKgMese": 0, "cacciaCapiGiornata": 0.02,
+      "passoMs": 0.155, "fugaMs": 0.329, "inizioQuota": 0.9
+    }
+  },
+  "lupi": {
+    "_nota": "Nessun branco vive nei 9 km² della mappa (territorio 100-250 km² [Probabile]): un branco esterno passa con probabilità per mese, più alta se le prede selvatiche scarseggiano. In media il fattore sulle greggi vale 1, così le perdite di oggi non cambiano finché la selvaggina è piena.",
+    "probMese": 0.35, "branco": 5, "kgCarneGiornoLupo": 2.5, "giorniPermanenza": 10,
+    "prede": ["capriolo", "cinghiale", "cervo", "lepre"], "passoMs": 0.3, "fugaMs": 0.639, "fugaM": 200
+  }
+}
