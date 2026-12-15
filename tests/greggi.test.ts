@@ -93,4 +93,54 @@ describe("greggi", () => {
     expect(G.totale()).toBeGreaterThan(prima * 0.9);
     expect(fame).toBe(0);
   });
+  it("pastori e stazzo: senza pastori e fuori dallo stazzo si perdono più capi (lupi)", () => {
+    const n = 600, t: TerrenoPascolo = { n, veg: new Uint8Array(n * n).fill(1), acquaMm: new Uint16Array(n * n) };
+    const prova = (pastori: boolean, stazzo: boolean) => {
+      const G = Greggi.iniziali(dati, [10, 10], 11);
+      const p = G.greggi.find((g) => g.specie === "pecora")!;
+      G.impostaZona(p.id, quadrato(0, 0, 599));
+      G.impostaStazzo(p.id, [10, 10], stazzo ? 1000 : 0);
+      let lupi = 0;
+      for (let m = 3; m < 9; m++) lupi += G.passoMese(m, t, (g) => (pastori ? G.pastoriVoluti(g) : 0)).mortiLupi;
+      return { capi: p.adulti + p.giovani, lupi };
+    };
+    const bene = prova(true, true), male = prova(false, false);
+    expect(bene.lupi).toBe(0);
+    expect(male.lupi).toBeGreaterThan(0);
+    expect(male.capi).toBeLessThan(bene.capi);
+  });
+
+  it("pastori voluti (Varrone ~1 ogni 80-100 pecore) e fienagione solo a fine primavera", () => {
+    const G = Greggi.iniziali(dati, [10, 10], 1);
+    const p = G.greggi.find((g) => g.specie === "pecora")!; // 120 capi
+    expect(G.pastoriVoluti(p)).toBe(2);
+    expect(G.fienagione(5, 2, 4).kg).toBe(1500);   // giugno: 4 giornate = 1 ha
+    expect(G.fienagione(9, 2, 40).kg).toBe(0);     // ottobre: niente
+    expect(G.fienoDopoMese(1000, true)).toBeGreaterThan(G.fienoDopoMese(1000, false));
+  });
+
+  it("salvataggi vecchi senza stazzo: regola spenta, nessun lupo", () => {
+    const G = Greggi.iniziali(dati, [10, 10], 3);
+    const o = JSON.parse(JSON.stringify(G.serializza()));
+    for (const g of o.greggi) delete g.stazzoCapi;
+    const H = Greggi.deserializza(o, dati);
+    expect(H.greggi.every((g) => g.stazzoCapi === -1 && H.fuoriStazzo(g) === 0)).toBe(true);
+  });
+  it("i cani tagliano i lupi e i dispersi, fanno cuccioli in aprile e mangiano avanzi", () => {
+    const n = 600, t: TerrenoPascolo = { n, veg: new Uint8Array(n * n).fill(1), acquaMm: new Uint16Array(n * n) };
+    const prova = (cani: number) => {
+      const G = Greggi.iniziali(dati, [10, 10], 5);
+      const p = G.greggi.find((g) => g.specie === "pecora")!;
+      for (const g of G.greggi) g.cani = 0;
+      G.impostaZona(p.id, quadrato(0, 0, 599)); G.impostaStazzo(p.id, [10, 10], 0); p.cani = cani;
+      let lupi = 0, cibo = 0;
+      for (let m = 3; m < 15; m++) { const e = G.passoMese(m % 12, t, () => 0); lupi += e.mortiLupi; cibo += e.ciboCaniKg; }
+      return { lupi, cibo, cani: p.cani, caniVoluti: G.caniVoluti(p) };
+    };
+    const senza = prova(0), con = prova(4);
+    expect(con.lupi).toBeLessThan(senza.lupi * 0.5);
+    expect(senza.cibo).toBe(0); expect(con.cibo).toBeGreaterThan(0);
+    expect(con.cani).toBeGreaterThan(4);                         // cuccioli di aprile
+    expect(con.cani).toBeLessThanOrEqual(Math.ceil(con.caniVoluti * 1.5));
+  });
 });

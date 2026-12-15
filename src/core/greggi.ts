@@ -25,6 +25,9 @@ export interface DatiGreggi {
   mesiFieno: number[];                                    // mesi in cui l'erba non basta e si chiede fieno (si pascola lo stesso)
   specie: Record<SpecieGregge, DatiSpecieGregge>;
   fameMortiMese: number;
+  pastori: { capiPerPastore: Record<SpecieGregge, number>; perditeSenzaPastori: number; lupiMeseFuoriStazzo: Record<SpecieGregge, number> };
+  cani: { perPastore: number; valePastore: number; lupiTagliati: number; mortiAnnue: number; cuccioliPerCoppiaAnno: number; mesiCucciolo: number; ciboKgGiorno: number; inizioPerGregge: number };
+  fienagione: { mesi: number[]; kgHa: number; giornateHa: number; perditaMeseScoperto: number; perditaMeseFienile: number };
   inizio: { specie: SpecieGregge; adulti: number; giovani: number }[];
 }
 
@@ -45,14 +48,16 @@ export interface Gregge {
   adulti: number;
   giovani: number;
   zona: Poligono | null;     // pascolo disegnato dal giocatore (celle 2 m)
-  recinto: [number, number]; // cella scelta dal giocatore (il recinto vero arriva coi cantieri)
+  recinto: [number, number]; // cella dello stazzo (dove i capi dormono)
+  cani: number;              // cani da pastore del gregge (adulti); 0 = nessuno
+  stazzoCapi: number;        // capi che lo stazzo contiene; gli altri dormono fuori (lupi). -1 = regola spenta (salvataggi vecchi)
   alPascolo: boolean;        // per il disegno: dove stanno i capi questo mese
   quotaCibo: number;         // 0..1 del fabbisogno coperto nell'ultimo mese (per avvisi e pannelli)
 }
 
 /** prodotti del mese, kg (latte in litri ≈ kg) */
 export interface ProdottiGreggi { latte: number; lana: number; letame: number; carne: number }
-export interface EsitoMeseGreggi { prodotti: ProdottiGreggi; nati: number; morti: number; mortiDiFame: number; fienoUsatoKg: number }
+export interface EsitoMeseGreggi { prodotti: ProdottiGreggi; nati: number; morti: number; mortiDiFame: number; mortiLupi: number; ciboCaniKg: number; fienoUsatoKg: number }
 
 const KG_CARNE: Record<SpecieGregge, number> = { pecora: 18, capra: 16, maiale: 45, bue: 180, asino: 70, cavallo: 120 }; // [Ipotesi] resa in carne di un adulto
 
@@ -68,12 +73,17 @@ export class Greggi {
   /** greggi di partenza, tutte nello stesso recinto e senza zona (la disegna il giocatore) */
   static iniziali(dati: DatiGreggi, recinto: [number, number], seme: number): Greggi {
     const g = new Greggi(dati, seme);
-    for (const i of dati.inizio) g.aggiungi(i.specie, i.adulti, i.giovani, recinto);
+    // [Ipotesi] il villaggio del 753 ha già i suoi stazzi: all'inizio dormono tutti al riparo
+    for (const i of dati.inizio) {
+      const x = g.aggiungi(i.specie, i.adulti, i.giovani, recinto);
+      x.stazzoCapi = i.adulti + i.giovani;
+      x.cani = dati.cani.inizioPerGregge; // [Ipotesi] ogni gregge di partenza ha i suoi cani
+    }
     return g;
   }
 
   aggiungi(specie: SpecieGregge, adulti: number, giovani: number, recinto: [number, number]): Gregge {
-    const g: Gregge = { id: this.prossimoId++, specie, adulti, giovani, zona: null, recinto: [recinto[0], recinto[1]], alPascolo: false, quotaCibo: 1 };
+    const g: Gregge = { id: this.prossimoId++, specie, adulti, giovani, zona: null, recinto: [recinto[0], recinto[1]], cani: 0, stazzoCapi: 0, alPascolo: false, quotaCibo: 1 };
     this.greggi.push(g);
     return g;
   }
@@ -83,6 +93,23 @@ export class Greggi {
   /** il giocatore disegna (o toglie, con null) la zona di pascolo di un gregge */
   impostaZona(id: number, zona: Poligono | null) { const g = this.trova(id); if (g) g.zona = zona ? zona.map(([x, y]) => [x, y] as [number, number]) : null; }
   impostaRecinto(id: number, cella: [number, number]) { const g = this.trova(id); if (g) g.recinto = [cella[0], cella[1]]; }
+  /** stazzo del gregge (edificio posato dal giocatore): cella e quanti capi contiene; capi 0 = nessuno stazzo */
+  impostaStazzo(id: number, cella: [number, number], capi: number) { const g = this.trova(id); if (g) { g.recinto = [cella[0], cella[1]]; g.stazzoCapi = Math.max(0, Math.floor(capi)); } }
+
+  /** pastori che il gregge vuole (Varrone per le pecore, il resto [Ipotesi]) */
+  pastoriVoluti(g: Gregge): number {
+    const capi = g.adulti + g.giovani;
+    return capi > 0 ? Math.ceil(capi / this.dati.pastori.capiPerPastore[g.specie]) : 0;
+  }
+  /** cani voluti dal gregge: perPastore per ogni pastore che il gregge vuole */
+  caniVoluti(g: Gregge): number { return this.pastoriVoluti(g) * this.dati.cani.perPastore; }
+  /** sposta cani fra due greggi (il giocatore li assegna); restituisce quanti ne ha spostati */
+  spostaCani(da: number, a: number, n: number): number {
+    const A = this.trova(da), B = this.trova(a); if (!A || !B || da === a) return 0;
+    const k = Math.max(0, Math.min(A.cani, Math.floor(n))); A.cani -= k; B.cani += k; return k;
+  }
+  /** capi che dormono fuori dallo stazzo (preda dei lupi) */
+  fuoriStazzo(g: Gregge): number { return g.stazzoCapi < 0 ? 0 : Math.max(0, g.adulti + g.giovani - g.stazzoCapi); }
 
   /** macellare n adulti: carne subito nei prodotti del mese in corso (il giocatore decide) */
   macella(id: number, n: number): number {
@@ -130,14 +157,30 @@ export class Greggi {
       const quota = Math.min(1, (erba + fieno) / fabbisogno);
       g.quotaCibo = quota;
       g.alPascolo = ha > 0 && erba > 0;
-      // morti: naturali (più alte senza pastori: lupi, dispersi) + fame in proporzione al cibo mancante
-      const cura = pastori(g) > 0 ? 1 : 1.5;
+      // morti: naturali (più alte con pochi pastori: dispersi, furti) + fame + lupi su chi dorme fuori dallo stazzo
+      // i cani contano come mezzo pastore contro i dispersi e tagliano le prede dei lupi
+      const C = D.cani, cv = this.caniVoluti(g), quotaCani = cv > 0 ? Math.min(1, g.cani / cv) : 1;
+      const voluti = this.pastoriVoluti(g), copertura = voluti > 0 ? Math.min(1, (pastori(g) + g.cani * C.valePastore) / voluti) : 1;
+      const cura = 1 + D.pastori.perditeSenzaPastori * (1 - copertura);
       const fame = (1 - quota) * D.fameMortiMese;
-      const mortiA = this.intero(g.adulti * ((s.mortiAnnue / 12) * cura + fame));
-      const mortiG = this.intero(g.giovani * ((s.mortiGiovaniAnnue / 12) * cura + fame * 1.5));
+      const fuori = this.fuoriStazzo(g);
+      const lupi = capi > 0 ? (fuori / capi) * D.pastori.lupiMeseFuoriStazzo[g.specie] * (1.5 - 0.5 * copertura) * (1 - C.lupiTagliati * quotaCani) : 0;
+      const mortiA = this.intero(g.adulti * ((s.mortiAnnue / 12) * cura + fame + lupi));
+      const mortiG = this.intero(g.giovani * ((s.mortiGiovaniAnnue / 12) * cura + fame * 1.5 + lupi * 1.5));
       const mortiFame = this.intero((g.adulti + g.giovani) * fame);
+      const mortiLupi = this.intero((g.adulti + g.giovani) * lupi);
       g.adulti -= Math.min(g.adulti, mortiA); g.giovani -= Math.min(g.giovani, mortiG);
       e.morti += mortiA + mortiG; e.mortiDiFame += Math.min(mortiFame, mortiA + mortiG);
+      e.mortiLupi += Math.min(mortiLupi, mortiA + mortiG - Math.min(mortiFame, mortiA + mortiG));
+      // cani: muoiono, e una coppia fa cuccioli in primavera fino ai cani voluti (+50%); mangiano avanzi del villaggio
+      if (g.cani > 0) {
+        const mc = this.intero(g.cani * (C.mortiAnnue / 12)); g.cani -= Math.min(g.cani, mc);
+        if (mese === 3 && g.cani >= 2) {
+          const tetto = Math.ceil(Math.max(2, cv) * 1.5);
+          g.cani = Math.min(tetto, g.cani + this.intero((g.cani / 2) * C.cuccioliPerCoppiaAnno * 0.5)); // metà dei cuccioli arriva all'età adulta
+        }
+        e.ciboCaniKg += Math.round(g.cani * C.ciboKgGiorno * 30);
+      }
       // i giovani crescono
       const crescono = this.intero(g.giovani / s.mesiDaGiovane);
       g.giovani -= crescono; g.adulti += crescono;
@@ -182,14 +225,31 @@ export class Greggi {
     if (o.v !== 1) throw new Error(`greggi: versione ${o.v} non supportata`);
     const g = new Greggi(dati, 1);
     g.rng.state = o.rng >>> 0; g.prossimoId = o.prossimoId; g.esito = { ...vuoto(), ...o.esito, prodotti: { ...vuoto().prodotti, ...o.esito?.prodotti } };
-    for (const x of o.greggi) g.greggi.push({ ...x, recinto: [x.recinto[0], x.recinto[1]], zona: x.zona ? x.zona.map((p: number[]) => [p[0], p[1]]) : null });
+    for (const x of o.greggi) g.greggi.push({ ...x, cani: x.cani ?? 0, stazzoCapi: x.stazzoCapi ?? -1, recinto: [x.recinto[0], x.recinto[1]], zona: x.zona ? x.zona.map((p: number[]) => [p[0], p[1]]) : null });
     return g;
+  }
+
+  // ---------- fienagione (il posto di lavoro lo tiene l'economia) ----------
+
+  /** fieno secco (kg) da ha falciati con le giornate date, nei mesi della fienagione; 0 fuori stagione */
+  fienagione(mese: number, ha: number, giornate: number): { kg: number; ha: number } {
+    const F = this.dati.fienagione;
+    if (!F.mesi.includes(mese) || ha <= 0) return { kg: 0, ha: 0 };
+    const fatti = Math.min(ha, giornate / F.giornateHa);
+    return { kg: Math.round(fatti * F.kgHa), ha: fatti };
+  }
+  /** fieno che resta dopo un mese in scorta, con o senza fienile */
+  fienoDopoMese(kg: number, alCoperto: boolean): number {
+    const F = this.dati.fienagione;
+    return Math.round(kg * (1 - (alCoperto ? F.perditaMeseFienile : F.perditaMeseScoperto)));
   }
 
   impronta(): string {
     const v: number[] = [this.rng.state, this.prossimoId];
     for (const g of this.greggi) {
       v.push(g.id, SPECIE_GREGGE.indexOf(g.specie), g.adulti, g.giovani, g.recinto[0], g.recinto[1], g.alPascolo ? 1 : 0, Math.round(g.quotaCibo * 1000));
+      if (g.stazzoCapi >= 0) v.push(0x57a2, g.stazzoCapi);
+      if (g.cani > 0) v.push(0xca1, g.cani); // assente nei salvataggi vecchi: impronta invariata
       if (g.zona) for (const p of g.zona) v.push(p[0], p[1]); else v.push(-1);
     }
     const p = this.esito.prodotti;
@@ -199,5 +259,5 @@ export class Greggi {
 }
 
 function vuoto(): EsitoMeseGreggi {
-  return { prodotti: { latte: 0, lana: 0, letame: 0, carne: 0 }, nati: 0, morti: 0, mortiDiFame: 0, fienoUsatoKg: 0 };
+  return { prodotti: { latte: 0, lana: 0, letame: 0, carne: 0 }, nati: 0, morti: 0, mortiDiFame: 0, mortiLupi: 0, ciboCaniKg: 0, fienoUsatoKg: 0 };
 }
