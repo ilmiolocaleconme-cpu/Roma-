@@ -5,6 +5,8 @@ import { AgentsRenderer } from "./render/agents";
 import { OrbitCam } from "./render/camera";
 import { Erba } from "./render/erba";
 import { AlberiRenderer, type StatoBosco } from "./render/alberi";
+import { AnimaliRenderer } from "./render/animali";
+import { ProvaGreggi } from "./render/prova_greggi";
 import { Scena, telefono } from "./render/scena";
 import { TerrainRenderer } from "./render/terrain";
 import { WorksRenderer } from "./render/works";
@@ -39,6 +41,8 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(50, 1, 2, 6000);
 const scena = new Scena(renderer, scene, camera); // cielo, luce, ombre, nebbia (src/render/scena.ts)
 let alberi: AlberiRenderer | null = null; // alberi e canneti del bosco (src/render/alberi.ts), stato dal nucleo
+let animali: AnimaliRenderer | null = null; // capi delle greggi animati (src/render/animali.ts), posizioni dal worker
+let provaGreggi: ProvaGreggi | null = null; // PROVVISORIO: greggi mosse nella pagina finché il nucleo non manda {t:"greggi"}
 let erba: Erba | null = null; // erba e canne lette dallo strato vegetazione (src/render/erba.ts)
 
 function resize() {
@@ -153,6 +157,10 @@ function start(s: FullState) {
     // i programmi della scheda grafica si preparano tutti ora: compilarli quando un albero appare per la prima volta fa scattare il gioco
     .then(() => { alberi!.cuoci(renderer, scene.environment); alberi!.preparaTutte(); return renderer.compileAsync(scene, camera); })
     .catch((err) => toast(`Alberi non caricati: ${err.message}`, 6000));
+  animali = new AnimaliRenderer(terrain);
+  scene.add(animali.group);
+  animali.carica(new URL("./animali/animali.json", document.baseURI).href)
+    .catch((err) => toast(`Animali non caricati: ${err.message}`, 6000));
   works = new WorksRenderer(s, (x, y) => terrain!.toScene(x, y), terrain.cellMeters);
   scene.add(works.group);
   const half = (s.size * s.cellCm) / 200;
@@ -162,7 +170,7 @@ function start(s: FullState) {
   orbit.dist = 1100;
   $("loading").style.display = "none";
   // solo per i controlli automatici: pagina aperta con #debug
-  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, get works() { return works; }, alberi, get sagome() { return sagome; }, camera };
+  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, get works() { return works; }, alberi, get sagome() { return sagome; }, camera, get animali() { return animali; } };
   requestAnimationFrame(frame);
 }
 
@@ -232,7 +240,7 @@ function frame(now: number) {
   requestAnimationFrame(frame);
   frameTimes.push(now);
   const parts: Record<string, number> = {}; frameParts.push(parts);
-  lastFrame = now;
+  const prevFrame = lastFrame; lastFrame = now;
   if (!orbit || !terrain) return;
   if (dinCambia) { dinCambia = false; applicaRes(); resize(); }
   if (heldRot) orbit.rotate(heldRot[0], heldRot[1]);
@@ -244,6 +252,10 @@ function frame(now: number) {
   scena.update(orbit.target, orbit.dist); passo("luce");
   erba?.update(orbit.target, orbit.dist, now / 1000); passo("erba");
   alberi?.update(camera, orbit.target, now / 1000); passo("alberi");
+  const dtA = Math.min(0.1, (now - prevFrame) / 1000);
+  if (animali) animali.ritmo = speed;
+  provaGreggi?.aggiorna(dtA, speed);
+  animali?.aggiorna(camera, dtA); passo("animali");
   works?.update(); passo("opere");
   agents?.update(now); passo("soldati");
   sagome?.aggiorna(); passo("sagome");
@@ -888,6 +900,12 @@ $("ditchnext").addEventListener("click", () => {
 });
 // grafica: interruttori per misurare quanto costano sul telefono
 $("ombre").addEventListener("click", () => { scena.ombre = !scena.ombre; $("ombre").setAttribute("aria-pressed", String(scena.ombre)); });
+$("greggiBtn").addEventListener("click", () => {
+  if (!animali || !terrain || !orbit) return;
+  if (provaGreggi) { provaGreggi = null; animali.imposta({ n: 0, cellaM: terrain.cellMeters, specie: new Uint8Array(0), x: new Float32Array(0), y: new Float32Array(0), dir: new Float32Array(0), azione: new Uint8Array(0) }); }
+  else { provaGreggi = new ProvaGreggi(gridSize, terrain.cellMeters, terrain.toGrid(orbit.target.x, orbit.target.z), animali); orbit.dist = Math.min(orbit.dist, 90); toast("Greggi di prova attorno al centro della vista: 120 pecore, 55 capre, 40 maiali, 8 buoi", 5000); }
+  $("greggiBtn").setAttribute("aria-pressed", String(!!provaGreggi));
+});
 $("alberiBtn").addEventListener("click", () => {
   if (!alberi) return;
   alberi.attivo = !alberi.attivo; $("alberiBtn").setAttribute("aria-pressed", String(alberi.attivo));
