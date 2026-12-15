@@ -15,10 +15,14 @@ export type ToWorker =
   | { t: "lavoro"; op: import("../core/world").ComandoLavoro }
   /** scheda di un abitante toccato sulla mappa */
   | { t: "abitante"; id: number }
+  /** tocco sulla mappa in Guarda: cosa c'è nella cella (edificio o zona di un posto) */
+  | { t: "tocca"; x: number; y: number; /** passaggio del mouse: solo evidenziare, niente scheda */ hover?: boolean }
   /** posa di un edificio: (x, y) cella da 2 m toccata = centro dell'impronta, rot 0..3 quarti di giro */
   | { t: "edificio"; tipo: string; x: number; y: number; rot: number }
   /** controllo della posa per l'anteprima (non cambia nulla) */
-  | { t: "edificioProva"; tipo: string; x: number; y: number; rot: number };
+  | { t: "edificioProva"; tipo: string; x: number; y: number; rot: number }
+  /** ampliamento a campate dell'edificio id; prova = solo controllo (per la scheda) */
+  | { t: "amplia"; id: number; prova?: boolean };
 
 /** Scheda di un abitante (solo lettura). */
 export interface AbitanteInfo {
@@ -40,7 +44,17 @@ export interface EconomiaInfo {
   popolazione: number; famiglie: number; adulti: number; occupati: number;
   uomini: number; donne: number; anziani: number; bambini: number;
   scorte: { farro: number; fave: number; legna: number }; granaio: { farro: number; fave: number; legna: number };
+  /** paglia della trebbiatura (aie + scorta comune) e grano ancora sulle aie, kg; aie finite */
+  paglia: number; granoSulleAie: number;
+  /** aie finite: animali assegnati (portano i covoni), campi che ci portano i covoni, cosa c'è sopra */
+  aie: { id: number; animali: { bue: number; asino: number; cavallo: number }; campi: number; covoniKg: number; granoKg: number; pagliaKg: number }[];
   giorniDiCibo: number; // a questo ritmo di consumo
+  /** totali dei magazzini: dove sta ogni cosa e quanto ci sta (kg) */
+  magazzini: {
+    cibo: { case: number; capCase: number; comune: number; semente: number; capComune: number; granaiEdifici: number };
+    legna: { case: number; coperta: number; capCoperta: number; aperta: number; capAperta: number; oltre: number };
+    paglia: { aie: number; sciolta: number }; pula: number; covoniSulleAie: number;
+  };
   posti: { id: number; tipo: "campo" | "bosco" | "cantiere"; coltura?: string; ettari: number; voluti: number; priorita: number; pulitoHa: number; aratoHa: number; arato2Ha: number; erpicatoHa: number; seminatoHa: number; sarchiatoHa: number; raccoltoHa: number; covoniKg: number;
     /** metri dal villaggio, zona disegnata sulla mappa (vertici in celle), parte del lavoro che resta dopo il cammino (0..1) */
     distanzaM: number; zona?: [number, number][]; resa: number;
@@ -49,14 +63,20 @@ export interface EconomiaInfo {
     /** solo cantiere: che opera è, quanto è fatto (0..1), giornate-uomo che mancano, linea tracciata (celle) */
     cantiere?: { nome: string; fatto: number; strato: number; strati: number; restaGiornate: number; traccia: [number, number][]; chiusa: boolean };
     /** animali da lavoro sul posto */
-    animali: { bue: number; asino: number; cavallo: number } }[];
+    animali: { bue: number; asino: number; cavallo: number };
+    /** cantiere di un edificio: id dell'edificio (gli animali possono portare i materiali) */
+    edificio: number | null;
+    /** opera di terra dove gli animali portano terra o pietre (riporto, argine, diga, muro) */
+    portaTerra?: boolean }[];
+  /** greggi (per la scheda del pascolo toccato) */
+  greggi?: { id: number; specie: string; adulti: number; giovani: number; cani: number; stazzoCapi: number; quotaCibo: number; alPascolo: boolean }[];
   /** animali da lavoro: adulti nelle greggi e quanti sono già su un posto; null = l'era non li ha */
   animali: null | { adulti: { bue: number; asino: number; cavallo: number }; alLavoro: { bue: number; asino: number; cavallo: number }; cavalliDaSoma: boolean };
   /** incendi: celle da 10 m che bruciano ora, ettari bruciati fuori dalle zone di debbio dall'inizio */
   fuoco: { accese: number; fuoriZonaHa: number } | null;
   ultimo: null | { copertura: number; freddo: boolean; nati: number; morti: number; mortiFame: number; mortiFreddo: number;
     seminatoHa: number; raccoltoKg: number; persoHa: number; legnaKg: number; sementeMancante: boolean;
-    aratoHa: number; sarchiatoHa: number; trebbiatoKg: number; persoCovoniKg: number; perditeKg: number; fuoriCapienzaKg: number; camminoGiorni: number; boscoVuoto: number };
+    aratoHa: number; sarchiatoHa: number; trebbiatoKg: number; persoCovoniKg: number; persoSenzaAiaKg: number; perditeKg: number; fuoriCapienzaKg: number; camminoGiorni: number; boscoVuoto: number };
 }
 
 /** Stato del bosco per la grafica (thread grafica: AlberiRenderer.imposta). Mandato all'avvio, dopo ogni giornata di lavoro e a fine mese. */
@@ -97,6 +117,7 @@ export type FromWorker =
   | { t: "edifici"; lista: import("../core/edifici_mondo").EdificioInfo[] }
   /** risposta a edificio (posa accettata o motivo del rifiuto) e a edificioProva */
   | { t: "edificioEsito"; prova: boolean; tipo: string; x: number; y: number; rot: number; ok: boolean; motivo?: string }
+  | { t: "ampliaEsito"; id: number; prova: boolean; ok: boolean; motivo?: string }
   | { t: "saved"; json: string; bytes: number }
   | { t: "hash"; hash: string; tick: number }
   | { t: "error"; msg: string }
@@ -107,4 +128,7 @@ export type FromWorker =
    *  dir = angolo di marcia (NaN = fermo) */
   | { t: "abitanti"; n: number; id: Uint32Array; xz: Float32Array; y: Float32Array; stato: Uint8Array; tipo: Uint8Array; dir: Float32Array; stepMs: number }
   | { t: "info"; msg: string }
-  | { t: "abitanteInfo"; info: AbitanteInfo | null };
+  | { t: "abitanteInfo"; info: AbitanteInfo | null }
+  /** risposta a "tocca": edificio (id) o posto di lavoro (id) nella cella toccata, null = niente */
+  /** celle (indici size×size) da evidenziare: solo al tocco o quando la zona sotto il mouse cambia */
+  | { t: "toccato"; cosa: null | { kind: "edificio" | "posto" | "gregge"; id: number }; hover?: boolean; celle?: Int32Array; size?: number };

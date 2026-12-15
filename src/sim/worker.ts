@@ -10,6 +10,8 @@ import { MotoGreggi, type GreggeDaMuovere } from "./greggi_moto";
 import { MotoLavoro, type PostoConAnimali } from "./animali_lavoro_moto";
 import { SPECIE_LAVORO, type SpecieLavoro } from "../core/animali_lavoro";
 import { poligonoInCelle } from "../core/poligono";
+import { quotaTrasportoTerra } from "../core/cantieri_terra";
+import { celleImpronta, impronta } from "../core/edifici";
 import acqueJson from "../../data/terrain/palatino_acque.json";
 import type { AbitanteInfo, EconomiaInfo, FromWorker, StatoBosco, ToWorker } from "./protocol";
 import type * as Nav from "./nav";
@@ -185,12 +187,40 @@ function aggiornaLavoro(forza = false) {
     firmaLavoro = "";
   }
   const posti: PostoConAnimali[] = [];
+  const box = (z: [number, number][]): [number, number, number, number] => {
+    const xs = z.map((v) => v[0]), ys = z.map((v) => v[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  };
   for (const [id, squadra] of [...A.assegnati].sort((a, b) => a[0] - b[0])) {
+    if (id < 0) {
+      // animali dell'aia: vanno e tornano tra il campo che sta portando i covoni e l'aia
+      const ed = w.edifici?.lista.find((b) => b.id === -id); if (!ed || !w.edifici) continue;
+      const im = impronta(w.edifici.dati.edifici[ed.tipo], ed.x, ed.y, ed.rot), centro: [number, number] = [im.x0 + im.w / 2, im.y0 + im.h / 2];
+      const campo = e.posti.find((q) => q.tipo === "campo" && q.zona?.length && q.covoniKg > 0 && e.aiaDelPosto.get(q.id)?.aia === -id
+        && e.fasi.some((f) => f.posto === q.id && f.fase === "trebbiatura"));
+      posti.push(campo ? { posto: id, lavoro: "trasporto", riquadro: box(campo.zona!), squadra: { ...squadra }, meta: centro }
+        : { posto: id, lavoro: null, riquadro: [im.x0 - 4, im.y0 - 4, im.x0 + im.w + 4, im.y0 + im.h + 4], squadra: { ...squadra } });
+      continue;
+    }
     const p = e.posti.find((q) => q.id === id); if (!p) continue;
     const fase = e.fasi.find((f) => f.posto === id)?.fase ?? null;
-    const lavoro = fase === "aratura" ? "aratura" : fase === "taglio" && !(p.disbosca && p.debbio) && p.distanzaM > 0 ? "trasporto" : null;
     let riquadro: [number, number, number, number] = [vx + 10, vy + 10, vx + 20, vy + 20];
-    if (p.zona?.length) { const xs = p.zona.map((v) => v[0]), ys = p.zona.map((v) => v[1]); riquadro = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; }
+    if (p.zona?.length) riquadro = box(p.zona);
+    const kt = w.cantieri.get(id);
+    if (kt && kt.celle.length) {
+      let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+      for (const i of kt.celle) { const x = i % w.size, y = (i / w.size) | 0; a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y); }
+      riquadro = [a, b, c, d];
+    }
+    if (p.tipo === "cantiere") {
+      // cantiere: portano i materiali raccolti intorno (dal lato del villaggio) fino al cantiere
+      const fermo = !p.cantiere || p.cantiere.restaGiornate <= 0;
+      const cx = (riquadro[0] + riquadro[2]) / 2, cy = (riquadro[1] + riquadro[3]) / 2, d = Math.hypot(vx - cx, vy - cy) || 1, r = Math.min(d, (kt ? e.dati.lavoro.cantieri?.distanzaTerraM ?? 60 : 300) / m);
+      const sx = cx + ((vx - cx) / d) * r, sy = cy + ((vy - cy) / d) * r;
+      posti.push(fermo ? { posto: id, lavoro: null, riquadro, squadra: { ...squadra } }
+        : { posto: id, lavoro: "trasporto", riquadro: [sx - 3, sy - 3, sx + 3, sy + 3], squadra: { ...squadra }, meta: [cx, cy] });
+      continue;
+    }
+    const lavoro = fase === "aratura" ? "aratura" : fase === "taglio" && !(p.disbosca && p.debbio) && p.distanzaM > 0 ? "trasporto" : null;
     posti.push({ posto: id, lavoro, riquadro, squadra: { ...squadra } });
   }
   const firma = JSON.stringify(posti);
@@ -229,11 +259,38 @@ function sendGreggi() {
 let firmaEdifici = "";
 function sendEdifici(forza = false) {
   if (!world?.edifici) return;
-  const lista = world.edifici.info(), f = JSON.stringify(lista);
+  const lista = world.edifici.info(world.economia), f = JSON.stringify(lista);
   if (!forza && f === firmaEdifici) return;
   firmaEdifici = f;
   post({ t: "edifici", lista });
 }
+
+type Toccato = { kind: "edificio" | "posto" | "gregge"; id: number };
+/** cosa c'è nella cella toccata: prima un edificio (anche in cantiere), poi il cantiere di un'opera di terra,
+ *  poi la zona di un posto di lavoro, poi un pascolo. Con le celle da evidenziare (DECISO utente 2026-12-15). */
+function toccato(x: number, y: number): null | (Toccato & { celle: () => Int32Array }) {
+  const w = world; if (!w || x < 0 || y < 0 || x >= w.size || y >= w.size) return null;
+  const S = w.size, i = y * S + x, ed = w.edifici?.cella[i] ?? 0;
+  if (ed > 0 && w.edifici) {
+    const E = w.edifici, b = E.lista.find((q) => q.id === ed)!;
+    return { kind: "edificio", id: ed, celle: () => Int32Array.from(celleImpronta(impronta(E.dati.edifici[b.tipo], b.x, b.y, b.rot, (b.campate ?? 0) + (b.campataCantiere ? 1 : 0)), S)) };
+  }
+  for (const [pid, k] of w.cantieri) if (k.celle.includes(i)) return { kind: "posto", id: pid, celle: () => k.celle.slice() };
+  const dentro = (z: [number, number][]) => {
+    const xs = z.map((v) => v[0]), ys = z.map((v) => v[1]);
+    return !(x < Math.min(...xs) || x > Math.max(...xs) || y < Math.min(...ys) || y > Math.max(...ys)) && poligonoInCelle(z, S).includes(i);
+  };
+  const e = w.economia;
+  // i posti più in alto nella lista sono quelli disegnati per ultimi: vincono se le zone si sovrappongono
+  if (e) for (const p of [...e.posti].reverse()) {
+    if (!p.zona?.length || p.tipo === "cantiere") continue;
+    if (dentro(p.zona)) { const z = p.zona; return { kind: "posto", id: p.id, celle: () => poligonoInCelle(z, S) }; }
+  }
+  for (const g of w.greggi?.greggi ?? []) if (g.zona && dentro(g.zona)) { const z = g.zona; return { kind: "gregge", id: g.id, celle: () => poligonoInCelle(z, S) }; }
+  return null;
+}
+/** ultima zona mandata da evidenziare: le celle si rimandano solo se cambia */
+let ultimaEvid = "";
 
 function sendAbitanti() {
   if (!popolo) return;
@@ -321,20 +378,37 @@ function economiaInfo(w: World): EconomiaInfo | null {
       for (const g of w.greggi!.greggi) if (g.specie === "bue" || g.specie === "asino" || g.specie === "cavallo") adulti[g.specie] += g.adulti;
       return { adulti, alLavoro: { bue: A.alLavoro("bue"), asino: A.alLavoro("asino"), cavallo: A.alLavoro("cavallo") }, cavalliDaSoma: A.cavalliDaSoma };
     })() : null,
+    greggi: (w.greggi?.greggi ?? []).map((g) => ({ id: g.id, specie: g.specie, adulti: g.adulti, giovani: g.giovani, cani: g.cani, stazzoCapi: g.stazzoCapi, quotaCibo: g.quotaCibo, alPascolo: g.alPascolo })),
     fuoco: w.fuoco && w.bosco ? { accese: w.fuoco.inCorso(), fuoriZonaHa: (w.ultimoIncendio.fuoriZona * w.bosco.dati.cellaM ** 2) / 10000 } : null,
     popolazione: uomini + donne + anziani + bambini, famiglie: e.famiglie.length, adulti: uomini + donne, occupati: u?.lavoro.occupati ?? 0,
     uomini, donne, anziani, bambini, scorte: s, granaio: { ...e.granaio },
+    paglia: Math.round(e.pagliaDisponibile()), granoSulleAie: e.aie.reduce((t, a) => t + a.grano.farro + a.grano.fave, 0),
+    aie: e.aie.map((A) => ({ id: A.id, animali: { bue: 0, asino: 0, cavallo: 0, ...w.animali?.assegnati.get(-A.id) },
+      campi: [...e.aiaDelPosto.values()].filter((r) => r.aia === A.id).length,
+      covoniKg: A.covoni.farro + A.covoni.fave + (A.aiata?.kg ?? 0), granoKg: A.grano.farro + A.grano.fave, pagliaKg: A.pagliaKg })),
     giorniDiCibo: kcal > 0 ? Math.floor(kcalScorte / kcal) : 0,
+    magazzini: (() => {
+      const M = e.dati.magazzini, L = e.legnaComune(), pers = uomini + donne + anziani + bambini;
+      return {
+        cibo: { case: s.farro + s.fave - e.granaio.farro - e.granaio.fave - e.semente.farro - e.semente.fave, capCase: pers * M.capienzaCasaKgPerPersona, comune: e.granaio.farro + e.granaio.fave,
+          semente: e.semente.farro + e.semente.fave, capComune: M.capienzaGranaioKg + e.capienzaEdifici.ciboKg, granaiEdifici: e.capienzaEdifici.ciboKg },
+        legna: { case: s.legna - e.granaio.legna, coperta: L.coperta, capCoperta: L.capCoperta, aperta: L.aperta, capAperta: Number.isFinite(L.capAperta) ? L.capAperta : -1, oltre: L.oltre },
+        paglia: { aie: e.aie.reduce((t, A) => t + A.pagliaKg, 0), sciolta: e.pagliaKg }, pula: e.aie.reduce((t, A) => t + (A.pulaKg ?? 0), 0),
+        covoniSulleAie: e.aie.reduce((t, A) => t + A.covoni.farro + A.covoni.fave + (A.aiata?.kg ?? 0), 0),
+      };
+    })(),
     posti: e.posti.map((p) => ({ id: p.id, tipo: p.tipo, coltura: p.coltura, ettari: p.ettari, voluti: p.lavoratoriVoluti, priorita: p.priorita,
       pulitoHa: Math.round(p.pulitoHa * 10) / 10, arato2Ha: Math.round(p.arato2Ha * 10) / 10, erpicatoHa: Math.round(p.erpicatoHa * 10) / 10,
       aratoHa: Math.round(p.aratoHa * 10) / 10, seminatoHa: Math.round(p.seminatoHa * 10) / 10, sarchiatoHa: Math.round(p.sarchiatoHa * 10) / 10,
       raccoltoHa: Math.round(p.raccoltoHa * 10) / 10, covoniKg: p.covoniKg, distanzaM: p.distanzaM, zona: p.zona ? p.zona.map(([x, y]) => [x, y] as [number, number]) : undefined,
       resa: p.tipo === "bosco" ? e.legnaPerGiorno(p) / D.lavoro.bosco.legnaKgPerGiornoLavoro : e.fattoreCammino(p),
       disbosca: !!p.disbosca, debbio: !!p.debbio, animali: { bue: 0, asino: 0, cavallo: 0, ...w.animali?.assegnati.get(p.id) }, legnaRestaKg: p.tipo === "bosco" && p.zona && w.bosco ? Math.round(w.legnaNellaZona(p)) : null,
+      edificio: p.tipo === "cantiere" ? w.edifici?.edificioDelPosto(p.id)?.id ?? null : null,
+      portaTerra: p.tipo === "cantiere" && !!w.cantieri.get(p.id) && quotaTrasportoTerra(e.dati, w.cantieri.get(p.id)!.tipo) > 0,
       ...(p.cantiere ? { cantiere: infoCantiere(w, p) } : {}) })),
     ultimo: u ? { copertura: u.copertura, freddo: u.freddo, nati: u.nati, morti: u.morti, mortiFame: u.mortiFame, mortiFreddo: u.mortiFreddo,
       seminatoHa: u.lavoro.seminatoHa, raccoltoKg: u.lavoro.raccoltoKg, persoHa: u.lavoro.persoHa, legnaKg: u.lavoro.legnaKg, sementeMancante: u.lavoro.sementeMancante,
-      aratoHa: u.lavoro.aratoHa, sarchiatoHa: u.lavoro.sarchiatoHa, trebbiatoKg: u.lavoro.trebbiatoKg, persoCovoniKg: u.lavoro.persoCovoniKg,
+      aratoHa: u.lavoro.aratoHa, sarchiatoHa: u.lavoro.sarchiatoHa, trebbiatoKg: u.lavoro.trebbiatoKg, persoCovoniKg: u.lavoro.persoCovoniKg, persoSenzaAiaKg: u.lavoro.persoSenzaAiaKg,
       perditeKg: u.perditeKg.farro + u.perditeKg.fave, fuoriCapienzaKg: u.fuoriCapienzaKg, camminoGiorni: Math.round(u.lavoro.camminoGiorni), boscoVuoto: u.lavoro.boscoVuoto } : null,
   };
 }
@@ -501,9 +575,30 @@ ctx.onmessage = (e) => {
         }
         break;
       }
+      case "amplia": {
+        const id = m.id | 0, prova = !!m.prova;
+        if (!world?.edifici) { post({ t: "ampliaEsito", id, prova, ok: false, motivo: "edifici non disponibili" }); break; }
+        const es = world.edifici.provaAmplia(world.mondoEdifici(), id);
+        post({ t: "ampliaEsito", id, prova, ok: es.ok, ...(es.ok ? {} : { motivo: es.motivo }) });
+        if (!prova && es.ok) {
+          world.enqueue({ tick: world.tick + 1, kind: "amplia", id });
+          if (paused) { world.step(); flushDirty(); }
+          sincronizzaPopolo(); sendEdifici();
+        }
+        break;
+      }
       case "abitante":
         post({ t: "abitanteInfo", info: infoAbitante(m.id | 0) });
         break;
+      case "tocca": {
+        const c = toccato(m.x | 0, m.y | 0), hover = !!m.hover;
+        const chiave = c ? `${c.kind}:${c.id}` : "";
+        // al passaggio del mouse arrivano molte domande uguali: le celle viaggiano solo se la zona cambia (al tocco sempre)
+        const celle = c && (!hover || chiave !== ultimaEvid) ? c.celle() : null;
+        if (c) ultimaEvid = chiave;
+        post({ t: "toccato", cosa: c ? { kind: c.kind, id: c.id } : null, hover, ...(celle ? { celle, size: world!.size } : {}) }, celle ? [celle.buffer] : []);
+        break;
+      }
       case "hash":
         if (world) post({ t: "hash", hash: world.stateHash(), tick: world.tick });
         break;

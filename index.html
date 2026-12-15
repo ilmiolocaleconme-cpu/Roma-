@@ -71,12 +71,21 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 #abitante .prow{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-top:5px}
 #abitante select{max-width:220px}
 #abitante .pnota{font-size:11px;opacity:.8}
+#luogo{left:calc(max(8px,env(safe-area-inset-left)) + 70px);bottom:max(8px,env(safe-area-inset-bottom));width:min(360px,calc(100vw - 90px));max-height:50vh;overflow:auto;padding:8px 10px;font-size:13px;z-index:5}
+#luogo[hidden]{display:none}
+#luogo .phead{display:flex;justify-content:space-between;align-items:center}
+#luogo p{margin:4px 0}
+#luogo .prow{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-top:5px}
+#luogo .pnota{font-size:11px;opacity:.8}
 #persone .phead{display:flex;justify-content:space-between;align-items:center}
 #persone h3{font-size:13px;margin:10px 0 4px}
 #persone p{margin:4px 0}
 #persone .pposto{border-top:1px solid rgba(201,165,106,.3);padding:5px 0}
 #persone .prow{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-top:4px}
 #persone input{width:64px}
+#persone .mtab{border-collapse:collapse;width:100%;font-size:12px}
+#persone .mtab td,#persone .mtab th{padding:2px 4px;text-align:right;border-bottom:1px solid rgba(201,165,106,.2)}
+#persone .mtab td:first-child,#persone .mtab th:first-child{text-align:left}
 #persone .pavv{color:#ffb38a;font-weight:700}
 #persone .pnota{font-size:11px;opacity:.8}
 #modes{flex-wrap:wrap;justify-content:center;max-width:98vw;width:max-content}
@@ -136,7 +145,7 @@ body:has(#edifici:not([hidden])) #foro,body:has(#edifici:not([hidden])) #credit{
 <div id="loading">Carico il terreno del Palatino…<small id="loadinfo">0 kB</small></div>
 <canvas id="scene"></canvas>
 <div id="stats" class="panel" aria-live="off" title="Tocca per aprire o chiudere le misure">
-  <div class="row"><span>fps · versione 35</span><b id="fps">–</b></div>
+  <div class="row"><span>fps · versione 41</span><b id="fps">–</b></div>
   <div class="row"><span>peggiore 5 s</span><span id="fpsmin">–</span></div>
   <div class="row"><span>fotogramma</span><span id="ms">–</span></div>
   <div class="row"><span>triangoli</span><span id="tris">–</span></div>
@@ -146,7 +155,6 @@ body:has(#edifici:not([hidden])) #foro,body:has(#edifici:not([hidden])) #credit{
   <div class="row"><span>nucleo</span><span id="core">–</span></div>
   <div class="row"><span>acqua</span><span id="acqua">–</span></div>
   <div class="row"><span>Tevere</span><span id="tevere">–</span></div>
-  <div class="row"><span>soldati</span><span id="crowd">nessuno</span></div>
   <div class="row sempre"><span>data</span><span id="date">–</span></div>
 </div>
 <div id="side" class="panel">
@@ -165,8 +173,7 @@ body:has(#edifici:not([hidden])) #foro,body:has(#edifici:not([hidden])) #credit{
   <button id="figs" aria-pressed="false">Peso: 120 sagome</button>
   <button id="res">Risoluzione</button>
   <button id="hash">Impronta</button>
-  <button id="crowdbtn">Soldati: nessuno</button>
-  <button id="personeBtn">Persone</button>
+  <button id="personeBtn">Magazzini</button>
   <button id="foroBtn">Vai al Foro</button>
   <button id="speed" aria-pressed="false">Velocità 1×</button>
   <button id="contour" aria-pressed="false">Curve di livello</button>
@@ -176,9 +183,13 @@ body:has(#edifici:not([hidden])) #foro,body:has(#edifici:not([hidden])) #credit{
   <button id="greggiBtn">Vai alle greggi</button>
   <button id="stathide" aria-pressed="false">Nascondi misure</button>
 </div>
-<div id="persone" class="panel" hidden role="dialog" aria-label="Persone">
-  <div class="phead"><b>Persone</b><button id="personeX" aria-label="Chiudi">✕</button></div>
+<div id="persone" class="panel" hidden role="dialog" aria-label="Magazzini">
+  <div class="phead"><b>Magazzini</b><button id="personeX" aria-label="Chiudi">✕</button></div>
   <div id="personebody"></div>
+</div>
+<div id="luogo" class="panel" hidden role="dialog" aria-label="Luogo toccato">
+  <div class="phead"><b id="luogotitolo">Luogo</b><button id="luogoX" aria-label="Chiudi">✕</button></div>
+  <div id="luogobody"></div>
 </div>
 <div id="abitante" class="panel" hidden role="dialog" aria-label="Abitante">
   <div class="phead"><b>Abitante</b><button id="abitanteX" aria-label="Chiudi">✕</button></div>
@@ -194,7 +205,6 @@ body:has(#edifici:not([hidden])) #foro,body:has(#edifici:not([hidden])) #credit{
   <button data-mode="fossato" aria-pressed="false">Fossato</button>
   <button data-mode="opere" aria-pressed="false">Opere</button>
   <button data-mode="botola" aria-pressed="false">Botola</button>
-  <button data-mode="soldati" aria-pressed="false">Soldati</button>
 </div>
 <button id="ditchnext" class="panel" hidden>Prosegui l'ultimo fossato</button>
 <div id="ditchprof" class="panel" hidden>
@@ -232,7 +242,6 @@ body:has(#edifici:not([hidden])) #foro,body:has(#edifici:not([hidden])) #credit{
 </div>
 <div id="foro" class="panel" role="status">Palude del Foro: –</div>
 <div id="toast" class="panel" role="status"></div>
-<div id="crowdbadge" class="panel" role="status" hidden></div>
 <div id="credit">Rilievo: Copernicus DEM GLO-30 © DLR e.V. 2010-2014, © Airbus D&amp;S 2014-2018 (UE, ESA). Correzioni 753 a.C.: ipotesi.</div>
 <input id="file" type="file" accept=".json,application/json" hidden>
 <script type="module" src="/src/main.ts"></script>
