@@ -15,6 +15,7 @@ import { celleImpronta, impronta } from "../core/edifici";
 import acqueJson from "../../data/terrain/palatino_acque.json";
 import type { AbitanteInfo, EconomiaInfo, FromWorker, StatoBosco, ToWorker } from "./protocol";
 import type * as Nav from "./nav";
+import { capanneServono, fattoreNascite, puoDividersi } from "../core/case";
 
 export const BASE_ID = "palatino_base_v2";
 const ACQUE = acqueJson as AcqueData;
@@ -136,7 +137,7 @@ function infoCantiere(w: World, p: import("../core/economy").Posto) {
 }
 function nomePosto(p: import("../core/economy").Posto): string {
   if (p.tipo === "cantiere") return `Cantiere: ${infoCantiere(world!, p).nome} (n. ${p.id})`;
-  const n = p.tipo === "campo" ? `Campo di ${p.coltura}` : p.disbosca ? (p.debbio ? "Debbio" : "Disboscamento") : "Taglio del bosco";
+  const n = p.tipo === "campo" ? `Campo di ${p.coltura}` : p.tipo === "pascolo" ? "Pascolo" : p.disbosca ? (p.debbio ? "Debbio" : "Disboscamento") : "Taglio del bosco";
   return `${n} (n. ${p.id})`;
 }
 function infoAbitante(id: number): AbitanteInfo | null {
@@ -265,13 +266,39 @@ function sendGreggi() {
 let firmaEdifici = "";
 function sendEdifici(forza = false) {
   if (!world?.edifici) return;
-  const lista = world.edifici.info(world.economia), f = JSON.stringify(lista);
+  const lista = world.edifici.info(world.economia);
+  dettagliCase(world, lista);
+  const f = JSON.stringify(lista);
   if (!forza && f === firmaEdifici) return;
   firmaEdifici = f;
   post({ t: "edifici", lista });
 }
 
-type Toccato = { kind: "edificio" | "posto" | "gregge"; id: number };
+/** scheda della capanna (richiesta utente 2026-12-15 "le case devono dare informazioni se cliccate") */
+function dettagliCase(w: World, lista: import("../core/edifici_mondo").EdificioInfo[]) {
+  const e = w.economia, D = w.era.case, E = w.edifici;
+  if (!e || !D || !E) return;
+  const mese = w.meseAnno(), legnaGiorno = e.dati.legnaKgFamigliaGiorno[mese] ?? 0;
+  for (const ed of lista) {
+    const h = ed.casa;
+    if (!h) continue;
+    const f = e.famiglie.find((q) => q.id === h.famiglia);
+    if (!f) continue;
+    const kcal = e.kcalFamiglia(f), cibo = f.scorte.farro * e.dati.kcalKg.farro + f.scorte.fave * e.dati.kcalKg.fave;
+    h.dispensa = { farro: Math.round(f.scorte.farro), fave: Math.round(f.scorte.fave), legna: Math.round(f.scorte.legna) };
+    h.giorniCibo = kcal > 0 ? Math.floor(cibo / kcal) : 0;
+    h.giorniLegna = legnaGiorno > 0 ? Math.floor(f.scorte.legna / legnaGiorno) : 999;
+    h.lavoro = e.assegnati.filter((a) => a.famiglia === f.id && a.n > 0).map((a) => {
+      const p = e.posti.find((q) => q.id === a.posto);
+      return { nome: p ? nomePosto(p) : `posto ${a.posto}`, n: a.n, m: p ? Math.round(e.distanzaDa(p, f.id)) : 0 };
+    });
+    h.stato = E.lista.find((q) => q.id === ed.id)?.stato ?? 1;
+    const persone = f.uomini + f.donne + f.anziani + f.bambini;
+    h.crescita = puoDividersi(f as unknown as Parameters<typeof puoDividersi>[0], h.personeMax, D) ? "dividersi" : fattoreNascite(persone, h.personeMax, D) < 1 ? "piena" : "spazio";
+  }
+}
+
+type Toccato = { kind: "edificio" | "posto" | "gregge" | "quartiere"; id: number };
 /** cosa c'è nella cella toccata: prima un edificio (anche in cantiere), poi il cantiere di un'opera di terra,
  *  poi la zona di un posto di lavoro, poi un pascolo. Con le celle da evidenziare (DECISO utente 2026-12-15). */
 function toccato(x: number, y: number): null | (Toccato & { celle: () => Int32Array }) {
@@ -293,6 +320,7 @@ function toccato(x: number, y: number): null | (Toccato & { celle: () => Int32Ar
     if (dentro(p.zona)) { const z = p.zona; return { kind: "posto", id: p.id, celle: () => poligonoInCelle(z, S) }; }
   }
   for (const g of w.greggi?.greggi ?? []) if (g.zona && dentro(g.zona)) { const z = g.zona; return { kind: "gregge", id: g.id, celle: () => poligonoInCelle(z, S) }; }
+  for (const q of [...w.quartieri].reverse()) if (dentro(q.zona)) { const z = q.zona; return { kind: "quartiere", id: q.id, celle: () => poligonoInCelle(z, S) }; }
   return null;
 }
 /** ultima zona mandata da evidenziare: le celle si rimandano solo se cambia */
@@ -369,6 +397,14 @@ function foroHa(): { ora: number; inizio: number } {
   return { ora: paludeHa(world!.water), inizio: foroInizio };
 }
 
+/** capanne che servirebbero adesso: famiglie senza casa + coppie pronte a dividersi − capanne libere */
+function caseServono(w: World) {
+  const E = w.edifici, e = w.economia, D = w.era.case;
+  if (!E || !e || !D) return null;
+  const capanne = E.capanneAbitabili(), assegnate = new Map<number, number>();
+  for (const c of capanne) if (c.famiglia !== undefined) assegnate.set(c.famiglia, c.id);
+  return capanneServono(e.famiglie as unknown as Parameters<typeof capanneServono>[0], capanne, assegnate, D);
+}
 function economiaInfo(w: World): EconomiaInfo | null {
   const e = w.economia;
   if (!e) return null;
@@ -378,6 +414,11 @@ function economiaInfo(w: World): EconomiaInfo | null {
   const kcalScorte = s.farro * D.kcalKg.farro + s.fave * D.kcalKg.fave;
   const u = w.ultimoEsito;
   return {
+    quartieri: w.quartieri.map((q) => {
+      const c = w.capanneDelQuartiere(q), fin = c.filter((k) => k.finita), ab = fin.filter((k) => k.famiglia !== undefined).length;
+      return { id: q.id, capanne: fin.length, inCantiere: c.length - fin.length, abitate: ab, libere: fin.length - ab };
+    }),
+    caseServono: caseServono(w) ?? undefined,
     passo: e.passo, giorniPasso: e.giorniPasso().giorni,
     animali: w.animali && w.greggi ? (() => {
       const A = w.animali!, adulti = { bue: 0, asino: 0, cavallo: 0 };
@@ -411,6 +452,10 @@ function economiaInfo(w: World): EconomiaInfo | null {
       disbosca: !!p.disbosca, debbio: !!p.debbio, animali: { bue: 0, asino: 0, cavallo: 0, ...w.animali?.assegnati.get(p.id) }, legnaRestaKg: p.tipo === "bosco" && p.zona && w.bosco ? Math.round(w.legnaNellaZona(p)) : null,
       edificio: p.tipo === "cantiere" ? w.edifici?.edificioDelPosto(p.id)?.id ?? null : null,
       ...(p.tipo === "cantiere" && w.edifici?.inDemolizione(w.edifici.edificioDelPosto(p.id)?.id ?? 0) ? { demolizione: true } : {}),
+      ...(p.tipo === "pascolo" && w.greggi ? (() => {
+        const g = w.greggi!.greggi.find((q) => q.id === p.gregge);
+        return g ? { pascolo: { specie: g.specie, adulti: g.adulti, giovani: g.giovani, cani: g.cani, consigliati: w.greggi!.pastoriVoluti(g), pastori: p.pastori ?? 0, quotaCibo: g.quotaCibo, stazzoCapi: g.stazzoCapi } } : {};
+      })() : {}),
       portaTerra: p.tipo === "cantiere" && !!w.cantieri.get(p.id) && quotaTrasportoTerra(e.dati, w.cantieri.get(p.id)!.tipo) > 0,
       ...(p.cantiere ? { cantiere: infoCantiere(w, p) } : {}) })),
     ultimo: u ? { copertura: u.copertura, freddo: u.freddo, nati: u.nati, morti: u.morti, mortiFame: u.mortiFame, mortiFreddo: u.mortiFreddo,
@@ -540,6 +585,18 @@ ctx.onmessage = (e) => {
         if (paused) world.step();
         sincronizzaPopolo();
         break;
+      case "quartiere": {
+        if (!world || !m.op || typeof m.op !== "object") return;
+        if (m.op.op === "prova") {
+          const r = world.provaQuartiere(m.op.zona);
+          post({ t: "quartiereEsito", ok: r.ok, entrano: r.ok ? r.entrano : 0, servono: caseServono(world)?.totale ?? 0, ...(r.ok ? {} : { motivo: r.motivo }) });
+          return;
+        }
+        world.enqueue({ tick: world.tick + 1, kind: "quartiere", op: m.op });
+        if (paused) world.step();
+        sincronizzaPopolo(); sendEdifici();
+        break;
+      }
       case "speed": speed = m.x === 5 ? 5 : 1; acc = 0; break;
       case "pause": paused = m.paused; last = performance.now(); acc = 0; break;
       case "save": {

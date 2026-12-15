@@ -130,6 +130,16 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
       aggiornaEvidenza();
       break;
     }
+    case "quartiereEsito": {
+      if (lavTipo !== "case" || !lavZona) break;
+      if (!m.ok) { toast(`Zona non valida: ${m.motivo ?? ""}`, 5000); clearLav(); break; }
+      caseEntrano = m.entrano;
+      lavN = Math.max(1, Math.min(40, m.entrano, m.servono || 1));
+      $("lavinfo").textContent = m.entrano ? `Zona per abitazioni: ci stanno ${m.entrano >= 500 ? "500 e più" : m.entrano} capanne · ne servono ${m.servono} adesso` : "Zona per abitazioni: qui non ci sta nessuna capanna (campi, acqua, opere o terra troppo ripida)";
+      $("lavn").textContent = `${lavN} capanne`;
+      $("lavok").toggleAttribute("disabled", m.entrano <= 0);
+      break;
+    }
     case "demolisciEsito":
       luogo.esitoDemolisci(m);
       toast(m.ok ? "Demolizione avviata: le persone del posto smontano dall'alto in basso" : `Demolizione rifiutata: ${m.motivo ?? ""}`);
@@ -205,7 +215,7 @@ function start(s: FullState) {
   orbit.dist = 1100;
   $("loading").style.display = "none";
   // solo per i controlli automatici: pagina aperta con #debug
-  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, get works() { return works; }, alberi, get abitanti() { return abitanti; }, camera, get animali() { return animali; }, get edifici() { return edifici; }, get edificiLista() { return edificiLista; }, get campi() { return ultimiCampi; }, get evidenza() { return evidenza; } };
+  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, get works() { return works; }, alberi, get abitanti() { return abitanti; }, camera, get animali() { return animali; }, get edifici() { return edifici; }, get edificiLista() { return edificiLista; }, get campi() { return ultimiCampi; }, get evidenza() { return evidenza; }, get economia() { return ultimaEconomia; } };
   requestAnimationFrame(frame);
 }
 
@@ -658,14 +668,16 @@ function ditchPoint(px: number, py: number, first: boolean) {
 
 // ---------- campi e taglio del bosco: zona disegnata a mano (DECISO utente), poi conferma ----------
 let fuocoVisto = 0;
-let lavTipo: "farro" | "fave" | "bosco" | "disbosca" | "debbio" = "farro";
+let lavTipo: "farro" | "fave" | "bosco" | "disbosca" | "debbio" | "case" = "farro";
+/** zona per abitazioni: capanne che ci stanno (risposta del nucleo) */
+let caseEntrano = 0;
 /** punti del dito (celle) mentre si disegna; zona chiusa e semplificata dopo */
 let lavTratto: [number, number][] = [];
 let lavZona: Poligono | null = null;
 let lavLine: THREE.Line | null = null;
 let lavN = 10;
 const ettari = (h: number) => h.toLocaleString("it-IT", { maximumFractionDigits: 2 });
-const LAV_NOME = { farro: "Campo di farro", fave: "Campo di fave", bosco: "Taglio del bosco", disbosca: "Disboscamento", debbio: "Debbio" };
+const LAV_NOME = { farro: "Campo di farro", fave: "Campo di fave", bosco: "Taglio del bosco", disbosca: "Disboscamento", debbio: "Debbio", case: "Zona per abitazioni" };
 /** linea appoggiata sul terreno lungo i vertici (celle), un punto ogni ~4 m; chiusa = torna al primo */
 function lineaSulTerreno(p: [number, number][], colore: number, chiusa: boolean, alto = 1.2): THREE.Line {
   const t = terrain!, v: number[] = [];
@@ -704,6 +716,16 @@ function chiudiTratto() {
   }
   lavZona = r.p; lavTratto = [];
   drawLav();
+  if (lavTipo === "case") {
+    // quante capanne ci stanno lo sa solo il nucleo (posa come le famiglie): si chiede e si aspetta quartiereEsito
+    caseEntrano = 0;
+    $("lavinfo").textContent = "Zona per abitazioni: conto quante capanne ci stanno…";
+    $("lavn").textContent = `${lavN} capanne`;
+    $("lavok").toggleAttribute("disabled", true);
+    $("lavbar").hidden = false;
+    send({ t: "quartiere", op: { op: "prova", zona: r.p } });
+    return;
+  }
   const tipo = lavTipo === "bosco" || lavTipo === "disbosca" || lavTipo === "debbio" ? "bosco" : "campo";
   // stima con le stesse regole del nucleo (senza contare i fossati scavati: lo fa il nucleo)
   const ha = ettariCelle(tipo, r.celle, st.cellCm, st.opera, st.veg, st.water);
@@ -725,12 +747,23 @@ function chiudiTratto() {
   $("lavbar").hidden = false;
   if (ha <= 0) toast(tipo === "bosco" ? "Nessun bosco nella zona" : "Nessuna terra libera e asciutta nella zona: bosco, macchia e canneto non si coltivano (il disboscamento non c'è ancora)", 6000);
 }
-$("lavmeno").addEventListener("click", () => { lavN = Math.max(0, lavN - 5); $("lavn").textContent = `${lavN} persone`; });
-$("lavpiu").addEventListener("click", () => { lavN = Math.min(5000, lavN + 5); $("lavn").textContent = `${lavN} persone`; });
+$("lavmeno").addEventListener("click", () => {
+  if (lavTipo === "case") { lavN = Math.max(1, lavN - 1); $("lavn").textContent = `${lavN} capanne`; return; }
+  lavN = Math.max(0, lavN - 5); $("lavn").textContent = `${lavN} persone`;
+});
+$("lavpiu").addEventListener("click", () => {
+  if (lavTipo === "case") { lavN = Math.min(Math.max(1, Math.min(40, caseEntrano)), lavN + 1); $("lavn").textContent = `${lavN} capanne`; return; }
+  lavN = Math.min(5000, lavN + 5); $("lavn").textContent = `${lavN} persone`;
+});
 $("lavno").addEventListener("click", () => clearLav());
 $("lavok").addEventListener("click", () => {
   const zona = lavZona;
   if (!zona) return;
+  if (lavTipo === "case") {
+    send({ t: "quartiere", op: { op: "crea", zona, capanne: lavN } });
+    toast(`${lavN} capanne in cantiere: tocca la zona per costruirne altre, tocca una capanna per persone e animali`, 4000);
+    clearLav(); return;
+  }
   send({ t: "lavoro", op: lavTipo === "bosco" || lavTipo === "disbosca" || lavTipo === "debbio" ? { op: "crea", tipo: "bosco", lavoratori: lavN, zona, disbosca: lavTipo !== "bosco", debbio: lavTipo === "debbio" } : { op: "crea", tipo: "campo", coltura: lavTipo, lavoratori: lavN, zona } });
   toast(`${LAV_NOME[lavTipo]} creato: toccalo sulla mappa per persone e animali`, 3000);
   clearLav();
@@ -891,6 +924,8 @@ function setMode(m: Mode) {
       ? "Disegna col dito il contorno della zona: gli alberi si abbattono e si bruciano sul posto. Molto più veloce, ma niente legna, e il fuoco può uscire dalla zona: d'inverno è quasi sicuro, d'estate col vento no"
       : lavTipo === "disbosca"
       ? "Disegna col dito il contorno della zona da disboscare: si taglia tutto, si cavano i ceppi, e a lavoro finito la terra è libera per un campo"
+      : lavTipo === "case"
+      ? "Disegna col dito il contorno della zona per le abitazioni: si chiude da solo. Poi scegli quante capanne costruire: le famiglie le posano sulla terra più piana, a 6 m l'una dall'altra"
       : lavTipo === "bosco"
       ? "Disegna col dito il contorno della zona sul bosco (verde scuro): si chiude da solo. Lì si taglia la legna e si porta al villaggio; più è lontano, più tempo va in viaggi"
       : "Disegna col dito il contorno del campo: si chiude da solo. Conta solo la terra libera e asciutta (prato), non bosco, macchia, canneto, acqua o opere. Più è lontano, più ore vanno in cammino", 7000);
@@ -911,7 +946,7 @@ const pannelloEdifici = creaPannelloEdifici((tipo, rot) => {
 // pulsanti laterali: Costruisci → Acqua / Terra / Strade (DECISO utente 2026-12-13)
 const barra = creaBarra((a) => {
   if (a.mode === "opere") { const k = WORK_T.findIndex((t) => t.tipo === a.tipo); if (k >= 0) workT = k; }
-  if (a.mode === "lavoro") lavTipo = a.tipo;
+  if (a.mode === "lavoro") { if ((a.tipo === "case") !== (lavTipo === "case")) lavN = 10; lavTipo = a.tipo; }
   setMode(a.mode);
 }, () => $("personeBtn").click());
 let paused = false;

@@ -13,7 +13,7 @@ const NOMI: Record<string, string> = { farro: "Campo di farro", fave: "Campo di 
 /** buoi sui campi (a coppie, per arare), buoi a strascico e asini col basto sui tagli di legna; niente nei cantieri e nel debbio */
 export function rigaAnimali(p: EconomiaInfo["posti"][number], e: EconomiaInfo): string {
   const A = e.animali;
-  if (!A || (p.tipo === "cantiere" && !p.edificio && !p.portaTerra) || p.demolizione || (p.tipo === "bosco" && p.debbio)) return "";
+  if (!A || (p.tipo === "cantiere" && !p.edificio && !p.portaTerra) || p.demolizione || p.tipo === "pascolo" || (p.tipo === "bosco" && p.debbio)) return "";
   const liberi = (sp: "bue" | "asino" | "cavallo") => A.adulti[sp] - A.alLavoro[sp];
   const voce = (sp: "bue" | "asino" | "cavallo", passo: number, nome: string) =>
     `<button data-a="animale" data-sp="${sp}" data-d="${-passo}" data-id="${p.id}" aria-label="Meno ${nome}" ${p.animali[sp] <= 0 ? "disabled" : ""}>−${passo}</button><span>${p.animali[sp]} ${nome}</span><button data-a="animale" data-sp="${sp}" data-d="${passo}" data-id="${p.id}" aria-label="Più ${nome}" ${liberi(sp) < passo ? "disabled" : ""}>+${passo}</button>`;
@@ -26,20 +26,30 @@ export function rigaAnimali(p: EconomiaInfo["posti"][number], e: EconomiaInfo): 
 }
 
 /** un posto di lavoro con i suoi comandi (persone, priorità, chiudi, animali): lo usa anche la scheda del tocco */
+/** di quante persone cambia un posto a ogni tocco: i pastori sono pochi */
+const passoPersone = (p: EconomiaInfo["posti"][number]) => (p.tipo === "pascolo" ? 1 : 5);
+const SPECIE_PL: Record<string, string> = { pecora: "pecore", capra: "capre", maiale: "maiali", bue: "buoi", asino: "asini", cavallo: "cavalli" };
+/** riga di un pascolo: gregge, pastori al lavoro e consigliati, cibo */
+function rigaPascolo(p: EconomiaInfo["posti"][number]): string {
+  const g = p.pascolo;
+  if (!g) return "<b>Pascolo</b>";
+  return `<b>Pascolo</b> · ${g.adulti} ${SPECIE_PL[g.specie] ?? g.specie} adulti e ${g.giovani} giovani${g.cani ? ` · ${g.cani} cani` : ""} · ${ha(p.ettari)} di erba buona · pastori al lavoro ${g.pastori}, ne servono ${g.consigliati}${g.cani ? " (ogni cane vale mezzo pastore)" : ""} · cibo dell'ultimo mese ${Math.round(g.quotaCibo * 100)}%${g.stazzoCapi >= 0 ? ` · lo stazzo ne tiene ${g.stazzoCapi}` : ""} · priorità ${p.priorita}`;
+}
+
 export function bloccoPosto(p: EconomiaInfo["posti"][number], e: EconomiaInfo): string {
   return `<div class="pposto">
-        <div>${p.cantiere ? `<b>Cantiere: ${esc(p.cantiere.nome)}</b> · fatto ${Math.round(p.cantiere.fatto * 100)}%${p.cantiere.strati > 1 ? ` · strato ${p.cantiere.strato} di ${p.cantiere.strati}` : ""} · mancano ${p.cantiere.restaGiornate.toLocaleString("it-IT")} giornate-uomo · ${dove(p)} · priorità ${p.priorita}</div>` : `<b>${p.tipo === "bosco" ? (p.disbosca ? (p.debbio ? "Debbio" : "Disboscamento") : "Taglio del bosco") : esc(NOMI[p.coltura ?? ""] ?? "Campo")}</b>${p.tipo === "campo" ? ` · ${ha(p.ettari)} · puliti ${ha(p.pulitoHa)}, arati ${ha(p.aratoHa)}${p.coltura === "farro" ? `, arati di traverso ${ha(p.arato2Ha)}` : ""}, erpicati ${ha(p.erpicatoHa)}, seminati ${ha(p.seminatoHa)}, sarchiati ${ha(p.sarchiatoHa)}${p.raccoltoHa ? `, mietuti ${ha(p.raccoltoHa)}` : ""}${p.covoniKg ? `, covoni ${kg(p.covoniKg)}` : ""}` : ` · ${ha(p.ettari)} di bosco${p.legnaRestaKg !== null ? ` · legna in piedi ${kg(p.legnaRestaKg)}` : ""}`} · ${dove(p)} · priorità ${p.priorita}</div>`}
-        <div class="prow"><button data-a="meno" data-id="${p.id}" aria-label="Meno persone">−5</button><span>${p.voluti} persone</span><button data-a="piu" data-id="${p.id}" aria-label="Più persone">+5</button>
+        <div>${p.tipo === "pascolo" ? rigaPascolo(p) : p.cantiere ? `<b>Cantiere: ${esc(p.cantiere.nome)}</b> · fatto ${Math.round(p.cantiere.fatto * 100)}%${p.cantiere.strati > 1 ? ` · strato ${p.cantiere.strato} di ${p.cantiere.strati}` : ""} · mancano ${p.cantiere.restaGiornate.toLocaleString("it-IT")} giornate-uomo · ${dove(p)} · priorità ${p.priorita}</div>` : `<b>${p.tipo === "bosco" ? (p.disbosca ? (p.debbio ? "Debbio" : "Disboscamento") : "Taglio del bosco") : esc(NOMI[p.coltura ?? ""] ?? "Campo")}</b>${p.tipo === "campo" ? ` · ${ha(p.ettari)} · puliti ${ha(p.pulitoHa)}, arati ${ha(p.aratoHa)}${p.coltura === "farro" ? `, arati di traverso ${ha(p.arato2Ha)}` : ""}, erpicati ${ha(p.erpicatoHa)}, seminati ${ha(p.seminatoHa)}, sarchiati ${ha(p.sarchiatoHa)}${p.raccoltoHa ? `, mietuti ${ha(p.raccoltoHa)}` : ""}${p.covoniKg ? `, covoni ${kg(p.covoniKg)}` : ""}` : ` · ${ha(p.ettari)} di bosco${p.legnaRestaKg !== null ? ` · legna in piedi ${kg(p.legnaRestaKg)}` : ""}`} · ${dove(p)} · priorità ${p.priorita}</div>`}
+        <div class="prow"><button data-a="meno" data-id="${p.id}" data-passo="${passoPersone(p)}" aria-label="Meno persone">−${passoPersone(p)}</button><span>${p.voluti} ${p.tipo === "pascolo" ? "pastori" : "persone"}</span><button data-a="piu" data-id="${p.id}" data-passo="${passoPersone(p)}" aria-label="Più persone">+${passoPersone(p)}</button>
         <button data-a="su" data-id="${p.id}" aria-label="Priorità più alta">▲</button><button data-a="giu" data-id="${p.id}" aria-label="Priorità più bassa">▼</button>
-        <button data-a="chiudi" data-id="${p.id}">Chiudi</button></div>${rigaAnimali(p, e)}</div>`;
+        ${p.tipo === "pascolo" ? "" : `<button data-a="chiudi" data-id="${p.id}">Chiudi</button>`}</div>${rigaAnimali(p, e)}</div>`;
 }
 
 /** comandi dei pulsanti di bloccoPosto e degli animali dell'aia (data-ed) */
 export function azionePosto(b: HTMLButtonElement, e: EconomiaInfo, send: (m: ToWorker) => void): boolean {
   const id = Number(b.dataset.id), p = e.posti.find((q) => q.id === id);
   switch (b.dataset.a) {
-    case "piu": if (p) send({ t: "lavoro", op: { op: "lavoratori", id, n: p.voluti + 5 } }); return true;
-    case "meno": if (p) send({ t: "lavoro", op: { op: "lavoratori", id, n: Math.max(0, p.voluti - 5) } }); return true;
+    case "piu": if (p) send({ t: "lavoro", op: { op: "lavoratori", id, n: p.voluti + Number(b.dataset.passo ?? 5) } }); return true;
+    case "meno": if (p) send({ t: "lavoro", op: { op: "lavoratori", id, n: Math.max(0, p.voluti - Number(b.dataset.passo ?? 5)) } }); return true;
     case "su": if (p) send({ t: "lavoro", op: { op: "priorita", id, p: p.priorita + 1 } }); return true;
     case "giu": if (p) send({ t: "lavoro", op: { op: "priorita", id, p: p.priorita - 1 } }); return true;
     case "chiudi": if (p) send({ t: "lavoro", op: { op: "chiudi", id } }); return true;

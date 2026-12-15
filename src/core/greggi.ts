@@ -26,7 +26,7 @@ export interface DatiGreggi {
   specie: Record<SpecieGregge, DatiSpecieGregge>;
   fameMortiMese: number;
   pastori: { capiPerPastore: Record<SpecieGregge, number>; perditeSenzaPastori: number; lupiMeseFuoriStazzo: Record<SpecieGregge, number> };
-  cani: { perPastore: number; valePastore: number; lupiTagliati: number; mortiAnnue: number; cuccioliPerCoppiaAnno: number; mesiCucciolo: number; ciboKgGiorno: number; inizioPerGregge: number };
+  cani: { perPastore: number; valePastore: number; aiutoPastore?: number; lupiTagliati: number; mortiAnnue: number; cuccioliPerCoppiaAnno: number; mesiCucciolo: number; ciboKgGiorno: number; inizioPerGregge: number };
   fienagione: { mesi: number[]; kgHa: number; giornateHa: number; perditaMeseScoperto: number; perditaMeseFienile: number };
   inizio: { specie: SpecieGregge; adulti: number; giovani: number }[];
 }
@@ -160,7 +160,10 @@ export class Greggi {
       // morti: naturali (più alte con pochi pastori: dispersi, furti) + fame + lupi su chi dorme fuori dallo stazzo
       // i cani contano come mezzo pastore contro i dispersi e tagliano le prede dei lupi
       const C = D.cani, cv = this.caniVoluti(g), quotaCani = cv > 0 ? Math.min(1, g.cani / cv) : 1;
-      const voluti = this.pastoriVoluti(g), copertura = voluti > 0 ? Math.min(1, (pastori(g) + g.cani * C.valePastore) / voluti) : 1;
+      // DECISO utente 2026-12-15: i cani aiutano il pastore, non lo sostituiscono. Senza pastori il gregge è scoperto;
+      // ogni pastore coi suoi cani (fino a perPastore) custodisce di più: ×(1 + aiutoPastore) con tutti i cani [Ipotesi]
+      const np = pastori(g), aiuto = np > 0 ? (C.aiutoPastore ?? 0.33) * Math.min(1, g.cani / (np * C.perPastore)) : 0;
+      const voluti = this.pastoriVoluti(g), copertura = voluti > 0 ? Math.min(1, (np * (1 + aiuto)) / voluti) : 1;
       const cura = 1 + D.pastori.perditeSenzaPastori * (1 - copertura);
       const fame = (1 - quota) * D.fameMortiMese;
       const fuori = this.fuoriStazzo(g);

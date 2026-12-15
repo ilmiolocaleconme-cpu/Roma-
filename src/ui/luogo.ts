@@ -17,11 +17,13 @@ export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => v
   const panel = document.getElementById("luogo")!;
   const body = document.getElementById("luogobody")!;
   const titolo = document.getElementById("luogotitolo")!;
-  let cosa: null | { kind: "edificio" | "posto" | "gregge"; id: number } = null;
+  let cosa: null | { kind: "edificio" | "posto" | "gregge" | "quartiere"; id: number } = null;
   let eco: EconomiaInfo | null = null, edifici: EdificioInfo[] = [];
   let firma = "", firmaProva = "", confermaDemol = 0;
   /** risposta del nucleo alla prova di ampliamento, per edificio */
   let amplia: null | { id: number; ok: boolean; motivo?: string } = null;
+  /** capanne da far costruire nel quartiere aperto */
+  let nCapanne = 0;
 
   const chiudi = () => { panel.hidden = true; cosa = null; alChiudere(); };
   document.getElementById("luogoX")!.addEventListener("click", chiudi);
@@ -32,6 +34,9 @@ export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => v
     // demolire non si annulla senza perdere il lavoro: serve un secondo tocco di conferma
     if (b.dataset.a === "demolisci") { confermaDemol = Number(b.dataset.id); firma = ""; disegna(); return; }
     if (b.dataset.a === "demolisciOk") { send({ t: "demolisci", id: Number(b.dataset.id) }); confermaDemol = 0; b.disabled = true; return; }
+    if (b.dataset.a === "capMeno" || b.dataset.a === "capPiu") { nCapanne = Math.max(1, Math.min(40, nCapanne + (b.dataset.a === "capPiu" ? 1 : -1))); firma = ""; disegna(); return; }
+    if (b.dataset.a === "capOk" && cosa?.kind === "quartiere") { send({ t: "quartiere", op: { op: "capanne", id: cosa.id, n: nCapanne } }); b.disabled = true; return; }
+    if (b.dataset.a === "quartTogli" && cosa?.kind === "quartiere") { send({ t: "quartiere", op: { op: "togli", id: cosa.id } }); chiudi(); return; }
     if (b.dataset.a === "demolisciNo") { confermaDemol = 0; firma = ""; disegna(); return; }
     if (!eco) return;
     if (azionePosto(b, eco, send)) { if (b.dataset.a === "chiudi") chiudi(); }
@@ -74,7 +79,7 @@ export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => v
   function disegna() {
     if (panel.hidden || !cosa) return;
     const e = eco;
-    const f = JSON.stringify([cosa, e?.posti, e?.aie, e?.animali, e?.greggi, edifici.find((q) => q.id === cosa!.id)]);
+    const f = JSON.stringify([cosa, e?.posti, e?.aie, e?.animali, e?.greggi, e?.quartieri, e?.caseServono, nCapanne, edifici.find((q) => q.id === cosa!.id)]);
     if (f === firma) return;
     const ed0 = cosa.kind === "edificio" ? edifici.find((q) => q.id === cosa!.id) : undefined;
     // la striscia della campata può liberarsi o occuparsi: si richiede la prova quando cambia qualcosa
@@ -91,9 +96,21 @@ export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => v
         <p class="pnota">Pastori e fienagione qui arrivano col prossimo passo.</p>` : "<p>Questo gregge non c'è più.</p>";
       return;
     }
+    if (cosa.kind === "quartiere") {
+      const q = e.quartieri?.find((k) => k.id === cosa!.id), sv = e.caseServono;
+      titolo.textContent = "Zona per abitazioni";
+      if (!q) { body.innerHTML = "<p>Questa zona non c'è più.</p>"; return; }
+      if (!nCapanne) nCapanne = Math.max(1, Math.min(40, sv?.totale || 1));
+      body.innerHTML = `<p>${q.capanne} capanne finite (${q.abitate} abitate, ${q.libere} libere)${q.inCantiere ? ` · ${q.inCantiere} in cantiere` : ""}</p>
+        ${sv ? `<p>Ne servono ancora ${sv.totale}: ${sv.senzaCasa} famiglie senza casa, ${sv.coppiePronte} coppie pronte a mettere su casa, ${sv.libere} capanne libere in tutto il villaggio. Gli immigrati arrivano solo se ci sono capanne libere.</p>` : ""}
+        <div class="prow"><button data-a="capMeno" aria-label="Una capanna in meno" ${nCapanne <= 1 ? "disabled" : ""}>−1</button><span>${nCapanne} capanne</span><button data-a="capPiu" aria-label="Una capanna in più" ${nCapanne >= 40 ? "disabled" : ""}>+1</button><button data-a="capOk">Costruisci</button></div>
+        <p class="pnota">Le famiglie scelgono dove posarle nella zona: terra più piana prima, 6 m tra capanne. Ognuna è un cantiere: si toccano per persone e animali.</p>
+        <div class="prow"><button data-a="quartTogli">Togli la zona</button></div><p class="pnota">Le capanne restano dove sono.</p>`;
+      return;
+    }
     if (cosa.kind === "posto") {
       const p = e.posti.find((q) => q.id === cosa!.id);
-      titolo.textContent = "Posto di lavoro";
+      titolo.textContent = p?.tipo === "pascolo" ? "Pascolo" : "Posto di lavoro";
       body.innerHTML = p ? bloccoPosto(p, e) : "<p>Questo posto è stato chiuso.</p>";
       return;
     }
@@ -127,13 +144,27 @@ export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => v
     const demol = confermaDemol === ed.id
       ? `<div class="prow"><button data-a="demolisciOk" data-id="${ed.id}">Sì, demolisci</button><button data-a="demolisciNo">No</button></div><p class="pnota">Smetterà subito di servire${ed.aia ? " (i covoni sull'aia si perdono, il grano già battuto va al granaio)" : ""}.</p>`
       : `<div class="prow"><button data-a="demolisci" data-id="${ed.id}">Demolisci</button></div>`;
-    body.innerHTML = `${righe.length ? `<p>Capienza: ${righe.join(" · ")}</p>` : ""}${aia}${bloccoCampate(ed, e)}${!righe.length && !aia && !d?.campata ? "<p>Finito.</p>" : ""}${demol}`;
+    let casa = "";
+    if (ed.casa !== undefined) {
+      const h = ed.casa;
+      if (!h) casa = `<p>Libera: ci può andare una famiglia nuova (una coppia che si sposa o immigrati).</p>`;
+      else {
+        const tot = h.uomini + h.donne + h.anziani + h.bambini;
+        casa = `<p>Ci abita una famiglia di ${tot} persone: ${h.uomini} uomini, ${h.donne} donne, ${h.anziani} anziani, ${h.bambini} bambini · posti ${h.personeMax}</p>`;
+        if (h.dispensa) casa += `<p>In dispensa: farro ${kg(h.dispensa.farro)}, fave ${kg(h.dispensa.fave)}, legna ${kg(h.dispensa.legna)} · il cibo basta ${h.giorniCibo} giorni${(h.giorniCibo ?? 0) < 30 ? " (<b>poco</b>)" : ""}, la legna ${(h.giorniLegna ?? 0) >= 999 ? "per ora non serve" : `${h.giorniLegna} giorni`}${(h.giorniLegna ?? 999) < 15 ? " (<b>poca</b>: d'inverno si muore di freddo)" : ""}</p>`;
+        if (h.lavoro) casa += h.lavoro.length ? `<p>Al lavoro: ${h.lavoro.map((l) => `${l.n} a ${esc(l.nome)}, ${l.m.toLocaleString("it-IT")} m da casa`).join(" · ")}</p>` : `<p>Nessuno al lavoro adesso.</p>`;
+        if (h.crescita) casa += `<p>${h.crescita === "dividersi" ? "Stanno stretti: una coppia può mettere su casa, se c'è una capanna libera." : h.crescita === "piena" ? "<b>Casa piena</b>: nascono meno bambini. Servono capanne nuove." : "C'è posto: la famiglia può crescere."}</p>`;
+        if (h.stato !== undefined) casa += `<p class="pnota">Capanna ${h.stato >= 0.7 ? "in buono stato" : h.stato >= 0.3 ? "da riparare" : "cadente"} (${Math.round(h.stato * 100)}%). L'usura del tempo non è ancora nel gioco.</p>`;
+      }
+    }
+    body.innerHTML = `${casa}${righe.length ? `<p>Capienza: ${righe.join(" · ")}</p>` : ""}${aia}${bloccoCampate(ed, e)}${!righe.length && !aia && !casa && !d?.campata ? "<p>Finito.</p>" : ""}${demol}`;
   }
 
   return {
     /** risposta del nucleo al tocco */
-    apri(c: null | { kind: "edificio" | "posto" | "gregge"; id: number }) {
+    apri(c: null | { kind: "edificio" | "posto" | "gregge" | "quartiere"; id: number }) {
       if (!c) return false;
+      if (c.kind !== cosa?.kind || c.id !== cosa?.id) nCapanne = 0;
       cosa = c; firma = ""; firmaProva = ""; confermaDemol = 0; panel.hidden = false; disegna();
       return true;
     },

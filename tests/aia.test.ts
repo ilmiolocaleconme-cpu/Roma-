@@ -123,7 +123,7 @@ describe("aia nel mondo", () => {
       }
     expect(pos).toBeTruthy();
     w.enqueue({ tick: 1, kind: "edificio", tipo: "aia", x: pos![0], y: pos![1], rot: 0 }); w.step();
-    const ed = w.edifici!.lista[0];
+    const ed = w.edifici!.lista[w.edifici!.lista.length - 1];
     for (let t = 0; t < DAY * 400 && ed.cantiere; t++) w.step();
     expect(ed.cantiere).toBeNull();
     for (let t = 0; t < DAY * 15; t++) w.step();
@@ -153,7 +153,7 @@ describe("aia nel mondo", () => {
           if (w.edifici!.prova(w.mondoEdifici(), "aia", 935 + dx, 752 + dy, 0).ok) { pos = [935 + dx, 752 + dy]; break; }
         }
       w.enqueue({ tick: 1, kind: "edificio", tipo: "aia", x: pos![0], y: pos![1], rot: 0 }); w.step();
-      const ed = w.edifici!.lista[0], pid = w.edifici!.posto.get(ed.id)!;
+      const ed = w.edifici!.lista[w.edifici!.lista.length - 1], pid = w.edifici!.posto.get(ed.id)!;
       w.enqueue({ tick: w.tick + 1, kind: "lavoro", op: { op: "lavoratori", id: pid, n: 30 } }); w.step();
       if (asini) { w.enqueue({ tick: w.tick + 1, kind: "lavoro", op: { op: "animali", id: pid, specie: "asino", n: asini } }); w.step(); }
       if (asini) expect(w.animali!.assegnati.get(pid)?.asino).toBe(asini);
