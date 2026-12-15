@@ -9,6 +9,9 @@ import { Alimento, Economia, EsitoPasso, Posto } from "./economy";
 import { Adatta, Bosco, creaAdatta, daVegetazione } from "./bosco";
 import { Fuoco } from "./fuoco";
 import { campiIniziali } from "./campi_iniziali";
+import { EdificiMondo, MondoPerEdifici } from "./edifici_mondo";
+import { Greggi, type EsitoMeseGreggi } from "./greggi";
+import type { Rotazione } from "./edifici";
 import { CantiereTerra, costoCella, improntaCantiere, NOME_CANTIERE, quotaStrato, restaGiornate, stratiCantiere } from "./cantieri_terra";
 import { distanzaCelle, ettariCelle, MAX_LATO_AREA, MIN_CELLE_ZONA } from "./area";
 import { celleSiToccano, controllaPoligono, inMetri, Poligono, poligonoInCelle } from "./poligono";
@@ -29,7 +32,9 @@ export type Command =
   /** Apre o chiude la paratoia più vicina al punto (entro 4 celle). */
   | { tick: number; kind: "paratoia"; x: number; y: number }
   /** Posti di lavoro (economia): il giocatore decide dove e quante persone. */
-  | { tick: number; kind: "lavoro"; op: ComandoLavoro };
+  | { tick: number; kind: "lavoro"; op: ComandoLavoro }
+  /** Edificio posato dal giocatore: (x, y) = cella toccata, centro dell'impronta; rot in quarti di giro. Diventa un cantiere. */
+  | { tick: number; kind: "edificio"; tipo: string; x: number; y: number; rot: number };
 
 export type ComandoLavoro =
   /** con `zona` (disegnata a mano sulla mappa, vertici in celle) gli ettari si contano dalla terra adatta e `ettari` è ignorato */
@@ -102,6 +107,16 @@ export class World {
   cantieriAttivi = false;
   /** cantieri delle opere di terra, per posto di lavoro */
   readonly cantieri = new Map<number, CantiereTerra>();
+  /** greggi domestiche (conteggi, pascoli, recinto); null se l'era non ha greggi */
+  greggi: Greggi | null = null;
+  /** mese assoluto dell'ultimo passo delle greggi */
+  greggiMese = 0;
+  /** prodotti delle greggi accumulati dall'inizio (kg; latte in litri). Per ora solo contati: entrano nella dieta in un passo successivo */
+  prodottiGreggi = { latte: 0, lana: 0, letame: 0, carne: 0 };
+  /** esito dell'ultimo mese delle greggi (per l'interfaccia; non è stato) */
+  ultimoMeseGreggi: EsitoMeseGreggi | null = null;
+  /** edifici e loro cantieri; null se l'era non ha dati di edifici */
+  edifici: EdificiMondo | null = null;
 
   constructor(readonly base: Grid, readonly era: EraData, readonly seed: number, readonly acque: AcqueData = { sorgenti: [] }) {
     this.size = base.size;
@@ -123,9 +138,50 @@ export class World {
       this.boscoMese = this.meseAssoluto(0);
       if (era.fuoco) { this.fuoco = new Fuoco(this.bosco.nx, this.bosco.ny, era.fuoco, seed); this.fuoco.nuovoGiorno(this.meseAnno()); }
     }
+    if (era.edifici) this.edifici = new EdificiMondo(era.edifici, this.size);
     this.collegaBosco();
     this.raduraVillaggio();
     this.zoneCampiIniziali();
+    this.greggiIniziali();
+  }
+
+  /**
+   * Greggi di partenza (DECISO utente 2026-12-11): recinto al villaggio e un pascolo per gregge sul prato libero più vicino,
+   * fuori dai campi [Ipotesi: il giocatore può ridisegnarlo]. Ettari = fabbisogno medio dell'anno sulla crescita media dell'erba.
+   */
+  private greggiIniziali(): void {
+    const D = this.era.greggi, T = this.economia?.dati.lavoro.trasporto;
+    if (!D) return;
+    const m = this.cellCm / 100, half = (this.size * m) / 2;
+    const v = T ? { gx: Math.round((T.villaggioM[0] + half) / m), gy: Math.round((half - T.villaggioM[1]) / m) } : { gx: this.size >> 1, gy: this.size >> 1 };
+    this.greggi = Greggi.iniziali(D, [v.gx, v.gy], this.seed);
+    this.greggiMese = this.meseAssoluto(0);
+    // i campi non sono pascolo: si tolgono dalle celle libere prima di cercare
+    // allargati di un blocco (19 celle): così nessun blocco di pascolo tocca un campo
+    const S = this.size, occupato = this.opera.slice(), campo = new Uint8Array(S * S), riga = new Uint8Array(S * S), R = 19;
+    for (const p of this.economia?.posti ?? []) if (p.zona) for (const c of this.celleDelPosto(p)) campo[c] = 1;
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) if (campo[y * S + x]) for (let k = Math.max(0, x - R); k <= Math.min(S - 1, x + R); k++) riga[y * S + k] = 1;
+    for (let x = 0; x < S; x++) for (let y = 0; y < S; y++) if (riga[y * S + x]) for (let k = Math.max(0, y - R); k <= Math.min(S - 1, y + R); k++) occupato[k * S + x] = 1;
+    const erbaMedia = D.pascoloKgHaGiorno.reduce((a, b) => a + b, 0) / 12;
+    const richiesti = this.greggi.greggi.map((g) => ({ coltura: String(g.id), ettari: ((g.adulti + g.giovani * 0.5) * D.specie[g.specie].pascoloKgGiorno) / erbaMedia }));
+    const r = this.economia?.dati.inizio.raduraVillaggioM ?? 0;
+    const zone = campiIniziali(this.size, this.cellCm, occupato, this.veg, this.water, v, richiesti, (r + 40) / m);
+    for (const g of this.greggi.greggi) {
+      const z = zone.find((q) => q.coltura === String(g.id));
+      if (z) this.greggi.impostaZona(g.id, z.zona);
+      // al via (21 aprile) le greggi stanno già al pascolo, se ne hanno uno
+      g.alPascolo = !!z && !D.mesiFieno.includes(this.greggiMese % 12);
+    }
+  }
+  /** Ogni nuovo mese: pascolo, nascite, morti e prodotti delle greggi (conteggi interi, deterministico). */
+  private avanzaGreggi(): void {
+    const G = this.greggi;
+    if (!G || this.meseAssoluto(this.tick) <= this.greggiMese) return;
+    this.greggiMese++;
+    const e = G.passoMese(this.greggiMese % 12, { n: this.size, veg: this.veg, acquaMm: this.water });
+    for (const k of ["latte", "lana", "letame", "carne"] as const) this.prodottiGreggi[k] += e.prodotti[k];
+    this.ultimoMeseGreggi = e;
+    if (e.mortiDiFame > 0) this.registro.push({ tick: this.tick, testo: `greggi: ${e.mortiDiFame} capi morti di fame (pascolo scarso o niente fieno)` });
   }
 
   /** I campi seminati di partenza diventano zone sulla terra libera più vicina al villaggio (DECISO utente 2026-12-14). */
@@ -297,6 +353,7 @@ export class World {
       const fine = anno * 365 + Math.floor(((k + 1) * 365) / P);
       if (d < fine) break;
       this.aggiornaAree();
+      if (this.edifici) { const c = this.edifici.capienze(); e.capienzaEdifici = { ciboKg: c.ciboKg, moltiplicatorePerditeCibo: c.moltiplicatorePerditeCibo }; }
       this.ultimoEsito = e.step();
       // disboscamenti finiti: il posto si chiude da solo, la terra è libera per un campo
       for (const p of e.posti.filter((q) => q.finito)) {
@@ -360,7 +417,7 @@ export class World {
       this.pending = later;
       for (const c of now) this.apply(c);
     }
-    if (this.tick % this.era.tickPerGiorno === 0) { this.waterSim.onNewDay(this.calendar().giorno); this.avanzaEconomia(); this.avanzaCantieri(); }
+    if (this.tick % this.era.tickPerGiorno === 0) { this.waterSim.onNewDay(this.calendar().giorno); this.avanzaEconomia(); this.avanzaCantieri(); this.avanzaGreggi(); this.edifici?.giorno(this.mondoEdifici(), (Math.floor(this.tick / this.era.tickPerGiorno) + this.era.giornoInizio) % 365); }
     this.avanzaBosco();
     this.avanzaFuoco();
     this.waterSim.tickStep(this.tick % this.era.acqua.tickPerPasso);
@@ -369,8 +426,34 @@ export class World {
   }
 
   private apply(c: Command): void {
+    if (c.kind === "edificio") { this.edifici?.posa(this.mondoEdifici(), String(c.tipo), c.x | 0, c.y | 0, ((c.rot | 0) & 3) as Rotazione); return; }
     if ((c.kind === "scava" || c.kind === "alza" || c.kind === "fossato" || c.kind === "opera") && this.cantieriAttivi && this.economia?.dati.lavoro.cantieri) { this.creaCantiere(c); return; }
     this.applyNow(c);
+  }
+
+  /** Vista del mondo per gli edifici (posa, taglio, spianamento). */
+  mondoEdifici(): MondoPerEdifici {
+    const w = this;
+    return {
+      size: w.size, cellCm: w.cellCm, get tick() { return w.tick; }, height: w.height, water: w.water, veg: w.veg, opera: w.opera, base: w.base,
+      economia: w.economia, dirty: w.dirty, registro: w.registro, waterSim: w.waterSim,
+      celleOccupate: () => {
+        const out: Int32Array[] = [];
+        for (const p of w.economia?.posti ?? []) if (p.tipo !== "cantiere" && p.zona) out.push(w.celleDelPosto(p));
+        for (const k of w.cantieri.values()) out.push(Int32Array.from(k.celle).sort());
+        return out;
+      },
+      tagliaAlberi: (celle) => {
+        const b = w.bosco;
+        if (!b) return null;
+        const k = Math.round((b.dati.cellaM * 100) / w.cellCm), S = w.size, viste = new Set<number>();
+        for (const i of celle) { const cx = Math.floor((i % S) / k), cy = Math.floor(Math.floor(i / S) / k); if (cx < b.nx && cy < b.ny) viste.add(cy * b.nx + cx); }
+        let kg = 0;
+        for (const c of [...viste].sort((a, z) => a - z)) { if (b.libera(c)) continue; const r = b.disbosca([c]); kg += r.duro + r.tenero + r.ardere; this.liberaCelleFini(c); }
+        return kg;
+      },
+      distanzaM: (celle) => distanzaCelle(celle, w.size, w.cellCm, w.economia?.dati.lavoro.trasporto),
+    };
   }
 
   /** Un'opera di terra diventa un cantiere: si calcola il risultato finale, poi il terreno torna com'era e cambia cella per cella col lavoro. */
@@ -472,6 +555,7 @@ export class World {
     if (c.kind === "opera") { this.applyWork(c); return; }
     if (c.kind === "paratoia") { this.toggleGate(c.x | 0, c.y | 0); return; }
     if (c.kind === "lavoro") { this.applyLavoro(c.op); return; }
+    if (c.kind === "edificio") return;
     const r = Math.max(1, Math.min(40, c.raggio | 0));
     const amount = Math.max(1, Math.min(500, c.cm | 0)) * (c.kind === "scava" ? -1 : 1);
     const r2 = r * r;
@@ -783,7 +867,7 @@ export class World {
         case "lavoratori": e.setLavoratori(o.id | 0, Math.max(0, Math.min(5000, o.n | 0))); break;
         case "priorita": e.setPriorita(o.id | 0, Number(o.p) || 0); break;
         case "fissa": e.fissaFamiglia(o.id | 0, o.famiglia | 0, !!o.fissa); break;
-        case "chiudi": e.chiudiPosto(o.id | 0); e.pulisciDiretti(); this.cantieri.delete(o.id | 0); this.registro.push({ tick: this.tick, testo: `posto ${o.id | 0} chiuso` }); break;
+        case "chiudi": e.chiudiPosto(o.id | 0); e.pulisciDiretti(); this.cantieri.delete(o.id | 0); this.edifici?.chiudiPosto(o.id | 0); this.registro.push({ tick: this.tick, testo: `posto ${o.id | 0} chiuso` }); break;
         case "dirigi": e.dirigi(o.persona | 0, o.posto === null ? null : Math.max(0, o.posto | 0)); break;
       }
     } catch (err) {
@@ -801,7 +885,8 @@ export class World {
   }
 
   /** Impronta dell'intero stato: uguale se e solo se (salvo collisioni) lo stato è uguale. */
-  stateHash(): string {
+  /** conGreggi = false: impronta dei salvataggi fino alla versione 7 (le greggi non c'erano) */
+  stateHash(conGreggi = true): string {
     const w = this.worldHash();
     const parti = [parseInt(w, 16) >>> 0];
     if (this.economia) parti.push(this.economia.stateHash() >>> 0);
@@ -811,7 +896,9 @@ export class World {
       parti.push(0xca7, this.cantieriAttivi ? 1 : 0);
       for (const id of [...this.cantieri.keys()].sort((a, b) => a - b)) parti.push(...improntaCantiere(this.cantieri.get(id)!));
     }
-    return parti.length === 1 ? w : hex(fnv1a([new Uint32Array(parti)]));
+    if (this.edifici?.lista.length || (this.edifici?.next ?? 1) > 1) parti.push(...this.edifici!.impronta());
+    if (this.greggi && conGreggi) { const P = this.prodottiGreggi; parti.push(0x6e66, parseInt(this.greggi.impronta(), 16) >>> 0, this.greggiMese, P.latte, P.lana, P.letame, P.carne); }
+    return parti.length === 1 ? w : hex(fnv1a([new Uint32Array(parti.map((v) => v >>> 0))]));
   }
   /** impronta dei salvataggi di versione 5 (mondo + economia, senza bosco) */
   stateHashV5(): string {

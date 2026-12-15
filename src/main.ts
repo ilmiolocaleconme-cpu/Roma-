@@ -7,14 +7,15 @@ import { Erba } from "./render/erba";
 import { AlberiRenderer, type StatoBosco } from "./render/alberi";
 import { AbitantiRenderer } from "./render/abitanti";
 import { AnimaliRenderer } from "./render/animali";
-import { ProvaGreggi } from "./render/prova_greggi";
 import { Scena, telefono } from "./render/scena";
 import { TerrainRenderer } from "./render/terrain";
 import { WorksRenderer } from "./render/works";
 import { creaPannelloPersone } from "./ui/persone";
 import { creaSchedaAbitante } from "./ui/abitante";
-import { AbitantiSagome } from "./render/abitanti_sagome";
 import { creaBarra } from "./ui/barra";
+import { EdificiRenderer } from "./render/edifici";
+import { creaPannelloEdifici } from "./ui/edifici";
+import type { EdificioInfo } from "./core/edifici_mondo";
 import type { EconomiaInfo, FromWorker, FullState, ToWorker } from "./sim/protocol";
 import { distanzaCelle, ettariCelle, MAX_LATO_AREA, MIN_CELLE_ZONA } from "./core/area";
 import { controllaPoligono, Poligono, semplifica } from "./core/poligono";
@@ -41,9 +42,11 @@ applicaRes();
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(50, 1, 2, 6000);
 const scena = new Scena(renderer, scene, camera); // cielo, luce, ombre, nebbia (src/render/scena.ts)
+let edifici: EdificiRenderer | null = null; // capanne, granai… e loro cantieri (src/render/edifici.ts), stato dal nucleo
+let edificiLista: EdificioInfo[] | null = null;
 let alberi: AlberiRenderer | null = null; // alberi e canneti del bosco (src/render/alberi.ts), stato dal nucleo
 let animali: AnimaliRenderer | null = null; // capi delle greggi animati (src/render/animali.ts), posizioni dal worker
-let provaGreggi: ProvaGreggi | null = null; // PROVVISORIO: greggi mosse nella pagina finché il nucleo non manda {t:"greggi"}
+let ultimiGreggi: import("./sim/greggi_moto").StatoMotoGreggi | null = null; // ultime posizioni dei capi dal worker
 let erba: Erba | null = null; // erba e canne lette dallo strato vegetazione (src/render/erba.ts)
 
 function resize() {
@@ -63,7 +66,7 @@ let orbit: OrbitCam | null = null;
 let coreMem = 0;
 let gridSize = 0;
 let agents: AgentsRenderer | null = null;
-let sagome: AbitantiSagome | null = null; // persone del villaggio dal nucleo (sagome finché non arrivano i modelli animati)
+let idAbitanti: Uint32Array = new Uint32Array(0); // id dell'ultimo messaggio "abitanti", per il tocco
 let crowdActive = false;
 
 worker.onmessage = (e: MessageEvent<FromWorker>) => {
@@ -73,6 +76,20 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     case "loaded": terrain?.setState(m); works?.setState(m); toast("Salvataggio caricato"); break;
     case "patch": terrain?.patch(m.x0, m.y0, m.w, m.h, m.height, m.water, m.veg, m.opera); works?.patch(m.x0, m.y0, m.w, m.h); break;
     case "bosco": boscoStato = m.stato; alberi?.imposta(m.stato); break;
+    case "greggi": ultimiGreggi = m.stato; animali?.imposta(m.stato); break;
+    case "edifici": edificiLista = m.lista; edifici?.imposta(m.lista); break;
+    case "edificioEsito": {
+      if (m.prova) {
+        if (mode !== "edifici" || !posaEdificio || posaEdificio.x !== m.x || posaEdificio.y !== m.y || pannelloEdifici.scelta().tipo !== m.tipo || pannelloEdifici.scelta().rot !== m.rot) break;
+        posaEdificio.ok = m.ok;
+        edifici?.anteprima(m.tipo, m.x, m.y, m.rot, m.ok);
+        pannelloEdifici.esito(m.ok, m.motivo ?? "Si può costruire qui");
+      } else {
+        pannelloEdifici.esito(m.ok, m.ok ? "Cantiere aperto: le persone ci vanno al prossimo passo di lavoro (Persone per il numero)" : m.motivo ?? "Non si può costruire qui");
+        if (m.ok) { edifici?.anteprima(null); posaEdificio = null; }
+      }
+      break;
+    }
     case "water": terrain?.waterPatch(m.x0, m.y0, m.w, m.h, m.water); break;
     case "status": {
       coreMem = m.memBytes;
@@ -95,8 +112,8 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     case "saved": onSaved(m.json); break;
     case "hash": toast(`Impronta dello stato al tick ${m.tick}: ${m.hash}`, 5000); break;
     case "abitanti":
-      if (!sagome) sagome = new AbitantiSagome(scene);
-      sagome.imposta(m);
+      idAbitanti = m.id.slice();
+      abitanti.imposta(m);
       break;
     case "abitanteInfo": scheda.mostra(m.info); break;
     case "info": toast(m.msg, 3000); break;
@@ -162,6 +179,11 @@ function start(s: FullState) {
   scene.add(animali.group);
   animali.carica(new URL("./animali/animali.json", document.baseURI).href)
     .catch((err) => toast(`Animali non caricati: ${err.message}`, 6000));
+  edifici = new EdificiRenderer(terrain);
+  edifici.prepara(renderer);
+  scene.add(edifici.group);
+  if (edificiLista) edifici.imposta(edificiLista);
+  edifici.carica(new URL("./edifici/edifici.json", document.baseURI).href).then(() => pannelloEdifici.impostaIcone(edifici!.icone())).catch((err) => toast(`Edifici non caricati: ${err.message}`, 6000));
   works = new WorksRenderer(s, (x, y) => terrain!.toScene(x, y), terrain.cellMeters);
   scene.add(works.group);
   const half = (s.size * s.cellCm) / 200;
@@ -171,7 +193,7 @@ function start(s: FullState) {
   orbit.dist = 1100;
   $("loading").style.display = "none";
   // solo per i controlli automatici: pagina aperta con #debug
-  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, get works() { return works; }, alberi, get sagome() { return sagome; }, camera, get animali() { return animali; } };
+  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, get works() { return works; }, alberi, get abitanti() { return abitanti; }, camera, get animali() { return animali; }, get edifici() { return edifici; }, get edificiLista() { return edificiLista; } };
   requestAnimationFrame(frame);
 }
 
@@ -255,19 +277,18 @@ function frame(now: number) {
   alberi?.update(camera, orbit.target, now / 1000); passo("alberi");
   const dtA = Math.min(0.1, (now - prevFrame) / 1000);
   if (animali) animali.ritmo = speed;
-  provaGreggi?.aggiorna(dtA, speed);
   animali?.aggiorna(camera, dtA); passo("animali");
+  edifici?.update(camera); passo("edifici");
   works?.update(); passo("opere");
   agents?.update(now); passo("soldati");
   abitanti.aggiorna(Math.min(0.1, (now - tAbitanti) / 1000), camera); tAbitanti = now; passo("abitanti");
-  sagome?.aggiorna(); passo("sagome");
   renderer.render(scene, camera); passo("disegno");
   updateStats(now);
 }
 void lastFrame;
 
 // ---------- input: mouse e dita ----------
-type Mode = "guarda" | "scava" | "alza" | "fossato" | "opere" | "botola" | "soldati" | "lavoro";
+type Mode = "guarda" | "scava" | "alza" | "fossato" | "opere" | "botola" | "soldati" | "lavoro" | "edifici";
 let mode: Mode = "guarda";
 const pts = new Map<number, { x: number; y: number }>();
 let gesture: { kind: "none" | "pan" | "tool" | "pinch" | "rotate" | "mouserot"; cx: number; cy: number; d: number; lastTool: number } =
@@ -724,6 +745,7 @@ function useTool(px: number, py: number) {
   if (!terrain || mode === "guarda") return;
   if (mode === "fossato" || mode === "opere") { ditchPoint(px, py, false); return; }
   if (mode === "botola") { hatchPlace(px, py); return; }
+  if (mode === "edifici") return; // l'edificio si posa al rilascio del tocco
   if (mode === "lavoro") {
     const g = groundAt(px, py), l = lavTratto[lavTratto.length - 1];
     if (g && l && Math.hypot(g[0] - l[0], g[1] - l[1]) >= 1.5 && lavTratto.length < 2000) { lavTratto.push(g); drawLav(); }
@@ -758,6 +780,7 @@ canvas.addEventListener("pointerdown", (e) => {
   if (gesture.kind === "tool") {
     if (mode === "fossato" || mode === "opere") { tapStart = { x: e.clientX, y: e.clientY }; ditchPoint(e.clientX, e.clientY, true); }
     else if (mode === "botola") { tapStart = { x: e.clientX, y: e.clientY }; hatchPlace(e.clientX, e.clientY); }
+    else if (mode === "edifici") tapStart = { x: e.clientX, y: e.clientY };
     else if (mode === "lavoro") { const g = groundAt(e.clientX, e.clientY); lavTratto = g ? [g] : []; lavZona = null; $("lavbar").hidden = true; drawLav(); }
     else useTool(e.clientX, e.clientY);
   }
@@ -789,8 +812,8 @@ const up = (e: PointerEvent) => {
   // in Guarda: un tocco breve su una botola o una paratoia la apre o la chiude, senza cambiare modalità
   if (wasPan && tocco && pts.size === 0 && performance.now() - tocco.t < 400 && Math.hypot(e.clientX - tocco.x, e.clientY - tocco.y) < 10) {
     const g = groundAt(tocco.x, tocco.y);
-    const chi = sagome && orbit ? sagome.tocca(tocco.x, tocco.y, camera, innerWidth, innerHeight) : null;
-    if (chi !== null) { sagome!.evidenzia(chi); scheda.apri(chi); }
+    const chi = orbit ? toccaAbitante(tocco.x, tocco.y) : null;
+    if (chi !== null) { abitanti.evidenzia(chi); scheda.apri(chi); }
     else if (g && gateNear(g[0], g[1])) { send({ t: "paratoia", x: g[0], y: g[1] }); toast("Apro o chiudo"); }
   }
   tocco = null;
@@ -807,6 +830,13 @@ const up = (e: PointerEvent) => {
     else if (hatch) $("hatchbar").hidden = false;
   }
   if (wasTool && mode === "lavoro") chiudiTratto();
+  if (wasTool && mode === "edifici") {
+    // tocco: la cella toccata è il centro dell'edificio (niente spostamenti automatici)
+    const g = tapStart ? groundAt(tapStart.x, tapStart.y) : null, sc = pannelloEdifici.scelta();
+    if (!g) toast("Tocca il terreno");
+    else if (!sc.tipo) toast("Scegli prima un edificio nel pannello");
+    else { posaEdificio = { x: g[0], y: g[1], ok: null }; edifici?.anteprima(sc.tipo, g[0], g[1], sc.rot, null); send({ t: "edificioProva", tipo: sc.tipo, x: g[0], y: g[1], rot: sc.rot }); }
+  }
   if (wasTool && mode === "opere") {
     if (ditch.length >= 2) showWorkBar(true);
     else {
@@ -833,6 +863,8 @@ holdButton("rotl", [0.025, 0]); holdButton("rotr", [-0.025, 0]);
 holdButton("tiltu", [0, 0.015]); holdButton("tiltd", [0, -0.015]);
 
 function setMode(m: Mode) {
+    if (m === "edifici") pannelloEdifici.apri();
+    else if (mode === "edifici") { pannelloEdifici.chiudi(); edifici?.anteprima(null); posaEdificio = null; }
     mode = m;
     for (const o of document.querySelectorAll<HTMLButtonElement>("#modes button")) o.setAttribute("aria-pressed", String(o.dataset.mode === m));
     clearDitch(); clearHatch(); clearLav();
@@ -856,6 +888,17 @@ function setMode(m: Mode) {
     else if (mode === "scava" || mode === "alza") toast("Tocca o trascina con un dito per modificare; due dita muovono la telecamera");
 }
 for (const b of document.querySelectorAll<HTMLButtonElement>("#modes button")) b.addEventListener("click", () => setMode(b.dataset.mode as Mode));
+// pannello di posa degli edifici (thread edifici): tipo, rotazione, Costruisci sulla cella toccata
+let posaEdificio: { x: number; y: number; ok: boolean | null } | null = null;
+const pannelloEdifici = creaPannelloEdifici((tipo, rot) => {
+  if (!posaEdificio || !tipo) { edifici?.anteprima(null); return; }
+  posaEdificio.ok = null;
+  edifici?.anteprima(tipo, posaEdificio.x, posaEdificio.y, rot, null);
+  send({ t: "edificioProva", tipo, x: posaEdificio.x, y: posaEdificio.y, rot });
+}, (tipo, rot) => {
+  if (!posaEdificio) { pannelloEdifici.esito(false, "Tocca sulla mappa il punto dove costruire"); return; }
+  send({ t: "edificio", tipo, x: posaEdificio.x, y: posaEdificio.y, rot });
+}, {}, () => { barra.attivo({ mode: "guarda" }); setMode("guarda"); });
 // pulsanti laterali: Costruisci → Acqua / Terra / Strade (DECISO utente 2026-12-13)
 const barra = creaBarra((a) => {
   if (a.mode === "opere") { const k = WORK_T.findIndex((t) => t.tipo === a.tipo); if (k >= 0) workT = k; }
@@ -903,10 +946,13 @@ $("ditchnext").addEventListener("click", () => {
 // grafica: interruttori per misurare quanto costano sul telefono
 $("ombre").addEventListener("click", () => { scena.ombre = !scena.ombre; $("ombre").setAttribute("aria-pressed", String(scena.ombre)); });
 $("greggiBtn").addEventListener("click", () => {
-  if (!animali || !terrain || !orbit) return;
-  if (provaGreggi) { provaGreggi = null; animali.imposta({ n: 0, cellaM: terrain.cellMeters, specie: new Uint8Array(0), x: new Float32Array(0), y: new Float32Array(0), dir: new Float32Array(0), azione: new Uint8Array(0) }); }
-  else { provaGreggi = new ProvaGreggi(gridSize, terrain.cellMeters, terrain.toGrid(orbit.target.x, orbit.target.z), animali); orbit.dist = Math.min(orbit.dist, 90); toast("Greggi di prova attorno al centro della vista: 120 pecore, 55 capre, 40 maiali, 8 buoi", 5000); }
-  $("greggiBtn").setAttribute("aria-pressed", String(!!provaGreggi));
+  // le greggi pascolano lontano dal villaggio: la telecamera va sul primo gregge
+  const g = ultimiGreggi;
+  if (!g || !g.n || !terrain || !orbit) { toast("Nessun capo da mostrare"); return; }
+  const k = Math.min(g.n, 60); let x = 0, y = 0;
+  for (let i = 0; i < k; i++) { x += g.x[i]; y += g.y[i]; }
+  const p = terrain.toScene(x / k, y / k);
+  orbit.target.set(p[0], 0, p[1]); orbit.dist = 70;
 });
 $("alberiBtn").addEventListener("click", () => {
   if (!alberi) return;
@@ -951,6 +997,9 @@ $("menubtn").addEventListener("click", () => {
   const m = $("menu"); m.hidden = !m.hidden;
   $("menubtn").setAttribute("aria-expanded", String(!m.hidden));
 });
+// misure: sul telefono partono ridotte a fps e data; un tocco le apre o le chiude
+if (matchMedia("(pointer:coarse)").matches) $("stats").classList.add("compatto");
+$("stats").addEventListener("click", () => $("stats").classList.toggle("compatto"));
 $("stathide").addEventListener("click", () => {
   const hide = $("stathide").getAttribute("aria-pressed") !== "true";
   $("stathide").setAttribute("aria-pressed", String(hide));
@@ -1009,7 +1058,20 @@ function dataDelGiorno(g: number): string {
   while (m < 11 && d > L[m]) { d -= L[m]; m++; }
   return `${d} ${M[m]}`;
 }
-const scheda = creaSchedaAbitante(send, () => sagome?.evidenzia(null));
+const scheda = creaSchedaAbitante(send, () => abitanti.evidenzia(null));
+/** abitante più vicino al tocco sullo schermo (entro 28 px), dalla posizione interpolata del disegno */
+function toccaAbitante(sx: number, sy: number, raggio = 28): number | null {
+  let best: number | null = null, bd = raggio * raggio;
+  const v3 = new THREE.Vector3();
+  for (const id of idAbitanti) {
+    if (!abitanti.posizione(id, v3)) continue;
+    v3.y += 0.9; v3.project(camera);
+    if (v3.z > 1) continue;
+    const dx = (v3.x * 0.5 + 0.5) * innerWidth - sx, dy = (-v3.y * 0.5 + 0.5) * innerHeight - sy, d = dx * dx + dy * dy;
+    if (d < bd) { bd = d; best = id; }
+  }
+  return best;
+}
 const persone = creaPannelloPersone(send, (tipo) => {
   // dal pannello: chiude il pannello e attiva il disegno del rettangolo sulla mappa
   $("persone").hidden = true;

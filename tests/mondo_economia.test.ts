@@ -44,7 +44,7 @@ describe("economia dentro il mondo", () => {
     const b = new World(grid, ETA_REGIA, 3); b.enqueue(cmd);
     while (b.tick < PASSO + 333) b.step();
     const s = JSON.parse(JSON.stringify(saveWorld(b, BASE_ID)));
-    expect(s.versione).toBe(7);
+    expect(s.versione).toBe(8);
     expect(s.economia.posti.length).toBe(new World(grid, ETA_REGIA, 3).economia!.posti.length + 1);
     const c = loadWorld(s, grid, ETA_REGIA, BASE_ID);
     while (c.tick < fine) c.step();

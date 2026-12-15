@@ -14,7 +14,11 @@ export type ToWorker =
   | { t: "paratoia"; x: number; y: number }
   | { t: "lavoro"; op: import("../core/world").ComandoLavoro }
   /** scheda di un abitante toccato sulla mappa */
-  | { t: "abitante"; id: number };
+  | { t: "abitante"; id: number }
+  /** posa di un edificio: (x, y) cella da 2 m toccata = centro dell'impronta, rot 0..3 quarti di giro */
+  | { t: "edificio"; tipo: string; x: number; y: number; rot: number }
+  /** controllo della posa per l'anteprima (non cambia nulla) */
+  | { t: "edificioProva"; tipo: string; x: number; y: number; rot: number };
 
 /** Scheda di un abitante (solo lettura). */
 export interface AbitanteInfo {
@@ -71,6 +75,12 @@ export type FromWorker =
       acquaMs: number; acquaMax: number; zone: number; tratti: number; tevereCm: number; speed: number; foro: { ora: number; inizio: number }; acquaPersaM3: number;
       economia: EconomiaInfo | null }
   | { t: "bosco"; stato: StatoBosco }
+  /** edifici (finiti e in cantiere); si manda quando cambia qualcosa */
+  /** capi delle greggi da disegnare (posizioni in celle), ogni 10 tick */
+  | { t: "greggi"; stato: import("./greggi_moto").StatoMotoGreggi }
+  | { t: "edifici"; lista: import("../core/edifici_mondo").EdificioInfo[] }
+  /** risposta a edificio (posa accettata o motivo del rifiuto) e a edificioProva */
+  | { t: "edificioEsito"; prova: boolean; tipo: string; x: number; y: number; rot: number; ok: boolean; motivo?: string }
   | { t: "saved"; json: string; bytes: number }
   | { t: "hash"; hash: string; tick: number }
   | { t: "error"; msg: string }
