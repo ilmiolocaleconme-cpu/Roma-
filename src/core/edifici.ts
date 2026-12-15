@@ -25,11 +25,15 @@ export interface FunzioneEdificio {
   ciboKg?: number; moltiplicatorePerdite?: number; richiedeTufo?: boolean;
   legnaKg?: number; moltiplicatorePerditeLegna?: number;
   trebbiaturaHaStagione?: number; efficienzaSenzaAia?: number;
+  /** allevamento (ondata 2): recinto in m² e m² per capo di ogni specie; stalla in capi bovini; fieno al coperto in kg */
+  recintoM2?: number; m2PerCapo?: Record<string, number>; riparoPastore?: boolean;
+  stallaM2?: number; capiBovini?: number;
+  fienoKg?: number; fienoCoperto?: boolean;
 }
 
 export interface EdificioDati {
   nome: string;
-  gruppo: "casa" | "magazzino" | "lavoro";
+  gruppo: "casa" | "magazzino" | "lavoro" | "allevamento";
   impronta: [number, number]; // celle da 2 m, [larghezza x, profondità y] con rotazione 0
   altezzaM: number;
   funzione: FunzioneEdificio;
@@ -40,6 +44,22 @@ export interface EdificioDati {
   distanzaFuocoM: number;
   /** opera grande: una fase per ogni pezzo nuovo (DECISO utente 2026-12-14) */
   grande?: boolean;
+  /**
+   * Ampliamento a campate (DECISO utente 2026-12-15): l'edificio finito si allunga di una campata alla volta sul lato +x
+   * del modello (lato lungo), ognuna col suo piccolo cantiere (fasi, materiali) e la sua capienza in più.
+   */
+  campata?: CampataDati;
+}
+
+export interface CampataDati {
+  /** celle da 2 m che ogni campata aggiunge in lunghezza */
+  celle: number;
+  /** campate in più al massimo */
+  max: number;
+  materialiKg: MaterialiKg;
+  fasi: FaseDati[];
+  /** capienze che ogni campata aggiunge (solo i campi numerici: ciboKg, legnaKg, fienoKg, capiBovini, ...) */
+  funzione: Partial<FunzioneEdificio>;
 }
 
 export interface EdificiDati {
@@ -70,10 +90,33 @@ export interface Impronta { x0: number; y0: number; w: number; h: number }
  * Impronta sulla griglia. La cella toccata dal giocatore (x, y) è il centro dell'impronta
  * (con lato pari: la cella in basso a sinistra del centro). Nessuno spostamento automatico.
  */
-export function impronta(d: EdificioDati, x: number, y: number, rot: Rotazione): Impronta {
+export function impronta(d: EdificioDati, x: number, y: number, rot: Rotazione, campate = 0): Impronta {
   const [a, b] = d.impronta;
   const w = rot % 2 === 0 ? a : b, h = rot % 2 === 0 ? b : a;
-  return { x0: x - ((w - 1) >> 1), y0: y - ((h - 1) >> 1), w, h };
+  const p = { x0: x - ((w - 1) >> 1), y0: y - ((h - 1) >> 1), w, h };
+  const n = campate * (d.campata?.celle ?? 0);
+  if (n <= 0) return p;
+  // il lato +x del modello: rot 0 → +x, 1 → -y, 2 → -x, 3 → +y (la scena ruota il modello di -rot·90° attorno all'alto)
+  if (rot === 0) p.w += n; else if (rot === 1) { p.y0 -= n; p.h += n; } else if (rot === 2) { p.x0 -= n; p.w += n; } else p.h += n;
+  return p;
+}
+
+/** Celle della campata numero k (1 = la prima aggiunta): la striscia nuova da controllare con puoPosare prima di ampliare. */
+export function improntaCampata(d: EdificioDati, x: number, y: number, rot: Rotazione, k: number): Impronta {
+  const a = impronta(d, x, y, rot, k - 1), b = impronta(d, x, y, rot, k);
+  if (rot === 0) return { x0: a.x0 + a.w, y0: a.y0, w: b.w - a.w, h: a.h };
+  if (rot === 1) return { x0: b.x0, y0: b.y0, w: b.w, h: b.h - a.h };
+  if (rot === 2) return { x0: b.x0, y0: b.y0, w: b.w - a.w, h: b.h };
+  return { x0: a.x0, y0: a.y0 + a.h, w: a.w, h: b.h - a.h };
+}
+
+/** Funzione dell'edificio con le campate finite sommate (campi numerici). */
+export function funzioneDi(dati: EdificiDati, e: Edificio): FunzioneEdificio {
+  const d = dati.edifici[e.tipo], n = e.campate ?? 0;
+  if (!d?.campata || n <= 0) return d?.funzione ?? {};
+  const f: FunzioneEdificio = { ...d.funzione };
+  for (const [k, v] of Object.entries(d.campata.funzione)) if (typeof v === "number") (f as Record<string, unknown>)[k] = ((f as Record<string, number>)[k] ?? 0) + v * n;
+  return f;
 }
 
 export function celleImpronta(p: Impronta, size: number): number[] {
@@ -153,8 +196,11 @@ export interface Preventivo {
  * parte dei materiali totali dei suoi tipi, divisa tra le fasi che usano lo stesso tipo.
  */
 export function preventivo(dati: EdificiDati, tipo: string, celle: number[], c: Pick<ContestoPosa, "height" | "veg">,
-  opz: { costruiti?: number } = {}): Preventivo {
-  const d = dati.edifici[tipo], K = dati.cantiere;
+  opz: { costruiti?: number; campata?: boolean } = {}): Preventivo {
+  // con campata: il cantiere di una campata in più (celle = solo la striscia nuova); stesse regole di taglio e spianamento
+  const base = dati.edifici[tipo], K = dati.cantiere;
+  if (opz.campata && !base.campata) throw new Error(`${tipo}: non si amplia`);
+  const d = opz.campata ? base.campata! : base;
   const fasi: FaseCantiere[] = [];
   let taglio = 0, legna = 0, canne = 0;
   // solo la vegetazione che si taglia (macchia, bosco, canneto): il prato resta
@@ -279,6 +325,9 @@ export interface Edificio {
   stato: number;
   /** famiglia che ci abita (solo case) */
   famiglia?: number;
+  /** campate in più già finite (ampliamento); quella in costruzione ha il suo cantiere in campataCantiere */
+  campate?: number;
+  campataCantiere?: StatoCantiere | null;
 }
 
 /** Quanto funziona l'edificio: 0 in cantiere o crollato, 0,5 se danneggiato, 1 se buono. */
@@ -316,14 +365,16 @@ export function costoRiparazione(dati: EdificiDati, e: Edificio): { giornate: nu
 
 /** Capienze sommate degli edifici finiti (sostituiscono capienzaGranaioKg in economy.ts). */
 export function capienze(dati: EdificiDati, edifici: Edificio[]) {
-  let ciboKg = 0, legnaKg = 0, perditeCibo = 0, perditeLegna = 0, trebbiaturaHa = 0, posti = 0, riparo = 0;
+  let ciboKg = 0, legnaKg = 0, perditeCibo = 0, perditeLegna = 0, trebbiaturaHa = 0, posti = 0, riparo = 0, fienoKg = 0, capiBovini = 0;
   for (const e of edifici) {
-    const f = dati.edifici[e.tipo].funzione, k = efficienza(dati, e);
+    const f = funzioneDi(dati, e), k = efficienza(dati, e);
     if (k === 0) continue;
     if (f.ciboKg) { ciboKg += f.ciboKg * k; perditeCibo += f.ciboKg * k * (f.moltiplicatorePerdite ?? 1); }
     if (f.legnaKg) { legnaKg += f.legnaKg * k; perditeLegna += f.legnaKg * k * (f.moltiplicatorePerditeLegna ?? 1); }
     if (f.trebbiaturaHaStagione) trebbiaturaHa += f.trebbiaturaHaStagione * k;
     if (f.famiglie) { posti += f.famiglie; if (f.riparoFreddo && k === 1) riparo += f.famiglie; }
+    if (f.fienoKg) fienoKg += f.fienoKg * k;
+    if (f.capiBovini) capiBovini += Math.floor(f.capiBovini * k);
   }
   return {
     ciboKg: Math.round(ciboKg), legnaKg: Math.round(legnaKg),
@@ -333,7 +384,31 @@ export function capienze(dati: EdificiDati, edifici: Edificio[]) {
     trebbiaturaHaStagione: trebbiaturaHa,
     /** case: famiglie che possono abitarci e famiglie riparate dal freddo (casa non danneggiata) */
     postiFamiglia: posti, famiglieRiparate: riparo,
+    /** fieno che sta al coperto (fienili) e buoi al riparo (stalle) */
+    fienoKg: Math.round(fienoKg), capiBovini,
   };
+}
+
+/**
+ * Capienza di un singolo edificio, per la scheda che si apre toccandolo (0 se in cantiere o crollato, metà se danneggiato).
+ * capiStazzo: capi che lo stazzo contiene per ogni specie, se fosse pieno solo di quella.
+ */
+export function capienzaEdificio(dati: EdificiDati, e: Edificio): { ciboKg: number; legnaKg: number; fienoKg: number; capiBovini: number; capiStazzo: Record<string, number> } {
+  const f = funzioneDi(dati, e), k = efficienza(dati, e);
+  const capiStazzo: Record<string, number> = {};
+  for (const sp of Object.keys(f.m2PerCapo ?? {})) capiStazzo[sp] = capiStazzo_(dati, e, sp);
+  return {
+    ciboKg: Math.round((f.ciboKg ?? 0) * k), legnaKg: Math.round((f.legnaKg ?? 0) * k), fienoKg: Math.round((f.fienoKg ?? 0) * k),
+    capiBovini: Math.floor((f.capiBovini ?? 0) * k), capiStazzo,
+  };
+}
+
+/** Capi di una specie che uno stazzo finito contiene (recinto / m² per capo); 0 se non è uno stazzo o la specie non c'è. */
+export function capiStazzo(dati: EdificiDati, e: Edificio, specie: string): number { return capiStazzo_(dati, e, specie); }
+function capiStazzo_(dati: EdificiDati, e: Edificio, specie: string): number {
+  const f = funzioneDi(dati, e), k = efficienza(dati, e);
+  if (!f?.recintoM2 || !f.m2PerCapo?.[specie] || k === 0) return 0;
+  return Math.floor((f.recintoM2 * k) / f.m2PerCapo[specie]);
 }
 
 /** Coppie di edifici con focolare/fuoco più vicine della distanza di sicurezza (avviso e rischio di propagazione). */

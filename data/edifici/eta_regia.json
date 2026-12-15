@@ -284,6 +284,7 @@
       "usuraAnnua": 0.07,
       "rischioFuocoAnno": 0.005,
       "distanzaFuocoM": 10,
+      "campata": {"celle": 2, "max": 2, "materialiKg": {"legnoDuro": 900, "legnoTenero": 350, "paglia": 500, "argilla": 600}, "fasi": [{"nome": "pali e lastre", "giornate": 2.5, "materiali": ["legnoDuro"]}, {"nome": "piano", "giornate": 1.5, "materiali": ["legnoTenero"]}, {"nome": "pareti", "giornate": 2.5, "materiali": ["legnoTenero", "argilla"]}, {"nome": "tetto", "giornate": 2, "materiali": ["paglia"]}], "funzione": {"ciboKg": 12000}, "_nota": "[Ipotesi] il granaio rotondo non si allunga: la campata è una seconda cella gemella sui suoi pali, unita alla prima da un ballatoio (DECISO utente 2026-12-15: ampliamento a campate)."},
       "_storia": "[Ipotesi] granaio sollevato da terra contro topi e umidità: forma diffusa nell'Europa dell'età del ferro, non documentata con certezza sul Palatino. Perde meno, tiene meno."
     },
     "fosse_granarie": {
@@ -380,6 +381,7 @@
       "usuraAnnua": 0.1,
       "rischioFuocoAnno": 0.01,
       "distanzaFuocoM": 8,
+      "campata": {"celle": 2, "max": 3, "materialiKg": {"legnoDuro": 250, "legnoTenero": 120, "paglia": 200}, "fasi": [{"nome": "pali", "giornate": 2, "materiali": ["legnoDuro"]}, {"nome": "travi", "giornate": 2, "materiali": ["legnoDuro", "legnoTenero"]}, {"nome": "tetto", "giornate": 2.5, "materiali": ["paglia"]}], "funzione": {"legnaKg": 10000}, "_nota": "[Ipotesi] campata in più (DECISO utente 2026-12-15: ampliamento a campate sul lato lungo, ognuna col suo cantiere)."},
       "_storia": "[Ipotesi] tettoia aperta: la legna all'asciutto si conserva e brucia meglio."
     },
     "aia": {
@@ -428,6 +430,130 @@
       "rischioFuocoAnno": 0.0,
       "distanzaFuocoM": 0,
       "_storia": "[Probabile] spiazzo di terra battuta e argilla dove si battono i covoni con bastoni o col calpestio degli animali."
+    },
+    "stazzo": {
+      "nome": "Stazzo",
+      "gruppo": "allevamento",
+      "impronta": [8, 6],
+      "altezzaM": 2.2,
+      "funzione": {
+        "recintoM2": 180,
+        "m2PerCapo": {
+          "pecora": 1.5,
+          "capra": 1.5,
+          "maiale": 2,
+          "asino": 4,
+          "bue": 6,
+          "cavallo": 6
+        },
+        "riparoPastore": true
+      },
+      "materialiKg": {
+        "legnoDuro": 1100,
+        "legnoTenero": 1500,
+        "paglia": 150
+      },
+      "fasi": [
+        {
+          "nome": "pali del recinto",
+          "giornate": 6,
+          "materiali": ["legnoDuro"]
+        },
+        {
+          "nome": "siepe di verghe intrecciate",
+          "giornate": 10,
+          "materiali": ["legnoTenero"]
+        },
+        {
+          "nome": "riparo del pastore e cancello",
+          "giornate": 3,
+          "materiali": ["legnoDuro", "paglia"]
+        }
+      ],
+      "usuraAnnua": 0.12,
+      "rischioFuocoAnno": 0.005,
+      "distanzaFuocoM": 0,
+      "_storia": "[Ipotesi] recinto di pali con siepe di verghe (frasche) intrecciate alta ~1,2 m e un riparo a una falda per il pastore. m² per capo [Ipotesi] dal thread animali; capi = recintoM2 / m2PerCapo."
+    },
+    "stalla_buoi": {
+      "nome": "Stalla dei buoi",
+      "gruppo": "allevamento",
+      "impronta": [5, 3],
+      "altezzaM": 3.6,
+      "funzione": {
+        "stallaM2": 48,
+        "capiBovini": 6,
+        "riparoFreddo": true
+      },
+      "materialiKg": {
+        "legnoDuro": 1400,
+        "legnoTenero": 900,
+        "paglia": 900
+      },
+      "fasi": [
+        {
+          "nome": "pali",
+          "giornate": 6,
+          "materiali": ["legnoDuro"]
+        },
+        {
+          "nome": "travi del tetto",
+          "giornate": 4,
+          "materiali": ["legnoDuro", "legnoTenero"]
+        },
+        {
+          "nome": "pareti di graticcio",
+          "giornate": 6,
+          "materiali": ["legnoTenero"]
+        },
+        {
+          "nome": "tetto di paglia e mangiatoia",
+          "giornate": 6,
+          "materiali": ["paglia", "legnoTenero"]
+        }
+      ],
+      "usuraAnnua": 0.1,
+      "rischioFuocoAnno": 0.01,
+      "distanzaFuocoM": 8,
+      "campata": {"celle": 2, "max": 3, "materialiKg": {"legnoDuro": 700, "legnoTenero": 500, "paglia": 450}, "fasi": [{"nome": "pali", "giornate": 3, "materiali": ["legnoDuro"]}, {"nome": "travi del tetto", "giornate": 2, "materiali": ["legnoDuro", "legnoTenero"]}, {"nome": "pareti di graticcio", "giornate": 3, "materiali": ["legnoTenero"]}, {"nome": "tetto di paglia", "giornate": 3, "materiali": ["paglia"]}], "funzione": {"capiBovini": 3, "stallaM2": 24}, "_nota": "[Ipotesi] campata in più (DECISO utente 2026-12-15: ampliamento a campate sul lato lungo, ognuna col suo cantiere)."},
+      "_storia": "[Ipotesi] capanna lunga a pali come le case, pareti di graticcio non intonacato (aria per gli animali), mangiatoia di legno; ~8 m² per bue con il passaggio."
+    },
+    "fienile": {
+      "nome": "Fienile coperto",
+      "gruppo": "magazzino",
+      "impronta": [4, 3],
+      "altezzaM": 4.2,
+      "funzione": {
+        "fienoKg": 10000,
+        "fienoCoperto": true
+      },
+      "materialiKg": {
+        "legnoDuro": 900,
+        "legnoTenero": 300,
+        "paglia": 800
+      },
+      "fasi": [
+        {
+          "nome": "pali",
+          "giornate": 4,
+          "materiali": ["legnoDuro"]
+        },
+        {
+          "nome": "travi",
+          "giornate": 4,
+          "materiali": ["legnoDuro", "legnoTenero"]
+        },
+        {
+          "nome": "tetto",
+          "giornate": 6,
+          "materiali": ["paglia"]
+        }
+      ],
+      "usuraAnnua": 0.1,
+      "rischioFuocoAnno": 0.03,
+      "distanzaFuocoM": 15,
+      "campata": {"celle": 2, "max": 3, "materialiKg": {"legnoDuro": 550, "legnoTenero": 200, "paglia": 500}, "fasi": [{"nome": "pali", "giornate": 2.5, "materiali": ["legnoDuro"]}, {"nome": "travi", "giornate": 2.5, "materiali": ["legnoDuro", "legnoTenero"]}, {"nome": "tetto", "giornate": 4, "materiali": ["paglia"]}], "funzione": {"fienoKg": 6500}, "_nota": "[Ipotesi] campata in più (DECISO utente 2026-12-15: ampliamento a campate sul lato lungo, ognuna col suo cantiere)."},
+      "_storia": "[Ipotesi] tettoia a due falde aperta sui lati: il fieno al coperto si conserva (perde ~1% al mese invece di ~8%). 8×6×3 m ≈ 140 m³ a ~70 kg/m³ = ~10 t. Il fieno è molto infiammabile: lontano dai focolari."
     }
   },
   "quartiere": {

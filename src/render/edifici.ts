@@ -38,6 +38,15 @@ export interface EdificioDisegno {
   /** null = finito. fase: indice nel preventivo (taglio/spianamento compresi), nFasi: fasi del preventivo,
    *  quota: frazione della fase in corso, kg: materiali sul posto non ancora usati */
   cant: null | { fase: number; nFasi: number; quota: number; kg: Partial<Record<Materiale, number>> };
+  /** ampliamento a campate (DECISO utente 2026-12-15): campate finite e cantiere di quella in corso (la numero campate+1) */
+  campate?: number;
+  campataCant?: null | { fase: number; nFasi: number; quota: number; kg: Partial<Record<Materiale, number>> };
+  /** solo aie finite (passo 10 dei campi): grano ancora in covoni, grano trebbiato non ancora al granaio, paglia sull'aia */
+  aia?: {
+    covoniKg: number; granoKg: number; pagliaKg: number; pulaKg?: number;
+    /** aiata in lavorazione (grano kg, non contato in covoniKg): 1 stendere, 2 battere, 3 spagliare, 4 ventilare; quota 0..1 della fase */
+    aiata?: { kg: number; fase: 1 | 2 | 3 | 4; quota: number } | null;
+  };
 }
 
 type Parte = { geometry: THREE.BufferGeometry; material: THREE.Material; local: THREE.Matrix4 };
@@ -52,7 +61,16 @@ const PEZZI: Partial<Record<Materiale, { kg: number; d: number; base: number; fi
 };
 const hash = (a: number, b: number) => { let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x632be5ab, 0xc2b2ae35); h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12; return (h >>> 0) / 4294967296; };
 
-type Mucchio = { im: THREE.InstancedMesh | null; mucchio: THREE.Mesh | null; kgPezzo: number; n: number };
+type Pezzo = { kg: number; d: number; base: number; file: number; passo: number };
+/** sull'aia: covone steso (kg di GRANO per covone [Ipotesi] ~2,5) e fasci di paglia come nei cantieri */
+const PEZZO_COVONE: Pezzo = { kg: 2.5, d: 0.34, base: 8, file: 3, passo: 1.12 };
+/** covoni disegnati al massimo su un'aia (kg di grano): due cataste da ~8 m; il resto resta nei numeri */
+const KG_COVONI_AIA = 600;
+/** mucchio di grano: il modello vale ~200 kg e si scala col volume */
+/** aiata del modello (M_aiata) e pula (M_pula): kg di grano e di pula a cui il modello ha scala 1 [Ipotesi] */
+const KG_AIATA = 300, KG_PULA = 100;
+const KG_MUCCHIO_GRANO = 200; // ~0,25 m³ di farro (~0,75 t/m³ [Ipotesi])
+type Mucchio = { im: THREE.InstancedMesh | null; mucchio: THREE.Object3D | null; kgPezzo: number; n: number };
 interface Sito {
   tipo: string; gruppo: THREE.Group;
   passi: { mesh: THREE.Mesh; fase: number; passo: number; h0: number; h1: number; piano: THREE.Plane }[];
@@ -76,6 +94,9 @@ export class EdificiRenderer {
   private fantasma: { tipo: string; obj: THREE.Group; ok: boolean | null } | null = null;
   private matOk = new THREE.MeshBasicMaterial({ color: 0x6fdc6f, transparent: true, opacity: 0.45, depthWrite: false });
   /** biche sui campi: posizioni (x, y, z, rotazione) di tutte, e una InstancedMesh per le sole vicine */
+  /** mucchi sulle aie finite: covoni, grano, paglia */
+  private aie = new Map<number, { gruppo: THREE.Group; covoni: Mucchio | null; grano: Mucchio | null; paglia: Mucchio | null;
+    aiata: THREE.Object3D | null; matAiata: THREE.MeshLambertMaterial | null; pula: THREE.Object3D | null; colAiata: THREE.Color }>();
   private biche = new Float32Array(0);
   private nBiche = 0;
   private imBiche: (THREE.InstancedMesh | null)[] = [null, null];
@@ -244,10 +265,22 @@ export class EdificiRenderer {
     o.position.set(sx, this.terrain.heightAt(sx, sz), sz); o.rotation.set(0, (-(rot & 3) * Math.PI) / 2, 0); o.updateMatrixWorld(true);
   }
 
+  /** campata numero k (1 = la prima): dopo la base sul lato +x del modello, centrata a base/2 + (k-0,5)·lunghezza */
+  private posaCampata(o: THREE.Object3D, e: EdificioDisegno, k: number) {
+    const d = DATI.edifici[e.tipo], c = d.campata!;
+    this.posa(o, e.tipo, e.x, e.y, e.rot);
+    o.translateX(d.impronta[0] + (k - 0.5) * c.celle * 2); // celle da 2 m: base lunga impronta[0]·2, metà = impronta[0]
+    o.position.y = this.terrain.heightAt(o.position.x, o.position.z); o.updateMatrixWorld(true);
+  }
+
   private ricostruisci() {
     // edifici finiti: capienza delle istanze per tipo
     const conta = new Map<string, number>();
-    for (const e of this.lista) if (!e.cant && this.protos.has(e.tipo)) conta.set(e.tipo, (conta.get(e.tipo) ?? 0) + 1);
+    for (const e of this.lista) if (!e.cant && this.protos.has(e.tipo)) {
+      conta.set(e.tipo, (conta.get(e.tipo) ?? 0) + 1);
+      const tc = `${e.tipo}_campata`;
+      if ((e.campate ?? 0) > 0 && this.protos.has(tc)) conta.set(tc, (conta.get(tc) ?? 0) + e.campate!);
+    }
     for (const [tipo, n] of conta) {
       const f = this.finiti.get(tipo);
       if (f && f.cap >= n) continue;
@@ -273,7 +306,91 @@ export class EdificiRenderer {
       this.posa(s.gruppo, e.tipo, e.x, e.y, e.rot);
       this.mostraSito(s, e.cant);
     }
+    // campata in costruzione: un cantiere a parte (chiave negativa), sul posto della campata numero campate+1
+    for (const e of this.lista) {
+      if (e.cant || !e.campataCant || !DATI.edifici[e.tipo]?.campata) continue;
+      const id = -e.id - 1; vivi.add(id);
+      let s = this.siti.get(id);
+      if (!s) { const nuovo = this.nuovoSito(e, true); if (!nuovo) continue; s = nuovo; this.siti.set(id, s); }
+      this.posaCampata(s.gruppo, e, (e.campate ?? 0) + 1);
+      this.mostraSito(s, e.campataCant);
+    }
     for (const id of [...this.siti.keys()]) if (!vivi.has(id)) this.butta(id);
+    // aie finite: covoni portati dai campi, grano trebbiato, paglia (solo quelli che ci sono davvero)
+    const aieVive = new Set<number>();
+    for (const e of this.lista) {
+      if (e.cant || !e.aia) continue;
+      aieVive.add(e.id);
+      let a = this.aie.get(e.id);
+      if (!a) {
+        const gruppo = new THREE.Group(); this.group.add(gruppo);
+        // covoni accatastati fuori dal cordolo da un lato, paglia dall'altro, grano al centro dove si batte (aia: raggio ~4,6 m)
+        const covoni = this.nuovoMucchio("covone", KG_COVONI_AIA, e.id * 17 + 1), grano = this.nuovoMucchio("grano", 0, 0), paglia = this.nuovoMucchio("paglia", 2400, e.id * 17 + 3);
+        if (covoni?.im) { covoni.im.position.set(-6.4, 0, -4.2); gruppo.add(covoni.im); covoni.im.material = this.doppia(covoni.im.material as THREE.Material); }
+        if (grano?.mucchio) { grano.mucchio.position.set(0, 0.06, 0); gruppo.add(grano.mucchio); }
+        if (paglia?.im) { paglia.im.position.set(6.0, 0, -3.6); gruppo.add(paglia.im); }
+        // aiata sparsa sul pavimento (materiale proprio: si scurisce mentre si batte) e pula sottovento fuori dal cordolo
+        const aiata = this.scalabile("M_aiata"), pula = this.scalabile("M_pula");
+        let matAiata: THREE.MeshLambertMaterial | null = null, colAiata = new THREE.Color(1, 1, 1);
+        if (aiata) {
+          const me = aiata.children[0] as THREE.Mesh; matAiata = (me.material as THREE.MeshLambertMaterial).clone(); me.material = matAiata; colAiata = matAiata.color.clone();
+          aiata.position.set(0, 0.08, 0); gruppo.add(aiata);
+        }
+        if (pula) { pula.position.set(0.5, 0, 6.2); gruppo.add(pula); }
+        a = { gruppo, covoni, grano, paglia, aiata, matAiata, pula, colAiata }; this.aie.set(e.id, a);
+      }
+      this.posa(a.gruppo, e.tipo, e.x, e.y, e.rot);
+      const { covoniKg, granoKg, pagliaKg } = e.aia;
+      if (a.covoni?.im) a.covoni.im.count = Math.min(a.covoni.n, Math.floor(covoniKg / PEZZO_COVONE.kg + 1e-6));
+      if (a.grano?.mucchio) { a.grano.mucchio.visible = granoKg > 5; a.grano.mucchio.scale.setScalar(Math.cbrt(Math.max(granoKg, 1) / KG_MUCCHIO_GRANO)); }
+      if (a.paglia?.im) a.paglia.im.count = Math.min(a.paglia.n, Math.floor(pagliaKg / (PEZZI.paglia?.kg ?? 12) + 1e-6));
+      this.mostraAiata(a, e.aia);
+    }
+    for (const [id, a] of [...this.aie]) if (!aieVive.has(id)) { this.group.remove(a.gruppo); a.covoni?.im?.dispose(); a.paglia?.im?.dispose(); this.aie.delete(id); }
+  }
+
+  /**
+   * Fasi della battitura sull'aia (richiesta utente): 1 stendere = lo strato di spighe cresce; 2 battere = si abbassa e si scurisce
+   * (paglia schiacciata, chicchi usciti); 3 spagliare = lo strato si assottiglia e sparisce mentre la paglia va nel mucchio;
+   * 4 ventilare = resta un cumulo di grano e pula al centro che cala, la pula sottovento cresce.
+   */
+  private mostraAiata(a: NonNullable<ReturnType<typeof this.aie.get>>, s: NonNullable<EdificioDisegno["aia"]>) {
+    const t = s.aiata, q = Math.min(1, Math.max(0, t?.quota ?? 0));
+    const spessore = t ? Math.min(1.3, Math.max(0.4, t.kg / KG_AIATA)) : 0;
+    if (a.aiata) {
+      let h = 0, scuro = 0;
+      if (t?.fase === 1) h = 0.15 + 0.85 * q;
+      else if (t?.fase === 2) { h = 1 - 0.65 * q; scuro = q; }
+      else if (t?.fase === 3) { h = 0.12 + 0.23 * (1 - q); scuro = 1; if (q >= 1) h = 0; }
+      a.aiata.visible = h > 0.02;
+      a.aiata.scale.set(1, Math.max(0.02, h * spessore), 1);
+      a.matAiata?.color.copy(a.colAiata).multiplyScalar(1 - 0.45 * scuro);
+    }
+    // in ventilazione il cumulo al centro è grano + pula ancora misti: si usa il mucchio di grano, più grande all'inizio
+    if (t?.fase === 4 && a.grano?.mucchio) {
+      const kg = s.granoKg + t.kg * (1 - q) * 1.3;
+      a.grano.mucchio.visible = true; a.grano.mucchio.scale.setScalar(Math.cbrt(Math.max(kg, 1) / KG_MUCCHIO_GRANO));
+    }
+    if (a.pula) {
+      const kg = s.pulaKg ?? (t?.fase === 4 ? t.kg * 0.3 * q : 0);
+      a.pula.visible = kg > 3; a.pula.scale.setScalar(Math.cbrt(Math.max(kg, 1) / KG_PULA));
+    }
+  }
+
+  /**
+   * Mucchio che si scala (argilla, grano, aiata, pula): la copia del pezzo dentro un gruppo, e si scala il gruppo.
+   * Il pezzo ha già una sua scala (con meshopt le posizioni sono quantizzate e la scala del nodo le riporta in metri):
+   * scalare il pezzo stesso la cancellerebbe e il mucchio diventerebbe minuscolo.
+   */
+  private scalabile(nome: string): THREE.Group | null {
+    const base = this.pezzi.get(nome); if (!base) return null;
+    const g = new THREE.Group(); g.add(base.clone()); g.visible = false; return g;
+  }
+
+  /** copia DoubleSide di un materiale (covoni a nastri di steli) */
+  private doppie = new Map<THREE.Material, THREE.Material>();
+  private doppia(m: THREE.Material): THREE.Material {
+    let d = this.doppie.get(m); if (!d) { d = m.clone(); d.side = THREE.DoubleSide; this.doppie.set(m, d); } return d;
   }
 
   private butta(id: number) {
@@ -283,15 +400,19 @@ export class EdificiRenderer {
     this.siti.delete(id);
   }
 
-  private nuovoSito(e: EdificioDisegno): Sito | null {
-    const d = DATI.edifici[e.tipo]; if (!d) return null;
+  private nuovoSito(e: EdificioDisegno, campata = false): Sito | null {
+    const base = DATI.edifici[e.tipo]; if (!base) return null;
+    // campata: pezzi <tipo>_campata_F.., fasi e materiali della campata, mucchi davanti alla campata
+    const d = campata ? (base.campata ? { ...base, fasi: base.campata.fasi, materialiKg: base.campata.materialiKg, impronta: [base.campata.celle, base.impronta[1]] as [number, number] } : null) : base;
+    if (!d) return null;
+    const pref = campata ? `${e.tipo}_campata` : e.tipo;
     const gruppo = new THREE.Group(); this.group.add(gruppo);
     const passi: Sito["passi"] = [], passiFase: number[] = [];
     let hMax = 0;
-    for (let k = 0; this.pezzi.has(`${e.tipo}_F${k}_P0`); k++) {
+    for (let k = 0; this.pezzi.has(`${pref}_F${k}_P0`); k++) {
       let j = 0;
-      for (; this.pezzi.has(`${e.tipo}_F${k}_P${j}`); j++) {
-        const base = this.pezzi.get(`${e.tipo}_F${k}_P${j}`)!;
+      for (; this.pezzi.has(`${pref}_F${k}_P${j}`); j++) {
+        const base = this.pezzi.get(`${pref}_F${k}_P${j}`)!;
         const mesh = base.clone(); mesh.material = (base.material as THREE.Material).clone();
         const piano = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
         (mesh.material as THREE.Material).clippingPlanes = [piano]; (mesh.material as THREE.Material).clipShadows = true;
@@ -324,15 +445,14 @@ export class EdificiRenderer {
     return { tipo: e.tipo, gruppo, passi, passiFase, hMax, scala, faseScala, mucchi };
   }
 
-  private nuovoMucchio(mat: Materiale, kgMax: number, seme: number): Mucchio | null {
-    const P = PEZZI[mat];
+  private nuovoMucchio(mat: Materiale | "covone" | "grano", kgMax: number, seme: number): Mucchio | null {
+    const P = mat === "covone" ? PEZZO_COVONE : mat === "grano" ? undefined : PEZZI[mat];
     if (!P) {
-      const base = this.pezzi.get(`M_${mat}`); if (!base) return null;
-      const m = base.clone(); m.visible = false;
+      const m = this.scalabile(`M_${mat}`); if (!m) return null;
       return { im: null, mucchio: m, kgPezzo: 0, n: 0 };
     }
     const pz = this.pezzi.get(`U_${mat}`); if (!pz) return null;
-    const n = Math.min(600, Math.ceil(kgMax / P.kg) + 2);
+    const n = Math.min(mat === "covone" ? 900 : 600, Math.ceil(kgMax / P.kg) + 2);
     const im = new THREE.InstancedMesh(pz.geometry, pz.material, n);
     im.castShadow = true; im.receiveShadow = true; im.count = 0;
     // posti dal basso verso l'alto, una pila dopo l'altra: si prende dalla cima dell'ultima
@@ -343,7 +463,7 @@ export class EdificiRenderer {
         for (let j = 0; j < P.base - fila && k < n; j++)
           for (let q = 0; q < P.file && k < n; q++, k++) {
             const a = hash(seme, k), b = hash(seme + 7, k);
-            const giro = mat === "pietra" ? a * Math.PI * 2 : (a - 0.5) * 0.06;
+            const giro = mat === "pietra" ? a * Math.PI * 2 : (a - 0.5) * (mat === "covone" ? 0.3 : 0.06);
             m4.makeTranslation((q - (P.file - 1) / 2) * P.passo + (b - 0.5) * 0.08, fila * P.d * 0.87, pila * larga + P.d / 2 + (j + fila / 2) * P.d)
               .multiply(rot.makeRotationY(giro)).multiply(pz.matrix);
             im.setMatrixAt(k, m4);
@@ -373,6 +493,8 @@ export class EdificiRenderer {
 
   /** livelli di dettaglio degli edifici finiti; solo quando la camera si sposta */
   private disponi(cp: THREE.Vector3) {
+    // mucchi delle aie: solo da vicino (centinaia di covoni)
+    for (const a of this.aie.values()) a.gruppo.visible = cp.distanceTo(a.gruppo.position) < LOD_DIST[1];
     const tmp = new THREE.Matrix4(), o = new THREE.Object3D();
     const conta = new Map<string, number>();
     for (const f of this.finiti.values()) { for (const l of f.lod) for (const b of l) b.im.count = 0; }
@@ -391,6 +513,16 @@ export class EdificiRenderer {
       for (const b of f.lod[Math.min(lv, f.lod.length - 1)]) {
         b.im.setMatrixAt(b.im.count++, tmp.multiplyMatrices(o.matrixWorld, b.local));
         tri += (b.im.geometry.index ? b.im.geometry.index.count : b.im.geometry.attributes.position.count) / 3;
+      }
+      // campate finite: stesso livello di dettaglio dell'edificio (da lontano basta l'icona della base)
+      const fc = (e.campate ?? 0) > 0 ? this.finiti.get(`${e.tipo}_campata`) : undefined;
+      if (fc) for (let k = 1; k <= e.campate!; k++) {
+        this.posaCampata(o, e, k);
+        for (const b of fc.lod[Math.min(lv, fc.lod.length - 1)]) {
+          if (b.im.count >= fc.cap) break;
+          b.im.setMatrixAt(b.im.count++, tmp.multiplyMatrices(o.matrixWorld, b.local));
+          tri += (b.im.geometry.index ? b.im.geometry.index.count : b.im.geometry.attributes.position.count) / 3;
+        }
       }
     }
     for (const [tipo, f] of this.finiti) {

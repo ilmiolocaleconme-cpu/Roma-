@@ -26,6 +26,7 @@ def M():
         "pietra": bp.material("pietra", (0.42, 0.38, 0.31), (0.63, 0.58, 0.48), scale=7, bump_strength=0.9),  # tufo/cappellaccio locale: grigio caldo, non bluastro
         "terra": bp.material("terra", (0.36, 0.28, 0.19), (0.52, 0.42, 0.29), scale=6, bump_strength=0.5),
         "spighe": bp.material("spighe", (0.55, 0.42, 0.20), (0.82, 0.68, 0.40), scale=18, wave=(60, 'Z', 2), bump_strength=1.0),
+        "pula": bp.material("pula", (0.66, 0.58, 0.42), (0.86, 0.80, 0.64), scale=30, bump_strength=0.4),  # glume e polvere chiare
         "grano": bp.material("grano", (0.40, 0.25, 0.12), (0.62, 0.44, 0.24), scale=40, bump_strength=0.8),  # farro vestito: chicchi bruno-rossicci
         "corteccia": bp.material("corteccia", (0.22, 0.17, 0.12), (0.45, 0.36, 0.26), scale=14, wave=(6, 'Z', 6), bump_strength=0.8),
     }
@@ -277,15 +278,186 @@ def build_aia():
         s = scatola("cordolo", (r * math.cos(a), r * math.sin(a), 0.09), (rng.uniform(0.4, 0.6), rng.uniform(0.25, 0.4), rng.uniform(0.14, 0.22)), m["pietra"])
         s.rotation_euler = (rng.uniform(-0.15, 0.15), rng.uniform(-0.15, 0.15), a + math.pi / 2 + rng.uniform(-0.3, 0.3))
         bp.jitter(s, 0.06, scale=4, seed=k); parti.append(F(s, 1))
-    # covoni appoggiati in attesa della battitura
-    for k, (x, y) in enumerate([(-2.0, 1.2), (-1.5, 1.9), (-2.4, 2.0), (-1.9, 2.6), (2.3, -1.5), (2.7, -0.9)]):
-        cov = bp.lathe("covone", [(0.3, 0.0), (0.15, 0.45), (0.3, 0.92), (0.04, 1.05)], segs=10, cap_top=True)
-        cov.location = (x, y, 0); cov.rotation_euler = (rng.uniform(-0.12, 0.12), rng.uniform(-0.12, 0.12), 0); bp.jitter(cov, 0.04, scale=6, seed=40 + k); bp.set_mat(cov, m["paglia"]); parti.append(F(cov, 2, 1))
+    # niente covoni nel modello: sull'aia si vedono solo quelli che ci sono davvero (pezzi U_covone, M_grano, U_paglia dal nucleo)
     for o in parti:
         bpy.context.view_layer.objects.active = o
         bpy.ops.object.select_all(action='DESELECT'); o.select_set(True)
         bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
     return bp.join(parti, "aia")
+
+# ---------- ondata 2: allevamento (richiesta del thread animali: pascoli, stazzi e pastori) ----------
+def _graticcio_m():
+    return bp.material("graticcio", (0.40, 0.30, 0.18), (0.63, 0.51, 0.33), scale=12, wave=(60, 'Z', 2), bump_strength=1.0)
+
+def _falda(nome, x0, x1, y_gronda, z_gronda, y_colmo, z_colmo, sp, mat, seme):
+    """falda di paglia piana da gronda a colmo, lunga da x0 a x1, spessa sp"""
+    lun = math.hypot(y_colmo - y_gronda, z_colmo - z_gronda)
+    f = scatola(nome, ((x0 + x1) / 2, (y_gronda + y_colmo) / 2, (z_gronda + z_colmo) / 2), (x1 - x0, lun, sp), mat)
+    f.rotation_euler = (math.atan2(z_colmo - z_gronda, y_colmo - y_gronda), 0, 0)
+    bpy.context.view_layer.objects.active = f
+    bpy.ops.object.select_all(action='DESELECT'); f.select_set(True)
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=False)
+    bp.jitter(f, 0.04, scale=2, seed=seme)
+    return f
+
+def build_stazzo():
+    """Recinto 16×12 m: pali (fase 0), siepe di verghe tra i pali (fase 1), riparo del pastore e cancello (fase 2).
+    Ordine vero: i pali reggono la siepe; nel riparo prima i pali (passo 0), poi la trave (1), poi la paglia (2)."""
+    m = M(); gr = _graticcio_m(); parti = []; rng = random.Random(41)
+    LX, LY, H = 7.6, 5.6, 1.25
+    # perimetro a pali ogni ~1,6 m, varco del cancello sul lato +X (2,4 m)
+    pts = []
+    def lato(a, b, n):
+        for k in range(n):
+            t = k / n; pts.append((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t))
+    angoli = [(-LX, -LY), (LX, -LY), (LX, LY), (-LX, LY)]
+    for i in range(4):
+        a, b = angoli[i], angoli[(i + 1) % 4]
+        lato(a, b, max(1, round(math.hypot(b[0] - a[0], b[1] - a[1]) / 1.6)))
+    varco = lambda x, y: x > LX - 0.1 and abs(y) < 1.2
+    pali = [p for p in pts if not varco(*p)] + [(LX, -1.2), (LX, 1.2)]
+    for x, y in pali:
+        h = H + 0.15 + rng.uniform(-0.05, 0.08)
+        parti.append(F(cil("palo", (x, y, 0), (x + rng.uniform(-0.03, 0.03), y + rng.uniform(-0.03, 0.03), h), 0.07, 6, m["palo"]), 0))
+    # siepe: pannelli di verghe intrecciate tra un palo e il successivo lungo il perimetro (non nel varco)
+    giro = pts + [pts[0]]
+    for (x0, y0), (x1, y1) in zip(giro[:-1], giro[1:]):
+        xm, ym = (x0 + x1) / 2, (y0 + y1) / 2
+        if varco(xm, ym) or varco(x0, y0) and varco(x1, y1): continue
+        lun = math.hypot(x1 - x0, y1 - y0)
+        pn = scatola("siepe", (xm, ym, H / 2 + 0.05), (lun, 0.07, H - 0.1), gr)
+        pn.rotation_euler = (0, 0, math.atan2(y1 - y0, x1 - x0)); bp.jitter(pn, 0.02, scale=5, seed=len(parti))
+        parti.append(F(pn, 1))
+    # cancello di verghe su due cardini (lato +X), chiuso
+    cg = scatola("cancello", (LX, 0, H / 2 + 0.05), (0.07, 2.3, H - 0.15), gr); parti.append(F(cg, 2, 1))
+    # riparo del pastore nell'angolo -X -Y: 4 pali, trave alta, falda unica di paglia verso l'interno
+    rx0, rx1, ry0, ry1 = -LX + 0.3, -LX + 2.8, -LY + 0.3, -LY + 2.3
+    for x, y, h in ((rx0, ry0, 2.1), (rx1, ry0, 2.1), (rx0, ry1, 1.5), (rx1, ry1, 1.5)):
+        parti.append(F(cil("palo_riparo", (x, y, 0), (x, y, h), 0.08, 6, m["palo"]), 2, 0))
+    for y, h in ((ry0, 2.1), (ry1, 1.5)):
+        parti.append(F(cil("trave_riparo", (rx0 - 0.15, y, h), (rx1 + 0.15, y, h), 0.07, 6, m["palo"]), 2, 1))
+    parti.append(F(_falda("falda_riparo", rx0 - 0.3, rx1 + 0.3, ry1 + 0.35, 1.35, ry0 - 0.2, 2.22, 0.16, m["paglia"], 3), 2, 2))
+    return bp.join(parti, "stazzo")
+
+def build_stalla_buoi():
+    """Capanna lunga 9,2×4,8 m. Fasi: pali (0), travi del tetto (1), pareti di graticcio (2), tetto e mangiatoia (3).
+    Ordine vero (regola utente): pali di colmo (0/P0) → trave di colmo (1/P0) → pali del giro (0/P1) → correnti di gronda (1/P1)
+    → puntoni (1/P2) → graticcio (2) → paglia (3/P0) → mangiatoia (3/P1)."""
+    m = M(); gr = _graticcio_m(); parti = []
+    LX, LY, MURO, COLMO = 4.6, 2.4, 1.9, 3.5
+    for x in (-LX, 0, LX):
+        parti.append(F(cil("palo_colmo", (x, 0, 0), (x, 0, COLMO), 0.11, 7, m["palo"]), 0, 0))
+    parti.append(F(cil("trave_colmo", (-LX - 0.25, 0, COLMO), (LX + 0.25, 0, COLMO), 0.09, 7, m["palo"]), 1, 0))
+    xs = [-LX + i * (2 * LX) / 5 for i in range(6)]
+    for y in (-LY, LY):
+        for x in xs:
+            parti.append(F(cil("palo", (x, y, 0), (x, y, MURO + 0.1), 0.09, 6, m["palo"]), 0, 1))
+        parti.append(F(cil("corrente", (-LX - 0.15, y, MURO + 0.1), (LX + 0.15, y, MURO + 0.1), 0.075, 6, m["palo"]), 1, 1))
+    for x in xs:
+        for y in (-LY, LY):
+            parti.append(F(cil("puntone", (x, y * 1.18, MURO - 0.15), (x, 0, COLMO + 0.08), 0.06, 5, m["palo"]), 1, 2))
+    # pareti di graticcio non intonacato (l'aria passa: stalla, non casa); porta larga sul lato -X
+    for y in (-LY, LY):
+        pn = scatola("parete", (0, y, MURO / 2), (2 * LX, 0.08, MURO), gr); bp.jitter(pn, 0.02, scale=5, seed=int(y)); parti.append(F(pn, 2))
+    pn = scatola("parete_fondo", (LX, 0, MURO / 2), (0.08, 2 * LY, MURO), gr); parti.append(F(pn, 2))
+    for y in (-1.45, 1.45):
+        pn = scatola("parete_porta", (-LX, y * 1.13, MURO / 2), (0.08, 2 * LY - 3.1 + 0.4, MURO), gr); parti.append(F(pn, 2))
+    parti.append(F(scatola("interno", (-LX + 0.6, 0, 0.9), (0.1, 1.9, 1.8), m["buio"]), 3, 0))
+    # tetto a due falde di paglia, sporge oltre i muri
+    for lato in (-1, 1):
+        parti.append(F(_falda("falda", -LX - 0.3, LX + 0.3, lato * (LY + 0.45), MURO - 0.25, 0, COLMO + 0.22, 0.22, m["paglia"], 10 + lato), 3, 0))
+    # mangiatoia di legno lungo la parete di fondo, sotto la gronda (si vede dalla porta e dal fianco)
+    mg = scatola("mangiatoia", (LX - 0.55, 0, 0.45), (0.6, 3.6, 0.3), m["palo"]); parti.append(F(mg, 3, 1))
+    return bp.join(parti, "stalla_buoi")
+
+def build_fienile():
+    """Tettoia a due falde aperta sui lati, 7,4×5,2 m. Fasi: pali (0), travi (1), tetto (2).
+    Ordine: pali di colmo (0/P0) → pali del giro (0/P1) → trave di colmo (1/P0) → correnti (1/P1) → puntoni (1/P2) → paglia (2)."""
+    m = M(); parti = []
+    LX, LY, GRONDA, COLMO = 3.5, 2.4, 2.9, 4.1
+    for x in (-LX, LX):
+        parti.append(F(cil("palo_colmo", (x, 0, 0), (x, 0, COLMO), 0.12, 7, m["palo"]), 0, 0))
+    for y in (-LY, LY):
+        for x in (-LX, 0, LX):
+            parti.append(F(cil("palo", (x, y, 0), (x, y, GRONDA), 0.1, 7, m["palo"]), 0, 1))
+    parti.append(F(cil("trave_colmo", (-LX - 0.3, 0, COLMO), (LX + 0.3, 0, COLMO), 0.1, 7, m["palo"]), 1, 0))
+    for y in (-LY, LY):
+        parti.append(F(cil("corrente", (-LX - 0.3, y, GRONDA), (LX + 0.3, y, GRONDA), 0.08, 6, m["palo"]), 1, 1))
+    for x in (-LX, -LX / 2, 0, LX / 2, LX):
+        for y in (-LY, LY):
+            parti.append(F(cil("puntone", (x, y * 1.15, GRONDA - 0.15), (x, 0, COLMO + 0.08), 0.06, 5, m["palo"]), 1, 2))
+    for lato in (-1, 1):
+        parti.append(F(_falda("falda", -LX - 0.4, LX + 0.4, lato * (LY + 0.4), GRONDA - 0.2, 0, COLMO + 0.22, 0.22, m["paglia"], 20 + lato), 2, 0))
+    # piano di frasche sotto il fieno (lo tiene sollevato dall'umido): appare coi pali
+    pf = scatola("piano_frasche", (0, 0, 0.08), (2 * LX - 0.3, 2 * LY - 0.3, 0.14), _graticcio_m()); parti.append(F(pf, 0, 2))
+    return bp.join(parti, "fienile")
+
+# ---------- campate per l'ampliamento (DECISO utente 2026-12-15) ----------
+# Ogni campata è lunga 'celle'×2 m lungo x, centrata nell'origine; la pagina la mette dopo la base sul lato +x
+# (base lunga impronta[0]×2 m, campata k al centro base/2 + (k-0,5)·lunghezza). I pali al bordo -x sono quelli della
+# base o della campata prima: la campata porta solo i pali del bordo +x. Stesso ordine dei lavori della base.
+def build_legnaia_campata():
+    m = M(); parti = []; L = DATI["edifici"]["legnaia"]["campata"]["celle"] * 2; x1 = L / 2
+    for y, h in ((-1.5, 2.0), (1.5, 2.55)):
+        parti.append(F(cil("palo", (x1 - 0.2, y, 0), (x1 - 0.2, y, h), 0.09, 7, m["palo"]), 0))
+        parti.append(F(cil("trave", (-x1 + 0.04, y, h), (x1 - 0.04, y, h), 0.08, 6, m["palo"]), 1, 0))
+    for x in (-x1 + 1.0, x1 - 0.2):
+        parti.append(F(cil("travicello", (x, -1.75, 1.93), (x, 1.75, 2.57), 0.05, 5, m["palo"]), 1, 1))
+    falda = scatola("falda", (0, 0, 2.3), (L - 0.1, 3.6, 0.2), m["paglia"])
+    falda.rotation_euler = (math.atan2(0.55, 3.0), 0, 0)
+    bpy.context.view_layer.objects.active = falda; bpy.ops.object.select_all(action='DESELECT'); falda.select_set(True)
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=False)
+    bp.jitter(falda, 0.04, scale=2, seed=81); parti.append(F(falda, 2))
+    return bp.join(parti, "legnaia_campata")
+
+def build_fienile_campata():
+    m = M(); parti = []; L = DATI["edifici"]["fienile"]["campata"]["celle"] * 2; x1 = L / 2
+    LY, GRONDA, COLMO = 2.4, 2.9, 4.1
+    parti.append(F(cil("palo_colmo", (x1 - 0.2, 0, 0), (x1 - 0.2, 0, COLMO), 0.12, 7, m["palo"]), 0, 0))
+    for y in (-LY, LY):
+        parti.append(F(cil("palo", (x1 - 0.2, y, 0), (x1 - 0.2, y, GRONDA), 0.1, 7, m["palo"]), 0, 1))
+    parti.append(F(cil("trave_colmo", (-x1 + 0.05, 0, COLMO), (x1 - 0.05, 0, COLMO), 0.1, 7, m["palo"]), 1, 0))
+    for y in (-LY, LY):
+        parti.append(F(cil("corrente", (-x1 + 0.05, y, GRONDA), (x1 - 0.05, y, GRONDA), 0.08, 6, m["palo"]), 1, 1))
+        for x in (-x1 + 1.0, x1 - 0.2):
+            parti.append(F(cil("puntone", (x, y * 1.15, GRONDA - 0.15), (x, 0, COLMO + 0.08), 0.06, 5, m["palo"]), 1, 2))
+    for lato in (-1, 1):
+        parti.append(F(_falda("falda", -x1 + 0.05, x1 - 0.05, lato * (LY + 0.4), GRONDA - 0.2, 0, COLMO + 0.22, 0.22, m["paglia"], 90 + lato), 2, 0))
+    pf = scatola("piano_frasche", (0, 0, 0.08), (L - 0.1, 2 * LY - 0.3, 0.14), _graticcio_m()); parti.append(F(pf, 0, 2))
+    return bp.join(parti, "fienile_campata")
+
+def build_stalla_buoi_campata():
+    m = M(); gr = _graticcio_m(); parti = []; L = DATI["edifici"]["stalla_buoi"]["campata"]["celle"] * 2; x1 = L / 2
+    LY, MURO, COLMO = 2.4, 1.9, 3.5
+    parti.append(F(cil("palo_colmo", (x1 - 0.2, 0, 0), (x1 - 0.2, 0, COLMO), 0.11, 7, m["palo"]), 0, 0))
+    parti.append(F(cil("trave_colmo", (-x1 + 0.05, 0, COLMO), (x1 - 0.05, 0, COLMO), 0.09, 7, m["palo"]), 1, 0))
+    for y in (-LY, LY):
+        for x in (0.0, x1 - 0.2):
+            parti.append(F(cil("palo", (x, y, 0), (x, y, MURO + 0.1), 0.09, 6, m["palo"]), 0, 1))
+        parti.append(F(cil("corrente", (-x1 + 0.05, y, MURO + 0.1), (x1 - 0.05, y, MURO + 0.1), 0.075, 6, m["palo"]), 1, 1))
+        for x in (0.0, x1 - 0.2):
+            parti.append(F(cil("puntone", (x, y * 1.18, MURO - 0.15), (x, 0, COLMO + 0.08), 0.06, 5, m["palo"]), 1, 2))
+    for y in (-LY, LY):
+        parti.append(F(scatola("parete", (0, y, MURO / 2), (L - 0.06, 0.08, MURO), gr), 2))
+    # la campata chiude il fondo: la parete di fondo di prima resta come tramezzo (con un varco)
+    parti.append(F(scatola("parete_fondo", (x1 - 0.2, 0, MURO / 2), (0.08, 2 * LY, MURO), gr), 2))
+    for lato in (-1, 1):
+        parti.append(F(_falda("falda", -x1 + 0.05, x1 - 0.05, lato * (LY + 0.45), MURO - 0.25, 0, COLMO + 0.22, 0.22, m["paglia"], 70 + lato), 3, 0))
+    return bp.join(parti, "stalla_buoi_campata")
+
+def build_granaio_pali_campata():
+    """seconda cella gemella (il granaio rotondo non si allunga): stesso corpo senza scala, unita da un ballatoio"""
+    o = build_granaio_pali()
+    # toglie la scala (fase 2 passo 1) e sposta la cella; il ballatoio verso la base va nella fase 'piano'
+    bpy.context.view_layer.objects.active = o
+    bm = bmesh.new(); bm.from_mesh(o.data)
+    lay = bm.faces.layers.int.get("fase")
+    via = [f for f in bm.faces if lay and f[lay] == 2 * PASSI + 1]
+    bmesh.ops.delete(bm, geom=via, context='FACES'); bm.to_mesh(o.data); bm.free()
+    m = M(); L = DATI["edifici"]["granaio_pali"]["campata"]["celle"] * 2
+    ba = F(scatola("ballatoio", (-L / 2 + 0.42, 0, 1.0), (0.8, 1.2, 0.1), m["palo"]), 1)
+    o2 = bp.join([o, ba], "granaio_pali_campata")
+    return o2
 
 OBJECTS = {
     "capanna_ovale": build_capanna_ovale,
@@ -295,6 +467,13 @@ OBJECTS = {
     "fosse_granarie": build_fosse_granarie,
     "legnaia": build_legnaia,
     "aia": build_aia,
+    "stazzo": build_stazzo,
+    "stalla_buoi": build_stalla_buoi,
+    "fienile": build_fienile,
+    "legnaia_campata": build_legnaia_campata,
+    "fienile_campata": build_fienile_campata,
+    "stalla_buoi_campata": build_stalla_buoi_campata,
+    "granaio_pali_campata": build_granaio_pali_campata,
 }
 
 # controllo in più: la pianta del modello sta nell'impronta di gioco
@@ -304,7 +483,10 @@ def qa_edificio(ident, lods, glb_path):
     bb = [o.matrix_world @ Vector(c) for c in o.bound_box]
     lx = max(p.x for p in bb) - min(p.x for p in bb); ly = max(p.y for p in bb) - min(p.y for p in bb)
     dims, tris, out = _qa(ident, lods, glb_path)
-    w, h = DATI["edifici"][ident]["impronta"]
+    if ident.endswith("_campata"):  # campata: lunga 'celle', profonda quanto l'edificio
+        d = DATI["edifici"][ident[:-len("_campata")]]; w, h = d["campata"]["celle"], d["impronta"][1]
+    else:
+        w, h = DATI["edifici"][ident]["impronta"]
     ok = lx <= w * 2 + 1e-3 and ly <= h * 2 + 1e-3
     out.append({"controllo": "impronta", "esito": "PASS" if ok else "FAIL",
                 "motivo": f"pianta {lx:.2f} x {ly:.2f} m, impronta di gioco {w * 2} x {h * 2} m"})
@@ -404,6 +586,14 @@ def mucchi():
         fa.scale = (2.2, 0.9, 1.0); fa.rotation_euler = (lato * 0.30, 0, 0); fa.location = (0, lato * 0.30, 0)
         bp.jitter(fa, 0.03, scale=6, seed=60 + lato); bp.set_mat(fa, m["spighe"]); parti.append(fa)
     fine("S_bica_1", parti)
+    # aiata: covoni slegati e sparsi in cerchio sul pavimento dell'aia per la battitura (~300 kg di grano, strato ~30 cm).
+    # La pagina la abbassa e la scurisce mentre si batte, la toglie spagliando.
+    # profilo dal bordo esterno verso il centro (raggio che cala), così le normali guardano in su come negli altri mucchi
+    c = bp.lathe("aiata", [(3.75, 0.0), (3.4, 0.24), (2.6, 0.31), (1.6, 0.30), (0.9, 0.22), (0.7, 0.0)], segs=40, cap_bottom=False)
+    bp.jitter(c, 0.05, scale=7, seed=13, axis_mask=(0.3, 0.3, 1)); bp.set_mat(c, m["spighe"]); fine("M_aiata", [c])
+    # pula separata dal vento: mucchio basso e chiaro, allungato sottovento (~100 kg)
+    c = bp.lathe("pula", [(0.9, 0.0), (0.6, 0.16), (0.25, 0.27), (0.0, 0.30)], segs=12, cap_top=True)
+    c.scale = (1.6, 1.0, 1.0); bp.jitter(c, 0.04, scale=3, seed=8); bp.set_mat(c, m["pula"]); fine("M_pula", [c])
     # grano trebbiato e vagliato sull'aia, mucchio unico che si scala (~500 kg)
     c = bp.lathe("grano", [(0.75, 0.0), (0.55, 0.18), (0.25, 0.36), (0.0, 0.42)], segs=14, cap_top=True)
     bp.jitter(c, 0.02, scale=4, seed=5); bp.set_mat(c, m["grano"]); fine("M_grano", [c])
