@@ -1,0 +1,135 @@
+{
+  "_nota": "Mestieri dell'età regia (753-509 a.C.), elenco confermato da Giuss il 2026-12-15. Base: collegi di Numa in Plutarco, Numa 17 (suonatori, orafi, carpentieri, tintori, calzolai, conciatori, fabbri del bronzo, vasai): che Plutarco li elenchi è certo, che risalgano a Numa è leggenda. Orafo e suonatori rimandati. Tutte le quantità sono [Ipotesi] salvo dove 'certezza' dice altro: vanno tarate col simulatore di bilanciamento. Unità: kg, tranne le merci con unita 'pezzi'. Livelli: 1 in casa, 2 specialista, 3 bottega (collegio).",
+  "efficienzaLuogo": { "casa": 0.7, "zona": 1.0, "edificio": 1.0 },
+  "esperienza": { "efficienzaBase": 0.6, "efficienzaEsperto": 1.2 },
+  "merci": {
+    "lana":          { "nome": "lana sucida",          "unita": "kg" },
+    "lino":          { "nome": "lino (steli)",         "unita": "kg" },
+    "filato":        { "nome": "filato",               "unita": "kg" },
+    "tessuto":       { "nome": "tessuto grezzo",       "unita": "kg" },
+    "tessutoTinto":  { "nome": "tessuto tinto",        "unita": "kg" },
+    "robbia":        { "nome": "radice di robbia",     "unita": "kg" },
+    "guado":         { "nome": "foglie di guado",      "unita": "kg" },
+    "farro":         { "nome": "farro",                "unita": "kg" },
+    "farina":        { "nome": "farro macinato",       "unita": "kg" },
+    "argilla":       { "nome": "argilla",              "unita": "kg" },
+    "vasiImpasto":   { "nome": "vasi d'impasto",       "unita": "pezzi" },
+    "vasiTornio":    { "nome": "vasi al tornio",       "unita": "pezzi" },
+    "canne":         { "nome": "canne e vimini",       "unita": "kg" },
+    "cesti":         { "nome": "cesti e stuoie",       "unita": "pezzi" },
+    "legna":         { "nome": "legna da ardere",      "unita": "kg" },
+    "legnoDuro":     { "nome": "legno duro",           "unita": "kg" },
+    "carbone":       { "nome": "carbone di legna",     "unita": "kg" },
+    "ferro":         { "nome": "ferro in barre (da Veio)",   "unita": "kg" },
+    "bronzo":        { "nome": "bronzo in pani (da Veio)",   "unita": "kg" },
+    "pelliBovine":   { "nome": "pelli di bue fresche", "unita": "kg" },
+    "pelliOvine":    { "nome": "pelli di pecora e capra fresche", "unita": "kg" },
+    "corteccia":     { "nome": "corteccia di quercia", "unita": "kg" },
+    "cuoio":         { "nome": "cuoio",                "unita": "kg" },
+    "calzari":       { "nome": "calzari (paia)",       "unita": "pezzi" },
+    "otri":          { "nome": "otri",                 "unita": "pezzi" },
+    "zappa":         { "nome": "zappa",                "unita": "pezzi", "attrezzo": true },
+    "falce":         { "nome": "falcetto",             "unita": "pezzi", "attrezzo": true },
+    "ascia":         { "nome": "ascia",                "unita": "pezzi", "attrezzo": true },
+    "vomere":        { "nome": "punta d'aratro in ferro", "unita": "pezzi", "attrezzo": true },
+    "lancia":        { "nome": "punta di lancia",      "unita": "pezzi" },
+    "fibula":        { "nome": "fibula di bronzo",     "unita": "pezzi" },
+    "aratro":        { "nome": "aratro di legno",      "unita": "pezzi" },
+    "giogo":         { "nome": "giogo",                "unita": "pezzi" },
+    "carro":         { "nome": "carro a due ruote",    "unita": "pezzi" }
+  },
+  "mestieri": {
+    "lavoroDiCasa": {
+      "nome": "Lavoro di casa", "livello": 1, "chi": ["donne", "anziani"],
+      "luogo": { "tipo": "casa" },
+      "certezza": "[Certo] pesi da telaio e fusaiole si trovano nelle capanne laziali dell'VIII secolo; macine a sella in ogni casa [Probabile]",
+      "ricette": {
+        "filare":    { "nome": "Filare la lana",     "ingressi": { "lana": 1.2 },    "prodotti": { "filato": 1 },     "giornate": 12 },
+        "filareLino":{ "nome": "Filare il lino",     "ingressi": { "lino": 3 },      "prodotti": { "filato": 1 },     "giornate": 15 },
+        "tessere":   { "nome": "Tessere al telaio",  "ingressi": { "filato": 1 },    "prodotti": { "tessuto": 1 },    "giornate": 6 },
+        "macinare":  { "nome": "Macinare il farro",  "ingressi": { "farro": 1 },     "prodotti": { "farina": 0.95 }, "giornate": 0.2 },
+        "vasiImpasto": { "nome": "Vasi d'impasto (cotti nel fuoco aperto)", "ingressi": { "argilla": 3, "legna": 2 }, "prodotti": { "vasiImpasto": 1 }, "giornate": 0.4, "attesaGiorni": 7 },
+        "cesti":     { "nome": "Cesti e stuoie",     "ingressi": { "canne": 1.5 },   "prodotti": { "cesti": 1 },      "giornate": 0.5 }
+      }
+    },
+    "carbonaio": {
+      "nome": "Carbonaio", "livello": 2, "chi": ["uomini"],
+      "luogo": { "tipo": "zona", "zona": "carbonaia" },
+      "certezza": "[Probabile] resa della carbonaia a cumulo 15-25% del peso della legna",
+      "ricette": {
+        "carbone": { "nome": "Cuocere la carbonaia", "ingressi": { "legna": 5 }, "prodotti": { "carbone": 1 }, "giornate": 0.03, "attesaGiorni": 12 }
+      },
+      "rischioFuocoAnno": 0.05
+    },
+    "fabbro": {
+      "nome": "Fabbro del ferro e del bronzo", "livello": 2, "chi": ["uomini"],
+      "luogo": { "tipo": "edificio", "edificio": "fucina" },
+      "certezza": "[Certo] nel Lazio niente miniere: metallo dal commercio con l'Etruria (decisione di progetto). Rese e consumi [Ipotesi]",
+      "vincoli": { "distanzaCaseMinM": 15 },
+      "rischioFuocoAnno": 0.08,
+      "ricette": {
+        "zappa":   { "nome": "Forgiare una zappa",     "ingressi": { "ferro": 1.3, "carbone": 8 },  "prodotti": { "zappa": 1 },  "giornate": 1.5 },
+        "falce":   { "nome": "Forgiare un falcetto",   "ingressi": { "ferro": 0.6, "carbone": 5 },  "prodotti": { "falce": 1 },  "giornate": 1.2 },
+        "ascia":   { "nome": "Forgiare un'ascia",      "ingressi": { "ferro": 1.6, "carbone": 10 }, "prodotti": { "ascia": 1 },  "giornate": 2 },
+        "vomere":  { "nome": "Forgiare una punta d'aratro", "ingressi": { "ferro": 1.2, "carbone": 8 }, "prodotti": { "vomere": 1 }, "giornate": 1.5 },
+        "lancia":  { "nome": "Forgiare una punta di lancia", "ingressi": { "ferro": 0.5, "carbone": 5 }, "prodotti": { "lancia": 1 }, "giornate": 1 },
+        "fibula":  { "nome": "Fondere una fibula",     "ingressi": { "bronzo": 0.05, "carbone": 1, "argilla": 0.5 }, "prodotti": { "fibula": 1 }, "giornate": 0.5 }
+      },
+      "riparazione": { "nome": "Riparare e affilare attrezzi", "puntiPerGiornata": 0.6, "ingressi": { "ferro": 0.1, "carbone": 2 } }
+    },
+    "vasaio": {
+      "nome": "Vasaio", "livello": 2, "chi": ["uomini", "donne"],
+      "luogo": { "tipo": "edificio", "edificio": "fornace" },
+      "certezza": "[Probabile] tornio e fornace a due camere arrivano nel Lazio tra fine VIII e VII secolo, da Greci ed Etruschi",
+      "vincoli": { "distanzaCaseMinM": 15, "acquaEntroM": 150 },
+      "rischioFuocoAnno": 0.06,
+      "sblocco": { "daRicetta": "lavoroDiCasa.vasiImpasto", "pezzi": 300 },
+      "ricette": {
+        "vasiTornio": { "nome": "Vasi al tornio cotti in fornace", "ingressi": { "argilla": 3, "legna": 3 }, "prodotti": { "vasiTornio": 1 }, "giornate": 0.15, "attesaGiorni": 5 }
+      }
+    },
+    "conciatore": {
+      "nome": "Conciatore e calzolaio", "livello": 2, "chi": ["uomini"],
+      "luogo": { "tipo": "edificio", "edificio": "conceria" },
+      "certezza": "[Probabile] concia vegetale con corteccia di quercia, mesi di immersione; calzolaio unito al conciatore per il prototipo (decisione di progetto)",
+      "vincoli": { "acquaEntroM": 40, "aValleDelleCase": true, "distanzaCaseMinM": 60 },
+      "inquinaAcqua": "infetta",
+      "ricette": {
+        "cuoioBovino": { "nome": "Conciare pelli di bue",    "ingressi": { "pelliBovine": 3, "corteccia": 3 }, "prodotti": { "cuoio": 1 }, "giornate": 1, "attesaGiorni": 180 },
+        "cuoioOvino":  { "nome": "Conciare pelli di pecora", "ingressi": { "pelliOvine": 3, "corteccia": 2 },  "prodotti": { "cuoio": 1 }, "giornate": 1.2, "attesaGiorni": 90 },
+        "calzari":     { "nome": "Cucire calzari",           "ingressi": { "cuoio": 0.6 }, "prodotti": { "calzari": 1 }, "giornate": 1 },
+        "otri":        { "nome": "Cucire otri",              "ingressi": { "cuoio": 1.5 }, "prodotti": { "otri": 1 },    "giornate": 1 }
+      }
+    },
+    "carpentiere": {
+      "nome": "Carpentiere", "livello": 2, "chi": ["uomini"],
+      "luogo": { "tipo": "edificio", "edificio": "bottega_carpentiere" },
+      "certezza": "[Probabile] aratro a chiodo tutto in legno, punta in ferro rara all'inizio; carri a due ruote piene in uso in Etruria e Lazio",
+      "rischioFuocoAnno": 0.02,
+      "ricette": {
+        "aratro": { "nome": "Fare un aratro", "ingressi": { "legnoDuro": 25 },  "prodotti": { "aratro": 1 }, "giornate": 4 },
+        "giogo":  { "nome": "Fare un giogo",  "ingressi": { "legnoDuro": 10 },  "prodotti": { "giogo": 1 },  "giornate": 2 },
+        "carro":  { "nome": "Fare un carro",  "ingressi": { "legnoDuro": 160, "ferro": 2 }, "prodotti": { "carro": 1 }, "giornate": 20 }
+      },
+      "_nota": "Il carpentiere esperto è anche il costruttore dei cantieri: l'esperienza 'carpentiere' vale come esperienza da costruttore (aggancio da fare con edifici/economy)."
+    },
+    "tintore": {
+      "nome": "Tintore", "livello": 2, "chi": ["donne", "uomini"],
+      "luogo": { "tipo": "edificio", "edificio": "tintoria" },
+      "certezza": "[Probabile] robbia e guado nell'Italia del I millennio a.C.; mordenti in età regia incerti",
+      "vincoli": { "acquaEntroM": 60, "aValleDelleCase": true },
+      "inquinaAcqua": "torbida",
+      "ricette": {
+        "rosso": { "nome": "Tingere di rosso (robbia)", "ingressi": { "tessuto": 1, "robbia": 0.8, "legna": 3 }, "prodotti": { "tessutoTinto": 1 }, "giornate": 1 },
+        "blu":   { "nome": "Tingere di blu (guado)",    "ingressi": { "tessuto": 1, "guado": 5, "legna": 2 },    "prodotti": { "tessutoTinto": 1 }, "giornate": 1.5, "attesaGiorni": 3 }
+      }
+    }
+  },
+  "attrezzi": {
+    "_nota": "Gli attrezzi si consumano col lavoro (stato 1 = nuovo, 0 = inservibile). Sotto 1 il lavoro rende meno; il fabbro li riporta su. [Ipotesi]",
+    "usuraPerGiornata": { "zappa": 0.003, "falce": 0.004, "ascia": 0.004, "vomere": 0.005 },
+    "usatoDa": { "zappa": ["campo"], "falce": ["campo"], "ascia": ["bosco", "carpentiere"], "vomere": ["campo"] },
+    "efficienzaSenza": 0.5,
+    "malusUsura": 0.4
+  }
+}
