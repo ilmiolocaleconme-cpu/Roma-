@@ -19,7 +19,7 @@ export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => v
   const titolo = document.getElementById("luogotitolo")!;
   let cosa: null | { kind: "edificio" | "posto" | "gregge"; id: number } = null;
   let eco: EconomiaInfo | null = null, edifici: EdificioInfo[] = [];
-  let firma = "", firmaProva = "";
+  let firma = "", firmaProva = "", confermaDemol = 0;
   /** risposta del nucleo alla prova di ampliamento, per edificio */
   let amplia: null | { id: number; ok: boolean; motivo?: string } = null;
 
@@ -29,6 +29,10 @@ export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => v
     const b = (ev.target as HTMLElement).closest("button");
     if (!b) return;
     if (b.dataset.a === "amplia") { send({ t: "amplia", id: Number(b.dataset.id) }); b.disabled = true; return; }
+    // demolire non si annulla senza perdere il lavoro: serve un secondo tocco di conferma
+    if (b.dataset.a === "demolisci") { confermaDemol = Number(b.dataset.id); firma = ""; disegna(); return; }
+    if (b.dataset.a === "demolisciOk") { send({ t: "demolisci", id: Number(b.dataset.id) }); confermaDemol = 0; b.disabled = true; return; }
+    if (b.dataset.a === "demolisciNo") { confermaDemol = 0; firma = ""; disegna(); return; }
     if (!eco) return;
     if (azionePosto(b, eco, send)) { if (b.dataset.a === "chiudi") chiudi(); }
   });
@@ -97,6 +101,11 @@ export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => v
     if (!ed) { body.innerHTML = "<p>Questo edificio non c'è più.</p>"; return; }
     const d = DATI.edifici[ed.tipo];
     titolo.textContent = d?.nome ?? ed.tipo;
+    if (ed.demolizione) {
+      const k = ed.cant ?? ed.campataCant!, p = e.posti.find((q) => q.edificio === ed.id);
+      body.innerHTML = `<p>Si demolisce${ed.cant ? "" : " (prima le campate)"}: si smonta ${esc(k.nome)}, ${Math.round((1 - k.quota) * 100)}% · restano ${k.fase} fasi dopo questa. Non serve più a niente; alla fine la terra è libera e torna metà del legno [Ipotesi].</p>${p ? bloccoPosto(p, e) : ""}<p class="pnota">Chiudere il posto ferma la demolizione e l'edificio resta com'era.</p>`;
+      return;
+    }
     if (ed.cant) {
       const p = e.posti.find((q) => q.edificio === ed.id);
       body.innerHTML = `<p>In cantiere: fase ${ed.cant.fase + 1} di ${ed.cant.nFasi} (${esc(ed.cant.nome)}), ${Math.round(ed.cant.quota * 100)}%${ed.cant.fermo.length ? ` · fermo: ${esc(ed.cant.fermo.join(", "))}` : ""}</p>${p ? bloccoPosto(p, e) : ""}`;
@@ -115,19 +124,23 @@ export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => v
       const a = ed.aia;
       aia = `<p>Sull'aia: covoni ${kg(a.covoniKg)}${a.aiata ? ` · aiata di ${kg(a.aiata.kg)}: ${FASI_AIA[a.aiata.fase]} (${Math.round(a.aiata.quota * 100)}%)` : ""} · grano ${kg(a.granoKg)} (al granaio alla prossima giornata) · paglia ${kg(a.pagliaKg)} · pula ${kg(a.pulaKg)}</p>${rigaAnimaliAia(ed.id, e)}`;
     }
-    body.innerHTML = `${righe.length ? `<p>Capienza: ${righe.join(" · ")}</p>` : ""}${aia}${bloccoCampate(ed, e)}${!righe.length && !aia && !d?.campata ? "<p>Finito.</p>" : ""}`;
+    const demol = confermaDemol === ed.id
+      ? `<div class="prow"><button data-a="demolisciOk" data-id="${ed.id}">Sì, demolisci</button><button data-a="demolisciNo">No</button></div><p class="pnota">Smetterà subito di servire${ed.aia ? " (i covoni sull'aia si perdono, il grano già battuto va al granaio)" : ""}.</p>`
+      : `<div class="prow"><button data-a="demolisci" data-id="${ed.id}">Demolisci</button></div>`;
+    body.innerHTML = `${righe.length ? `<p>Capienza: ${righe.join(" · ")}</p>` : ""}${aia}${bloccoCampate(ed, e)}${!righe.length && !aia && !d?.campata ? "<p>Finito.</p>" : ""}${demol}`;
   }
 
   return {
     /** risposta del nucleo al tocco */
     apri(c: null | { kind: "edificio" | "posto" | "gregge"; id: number }) {
       if (!c) return false;
-      cosa = c; firma = ""; firmaProva = ""; panel.hidden = false; disegna();
+      cosa = c; firma = ""; firmaProva = ""; confermaDemol = 0; panel.hidden = false; disegna();
       return true;
     },
     economia(e: EconomiaInfo | null) { eco = e; disegna(); },
     edifici(l: EdificioInfo[]) { edifici = l; disegna(); },
     /** esito della prova (o del comando) di ampliamento */
+    esitoDemolisci(m: { id: number; ok: boolean; motivo?: string }) { if (!m.ok) { amplia = null; firma = ""; } disegna(); },
     esitoAmplia(m: { id: number; ok: boolean; motivo?: string; prova: boolean }) {
       amplia = m.prova ? { id: m.id, ok: m.ok, motivo: m.motivo } : (m.ok ? null : { id: m.id, ok: false, motivo: m.motivo });
       firma = ""; disegna();

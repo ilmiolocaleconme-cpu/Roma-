@@ -35,6 +35,8 @@ export interface EdificioInfo {
   /** campate finite e cantiere della campata in corso (la numero campate+1), come cant */
   campate?: number;
   campataCant?: null | { fase: number; nFasi: number; nome: string; quota: number; kg: MaterialiKg; fermo: string[] };
+  /** si sta demolendo: cant/campataCant raccontano il cantiere al contrario */
+  demolizione?: boolean;
   /** solo aie finite: grano in covoni in attesa, grano trebbiato non ancora nel granaio, paglia (kg) */
   aia?: { covoniKg: number; granoKg: number; pagliaKg: number; pulaKg: number;
     /** aiata in lavorazione (kg di grano, esclusi da covoniKg): fase 1 stendere, 2 battere, 3 spagliare, 4 ventilare; quota 0..1 della fase */
@@ -50,6 +52,9 @@ export class EdificiMondo {
   posto = new Map<number, number>();
   /** perché il cantiere è fermo all'ultimo giorno (non entra nello stato) */
   fermo = new Map<number, string[]>();
+  /** demolizioni in corso (DECISO utente 2026-12-15: cantiere al contrario). campata = si smonta l'ultima campata;
+   *  fase = indice della fase che si smonta ora (dall'ultima alla prima), fatto = giornate già spese su quella fase */
+  demol = new Map<number, Demolizione>();
   cella: Int32Array;
   next = 1;
   constructor(public dati: EdificiDati, size: number) { this.cella = new Int32Array(size * size); }
@@ -119,6 +124,111 @@ export class EdificiMondo {
     return es;
   }
 
+  /** fasi della parte che si smonta ora: l'ultima campata, poi l'edificio */
+  private fasiDemol(ed: Edificio, dm: Demolizione) {
+    const d = this.dati.edifici[ed.tipo];
+    return dm.campata ? d.campata!.fasi : d.fasi;
+  }
+  private quotaDemol(e: Economia) { return e.dati.lavoro.cantieri?.demolizioneQuota ?? 0.25; }
+
+  /** Si può demolire? Solo edifici finiti (un cantiere si smonta chiudendo il suo posto), non già in demolizione. */
+  provaDemolisci(w: MondoPerEdifici, id: number): EsitoPosa {
+    const ed = this.lista.find((b) => b.id === id);
+    if (!ed) return { ok: false, motivo: "edificio non trovato" };
+    if (!w.economia?.dati.lavoro.cantieri) return { ok: false, motivo: "in questo mondo non ci sono persone per lavorare" };
+    if (ed.cantiere || ed.campataCantiere) return { ok: false, motivo: "è in cantiere: per smontarlo chiudi il suo posto di lavoro" };
+    if (this.demol.has(id)) return { ok: false, motivo: "si sta già demolendo" };
+    return { ok: true, celle: [] };
+  }
+
+  /** Demolizione decisa dal giocatore: un cantiere al contrario, prima le campate poi l'edificio, ogni fase dall'ultima
+   *  (tetto) alla prima (pali). L'edificio smette di servire subito; alla fine la terra è libera e torna parte del legno. */
+  demolisci(w: MondoPerEdifici, id: number): EsitoPosa {
+    const es = this.provaDemolisci(w, id), ed = this.lista.find((b) => b.id === id);
+    if (!es.ok || !ed) { w.registro.push({ tick: w.tick, testo: `demolizione rifiutata: ${es.ok ? "" : es.motivo}` }); return es; }
+    const d = this.dati.edifici[ed.tipo], e = w.economia!, D = e.dati.lavoro.cantieri!;
+    const campata = (ed.campate ?? 0) > 0, dm: Demolizione = { campata, fase: (campata ? d.campata!.fasi : d.fasi).length - 1, fatto: 0 };
+    this.demol.set(ed.id, dm);
+    const p = e.creaPosto("cantiere", 0, D.lavoratoriIniziali, undefined, 1);
+    const im = impronta(d, ed.x, ed.y, ed.rot, ed.campate ?? 0);
+    p.zona = [[im.x0, im.y0], [im.x0 + im.w, im.y0], [im.x0 + im.w, im.y0 + im.h], [im.x0, im.y0 + im.h]];
+    p.distanzaM = w.distanzaM(celleImpronta(im, w.size));
+    this.posto.set(ed.id, p.id);
+    p.cantiere!.restaGiornate = this.restaDemol(ed, e);
+    w.registro.push({ tick: w.tick, testo: `cantiere ${p.id}: demolizione di ${d.nome} — ${Math.ceil(p.cantiere!.restaGiornate)} giornate` });
+    return es;
+  }
+
+  /** giornate che mancano alla demolizione (campate e edificio) */
+  private restaDemol(ed: Edificio, e: Economia): number {
+    const dm = this.demol.get(ed.id); if (!dm) return 0;
+    const q = this.quotaDemol(e), d = this.dati.edifici[ed.tipo];
+    const tot = (f: { giornate: number }[]) => f.reduce((t, x) => t + x.giornate, 0) * q;
+    const f = this.fasiDemol(ed, dm);
+    let r = f.slice(0, dm.fase + 1).reduce((t, x) => t + x.giornate, 0) * q - dm.fatto;
+    if (dm.campata) r += tot(d.campata!.fasi) * ((ed.campate ?? 1) - 1) + tot(d.fasi);
+    return Math.max(0, r);
+  }
+
+  /** legno che torna dalla parte smontata (pali e travi riusabili) [Ipotesi]: lavoro.cantieri.recuperoLegno */
+  private recupera(ed: Edificio, e: Economia, campata: boolean): number {
+    const d = this.dati.edifici[ed.tipo], m = campata ? d.campata!.materialiKg : d.materialiKg;
+    const kg = ((m.legnoDuro ?? 0) + (m.legnoTenero ?? 0)) * (e.dati.lavoro.cantieri?.recuperoLegno ?? 0.5);
+    e.granaio.legna += Math.round(kg);
+    return Math.round(kg);
+  }
+
+  /** un giorno di demolizione */
+  private giornoDemol(w: MondoPerEdifici, ed: Edificio, dm: Demolizione, e: Economia): void {
+    const pid = this.posto.get(ed.id), p = pid !== undefined ? e.posti.find((q) => q.id === pid) : undefined;
+    if (!p?.cantiere) return;
+    const c = p.cantiere, q = this.quotaDemol(e), d = this.dati.edifici[ed.tipo], S = w.size;
+    let g = Math.min(c.credito, c.perGiorno);
+    c.credito -= g;
+    while (g > 1e-9) {
+      const f = this.fasiDemol(ed, dm), serve = f[dm.fase].giornate * q - dm.fatto;
+      if (g + 1e-9 < serve) { dm.fatto += g; g = 0; break; }
+      g -= serve; dm.fatto = 0; dm.fase--;
+      if (dm.fase >= 0) continue;
+      // parte finita: una campata torna terra libera, oppure l'edificio intero
+      const legno = this.recupera(ed, e, dm.campata);
+      if (dm.campata) {
+        for (const i of celleImpronta(improntaCampata(d, ed.x, ed.y, ed.rot, ed.campate ?? 1), S)) if (this.cella[i] === ed.id) this.cella[i] = 0;
+        ed.campate = (ed.campate ?? 1) - 1; if (!ed.campate) delete ed.campate;
+        w.registro.push({ tick: w.tick, testo: `demolita una campata di ${d.nome}: ${legno} kg di legno recuperati` });
+        dm.campata = (ed.campate ?? 0) > 0; dm.fase = this.fasiDemol(ed, dm).length - 1;
+        continue;
+      }
+      this.finisciDemol(w, ed, e, p.id);
+      w.registro.push({ tick: w.tick, testo: `demolito ${d.nome}: terra libera, ${legno} kg di legno recuperati` });
+      c.credito += g;
+      return;
+    }
+    c.restaGiornate = this.restaDemol(ed, e);
+  }
+
+  private finisciDemol(_w: MondoPerEdifici, ed: Edificio, e: Economia, pid: number): void {
+    // aia: il grano già battuto va al granaio, paglia nelle scorte; covoni e aiata a metà si perdono
+    const A = e.aie.find((a) => a.id === ed.id);
+    if (A) {
+      e.granaio.farro += A.grano.farro; e.granaio.fave += A.grano.fave; e.pagliaKg += A.pagliaKg;
+      e.aie = e.aie.filter((a) => a !== A); // gli animali dell'aia tornano al gregge col controllo dei posti del World
+    }
+    this.demol.delete(ed.id); this.posto.delete(ed.id);
+    this.togli(ed);
+    e.chiudiPosto(pid); e.pulisciDiretti();
+  }
+
+  /** l'edificio si sta demolendo (non serve più a nulla) */
+  inDemolizione(id: number) { return this.demol.has(id); }
+
+  /** stato della demolizione per le schede: parte, fase, quota */
+  infoDemol(ed: Edificio, e: Economia | null | undefined): null | { campata: boolean; fase: number; nFasi: number; nome: string; quota: number } {
+    const dm = this.demol.get(ed.id); if (!dm) return null;
+    const f = this.fasiDemol(ed, dm), g = f[dm.fase]?.giornate ?? 1, q = e ? this.quotaDemol(e) : 0.25;
+    return { campata: dm.campata, fase: dm.fase, nFasi: f.length, nome: f[dm.fase]?.nome ?? "", quota: Math.min(1, dm.fatto / Math.max(1e-9, g * q)) };
+  }
+
   edificioDelPosto(postoId: number): Edificio | undefined {
     for (const [id, p] of this.posto) if (p === postoId) return this.lista.find((b) => b.id === id);
     return undefined;
@@ -129,6 +239,8 @@ export class EdificiMondo {
     const ed = this.edificioDelPosto(postoId);
     if (!ed) return false;
     this.posto.delete(ed.id);
+    // demolizione interrotta: si lascia stare, l'edificio resta (le parti tolte si rimettono: semplificazione, nessun costo)
+    if (this.demol.has(ed.id)) { this.demol.delete(ed.id); return true; }
     if (ed.cantiere) this.togli(ed);
     else if (ed.campataCantiere) {
       // campata non finita: si smonta solo lei, la sua striscia torna libera
@@ -168,6 +280,8 @@ export class EdificiMondo {
     if (!e) return;
     const R = this.raccolta(e);
     for (const ed of [...this.lista]) {
+      const dm = this.demol.get(ed.id);
+      if (dm) { this.giornoDemol(w, ed, dm, e); continue; }
       const s = this.cantDi(ed), prev = this.prevDi(ed), campata = !ed.cantiere;
       if (!s || !prev) continue;
       const pid = this.posto.get(ed.id), p = pid !== undefined ? e.posti.find((q) => q.id === pid) : undefined;
@@ -248,7 +362,7 @@ export class EdificiMondo {
   }
 
   /** capienze degli edifici finiti, per i magazzini dell'economia */
-  capienze() { return capienze(this.dati, this.lista); }
+  capienze() { return capienze(this.dati, this.demol.size ? this.lista.filter((b) => !this.demol.has(b.id)) : this.lista); }
 
   /** fase, quota e materiali sul posto di un cantiere (edificio o campata) */
   private statoCant(id: number, s: StatoCantiere, p: Preventivo) {
@@ -262,6 +376,13 @@ export class EdificiMondo {
   info(e?: Economia | null): EdificioInfo[] {
     return this.lista.map((ed) => {
       const s = ed.cantiere, p = this.prev.get(ed.id)!;
+      const dm = this.infoDemol(ed, e);
+      if (dm) {
+        // il disegno mostra il cantiere al contrario: la fase che si smonta cala da 1 a 0, quelle dopo non ci sono più
+        const k = { fase: dm.fase, nFasi: dm.nFasi, nome: dm.nome, quota: 1 - dm.quota, kg: {}, fermo: [] as string[] };
+        return { id: ed.id, tipo: ed.tipo, x: ed.x, y: ed.y, rot: ed.rot, demolizione: true,
+          ...(dm.campata ? { cant: null, campate: (ed.campate ?? 1) - 1, campataCant: k } : { cant: k }) };
+      }
       const camp = ed.campate || ed.campataCantiere ? { campate: ed.campate ?? 0,
         campataCant: ed.campataCantiere ? this.statoCant(ed.id, ed.campataCantiere, this.prevCampata.get(ed.id)!) : null } : {};
       if (!s) {
@@ -295,12 +416,13 @@ export class EdificiMondo {
     return { next: this.next, lista: this.lista.map((ed) => ({ ...ed, cantiere: ed.cantiere ? { ...ed.cantiere, arrivati: { ...ed.cantiere.arrivati } } : null,
       ...(ed.campataCantiere ? { campataCantiere: { ...ed.campataCantiere, arrivati: { ...ed.campataCantiere.arrivati } },
         prevCampata: JSON.parse(JSON.stringify(this.prevCampata.get(ed.id))) } : { campataCantiere: undefined }),
-      prev: JSON.parse(JSON.stringify(this.prev.get(ed.id))), posto: this.posto.get(ed.id) ?? null })) };
+      prev: JSON.parse(JSON.stringify(this.prev.get(ed.id))), posto: this.posto.get(ed.id) ?? null,
+      ...(this.demol.has(ed.id) ? { demol: { ...this.demol.get(ed.id)! } } : {}) })) };
   }
 
   carica(s: EdificiSalvati, size: number): void {
     if (!s || !Array.isArray(s.lista) || !Number.isInteger(s.next)) throw new Error("Salvataggio danneggiato: edifici non validi");
-    this.next = s.next; this.lista = []; this.prev.clear(); this.prevCampata.clear(); this.posto.clear(); this.fermo.clear(); this.cella.fill(0);
+    this.next = s.next; this.lista = []; this.prev.clear(); this.prevCampata.clear(); this.posto.clear(); this.fermo.clear(); this.demol.clear(); this.cella.fill(0);
     for (const r of s.lista) {
       const d = this.dati.edifici[r.tipo];
       if (!d || !Number.isInteger(r.id) || !Number.isInteger(r.x) || !Number.isInteger(r.y) || ![0, 1, 2, 3].includes(r.rot) || !r.prev || !Array.isArray(r.prev.fasi))
@@ -317,6 +439,11 @@ export class EdificiMondo {
       this.lista.push(ed); this.prev.set(ed.id, r.prev);
       if (cc) this.prevCampata.set(ed.id, r.prevCampata!);
       if (r.posto !== null && r.posto !== undefined) this.posto.set(ed.id, r.posto);
+      if (r.demol) {
+        const f = r.demol.campata ? d.campata?.fasi : d.fasi;
+        if (!f || !Number.isInteger(r.demol.fase) || r.demol.fase < 0 || r.demol.fase >= f.length || (r.demol.campata && !campate)) throw new Error("Salvataggio danneggiato: demolizione non valida");
+        this.demol.set(ed.id, { campata: !!r.demol.campata, fase: r.demol.fase, fatto: Number(r.demol.fatto) || 0 });
+      }
       for (const i of celleImpronta(impronta(d, ed.x, ed.y, ed.rot, campate + (cc ? 1 : 0)), size)) this.cella[i] = ed.id;
     }
   }
@@ -324,7 +451,9 @@ export class EdificiMondo {
 
 export interface EdificiSalvati {
   next: number;
-  lista: (Edificio & { prev: Preventivo; posto: number | null; prevCampata?: Preventivo })[];
+  lista: (Edificio & { prev: Preventivo; posto: number | null; prevCampata?: Preventivo; demol?: Demolizione })[];
 }
+
+export interface Demolizione { campata: boolean; fase: number; fatto: number }
 
 export type { Posto };

@@ -116,6 +116,12 @@ function sincronizzaPopolo(forza = false) {
 const NOME_FASE: Record<string, string> = { pulizia: "pulisce il campo", aratura2: "ara di traverso", erpicatura: "rompe le zolle", aratura: "ara", semina: "semina", sarchiatura: "sarchia", mietitura: "miete", trebbiatura: "trebbia", taglio: "taglia legna" };
 function infoCantiere(w: World, p: import("../core/economy").Posto) {
   const k = w.cantieri.get(p.id), ed = k ? undefined : w.edifici?.edificioDelPosto(p.id);
+  const dm = ed && w.edifici ? w.edifici.infoDemol(ed, w.economia) : null;
+  if (dm && ed && w.edifici) {
+    const nome = w.edifici.dati.edifici[ed.tipo].nome;
+    return { nome: `Demolizione di ${dm.campata ? "una campata di " : ""}${nome} — si smonta: ${dm.nome}`, fatto: (dm.nFasi - 1 - dm.fase + dm.quota) / dm.nFasi,
+      strato: dm.nFasi - dm.fase, strati: dm.nFasi, restaGiornate: Math.ceil(p.cantiere?.restaGiornate ?? 0), traccia: [], chiusa: true };
+  }
   if (ed?.cantiere && w.edifici) {
     const pr = w.edifici.prev.get(ed.id)!, f = pr.fasi[ed.cantiere.fase], nome = w.edifici.dati.edifici[ed.tipo].nome;
     const fatte = pr.fasi.slice(0, ed.cantiere.fase).reduce((s, q) => s + q.giornate, 0) + ed.cantiere.giornateFase;
@@ -404,6 +410,7 @@ function economiaInfo(w: World): EconomiaInfo | null {
       resa: p.tipo === "bosco" ? e.legnaPerGiorno(p) / D.lavoro.bosco.legnaKgPerGiornoLavoro : e.fattoreCammino(p),
       disbosca: !!p.disbosca, debbio: !!p.debbio, animali: { bue: 0, asino: 0, cavallo: 0, ...w.animali?.assegnati.get(p.id) }, legnaRestaKg: p.tipo === "bosco" && p.zona && w.bosco ? Math.round(w.legnaNellaZona(p)) : null,
       edificio: p.tipo === "cantiere" ? w.edifici?.edificioDelPosto(p.id)?.id ?? null : null,
+      ...(p.tipo === "cantiere" && w.edifici?.inDemolizione(w.edifici.edificioDelPosto(p.id)?.id ?? 0) ? { demolizione: true } : {}),
       portaTerra: p.tipo === "cantiere" && !!w.cantieri.get(p.id) && quotaTrasportoTerra(e.dati, w.cantieri.get(p.id)!.tipo) > 0,
       ...(p.cantiere ? { cantiere: infoCantiere(w, p) } : {}) })),
     ultimo: u ? { copertura: u.copertura, freddo: u.freddo, nati: u.nati, morti: u.morti, mortiFame: u.mortiFame, mortiFreddo: u.mortiFreddo,
@@ -582,6 +589,18 @@ ctx.onmessage = (e) => {
         post({ t: "ampliaEsito", id, prova, ok: es.ok, ...(es.ok ? {} : { motivo: es.motivo }) });
         if (!prova && es.ok) {
           world.enqueue({ tick: world.tick + 1, kind: "amplia", id });
+          if (paused) { world.step(); flushDirty(); }
+          sincronizzaPopolo(); sendEdifici();
+        }
+        break;
+      }
+      case "demolisci": {
+        const id = m.id | 0;
+        if (!world?.edifici) { post({ t: "demolisciEsito", id, ok: false, motivo: "edifici non disponibili" }); break; }
+        const es = world.edifici.provaDemolisci(world.mondoEdifici(), id);
+        post({ t: "demolisciEsito", id, ok: es.ok, ...(es.ok ? {} : { motivo: es.motivo }) });
+        if (es.ok) {
+          world.enqueue({ tick: world.tick + 1, kind: "demolisci", id });
           if (paused) { world.step(); flushDirty(); }
           sincronizzaPopolo(); sendEdifici();
         }

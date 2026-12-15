@@ -37,7 +37,8 @@ export type Command =
   | { tick: number; kind: "lavoro"; op: ComandoLavoro }
   /** Edificio posato dal giocatore: (x, y) = cella toccata, centro dell'impronta; rot in quarti di giro. Diventa un cantiere. */
   | { tick: number; kind: "edificio"; tipo: string; x: number; y: number; rot: number }
-  | { tick: number; kind: "amplia"; id: number };
+  | { tick: number; kind: "amplia"; id: number }
+  | { tick: number; kind: "demolisci"; id: number };
 
 export type ComandoLavoro =
   /** con `zona` (disegnata a mano sulla mappa, vertici in celle) gli ettari si contano dalla terra adatta e `ettari` è ignorato */
@@ -383,7 +384,7 @@ export class World {
     if (!e || !E || !e.dati.lavoro.aia) return;
     const m = this.cellCm / 100, f = e.dati.lavoro.trasporto?.fattorePercorso ?? 1, centri: { id: number; x: number; y: number }[] = [];
     for (const ed of E.lista) {
-      if (ed.tipo !== "aia" || ed.cantiere) continue;
+      if (ed.tipo !== "aia" || ed.cantiere || E.inDemolizione(ed.id)) continue;
       if (!e.aie.some((a) => a.id === ed.id)) e.aie.push({ id: ed.id, covoni: { farro: 0, fave: 0 }, grano: { farro: 0, fave: 0 }, pagliaKg: 0 });
       const im = impronta(E.dati.edifici[ed.tipo], ed.x, ed.y, ed.rot);
       centri.push({ id: ed.id, x: im.x0 + im.w / 2, y: im.y0 + im.h / 2 });
@@ -537,6 +538,7 @@ export class World {
 
   private apply(c: Command): void {
     if (c.kind === "amplia") { this.edifici?.amplia(this.mondoEdifici(), c.id | 0); return; }
+    if (c.kind === "demolisci") { this.edifici?.demolisci(this.mondoEdifici(), c.id | 0); return; }
     if (c.kind === "edificio") { this.edifici?.posa(this.mondoEdifici(), String(c.tipo), c.x | 0, c.y | 0, ((c.rot | 0) & 3) as Rotazione); return; }
     if ((c.kind === "scava" || c.kind === "alza" || c.kind === "fossato" || c.kind === "opera") && this.cantieriAttivi && this.economia?.dati.lavoro.cantieri) { this.creaCantiere(c); return; }
     this.applyNow(c);
@@ -687,7 +689,7 @@ export class World {
     if (c.kind === "opera") { this.applyWork(c); return; }
     if (c.kind === "paratoia") { this.toggleGate(c.x | 0, c.y | 0); return; }
     if (c.kind === "lavoro") { this.applyLavoro(c.op); return; }
-    if (c.kind === "edificio" || c.kind === "amplia") return;
+    if (c.kind === "edificio" || c.kind === "amplia" || c.kind === "demolisci") return;
     const r = Math.max(1, Math.min(40, c.raggio | 0));
     const amount = Math.max(1, Math.min(500, c.cm | 0)) * (c.kind === "scava" ? -1 : 1);
     const r2 = r * r;
