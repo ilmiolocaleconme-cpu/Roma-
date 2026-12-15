@@ -634,6 +634,71 @@
    ],
    "affidabilita": "IPOTESI",
    "nota": "Campata di ampliamento"
+  },
+  "fucina": {
+   "categoria": "edificio",
+   "lunghezza_m": [
+    6.0,
+    8.0
+   ],
+   "altezza_m": [
+    3.6,
+    4.6
+   ],
+   "affidabilita": "IPOTESI",
+   "nota": "Fucina: tettoia alta con forgia"
+  },
+  "fornace": {
+   "categoria": "edificio",
+   "lunghezza_m": [
+    6.0,
+    8.0
+   ],
+   "altezza_m": [
+    2.6,
+    3.6
+   ],
+   "affidabilita": "IPOTESI",
+   "nota": "Fornace a due camere e tettoia del vasaio"
+  },
+  "conceria": {
+   "categoria": "edificio",
+   "lunghezza_m": [
+    9.0,
+    12.0
+   ],
+   "altezza_m": [
+    2.6,
+    3.6
+   ],
+   "affidabilita": "IPOTESI",
+   "nota": "Conceria: vasche e tettoia"
+  },
+  "bottega_carpentiere": {
+   "categoria": "edificio",
+   "lunghezza_m": [
+    7.0,
+    10.0
+   ],
+   "altezza_m": [
+    3.2,
+    4.2
+   ],
+   "affidabilita": "IPOTESI",
+   "nota": "Bottega del carpentiere"
+  },
+  "tintoria": {
+   "categoria": "edificio",
+   "lunghezza_m": [
+    8.0,
+    10.0
+   ],
+   "altezza_m": [
+    2.8,
+    3.8
+   ],
+   "affidabilita": "IPOTESI",
+   "nota": "Tintoria: focolari, caldaie, stenditoi"
   }
  }
 }

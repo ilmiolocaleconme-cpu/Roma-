@@ -49,6 +49,9 @@ export interface EdificioDisegno {
   };
 }
 
+/** tipi scaricati appena arriva l'indice: le capanne di partenza ci sono già nel mondo (v44: 40 capanne) */
+const PRIMA = ["capanna_ovale", "capanna_rettangolare"];
+
 type Parte = { geometry: THREE.BufferGeometry; material: THREE.Material; local: THREE.Matrix4 };
 
 // Pezzi dei mucchi [Ipotesi, misure del modello]: palo di quercia 3,2 m Ø 18 cm ≈ 60 kg; fascio di verghe 2 m Ø 28 cm ≈ 35 kg;
@@ -109,41 +112,31 @@ export class EdificiRenderer {
   /** il taglio delle fasi in corso usa piani di ritaglio locali */
   prepara(renderer: THREE.WebGLRenderer) { renderer.localClippingEnabled = true; }
 
-  /** modelli: un file di testo { props: {tipo: glb base64}, cantieri: {tipo|mucchi: glb base64}, icone: {tipo: png base64} } */
+  /**
+   * Modelli. Pacco v2 (tools/edifici_pacco.mjs): l'indice { versione: 2, indice: {tipo: url relativo}, mucchi, icone } arriva
+   * subito; i modelli di ogni tipo { props, cantiere? } si scaricano solo quando servono (edificio nel mondo, campata,
+   * anteprima di posa), le capanne per prime. Resta letto anche il pacco unico di prima { props, cantieri, icone }.
+   */
   async carica(url: string) {
     const res = await fetch(url);
     if (!res.ok) throw new Error(`edifici non trovati (${res.status})`);
-    const pacco = (await res.json()) as { props: Record<string, string>; cantieri: Record<string, string>; icone: Record<string, string> };
-    const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
-    const leggi = async (b64: string) => {
-      const buf = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-      const g = await loader.parseAsync(buf.buffer, ""); g.scene.updateMatrixWorld(true); return g.scene;
+    const pacco = (await res.json()) as {
+      versione?: number; indice?: Record<string, string>; mucchi?: string;
+      props?: Record<string, string>; cantieri?: Record<string, string>; icone: Record<string, string>;
     };
-    // tutti i file letti insieme (non uno dopo l'altro): la decodifica delle texture procede in parallelo
-    const [props, cantieri] = await Promise.all([
-      Promise.all(Object.entries(pacco.props).map(async ([tipo, b64]) => [tipo, await leggi(b64)] as const)),
-      Promise.all(Object.values(pacco.cantieri).map((b64) => leggi(b64))),
-    ]);
-    for (const [tipo, sc] of props) {
-      const lods: Parte[][] = [];
-      for (let i = 0; i < 3; i++) {
-        const o = sc.getObjectByName(`${tipo}_LOD${i}`); if (!o) continue;
-        const parti: Parte[] = [];
-        // la matrice del nodo va tenuta: la compressione meshopt ci mette la scala che riporta i vertici alle misure vere
-        o.traverse((m) => { const me = m as THREE.Mesh; if (me.isMesh) parti.push({ geometry: me.geometry, material: this.materiale(me.material as THREE.MeshStandardMaterial), local: me.matrixWorld.clone() }); });
-        lods.push(parti);
-      }
-      this.protos.set(tipo, lods);
-    }
-    for (const sc of cantieri) {
-      sc.traverse((m) => {
-        const me = m as THREE.Mesh; if (!me.isMesh) return;
-        // con più primitive il nome del nodo è sul genitore
-        const nome = /_F\d+_P\d+$|^M_|^A_|^U_/.test(me.name) ? me.name : me.parent?.name ?? me.name;
-        const c = new THREE.Mesh(me.geometry, this.materiale(me.material as THREE.MeshStandardMaterial));
-        c.applyMatrix4(me.matrixWorld); c.castShadow = true; c.receiveShadow = true; c.name = nome;
-        this.pezzi.set(nome, c);
-      });
+    this.loader = new GLTFLoader(); this.loader.setMeshoptDecoder(MeshoptDecoder);
+    if (pacco.indice && pacco.mucchi) {
+      this.urlBase = new URL(url, typeof document !== "undefined" ? document.baseURI : undefined).href; this.indice = pacco.indice;
+      this.leggiCantiere(await this.leggi(pacco.mucchi));
+      for (const t of PRIMA) void this.richiedi(t); // le capanne di partenza servono subito
+    } else {
+      // pacco unico: tutti i file letti insieme (la decodifica delle texture procede in parallelo)
+      const [props, cantieri] = await Promise.all([
+        Promise.all(Object.entries(pacco.props ?? {}).map(async ([tipo, b64]) => [tipo, await this.leggi(b64)] as const)),
+        Promise.all(Object.values(pacco.cantieri ?? {}).map((b64) => this.leggi(b64))),
+      ]);
+      for (const [tipo, sc] of props) { this.leggiProps(tipo, sc); this.caricati.add(tipo); }
+      for (const sc of cantieri) this.leggiCantiere(sc);
     }
     for (const [tipo, b64] of Object.entries(pacco.icone)) {
       this.urlIcone[tipo] = `data:image/png;base64,${b64}`;
@@ -151,6 +144,72 @@ export class EdificiRenderer {
       this.texIcone.set(tipo, t);
     }
     this.pronto = true; this.sporco = true;
+  }
+
+  private loader: GLTFLoader | null = null;
+  private urlBase = "";
+  private indice: Record<string, string> = {};
+  /** tipi con i modelli già letti (o senza file: niente da aspettare) */
+  private caricati = new Set<string>();
+  private inCorso = new Map<string, Promise<void>>();
+  private ultimaAnteprima: [string, number, number, number, boolean | null] | null = null;
+
+  private async leggi(b64: string) {
+    const buf = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const g = await this.loader!.parseAsync(buf.buffer, ""); g.scene.updateMatrixWorld(true); return g.scene;
+  }
+
+  private leggiProps(tipo: string, sc: THREE.Object3D) {
+    const lods: Parte[][] = [];
+    for (let i = 0; i < 3; i++) {
+      const o = sc.getObjectByName(`${tipo}_LOD${i}`); if (!o) continue;
+      const parti: Parte[] = [];
+      // la matrice del nodo va tenuta: la compressione meshopt ci mette la scala che riporta i vertici alle misure vere
+      o.traverse((m) => { const me = m as THREE.Mesh; if (me.isMesh) parti.push({ geometry: me.geometry, material: this.materiale(me.material as THREE.MeshStandardMaterial), local: me.matrixWorld.clone() }); });
+      lods.push(parti);
+    }
+    this.protos.set(tipo, lods);
+  }
+
+  private leggiCantiere(sc: THREE.Object3D) {
+    sc.traverse((m) => {
+      const me = m as THREE.Mesh; if (!me.isMesh) return;
+      // con più primitive il nome del nodo è sul genitore
+      const nome = /_F\d+_P\d+$|^M_|^A_|^U_/.test(me.name) ? me.name : me.parent?.name ?? me.name;
+      const c = new THREE.Mesh(me.geometry, this.materiale(me.material as THREE.MeshStandardMaterial));
+      c.applyMatrix4(me.matrixWorld); c.castShadow = true; c.receiveShadow = true; c.name = nome;
+      this.pezzi.set(nome, c);
+    });
+  }
+
+  /** i modelli del tipo ci sono? Se no li chiede (una volta) e ridisegna quando arrivano. */
+  private haModelli(tipo: string): boolean {
+    if (this.caricati.has(tipo)) return true;
+    void this.richiedi(tipo); return false;
+  }
+
+  private richiedi(tipo: string): Promise<void> {
+    if (this.caricati.has(tipo)) return Promise.resolve();
+    let p = this.inCorso.get(tipo);
+    if (p) return p;
+    const rel = this.indice[tipo];
+    if (!rel || !this.loader) { this.caricati.add(tipo); return Promise.resolve(); }
+    p = (async () => {
+      try {
+        const res = await fetch(new URL(rel, this.urlBase).href);
+        if (!res.ok) throw new Error(`${res.status}`);
+        const f = (await res.json()) as { props: string; cantiere?: string };
+        const [props, cant] = await Promise.all([this.leggi(f.props), f.cantiere ? this.leggi(f.cantiere) : Promise.resolve(null)]);
+        this.leggiProps(tipo, props); if (cant) this.leggiCantiere(cant);
+      } catch (err) {
+        console.warn(`edificio ${tipo} non caricato`, err);
+      }
+      // anche se è fallito: niente nuove richieste a ogni ridisegno (si disegna senza)
+      this.caricati.add(tipo); this.inCorso.delete(tipo); this.sporco = true;
+      const a = this.ultimaAnteprima; if (a && a[0] === tipo) this.anteprima(...a);
+    })();
+    this.inCorso.set(tipo, p);
+    return p;
   }
 
   /** icone dei tipi (tipo → data URL), per il pannello di posa; vuoto finché carica() non ha finito */
@@ -164,7 +223,8 @@ export class EdificiRenderer {
    * tipo = null la toglie. x, y: cella toccata (centro dell'impronta), come nel comando al nucleo.
    */
   anteprima(tipo: string | null, x = 0, y = 0, rot = 0, ok: boolean | null = null) {
-    if (!tipo || !this.protos.has(tipo)) { if (this.fantasma) { this.group.remove(this.fantasma.obj); this.fantasma = null; } return; }
+    this.ultimaAnteprima = tipo ? [tipo, x, y, rot, ok] : null;
+    if (!tipo || !this.haModelli(tipo) || !this.protos.has(tipo)) { if (this.fantasma) { this.group.remove(this.fantasma.obj); this.fantasma = null; } return; }
     if (!this.fantasma || this.fantasma.tipo !== tipo) {
       if (this.fantasma) this.group.remove(this.fantasma.obj);
       const obj = new THREE.Group();
@@ -276,10 +336,10 @@ export class EdificiRenderer {
   private ricostruisci() {
     // edifici finiti: capienza delle istanze per tipo
     const conta = new Map<string, number>();
-    for (const e of this.lista) if (!e.cant && this.protos.has(e.tipo)) {
+    for (const e of this.lista) if (!e.cant && this.haModelli(e.tipo) && this.protos.has(e.tipo)) {
       conta.set(e.tipo, (conta.get(e.tipo) ?? 0) + 1);
       const tc = `${e.tipo}_campata`;
-      if ((e.campate ?? 0) > 0 && this.protos.has(tc)) conta.set(tc, (conta.get(tc) ?? 0) + e.campate!);
+      if ((e.campate ?? 0) > 0 && this.haModelli(tc) && this.protos.has(tc)) conta.set(tc, (conta.get(tc) ?? 0) + e.campate!);
     }
     for (const [tipo, n] of conta) {
       const f = this.finiti.get(tipo);
@@ -301,6 +361,7 @@ export class EdificiRenderer {
     for (const e of this.lista) {
       if (!e.cant) continue;
       vivi.add(e.id);
+      if (!this.haModelli(e.tipo)) continue; // i pezzi del cantiere arrivano col file del tipo
       let s = this.siti.get(e.id);
       if (!s || s.tipo !== e.tipo) { if (s) this.butta(e.id); const nuovo = this.nuovoSito(e); if (!nuovo) continue; s = nuovo; this.siti.set(e.id, s); }
       this.posa(s.gruppo, e.tipo, e.x, e.y, e.rot);
@@ -310,6 +371,7 @@ export class EdificiRenderer {
     for (const e of this.lista) {
       if (e.cant || !e.campataCant || !DATI.edifici[e.tipo]?.campata) continue;
       const id = -e.id - 1; vivi.add(id);
+      if (!this.haModelli(`${e.tipo}_campata`)) continue;
       let s = this.siti.get(id);
       if (!s) { const nuovo = this.nuovoSito(e, true); if (!nuovo) continue; s = nuovo; this.siti.set(id, s); }
       this.posaCampata(s.gruppo, e, (e.campate ?? 0) + 1);

@@ -1189,5 +1189,430 @@
   ],
   "stato": "IN_REVISIONE",
   "approvazione": null
+ },
+ {
+  "id": "bottega_carpentiere",
+  "versione": "0.1.0",
+  "era": "eta_regia",
+  "categoria": "edificio",
+  "dimensioni": {
+   "lunghezza_m": 8.72,
+   "larghezza_m": 5.295,
+   "altezza_m": 4.036
+  },
+  "affidabilita_misure": "IPOTESI",
+  "triangoli_lod": [
+   808,
+   282,
+   66
+  ],
+  "file": {
+   "glb": "props/bottega_carpentiere.glb",
+   "icona": "icons/bottega_carpentiere.png"
+  },
+  "qa": [
+   {
+    "controllo": "scala",
+    "esito": "PASS",
+    "motivo": "misure entro lo standard (IPOTESI)"
+   },
+   {
+    "controllo": "origine",
+    "esito": "PASS",
+    "motivo": "base a quota 0.000 m"
+   },
+   {
+    "controllo": "trasformazioni",
+    "esito": "PASS",
+    "motivo": "scala (1.0, 1.0, 1.0), rotazione (0.0, 0.0, 0.0)"
+   },
+   {
+    "controllo": "geometria",
+    "esito": "PASS",
+    "motivo": "0 facce degeneri"
+   },
+   {
+    "controllo": "uv",
+    "esito": "PASS",
+    "motivo": "coordinate UV su tutti i livelli"
+   },
+   {
+    "controllo": "texture",
+    "esito": "PASS",
+    "motivo": "2 texture collegate (colore + rilievo)"
+   },
+   {
+    "controllo": "lod",
+    "esito": "PASS",
+    "motivo": "triangoli per livello [808, 282, 66]"
+   },
+   {
+    "controllo": "budget telefono",
+    "esito": "PASS",
+    "motivo": "LOD0 808 triangoli, limite 2500"
+   },
+   {
+    "controllo": "budget pc",
+    "esito": "PASS",
+    "motivo": "LOD0 808 triangoli, limite 8000"
+   },
+   {
+    "controllo": "reimportazione",
+    "esito": "PASS",
+    "motivo": "altezza dopo la reimportazione 4.036 m (scarto 0.0 cm)"
+   },
+   {
+    "controllo": "peso file",
+    "esito": "PASS",
+    "motivo": "142 KB prima della compressione"
+   },
+   {
+    "controllo": "impronta",
+    "esito": "PASS",
+    "motivo": "pianta 8.72 x 5.29 m, impronta di gioco 10 x 6 m"
+   }
+  ],
+  "stato": "IN_REVISIONE",
+  "approvazione": null
+ },
+ {
+  "id": "conceria",
+  "versione": "0.1.0",
+  "era": "eta_regia",
+  "categoria": "edificio",
+  "dimensioni": {
+   "lunghezza_m": 10.812,
+   "larghezza_m": 6.012,
+   "altezza_m": 3.599
+  },
+  "affidabilita_misure": "IPOTESI",
+  "triangoli_lod": [
+   1300,
+   264,
+   79
+  ],
+  "file": {
+   "glb": "props/conceria.glb",
+   "icona": "icons/conceria.png"
+  },
+  "qa": [
+   {
+    "controllo": "scala",
+    "esito": "PASS",
+    "motivo": "misure entro lo standard (IPOTESI)"
+   },
+   {
+    "controllo": "origine",
+    "esito": "PASS",
+    "motivo": "base a quota 0.000 m"
+   },
+   {
+    "controllo": "trasformazioni",
+    "esito": "PASS",
+    "motivo": "scala (1.0, 1.0, 1.0), rotazione (0.0, 0.0, 0.0)"
+   },
+   {
+    "controllo": "geometria",
+    "esito": "PASS",
+    "motivo": "0 facce degeneri"
+   },
+   {
+    "controllo": "uv",
+    "esito": "PASS",
+    "motivo": "coordinate UV su tutti i livelli"
+   },
+   {
+    "controllo": "texture",
+    "esito": "PASS",
+    "motivo": "2 texture collegate (colore + rilievo)"
+   },
+   {
+    "controllo": "lod",
+    "esito": "PASS",
+    "motivo": "triangoli per livello [1300, 264, 79]"
+   },
+   {
+    "controllo": "budget telefono",
+    "esito": "PASS",
+    "motivo": "LOD0 1300 triangoli, limite 2500"
+   },
+   {
+    "controllo": "budget pc",
+    "esito": "PASS",
+    "motivo": "LOD0 1300 triangoli, limite 8000"
+   },
+   {
+    "controllo": "reimportazione",
+    "esito": "PASS",
+    "motivo": "altezza dopo la reimportazione 3.599 m (scarto 0.0 cm)"
+   },
+   {
+    "controllo": "peso file",
+    "esito": "PASS",
+    "motivo": "144 KB prima della compressione"
+   },
+   {
+    "controllo": "impronta",
+    "esito": "PASS",
+    "motivo": "pianta 10.81 x 6.01 m, impronta di gioco 12 x 8 m"
+   }
+  ],
+  "stato": "IN_REVISIONE",
+  "approvazione": null
+ },
+ {
+  "id": "fornace",
+  "versione": "0.1.0",
+  "era": "eta_regia",
+  "categoria": "edificio",
+  "dimensioni": {
+   "lunghezza_m": 7.281,
+   "larghezza_m": 4.92,
+   "altezza_m": 3.545
+  },
+  "affidabilita_misure": "IPOTESI",
+  "triangoli_lod": [
+   896,
+   288,
+   95
+  ],
+  "file": {
+   "glb": "props/fornace.glb",
+   "icona": "icons/fornace.png"
+  },
+  "qa": [
+   {
+    "controllo": "scala",
+    "esito": "PASS",
+    "motivo": "misure entro lo standard (IPOTESI)"
+   },
+   {
+    "controllo": "origine",
+    "esito": "PASS",
+    "motivo": "base a quota 0.000 m"
+   },
+   {
+    "controllo": "trasformazioni",
+    "esito": "PASS",
+    "motivo": "scala (1.0, 1.0, 1.0), rotazione (0.0, 0.0, 0.0)"
+   },
+   {
+    "controllo": "geometria",
+    "esito": "PASS",
+    "motivo": "0 facce degeneri"
+   },
+   {
+    "controllo": "uv",
+    "esito": "PASS",
+    "motivo": "coordinate UV su tutti i livelli"
+   },
+   {
+    "controllo": "texture",
+    "esito": "PASS",
+    "motivo": "2 texture collegate (colore + rilievo)"
+   },
+   {
+    "controllo": "lod",
+    "esito": "PASS",
+    "motivo": "triangoli per livello [896, 288, 95]"
+   },
+   {
+    "controllo": "budget telefono",
+    "esito": "PASS",
+    "motivo": "LOD0 896 triangoli, limite 2500"
+   },
+   {
+    "controllo": "budget pc",
+    "esito": "PASS",
+    "motivo": "LOD0 896 triangoli, limite 8000"
+   },
+   {
+    "controllo": "reimportazione",
+    "esito": "PASS",
+    "motivo": "altezza dopo la reimportazione 3.545 m (scarto 0.0 cm)"
+   },
+   {
+    "controllo": "peso file",
+    "esito": "PASS",
+    "motivo": "119 KB prima della compressione"
+   },
+   {
+    "controllo": "impronta",
+    "esito": "PASS",
+    "motivo": "pianta 7.28 x 4.92 m, impronta di gioco 8 x 8 m"
+   }
+  ],
+  "stato": "IN_REVISIONE",
+  "approvazione": null
+ },
+ {
+  "id": "fucina",
+  "versione": "0.1.0",
+  "era": "eta_regia",
+  "categoria": "edificio",
+  "dimensioni": {
+   "lunghezza_m": 7.123,
+   "larghezza_m": 5.355,
+   "altezza_m": 4.508
+  },
+  "affidabilita_misure": "IPOTESI",
+  "triangoli_lod": [
+   552,
+   298,
+   86
+  ],
+  "file": {
+   "glb": "props/fucina.glb",
+   "icona": "icons/fucina.png"
+  },
+  "qa": [
+   {
+    "controllo": "scala",
+    "esito": "PASS",
+    "motivo": "misure entro lo standard (IPOTESI)"
+   },
+   {
+    "controllo": "origine",
+    "esito": "PASS",
+    "motivo": "base a quota 0.000 m"
+   },
+   {
+    "controllo": "trasformazioni",
+    "esito": "PASS",
+    "motivo": "scala (1.0, 1.0, 1.0), rotazione (0.0, 0.0, 0.0)"
+   },
+   {
+    "controllo": "geometria",
+    "esito": "PASS",
+    "motivo": "0 facce degeneri"
+   },
+   {
+    "controllo": "uv",
+    "esito": "PASS",
+    "motivo": "coordinate UV su tutti i livelli"
+   },
+   {
+    "controllo": "texture",
+    "esito": "PASS",
+    "motivo": "2 texture collegate (colore + rilievo)"
+   },
+   {
+    "controllo": "lod",
+    "esito": "PASS",
+    "motivo": "triangoli per livello [552, 298, 86]"
+   },
+   {
+    "controllo": "budget telefono",
+    "esito": "PASS",
+    "motivo": "LOD0 552 triangoli, limite 2500"
+   },
+   {
+    "controllo": "budget pc",
+    "esito": "PASS",
+    "motivo": "LOD0 552 triangoli, limite 8000"
+   },
+   {
+    "controllo": "reimportazione",
+    "esito": "PASS",
+    "motivo": "altezza dopo la reimportazione 4.508 m (scarto 0.0 cm)"
+   },
+   {
+    "controllo": "peso file",
+    "esito": "PASS",
+    "motivo": "127 KB prima della compressione"
+   },
+   {
+    "controllo": "impronta",
+    "esito": "PASS",
+    "motivo": "pianta 7.12 x 5.35 m, impronta di gioco 8 x 6 m"
+   }
+  ],
+  "stato": "IN_REVISIONE",
+  "approvazione": null
+ },
+ {
+  "id": "tintoria",
+  "versione": "0.1.0",
+  "era": "eta_regia",
+  "categoria": "edificio",
+  "dimensioni": {
+   "lunghezza_m": 9.161,
+   "larghezza_m": 5.099,
+   "altezza_m": 3.743
+  },
+  "affidabilita_misure": "IPOTESI",
+  "triangoli_lod": [
+   1280,
+   268,
+   74
+  ],
+  "file": {
+   "glb": "props/tintoria.glb",
+   "icona": "icons/tintoria.png"
+  },
+  "qa": [
+   {
+    "controllo": "scala",
+    "esito": "PASS",
+    "motivo": "misure entro lo standard (IPOTESI)"
+   },
+   {
+    "controllo": "origine",
+    "esito": "PASS",
+    "motivo": "base a quota 0.000 m"
+   },
+   {
+    "controllo": "trasformazioni",
+    "esito": "PASS",
+    "motivo": "scala (1.0, 1.0, 1.0), rotazione (0.0, 0.0, 0.0)"
+   },
+   {
+    "controllo": "geometria",
+    "esito": "PASS",
+    "motivo": "0 facce degeneri"
+   },
+   {
+    "controllo": "uv",
+    "esito": "PASS",
+    "motivo": "coordinate UV su tutti i livelli"
+   },
+   {
+    "controllo": "texture",
+    "esito": "PASS",
+    "motivo": "2 texture collegate (colore + rilievo)"
+   },
+   {
+    "controllo": "lod",
+    "esito": "PASS",
+    "motivo": "triangoli per livello [1280, 268, 74]"
+   },
+   {
+    "controllo": "budget telefono",
+    "esito": "PASS",
+    "motivo": "LOD0 1280 triangoli, limite 2500"
+   },
+   {
+    "controllo": "budget pc",
+    "esito": "PASS",
+    "motivo": "LOD0 1280 triangoli, limite 8000"
+   },
+   {
+    "controllo": "reimportazione",
+    "esito": "PASS",
+    "motivo": "altezza dopo la reimportazione 3.743 m (scarto 0.0 cm)"
+   },
+   {
+    "controllo": "peso file",
+    "esito": "PASS",
+    "motivo": "138 KB prima della compressione"
+   },
+   {
+    "controllo": "impronta",
+    "esito": "PASS",
+    "motivo": "pianta 9.16 x 5.10 m, impronta di gioco 10 x 6 m"
+   }
+  ],
+  "stato": "IN_REVISIONE",
+  "approvazione": null
  }
 ]

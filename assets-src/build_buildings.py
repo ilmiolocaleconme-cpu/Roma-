@@ -459,6 +459,139 @@ def build_granaio_pali_campata():
     o2 = bp.join([o, ba], "granaio_pali_campata")
     return o2
 
+# ---------- ondata 3: botteghe dei mestieri (thread mestieri, id dei loro dati) ----------
+def _fissa(parti):
+    """applica posizione/rotazione/scala a ogni pezzo prima di unirli (join applica solo rotazione e scala)"""
+    for o in parti:
+        bpy.context.view_layer.objects.active = o
+        bpy.ops.object.select_all(action='DESELECT'); o.select_set(True)
+        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    return parti
+
+def _a(o, loc):
+    o.location = loc; return o
+
+def _tettoia(parti, m, x0, x1, ly, gronda, colmo, fp, ft, fk, n=3, seme=0):
+    """Tettoia a due falde da x0 a x1, larga 2·ly. Ordine vero dei lavori: pali di colmo → pali del giro (fase fp)
+    → trave di colmo → correnti di gronda → puntoni (fase ft) → paglia (fase fk). Se più gruppi cadono nella stessa
+    fase, i passi seguono quell'ordine. Restituisce il passo successivo libero dell'ultima fase."""
+    gruppi = [fp, fp, ft, ft, ft, fk]; passo = []
+    for i, f in enumerate(gruppi): passo.append(sum(1 for g in gruppi[:i] if g == f))
+    for x in (x0, x1):
+        parti.append(F(cil("palo_colmo", (x, 0, 0), (x, 0, colmo), 0.11, 7, m["palo"]), fp, passo[0]))
+    xs = [x0 + i * (x1 - x0) / (n - 1) for i in range(n)]
+    for y in (-ly, ly):
+        for x in xs:
+            parti.append(F(cil("palo", (x, y, 0), (x, y, gronda), 0.09, 7, m["palo"]), fp, passo[1]))
+        parti.append(F(cil("corrente", (x0 - 0.2, y, gronda), (x1 + 0.2, y, gronda), 0.075, 6, m["palo"]), ft, passo[3]))
+    parti.append(F(cil("trave_colmo", (x0 - 0.25, 0, colmo), (x1 + 0.25, 0, colmo), 0.09, 7, m["palo"]), ft, passo[2]))
+    nx = max(2, round((x1 - x0) / 1.3) + 1)
+    for i in range(nx):
+        x = x0 + i * (x1 - x0) / (nx - 1)
+        for y in (-ly, ly):
+            parti.append(F(cil("puntone", (x, y * 1.16, gronda - 0.15), (x, 0, colmo + 0.08), 0.055, 5, m["palo"]), ft, passo[4]))
+    for lato in (-1, 1):
+        parti.append(F(_falda("falda", x0 - 0.35, x1 + 0.35, lato * (ly + 0.4), gronda - 0.22, 0, colmo + 0.22, 0.2, m["paglia"], seme + lato), fk, passo[5]))
+    return passo[5] + 1
+
+def build_fucina():
+    """Tettoia alta 7×5 m aperta su tre lati, parete di riparo a nord (+Y). Fasi: pali 0, travi 1, tetto e parete 2,
+    forgia e incudine 3 (sotto il tetto già fatto: l'argilla asciuga al riparo). Forgia: zoccolo di pietre (3/P0),
+    cassa d'argilla col bacino del fuoco (3/P1), ugello del mantice in terracotta (3/P2), incudine di pietra (3/P3)."""
+    m = M(); gr = _graticcio_m(); parti = []
+    _tettoia(parti, m, -3.2, 3.2, 2.2, 2.6, 4.2, 0, 1, 2, n=3, seme=90)
+    parti.append(F(scatola("parete_riparo", (0, 2.2, 1.25), (6.4, 0.08, 2.5), gr), 2, 1))
+    zoc = scatola("zoccolo_forgia", (-1.0, 1.1, 0.3), (1.5, 1.1, 0.6), m["pietra"]); bp.jitter(zoc, 0.03, scale=4, seed=91); parti.append(F(zoc, 3, 0))
+    cassa = scatola("cassa_forgia", (-1.0, 1.1, 0.75), (1.4, 1.0, 0.3), m["argilla"]); parti.append(F(cassa, 3, 1))
+    bac = _a(bp.lathe("bacino", [(0.32, 0.0), (0.0, 0.0)], segs=12, cap_bottom=False), (-1.0, 1.1, 0.905)); bp.set_mat(bac, m["buio"]); parti.append(F(bac, 3, 1))
+    parti.append(F(cil("ugello", (-1.0, 1.75, 0.8), (-1.0, 1.35, 0.8), 0.07, 6, m["argilla"]), 3, 2))
+    inc = scatola("incudine", (0.5, 0.6, 0.3), (0.45, 0.35, 0.6), m["pietra"]); bp.jitter(inc, 0.02, scale=5, seed=92); parti.append(F(inc, 3, 3))
+    return bp.join(_fissa(parti), "fucina")
+
+def build_fornace():
+    """Fornace verticale a due camere a -X, tettoia del vasaio a +X. Fasi: fossa e camera del fuoco 0 (anello di pietre P0,
+    bocca del fuoco P1), piano forato 1, cupola 2, tettoia e tornio 3 (pali P0, travi P1, paglia P2, tornio P3)."""
+    m = M(); parti = []; cx = -1.6
+    buca = _a(bp.lathe("camera", [(1.0, 0.04), (0.0, 0.04)], segs=20, cap_bottom=False), (cx, 0, 0)); bp.set_mat(buca, m["buio"]); parti.append(F(buca, 0, 0))
+    an = _a(bp.lathe("anello", [(1.25, 0.0), (1.25, 0.55), (1.0, 0.55), (1.0, 0.0)], segs=20, cap_bottom=False), (cx, 0, 0))
+    bp.jitter(an, 0.03, scale=4, seed=101); bp.set_mat(an, m["pietra"]); parti.append(F(an, 0, 0))
+    for y in (-0.38, 0.38):
+        parti.append(F(scatola("bocca", (cx - 1.55, y, 0.25), (0.75, 0.22, 0.5), m["pietra"]), 0, 1))
+    parti.append(F(scatola("bocca_buia", (cx - 1.5, 0, 0.2), (0.7, 0.5, 0.4), m["buio"]), 0, 1))
+    parti.append(F(scatola("bocca_cielo", (cx - 1.55, 0, 0.55), (0.75, 1.0, 0.12), m["pietra"]), 0, 1))
+    pf = _a(bp.lathe("piano_forato", [(1.02, 0.5), (1.02, 0.6), (0.0, 0.6)], segs=20, cap_bottom=False), (cx, 0, 0)); bp.set_mat(pf, m["argilla"]); parti.append(F(pf, 1))
+    cup = _a(bp.lathe("cupola", [(1.25, 0.55), (1.22, 1.05), (1.05, 1.5), (0.7, 1.85), (0.28, 2.0), (0.22, 1.98)], segs=24, cap_bottom=False), (cx, 0, 0))
+    bp.jitter(cup, 0.03, scale=3, seed=102); bp.set_mat(cup, m["argilla"]); parti.append(F(cup, 2))
+    sf = _a(bp.lathe("sfiato", [(0.22, 1.97), (0.0, 1.97)], segs=12, cap_bottom=False), (cx, 0, 0)); bp.set_mat(sf, m["buio"]); parti.append(F(sf, 2))
+    # tettoia del vasaio, lontana dalla bocca del fuoco
+    pt = _tettoia(parti, m, 1.0, 3.4, 2.0, 2.2, 3.2, 3, 3, 3, n=2, seme=104)
+    tor = _a(bp.lathe("tornio", [(0.35, 0.0), (0.35, 0.12), (0.0, 0.12)], segs=16, cap_bottom=False), (2.2, 0.4, 0.45)); bp.set_mat(tor, m["palo"]); parti.append(F(tor, 3, pt + 1))
+    parti.append(F(cil("perno", (2.2, 0.4, 0), (2.2, 0.4, 0.46), 0.06, 6, m["palo"]), 3, pt))
+    return bp.join(_fissa(parti), "fornace")
+
+def build_conceria():
+    """Sei vasche rivestite d'argilla a -X, tettoia a +X con il cavalletto per scarnare, telai per le pelli sul lato -Y.
+    Fasi: vasche 0 (scavo buio P0, orlo d'argilla P1, liquido di concia P2), pali 1, tetto 2 (travi P0, paglia P1),
+    cavalletto e telai 3."""
+    m = M(); parti = []
+    concia = bp.material("concia", (0.16, 0.10, 0.05), (0.30, 0.20, 0.10), scale=6, bump_strength=0.1)
+    for x in (-4.6, -3.2, -1.8):
+        for y in (-0.9, 0.9):
+            b = _a(bp.lathe("fossa", [(0.6, 0.02), (0.0, 0.02)], segs=14, cap_bottom=False), (x, y, 0)); bp.set_mat(b, m["buio"]); parti.append(F(b, 0, 0))
+            o = _a(bp.lathe("orlo", [(0.68, 0.0), (0.66, 0.12), (0.56, 0.12), (0.55, 0.03)], segs=14, cap_bottom=False), (x, y, 0)); bp.set_mat(o, m["argilla"]); parti.append(F(o, 0, 1))
+            l = _a(bp.lathe("liquido", [(0.56, 0.07), (0.0, 0.07)], segs=14, cap_bottom=False), (x, y, 0)); bp.set_mat(l, concia); parti.append(F(l, 0, 2))
+    # tettoia: pali (1), travi (2/P0), paglia (2/P1): stessa regola, le travi prima della paglia
+    _tettoia(parti, m, 0.4, 5.0, 2.4, 2.3, 3.2, 1, 2, 2, n=3, seme=110)
+    # cavalletto per scarnare: tronco inclinato su due gambe
+    parti.append(F(cil("cavalletto", (1.6, 0.0, 0.05), (3.4, 0.0, 1.0), 0.16, 8, m["corteccia"]), 3, 0))
+    for y in (-0.3, 0.3):
+        parti.append(F(cil("gamba", (3.0, y, 0), (3.1, 0.0, 0.85), 0.05, 5, m["palo"]), 3, 0))
+    # telai per stendere le pelli, all'aperto sul lato -Y
+    for x0 in (-4.6, -2.4):
+        for x in (x0 - 0.8, x0 + 0.8):
+            parti.append(F(cil("montante", (x, -3.1, 0), (x, -3.1, 1.8), 0.05, 5, m["palo"]), 3, 1))
+        for z in (0.35, 1.7):
+            parti.append(F(cil("traverso", (x0 - 0.85, -3.1, z), (x0 + 0.85, -3.1, z), 0.04, 5, m["palo"]), 3, 1))
+    return bp.join(_fissa(parti), "conceria")
+
+def build_bottega_carpentiere():
+    """Tettoia lunga 8×5 m aperta sul davanti (-Y), parete di fondo di graticcio. Fasi: pali 0, travi 1,
+    tetto e parete 2, banco e cavalletti 3."""
+    m = M(); gr = _graticcio_m(); parti = []
+    _tettoia(parti, m, -4.0, 4.0, 2.2, 2.6, 3.7, 0, 1, 2, n=4, seme=120)
+    parti.append(F(scatola("parete_fondo", (0, 2.2, 1.25), (8.0, 0.08, 2.5), gr), 2, 1))
+    parti.append(F(scatola("piano_banco", (-1.2, 0.9, 0.82), (2.6, 0.6, 0.12), m["palo"]), 3, 1))
+    for x in (-2.3, -0.1):
+        for y in (0.7, 1.1):
+            parti.append(F(cil("gamba_banco", (x, y, 0), (x, y, 0.77), 0.06, 5, m["palo"]), 3, 0))
+    for x in (1.3, 3.0):
+        parti.append(F(cil("trave_cavalletto", (x, -0.6, 0.7), (x, 0.6, 0.7), 0.08, 6, m["palo"]), 3, 1))
+        for y in (-0.5, 0.5):
+            for dx in (-0.25, 0.25):
+                parti.append(F(cil("gamba_cav", (x + dx, y, 0), (x, y, 0.7), 0.04, 5, m["palo"]), 3, 0))
+    return bp.join(_fissa(parti), "bottega_carpentiere")
+
+def build_tintoria():
+    """Tre focolari con caldaie d'impasto sotto una tettoia a -X, stenditoi di pertiche a +X.
+    Fasi: focolari e caldaie 0 (pietre P0, caldaia P1), pali 1, tetto 2 (travi P0, paglia P1), stenditoi 3."""
+    m = M(); parti = []
+    tinta = bp.material("tinta", (0.30, 0.05, 0.04), (0.50, 0.10, 0.07), scale=6, bump_strength=0.1)  # robbia
+    for i, x in enumerate((-3.6, -2.2, -0.8)):
+        an = _a(bp.lathe("focolare", [(0.55, 0.0), (0.55, 0.28), (0.4, 0.28), (0.4, 0.0)], segs=12, cap_bottom=False), (x, 0.3, 0))
+        bp.jitter(an, 0.03, scale=4, seed=130 + i); bp.set_mat(an, m["pietra"]); parti.append(F(an, 0, 0))
+        cal = _a(bp.lathe("caldaia", [(0.25, 0.22), (0.45, 0.4), (0.5, 0.65), (0.42, 0.85), (0.45, 0.9)], segs=16, cap_bottom=True), (x, 0.3, 0))
+        bp.set_mat(cal, m["argilla"]); parti.append(F(cal, 0, 1))
+        bg = _a(bp.lathe("bagno", [(0.42, 0.82), (0.0, 0.82)], segs=16, cap_bottom=False), (x, 0.3, 0)); bp.set_mat(bg, tinta); parti.append(F(bg, 0, 1))
+    _tettoia(parti, m, -4.3, 0.0, 2.1, 2.6, 3.4, 1, 2, 2, n=3, seme=135)
+    for y in (-1.6, 0.0, 1.6):
+        for x in (1.4, 4.4):
+            parti.append(F(cil("forca", (x, y, 0), (x, y, 2.0), 0.05, 5, m["palo"]), 3, 0))
+    for x in (1.4, 4.4):
+        parti.append(F(cil("pertica_t", (x, -1.7, 2.0), (x, 1.7, 2.0), 0.04, 5, m["palo"]), 3, 1))
+    for y in (-1.6, 0.0, 1.6):
+        parti.append(F(cil("pertica", (1.3, y, 1.95), (4.5, y, 1.95), 0.035, 5, m["palo"]), 3, 1))
+    return bp.join(_fissa(parti), "tintoria")
+
 OBJECTS = {
     "capanna_ovale": build_capanna_ovale,
     "capanna_rettangolare": build_capanna_rettangolare,
@@ -474,6 +607,11 @@ OBJECTS = {
     "fienile_campata": build_fienile_campata,
     "stalla_buoi_campata": build_stalla_buoi_campata,
     "granaio_pali_campata": build_granaio_pali_campata,
+    "fucina": build_fucina,
+    "fornace": build_fornace,
+    "conceria": build_conceria,
+    "bottega_carpentiere": build_bottega_carpentiere,
+    "tintoria": build_tintoria,
 }
 
 # controllo in più: la pianta del modello sta nell'impronta di gioco
