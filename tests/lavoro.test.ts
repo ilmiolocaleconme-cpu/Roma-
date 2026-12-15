@@ -128,11 +128,17 @@ describe("posti di lavoro", () => {
 });
 
 describe("partenza", () => {
-  it("si parte con i campi già seminati e chi gioca prudente non muore di fame nei primi 5 anni", () => {
+  it("si parte con i campi già seminati e chi gioca prudente, con un'aia accanto ai campi, non muore di fame nei primi 5 anni", () => {
     const e = Economia.nuova(DATI_GIOCO, 1);
     expect(e.posti.filter((p) => p.tipo === "campo" && p.seminatoHa === p.ettari && p.ettari > 0).length).toBe(2);
+    // senza aia (15% del grano perso) lo stesso gioco fa 14 morti di fame in 5 anni con questo seme: vedi il test dell'aia
+    e.aie.push({ id: 1, covoni: { farro: 0, fave: 0 }, grano: { farro: 0, fave: 0 }, pagliaKg: 0 });
     let fame = 0;
-    for (let k = 0; k < 150; k++) { gioca(e, "prudente"); fame += e.step().mortiFame; }
+    for (let k = 0; k < 150; k++) {
+      gioca(e, "prudente");
+      for (const p of e.posti) if (p.tipo === "campo") e.aiaDelPosto.set(p.id, { aia: 1, m: 0 });
+      fame += e.step().mortiFame;
+    }
     expect(fame).toBe(0);
   });
 });
@@ -175,7 +181,8 @@ describe("ciclo del campo", () => {
     expect(si.arato).toBeCloseTo(10, 5);
     expect(si.seminato).toBeCloseTo(10, 5);
     expect(si.raccolto).toBe(10 * DATI.lavoro.colture.farro.resaKgHa);
-    expect(si.trebbiato).toBe(si.raccolto);
+    // senza aia si batte sul campo e se ne perde una parte
+    expect(si.trebbiato).toBe(si.raccolto - Math.round(si.raccolto * DATI.lavoro.aia!.perditaSenzaAia));
     expect(no.raccolto).toBeLessThan(si.raccolto * (1 - DATI.lavoro.malusSenzaSarchiatura) + 50);
   });
 });
