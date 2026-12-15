@@ -14,7 +14,7 @@ const DAY = ETA_REGIA.tickPerGiorno;
 describe("greggi nel mondo", () => {
   it("partono con un pascolo fuori dai campi, vivono i mesi, si salvano identiche", () => {
     const w = new World(grid, ETA_REGIA, 1), G = w.greggi!;
-    expect(G.greggi.length).toBe(4);
+    expect(G.greggi.length).toBe(6); // pecore, capre, maiali, buoi, asini, cavalli
     const campi = new Set<number>();
     for (const p of w.economia!.posti) if (p.zona) for (const c of w.celleDelPosto(p)) campi.add(c);
     for (const g of G.greggi) {

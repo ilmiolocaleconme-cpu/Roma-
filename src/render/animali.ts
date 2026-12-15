@@ -14,9 +14,56 @@ import type { TerrainRenderer } from "./terrain";
 import type { StatoMotoGreggi } from "../sim/greggi_moto";
 
 /** stesso ordine di SPECIE_MOTO in src/sim/greggi_moto.ts (indice nel campo specie dello stato) */
-export const SPECIE_DISEGNO = ["pecora", "capra", "maiale", "bue"] as const;
-/** stesso ordine di AZIONE: 0 fermo, 1 passo, 2 pascolo */
-const CLIP = ["fermo", "passo", "pascolo"] as const;
+export const SPECIE_DISEGNO = ["pecora", "capra", "maiale", "bue", "asino", "cavallo"] as const;
+/** 0 fermo, 1 passo, 2 pascolo (stesso ordine di AZIONE del movimento greggi), 3 tiro (giogo, strascico, basto carico) */
+const CLIP = ["fermo", "passo", "pascolo", "tiro"] as const;
+/** stato degli animali da lavoro (messaggio {t:"animaliLavoro"} del worker) → clip */
+export const LAVORO = { va: 0, ara: 1, traina: 2, bastoCarico: 3, bastoVuoto: 4, riposo: 5 } as const;
+const CLIP_LAVORO = [1, 3, 3, 3, 1, 0];
+
+/** animali al lavoro: posizioni in celle come le greggi, più posto (id dell'economia) e stato (LAVORO) */
+export interface StatoAnimaliLavoro {
+  n: number; specie: Uint8Array; x: Float32Array; y: Float32Array; dir: Float32Array; stato: Uint8Array; posto: Int32Array;
+}
+
+/** posizioni interpolate fra due messaggi del worker (il disegno sta indietro di un intervallo) */
+class Branco {
+  n = 0; prevX = new Float32Array(0); prevY = new Float32Array(0); curX = new Float32Array(0); curY = new Float32Array(0);
+  dir = new Float32Array(0); rot = new Float32Array(0); sp = new Uint8Array(0); az = new Uint8Array(0);
+  private tPrev = 0; private tCur = 0;
+  imposta(n: number, x: Float32Array, y: Float32Array, dir: Float32Array, sp: Uint8Array, az: Uint8Array) {
+    const ora = performance.now();
+    if (n !== this.n) {
+      // capi cambiati (nati, morti, macellati, mandati al lavoro): si riparte senza interpolare
+      this.n = n; this.prevX = Float32Array.from(x); this.prevY = Float32Array.from(y);
+      this.rot = new Float32Array(n).map((_, i) => Math.PI / 2 - dir[i]);
+      this.tPrev = ora - 1000;
+    } else {
+      // si riparte da dove il disegno è ora, così non salta se il messaggio arriva in anticipo o in ritardo
+      const a = this.alfa(ora);
+      for (let i = 0; i < n; i++) {
+        this.prevX[i] += (this.curX[i] - this.prevX[i]) * a; this.prevY[i] += (this.curY[i] - this.prevY[i]) * a;
+      }
+      this.tPrev = this.tCur;
+    }
+    this.curX = Float32Array.from(x); this.curY = Float32Array.from(y);
+    this.dir = Float32Array.from(dir); this.sp = Uint8Array.from(sp); this.az = Uint8Array.from(az);
+    this.tCur = ora;
+  }
+  alfa(ora: number): number {
+    const intervallo = Math.min(3000, Math.max(100, this.tCur - this.tPrev));
+    return Math.min(1, Math.max(0, (ora - this.tCur) / intervallo));
+  }
+  /** posizione in celle e rotazione (si gira verso dove cammina; da fermo tiene la direzione) */
+  muovi(i: number, a: number, giro: number): [number, number, number] {
+    const gx = this.prevX[i] + (this.curX[i] - this.prevX[i]) * a, gy = this.prevY[i] + (this.curY[i] - this.prevY[i]) * a;
+    const dx = this.curX[i] - this.prevX[i], dy = this.curY[i] - this.prevY[i];
+    const voluto = dx * dx + dy * dy > 1e-6 ? Math.atan2(dy, dx) : Math.PI / 2 - this.dir[i];
+    let diff = voluto - this.rot[i]; diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+    this.rot[i] += diff * giro;
+    return [gx, gy, this.rot[i]];
+  }
+}
 const FPS = 10;                                   // fotogrammi cotti al secondo (interpolati nella scheda grafica)
 const LARGHEZZA = 2048;                           // larghezza della texture delle animazioni
 const DIST = telefono ? [15, 45, 220] : [30, 90, 450]; // metri: LOD0 sotto, LOD1, LOD2, oltre niente
@@ -33,42 +80,32 @@ export class AnimaliRenderer {
   ritmo = 1;
   private specie: (Specie | null)[] = SPECIE_DISEGNO.map(() => null);
   private uniforms = { uTempo: { value: 0 } };
-  // ultimi due stati arrivati, per interpolare
-  private prevX = new Float32Array(0); private prevY = new Float32Array(0);
-  private curX = new Float32Array(0); private curY = new Float32Array(0);
-  private dir = new Float32Array(0); private rot = new Float32Array(0);
-  private az = new Uint8Array(0); private sp = new Uint8Array(0);
-  private n = 0; private tPrev = 0; private tCur = 0;
+  private greggi = new Branco();
+  private lavoro = new Branco();
+  private lavoroPosto = new Int32Array(0);
+  private attrezzi: Attrezzi;
   private pronto = false;
 
-  constructor(private terrain: TerrainRenderer) {}
+  constructor(private terrain: TerrainRenderer) { this.attrezzi = new Attrezzi(this.group); }
 
-  /** nuovo stato dal worker */
-  imposta(s: StatoMotoGreggi) {
-    const ora = performance.now();
-    if (s.n !== this.n) {
-      // gregge cambiato (nati, morti, macellati): si riparte senza interpolare
-      this.n = s.n;
-      this.prevX = Float32Array.from(s.x); this.prevY = Float32Array.from(s.y);
-      this.rot = new Float32Array(s.n).map((_, i) => Math.PI / 2 - s.dir[i]);
-      this.tPrev = ora - 1000;
-    } else {
-      // si riparte da dove il disegno è ora, così non salta se il messaggio arriva in anticipo o in ritardo
-      const a = this.alfa(ora);
-      for (let i = 0; i < s.n; i++) {
-        this.prevX[i] = this.prevX[i] + (this.curX[i] - this.prevX[i]) * a;
-        this.prevY[i] = this.prevY[i] + (this.curY[i] - this.prevY[i]) * a;
-      }
-      this.tPrev = this.tCur;
-    }
-    this.curX = Float32Array.from(s.x); this.curY = Float32Array.from(s.y);
-    this.dir = Float32Array.from(s.dir); this.az = Uint8Array.from(s.azione); this.sp = Uint8Array.from(s.specie);
-    this.tCur = ora;
+  /** nuovo stato delle greggi dal worker */
+  imposta(s: StatoMotoGreggi) { this.greggi.imposta(s.n, s.x, s.y, s.dir, s.specie, s.azione); }
+
+  /** messaggio {t:"animaliLavoro", lista} del worker (src/sim/animali_lavoro_moto.ts): specie per nome o per indice */
+  impostaLavoroLista(lista: { specie: string | number; posto: number; stato: number; x: number; y: number; dir: number }[]) {
+    const n = lista.length;
+    const s: StatoAnimaliLavoro = { n, specie: new Uint8Array(n), x: new Float32Array(n), y: new Float32Array(n), dir: new Float32Array(n), stato: new Uint8Array(n), posto: new Int32Array(n) };
+    lista.forEach((a, i) => {
+      s.specie[i] = typeof a.specie === "number" ? a.specie : Math.max(0, SPECIE_DISEGNO.indexOf(a.specie as (typeof SPECIE_DISEGNO)[number]));
+      s.x[i] = a.x; s.y[i] = a.y; s.dir[i] = a.dir; s.stato[i] = a.stato; s.posto[i] = a.posto;
+    });
+    this.impostaLavoro(s);
   }
 
-  private alfa(ora: number): number {
-    const intervallo = Math.min(3000, Math.max(100, this.tCur - this.tPrev));
-    return Math.min(1, Math.max(0, (ora - this.tCur) / intervallo));
+  /** nuovo stato degli animali al lavoro dal worker (escono dal gregge e seguono il loro posto) */
+  impostaLavoro(s: StatoAnimaliLavoro) {
+    this.lavoro.imposta(s.n, s.x, s.y, s.dir, s.specie, s.stato);
+    this.lavoroPosto = Int32Array.from(s.posto);
   }
 
   /** modelli: {glb: {specie: base64}, meta: {specie: {clip: {passo: {velocita_ms}}}}} come per gli alberi */
@@ -81,8 +118,11 @@ export class AnimaliRenderer {
       const b64 = pacco.glb[nome]; if (!b64) continue;
       const bin = atob(b64); const buf = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
-      const g = await loader.parseAsync(buf.buffer, "");
-      this.specie[k] = this.cuoci(g.scene, g.animations, nome, pacco.meta[nome]?.clip.passo?.velocita_ms ?? 0.25);
+      // una specie che non si carica non deve fermare le altre
+      try {
+        const g = await loader.parseAsync(buf.buffer, "");
+        this.specie[k] = this.cuoci(g.scene, g.animations, nome, pacco.meta[nome]?.clip.passo?.velocita_ms ?? 0.25);
+      } catch (err) { console.error(`animale ${nome} non caricato:`, err); }
     }
     this.pronto = true;
   }
@@ -204,14 +244,14 @@ vec3 vatMix(int k) {
     mat.customProgramCacheKey = () => `vat${nv}`;
   }
 
-  /** a ogni fotogramma: posizioni interpolate, LOD per distanza, clip per azione */
+  /** a ogni fotogramma: posizioni interpolate, LOD per distanza, clip per azione, attrezzi */
   aggiorna(camera: THREE.Camera, dt: number) {
     this.uniforms.uTempo.value += dt;
     if (!this.pronto) return;
-    const ora = performance.now(), a = this.alfa(ora);
+    const ora = performance.now();
     // capienza: si allargano le InstancedMesh se i capi di una specie sono troppi
     const conta = new Int32Array(SPECIE_DISEGNO.length);
-    for (let i = 0; i < this.n; i++) conta[this.sp[i]]++;
+    for (const b of [this.greggi, this.lavoro]) for (let i = 0; i < b.n; i++) conta[b.sp[i]]++;
     for (const [k, s] of this.specie.entries()) {
       if (!s) continue;
       for (const [l, lod] of s.lod.entries()) {
@@ -222,33 +262,55 @@ vec3 vatMix(int k) {
         }
       }
     }
-    const cx = camera.position.x, cz = camera.position.z, cy = camera.position.y;
     const giro = Math.min(1, dt * 3);
-    for (let i = 0; i < this.n; i++) {
-      const s = this.specie[this.sp[i]]; if (!s) continue;
-      const gx = this.prevX[i] + (this.curX[i] - this.prevX[i]) * a, gy = this.prevY[i] + (this.curY[i] - this.prevY[i]) * a;
-      const [x, z] = this.terrain.toScene(gx, gy);
-      const y = this.terrain.heightAt(x, z);
-      const d = Math.hypot(x - cx, z - cz, y - cy);
-      const l = d < DIST[0] ? 0 : d < DIST[1] ? 1 : d < DIST[2] ? 2 : -1;
-      // si gira verso dove cammina (dal movimento), da fermo tiene l'ultima direzione
-      const dx = this.curX[i] - this.prevX[i], dy = this.curY[i] - this.prevY[i];
-      const voluto = dx * dx + dy * dy > 1e-6 ? Math.atan2(dy, dx) : Math.PI / 2 - this.dir[i];
-      let diff = voluto - this.rot[i]; diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-      this.rot[i] += diff * giro;
-      if (l < 0 || !s.lod[l]) continue;
-      const lod = s.lod[l], j = lod.n++;
-      const var_ = 0.92 + ((i * 0.6180339) % 1) * 0.16; // piccole differenze di taglia fra i capi
-      pos.set(x, y, z); q.setFromAxisAngle(su, this.rot[i]); sc.setScalar(var_);
-      mx.compose(pos, q, sc); lod.mesh.setMatrixAt(j, mx);
-      const c = s.clip[this.az[i]] ?? s.clip[0];
-      const fps = this.az[i] === 1 ? FPS * this.ritmo / var_ : FPS;
-      lod.ani.setXYZW(j, c.inizio, c.n, fps, ((i * 0.7548776) % 1) * c.n);
+    this.attrezzi.inizia();
+    // greggi
+    const B = this.greggi, a = B.alfa(ora);
+    for (let i = 0; i < B.n; i++) {
+      const [gx, gy, rot] = B.muovi(i, a, giro);
+      this.disegna(camera, B.sp[i], gx, gy, rot, B.az[i], i, 0.92 + ((i * 0.6180339) % 1) * 0.16);
     }
+    // al lavoro: i buoi che arano vanno a coppie sotto lo stesso giogo (il secondo si mette accanto al primo)
+    const L = this.lavoro, al = L.alfa(ora), bue = SPECIE_DISEGNO.indexOf("bue"), asino = SPECIE_DISEGNO.indexOf("asino");
+    let compagno = -1;
+    for (let i = 0; i < L.n; i++) {
+      let [gx, gy, rot] = L.muovi(i, al, giro);
+      const st = L.az[i], sp = L.sp[i];
+      if (st === LAVORO.ara && sp === bue) {
+        if (compagno >= 0 && this.lavoroPosto[compagno] === this.lavoroPosto[i]) {
+          // secondo della coppia: 1,3 m a destra del primo, stessa direzione
+          const r0 = L.rot[compagno], d = 1.3 / this.terrain.cellMeters;
+          const [cx, cy] = L.muovi(compagno, al, 0);
+          gx = cx + Math.sin(r0) * d; gy = cy - Math.cos(r0) * d; rot = r0; L.rot[i] = r0;
+          this.attrezzi.giogo(this.terrain, cx, cy, gx, gy, r0);
+          compagno = -1;
+        } else compagno = i;
+      }
+      const clip = CLIP_LAVORO[st] ?? 0;
+      this.disegna(camera, sp, gx, gy, rot, clip, i + 7919, 1);
+      if (st === LAVORO.traina && sp === bue) this.attrezzi.tronco(this.terrain, gx, gy, rot);
+      if ((st === LAVORO.bastoCarico || st === LAVORO.bastoVuoto) && sp === asino) this.attrezzi.basto(this.terrain, gx, gy, rot, st === LAVORO.bastoCarico);
+    }
+    this.attrezzi.finisci();
     for (const s of this.specie) if (s) for (const lod of s.lod) {
       lod.mesh.count = lod.n;
       if (lod.n) { lod.mesh.instanceMatrix.needsUpdate = true; lod.ani.needsUpdate = true; }
     }
+  }
+
+  private disegna(camera: THREE.Camera, spi: number, gx: number, gy: number, rot: number, clip: number, seme: number, taglia: number) {
+    const s = this.specie[spi]; if (!s) return;
+    const [x, z] = this.terrain.toScene(gx, gy);
+    const y = this.terrain.heightAt(x, z);
+    const d = Math.hypot(x - camera.position.x, z - camera.position.z, y - camera.position.y);
+    const l = d < DIST[0] ? 0 : d < DIST[1] ? 1 : d < DIST[2] ? 2 : -1;
+    if (l < 0 || !s.lod[l]) return;
+    const lod = s.lod[l], j = lod.n++;
+    pos.set(x, y, z); q.setFromAxisAngle(su, rot); sc.setScalar(taglia);
+    mx.compose(pos, q, sc); lod.mesh.setMatrixAt(j, mx);
+    const c = s.clip[clip] ?? s.clip[0];
+    const fps = clip === 1 || clip === 3 ? FPS * this.ritmo / taglia : FPS;
+    lod.ani.setXYZW(j, c.inizio, c.n, fps, ((seme * 0.7548776) % 1) * c.n);
   }
 
   triangoli(): number {
@@ -256,6 +318,112 @@ vec3 vatMix(int k) {
     for (const s of this.specie) if (s) for (const lod of s.lod) {
       const g = lod.mesh.geometry; t += lod.n * (g.index ? g.index.count : g.getAttribute("position").count) / 3;
     }
+    return t + this.attrezzi.triangoli();
+  }
+}
+
+/**
+ * Attrezzi degli animali da lavoro, fatti in codice come le opere (legno e corda, niente modelli esterni):
+ * giogo con aratro a chiodo (coppia di buoi), tronco a strascico (un bue), basto con due sacche (asino).
+ * Sono pezzi rigidi messi nella posizione dell'animale: il sobbalzo del passo non li muove (limite noto, piccolo).
+ * Misure [Ipotesi], prese sui modelli: bue garrese 1,3 m, asino 1,02 m.
+ */
+class Attrezzi {
+  private parti: { mesh: THREE.InstancedMesh; n: number }[] = [];
+  private iGiogo: number; private iBure: number; private iAratro: number; private iTronco: number; private iCorda: number;
+  private iBasto: number; private iSacche: number;
+  constructor(group: THREE.Group) {
+    const legno = new THREE.MeshLambertMaterial({ color: 0x7a5a3a }), scuro = new THREE.MeshLambertMaterial({ color: 0x5a4028 });
+    const corteccia = new THREE.MeshLambertMaterial({ color: 0x5d4a36 }), corda = new THREE.MeshLambertMaterial({ color: 0xa08a60 });
+    const sacco = new THREE.MeshLambertMaterial({ color: 0xb8a27a }), feltro = new THREE.MeshLambertMaterial({ color: 0x6b3b2a });
+    const add = (g: THREE.BufferGeometry, m: THREE.Material, ombra = true) => {
+      const mesh = new THREE.InstancedMesh(g, m, 64); mesh.count = 0; mesh.frustumCulled = false;
+      mesh.castShadow = ombra && !telefono; mesh.receiveShadow = !telefono;
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); group.add(mesh);
+      this.parti.push({ mesh, n: 0 }); return this.parti.length - 1;
+    };
+    // giogo: trave lunga 1 (si scala alla distanza fra i buoi), con due archetti che scendono sul collo
+    const giogo = new THREE.BoxGeometry(0.14, 0.12, 1).translate(0, 0, 0);
+    const arco = new THREE.TorusGeometry(0.2, 0.025, 4, 8, Math.PI).rotateY(Math.PI / 2).rotateX(Math.PI);
+    this.iGiogo = add(mergiGeo([giogo, arco.clone().translate(0, -0.05, -0.33), arco.clone().translate(0, -0.05, 0.33)]), legno);
+    // bure (timone) lunga 1 lungo -x, poi l'aratro a chiodo: ceppo che entra in terra e stiva (manico)
+    this.iBure = add(new THREE.CylinderGeometry(0.045, 0.055, 1, 6).rotateZ(Math.PI / 2).translate(-0.5, 0, 0), legno);
+    const ceppo = new THREE.BoxGeometry(0.7, 0.1, 0.12).translate(-0.1, 0.02, 0);
+    const vomere = new THREE.ConeGeometry(0.06, 0.25, 4).rotateZ(Math.PI / 2).translate(0.32, 0.0, 0);
+    const stiva = new THREE.CylinderGeometry(0.03, 0.035, 1.0, 5).rotateZ(0.5).translate(-0.6, 0.45, 0); // manico inclinato indietro
+    const maniglia = new THREE.CylinderGeometry(0.025, 0.025, 0.3, 5).rotateX(Math.PI / 2).translate(-0.84, 0.88, 0);
+    this.iAratro = add(mergiGeo([ceppo, vomere, stiva, maniglia]), scuro);
+    // tronco di 4 m, diametro 35 cm, a terra dietro il bue; corda dal petto al capo del tronco
+    this.iTronco = add(new THREE.CylinderGeometry(0.16, 0.19, 4, 9).rotateZ(Math.PI / 2), corteccia);
+    this.iCorda = add(new THREE.CylinderGeometry(0.018, 0.018, 1, 4).rotateZ(Math.PI / 2).translate(-0.5, 0, 0), corda, false);
+    // basto: telaio a cavalletto sul dorso, panno sotto, due sacche ai fianchi (piene o vuote)
+    const panno = new THREE.BoxGeometry(0.62, 0.03, 0.62).translate(0, 0, 0);
+    const cav = new THREE.BoxGeometry(0.05, 0.1, 0.42).translate(0.2, 0.05, 0);
+    this.iBasto = add(mergiGeo([panno.toNonIndexed(), cav.toNonIndexed(), cav.clone().translate(-0.4, 0, 0).toNonIndexed()]), feltro);
+    const s1 = new THREE.SphereGeometry(1, 7, 5).scale(0.26, 0.22, 0.12);
+    this.iSacche = add(mergiGeo([s1.clone().translate(0, 0, 0.27), s1.clone().translate(0, 0, -0.27)]), sacco);
+  }
+
+  inizia() { for (const p of this.parti) p.n = 0; }
+  finisci() {
+    for (const p of this.parti) { p.mesh.count = p.n; if (p.n) p.mesh.instanceMatrix.needsUpdate = true; }
+  }
+  triangoli(): number {
+    let t = 0;
+    for (const p of this.parti) { const g = p.mesh.geometry; t += p.n * (g.index ? g.index.count : g.getAttribute("position").count) / 3; }
     return t;
   }
+
+  private metti(k: number, x: number, y: number, z: number, rot: number, sx = 1, sy = 1, sz = 1, inclina = 0) {
+    const p = this.parti[k];
+    if (p.n >= p.mesh.instanceMatrix.count) return; // oltre 64 per tipo non si disegnano (non succede in età regia)
+    q.setFromEuler(new THREE.Euler(0, rot, inclina, "YZX"));
+    pos.set(x, y, z); sc.set(sx, sy, sz); mx.compose(pos, q, sc); p.mesh.setMatrixAt(p.n++, mx);
+  }
+
+  /** giogo sopra il collo di due buoi (celle a,b), bure fino all'aratro 3,2 m dietro */
+  giogo(T: TerrainRenderer, ax: number, ay: number, bx: number, by: number, rot: number) {
+    const [x1, z1] = T.toScene(ax, ay), [x2, z2] = T.toScene(bx, by);
+    const fx = Math.cos(rot), fz = -Math.sin(rot); // avanti in scena (il modello guarda +X)
+    const mx_ = (x1 + x2) / 2 + fx * 0.55, mz = (z1 + z2) / 2 + fz * 0.55;
+    const suolo = T.heightAt(mx_, mz), largo = Math.hypot(x2 - x1, z2 - z1);
+    this.metti(this.iGiogo, mx_, suolo + 1.12, mz, rot, 1, 1, largo + 0.5);
+    // bure: dal giogo scende verso l'aratro
+    const lung = 3.2, ax_ = mx_ - fx * lung, az = mz - fz * lung, sa = T.heightAt(ax_, az);
+    const dy = suolo + 1.05 - (sa + 0.15), inc = Math.atan2(dy, lung);
+    this.metti(this.iBure, mx_, suolo + 1.05, mz, rot, Math.hypot(lung, dy), 1, 1, inc); // inclinata: la punta dietro scende all'aratro
+    this.metti(this.iAratro, ax_, sa + 0.05, az, rot);
+  }
+
+  /** tronco a strascico dietro un bue */
+  tronco(T: TerrainRenderer, gx: number, gy: number, rot: number) {
+    const [x, z] = T.toScene(gx, gy), fx = Math.cos(rot), fz = -Math.sin(rot);
+    const tx = x - fx * 3.6, tz = z - fz * 3.6, st = T.heightAt(tx, tz), sb = T.heightAt(x, z);
+    this.metti(this.iTronco, tx, st + 0.17, tz, rot);
+    // corda dal petto (0,5 m avanti, 0,9 m su) al capo del tronco (1,6 m dietro)
+    const px = x + fx * 0.5, pz = z + fz * 0.5, py = sb + 0.9;
+    const qx = x - fx * 1.6, qz = z - fz * 1.6, qy = T.heightAt(qx, qz) + 0.2;
+    const lung = Math.hypot(px - qx, pz - qz), inc = Math.atan2(py - qy, lung);
+    this.metti(this.iCorda, px, py, pz, rot, Math.hypot(lung, py - qy), 1, 1, inc);
+  }
+
+  /** basto sul dorso dell'asino; le sacche piene sono gonfie, vuote afflosciate */
+  basto(T: TerrainRenderer, gx: number, gy: number, rot: number, pieno: boolean) {
+    const [x, z] = T.toScene(gx, gy), y = T.heightAt(x, z);
+    this.metti(this.iBasto, x + Math.cos(rot) * 0.02, y + 0.98, z - Math.sin(rot) * 0.02, rot);
+    if (pieno) this.metti(this.iSacche, x, y + 0.74, z, rot);
+    else this.metti(this.iSacche, x, y + 0.84, z, rot, 0.8, 0.45, 0.7);
+  }
+}
+
+/** unisce geometrie semplici (tutte non indicizzate o tutte indicizzate) in una */
+function mergiGeo(gs: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const pos: number[] = [], nor: number[] = [];
+  for (const g0 of gs) {
+    const g = g0.index ? g0.toNonIndexed() : g0;
+    pos.push(...(g.getAttribute("position").array as Float32Array)); nor.push(...(g.getAttribute("normal").array as Float32Array));
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); out.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+  return out;
 }

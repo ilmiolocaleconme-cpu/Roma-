@@ -533,6 +533,15 @@ def animazioni(arm, sp):
         return {"collo": (giu + 2 * k, 3 * math.sin(2 * math.pi * t), 0), "testa": (20 - 4 * k, 0, 0),
                 "ant_sx_1": (4, 0, 0), "ant_dx_1": (4, 0, 0), "coda1": (0, 6 * math.sin(2 * math.pi * t), 0)}
     acts.append(clip(arm, "pascolo", 48, pascolo))
+    # tiro: sotto il giogo, col tronco a strascico o col basto carico: passo corto e lento, collo basso e teso in
+    # avanti, schiena che spinge (torace in avanti), coda ferma
+    def tiro(t):
+        d = gambe(t, fasi_passo, 14, 28)
+        d.update({"collo": (12 + 2 * math.sin(4 * math.pi * t), 0, 0), "testa": (-8, 0, 0), "torace": (-3, 0, 0),
+                  "bacino": (2, 0, 0), "coda1": (8, 2 * math.sin(2 * math.pi * t), 0),
+                  "sobbalzo": 0.008 * sp["H"] * math.sin(4 * math.pi * t)})
+        return d
+    acts.append(clip(arm, "tiro", 36, tiro))
     return acts
 
 def esporta(arm, lods, ident, acts):
@@ -547,7 +556,8 @@ def esporta(arm, lods, ident, acts):
     for o in lods: o.select_set(True)
     bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, "animals", ident + ".glb"), use_selection=True, export_format='GLB',
                               export_yup=True, export_animations=True, export_animation_mode='NLA_TRACKS', export_skins=True,
-                              export_def_bones=False, export_optimize_animation_size=True)
+                              export_def_bones=False, export_optimize_animation_size=True,
+                              export_image_format='WEBP')
 
 def qa(ident, lods, vuoti, acts, clip_attese=("fermo", "pascolo", "passo", "trotto")):
     """controlli PASS/WARNING/FAIL come per gli oggetti (standard_scala.json)"""
@@ -612,6 +622,8 @@ def costruisci(ident):
                      "passo": {"durata_s": 1, "velocita_ms": vp},
                      "trotto": {"durata_s": (14 if sp.get("salta") else 16) / FPS, "velocita_ms": vt}},
             "triangoli_lod": [tri_count(l) for l in lods]}
+    if not sp.get("salta"):
+        meta["clip"]["tiro"] = {"durata_s": 36 / FPS, "velocita_ms": round(2 * L * math.sin(deg(14)) / (36 / FPS), 3)}
     meta["qa"] = qa(ident, lods, vuoti, acts)
     meta["stato"] = "BLOCCATO_QA" if any(c["esito"] == "FAIL" for c in meta["qa"]) else "IN_REVISIONE"
     meta["versione"] = os.environ.get("VERSIONE_ASSET", "0.1.0"); meta["approvazione"] = None

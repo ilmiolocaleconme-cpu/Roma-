@@ -4,7 +4,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 const dir = process.argv[2] ?? "prova-animali/asset/animals";
-const SPECIE = ["pecora", "capra", "maiale", "bue"]; // stesse di SPECIE_DISEGNO in src/render/animali.ts
+const SPECIE = ["pecora", "capra", "maiale", "bue", "asino", "cavallo"]; // stesse di SPECIE_DISEGNO in src/render/animali.ts
 const glb = {}, meta = {};
 for (const id of SPECIE) {
   glb[id] = readFileSync(join(dir, `${id}.glb`)).toString("base64");
