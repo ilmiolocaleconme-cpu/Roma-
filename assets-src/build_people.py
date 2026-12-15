@@ -24,6 +24,13 @@ OUT = sys.argv[1] if len(sys.argv) > 1 else "/tmp/people"
 ONLY = set(sys.argv[2:])
 bp.OUT = OUT
 FPS = 24
+CLIP_TUTTE = ["fermo", "passo", "corsa", "lavoro", "porta", "semina", "mietitura", "taglio", "affondo", "difesa", "colpito", "caduta"]
+CLIP_UNA_VOLTA = ("colpito", "caduta")
+# clip per ruolo: ogni clip pesa ~12 KB per modello, quindi ognuno porta solo quelle che il gioco gli fa fare
+_BASE = ["fermo", "passo", "corsa"]
+CLIP_RUOLO = {"civile": _BASE + ["lavoro", "porta"], "campo": _BASE + ["lavoro", "porta", "semina", "mietitura"],
+              "bosco": _BASE + ["lavoro", "porta", "taglio"], "pastore": _BASE + ["porta"], "bambino": _BASE + ["porta"],
+              "guerriero": _BASE + ["affondo", "difesa", "colpito", "caduta"]}  # non si ripetono: il gioco le ferma sull'ultimo fotogramma
 CARICHI = ("fascio",)  # oggetti portati solo in certi stati (nodi carico_*, nascosti dal gioco quando non servono)
 LAVORO_SEGNO = 1  # verso della rotazione delle braccia in avanti (verificato col render di lato)
 STD = bp.STD
@@ -35,19 +42,60 @@ def rif(k):
 CORPI = {
     "uomo": dict(H=rif("uomo_adulto_m"), spalle=1.0, fianchi=1.0, massa=1.0),
     "donna": dict(H=rif("donna_adulta_m"), spalle=0.88, fianchi=1.1, massa=0.9),
+    # anziani: un po' più bassi e magri; la schiena curva sta nelle clip (postura) [Ipotesi]
+    "anziano": dict(H=round(rif("uomo_adulto_m") * 0.98, 3), spalle=0.96, fianchi=1.0, massa=0.86),
+    "anziana": dict(H=round(rif("donna_adulta_m") * 0.97, 3), spalle=0.86, fianchi=1.08, massa=0.88),
+    # bambino di 7-9 anni [Ipotesi, nessuna misura per l'età regia]: testa più grande e gambe più corte (proporzioni())
+    "bambino": dict(H=1.2, spalle=0.9, fianchi=0.95, massa=0.95, testa=1.45),
 }
+
+def proporzioni(c, v):
+    """da proporzioni adulte a proporzioni del corpo c (solo bambini): gambe più corte, testa più grande.
+    Si applica a vertici e scheletro DOPO aver costruito il corpo con le misure adulte, così vestiti, capelli e
+    pezzi rigidi seguono senza riscrivere ogni misura. La cima della testa resta ad altezza H."""
+    kt = c.get("testa", 1.0)
+    if kt == 1.0: return v
+    H = c["H"]; z = v.z / H
+    collo_a, anca_a = 0.855, 0.52                       # misure adulte (scheletro)
+    collo_b = 1.0 - (1.0 - collo_a) * kt                # la testa ingrandita parte più in basso
+    anca_b = anca_a * 0.885                             # gambe al 46% dell'altezza invece del 52%
+    if z >= collo_a: zb = collo_b + (z - collo_a) * kt
+    elif z >= anca_a: zb = anca_b + (z - anca_a) * (collo_b - anca_b) / (collo_a - anca_a)
+    else: zb = z * anca_b / anca_a
+    # larghezza: la testa cresce attorno al suo asse, con un raccordo sul collo (niente gradino)
+    u = min(1.0, max(0.0, (z - 0.83) / 0.05)); u = u * u * (3 - 2 * u)
+    k = 1 + (kt - 1) * u; cx = 0.012 * H
+    return Vector((cx + (v.x - cx) * k, v.y * k, zb * H))
 
 # ---------- personaggi (età regia, 753-509 a.C.) ----------
 # colori sRGB 0-1; "veste": orlo in frazione di altezza (0.37 = sopra il ginocchio, 0.04 = alle caviglie)
 PERSONAGGI = {
-    "guerriero_latino": dict(corpo="uomo", veste=(0.36, (0.42, 0.31, 0.19), (0.55, 0.42, 0.28)), barba=True,
+    "guerriero_latino": dict(ruolo="guerriero", corpo="uomo", veste=(0.36, (0.42, 0.31, 0.19), (0.55, 0.42, 0.28)), barba=True,
                              capelli=(0.13, 0.09, 0.06), calzari=True, elmo=True, disco=True, cintura=True,
                              armi=["lancia", "scudo_rotondo"], braccio_dx=0.35),
-    "contadino": dict(corpo="uomo", veste=(0.38, (0.5, 0.44, 0.33), (0.62, 0.56, 0.44)), barba=True,
+    "contadino": dict(ruolo="campo", corpo="uomo", veste=(0.38, (0.5, 0.44, 0.33), (0.62, 0.56, 0.44)), barba=True,
                       capelli=(0.2, 0.14, 0.09), calzari=True, mantello=(0.33, 0.24, 0.16), cintura=True,
                       armi=["bastone"], carichi=["fascio"], braccio_dx=0.35),
-    "donna": dict(corpo="donna", veste=(0.04, (0.3, 0.36, 0.32), (0.4, 0.46, 0.4)), barba=False,
+    "donna": dict(ruolo="campo", corpo="donna", veste=(0.04, (0.3, 0.36, 0.32), (0.4, 0.46, 0.4)), barba=False,
                   capelli=(0.16, 0.1, 0.07), calzari=True, crocchia=True, collana=True, cintura=True, armi=[], carichi=["fascio"]),
+    # ondata 1 del catalogo (docs/personaggi): colori e attrezzi [Ipotesi], forme da corredi laziali e iconografia etrusca [Probabile]
+    "anziano": dict(ruolo="civile", corpo="anziano", veste=(0.3, (0.44, 0.4, 0.34), (0.56, 0.52, 0.45)), barba=True,
+                    capelli=(0.62, 0.6, 0.57), calzari=True, mantello=(0.4, 0.33, 0.25), cintura=True,
+                    armi=["bastone"], braccio_dx=0.35, postura=10),
+    "anziana": dict(ruolo="civile", corpo="anziana", veste=(0.04, (0.36, 0.3, 0.24), (0.47, 0.4, 0.33)), barba=False,
+                    capelli=(0.66, 0.64, 0.61), calzari=True, crocchia=True, cintura=True, armi=[], postura=9),
+    "bambino": dict(ruolo="bambino", corpo="bambino", veste=(0.4, (0.55, 0.48, 0.36), (0.66, 0.6, 0.47)), barba=False,
+                    capelli=(0.22, 0.14, 0.08), calzari=False, cintura=True, armi=[]),
+    "bambina": dict(ruolo="bambino", corpo="bambino", veste=(0.1, (0.5, 0.36, 0.3), (0.62, 0.47, 0.4)), barba=False,
+                    capelli=(0.2, 0.13, 0.08), calzari=False, crocchia=True, cintura=True, armi=[]),
+    "boscaiolo": dict(ruolo="bosco", corpo="uomo", veste=(0.4, (0.4, 0.36, 0.27), (0.52, 0.47, 0.37)), barba=True,
+                      capelli=(0.15, 0.1, 0.07), calzari=True, cintura=True, armi=["ascia"], carichi=["fascio"]),
+    "pastore": dict(ruolo="pastore", corpo="uomo", veste=(0.38, (0.55, 0.5, 0.4), (0.68, 0.63, 0.52)), barba=True,
+                    capelli=(0.18, 0.12, 0.08), calzari=True, mantello=(0.62, 0.58, 0.5), cintura=True, bisaccia=True,
+                    armi=["bastone"], braccio_dx=0.35),
+    # leva cittadina: niente elmo né disco di bronzo, armi dal deposito comune (regola dell'età regia)
+    "guerriero_leva": dict(ruolo="guerriero", corpo="uomo", veste=(0.37, (0.47, 0.38, 0.27), (0.58, 0.48, 0.35)), barba=True,
+                           capelli=(0.14, 0.1, 0.07), calzari=True, cintura=True, armi=["lancia", "scudo_rotondo"], braccio_dx=0.35),
 }
 
 def deg(a): return math.radians(a)
@@ -129,6 +177,19 @@ def corpo(c, p, ch):
     o = metaball_mesh("corpo", e, res=0.012, threshold=0.6)
     return o
 
+def maschera(o):
+    """colore di vertice "maschera": R = tunica o veste, G = mantello. Il gioco ritinge queste parti per ogni
+    abitante (tinture diverse) senza toccare pelle, capelli e cuoio, che restano quelli cotti nella texture."""
+    at = o.data.color_attributes.new("maschera", 'BYTE_COLOR', 'POINT')
+    val = [[0.0, 0.0] for _ in o.data.vertices]
+    for f in o.data.polygons:
+        n = o.data.materials[f.material_index].name if f.material_index < len(o.data.materials) else ""
+        k = 0 if n.startswith("stoffa") else 1 if n.startswith("mantello") else -1
+        if k < 0: continue
+        for vi in f.vertices: val[vi][k] = 1.0
+    for i, (r, g) in enumerate(val): at.data[i].color = (r, g, 0.0, 1.0)
+    o.data.color_attributes.active_color = at
+
 def segno(o, osso):
     """pezzo rigido: segue un solo osso (gruppo con prefisso _)"""
     g = o.vertex_groups.new(name="_" + osso)
@@ -181,6 +242,12 @@ def accessori(c, p, ch):
         for v in mt.data.vertices: v.co.x *= 0.78; v.co.y *= 1.12
         jitter(mt, 0.004 * H, 20, seed=5)
         out.append(("mantello", segno(mt, "torace")))
+    if ch.get("bisaccia"):
+        # bisaccia di cuoio sul fianco destro, appesa alla cintura
+        bpy.ops.mesh.primitive_cube_add(size=1); b = bpy.context.object
+        b.scale = (0.08 * H, 0.03 * H, 0.075 * H); b.location = (0.01 * H, -0.105 * H * c["fianchi"], 0.53 * H)
+        tf(b); bv = b.modifiers.new("bv", 'BEVEL'); bv.width = 0.012 * H; bv.segments = 2; apply_all(b)
+        out.append(("cuoio", segno(b, "bacino")))
     if ch.get("crocchia"):
         bpy.ops.mesh.primitive_uv_sphere_add(segments=12, ring_count=8, radius=0.032 * H)
         cr = bpy.context.object; cr.location = hc + Vector((-0.07 * H, 0, -0.02 * H)); cr.scale = (0.8, 1.0, 0.9)
@@ -216,6 +283,14 @@ def arma(nome, c, p, arm):
         if nome == "lancia":
             bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=0.028, depth=0.24)
             t = bpy.context.object; t.scale = (1, 0.3, 1); t.location = (hd.x + 0.01, hd.y - 0.012, L + 0.12); bp.set_mat(t, ferro); parti.append(t)
+        osso = "mano_dx"
+    elif nome == "ascia":
+        # ascia tenuta dal fondo del manico: il manico prosegue la mano (verso le dita), la lama in fondo
+        L = 0.75
+        bpy.ops.mesh.primitive_cylinder_add(vertices=7, radius=0.016, depth=L)
+        a = bpy.context.object; a.location = (hd.x, hd.y, hd.z - L / 2 + 0.06); bp.set_mat(a, legno); parti.append(a)
+        bpy.ops.mesh.primitive_cube_add(size=1); t = bpy.context.object
+        t.scale = (0.15, 0.018, 0.07); t.location = (hd.x + 0.06, hd.y, hd.z - L + 0.1); bp.set_mat(t, ferro); parti.append(t)
         osso = "mano_dx"
     elif nome == "scudo_rotondo":
         # scudo rotondo rivestito di bronzo [Ipotesi: forse solo da parata]
@@ -307,7 +382,11 @@ def lega(mesh, arm):
 # ---------- animazioni ----------
 # angoli in gradi attorno all'asse laterale Y: ossa che scendono (gambe, braccia) avanti = negativo;
 # ossa che salgono (tronco, testa) avanti = positivo; ginocchio piegato = positivo, gomito piegato = negativo
-def animazioni(arm, ch):
+DURATE = {"semina": int(1.4 * FPS), "mietitura": int(1.3 * FPS), "taglio": int(1.4 * FPS), "affondo": int(1.1 * FPS),
+          "difesa": 2 * FPS, "colpito": int(0.6 * FPS), "caduta": int(1.2 * FPS)}  # fotogrammi
+
+def animazioni(arm, ch, H):
+    S = LAVORO_SEGNO
     bd = ch.get("braccio_dx", 1.0)  # chi regge una lancia muove poco il braccio destro
     def fermo(t):
         r = math.sin(2 * math.pi * t)
@@ -350,12 +429,92 @@ def animazioni(arm, ch):
             out[f"braccio_{l}"] = (LAVORO_SEGNO * -20, 0, 0)
             out[f"avambraccio_{l}"] = (-70, 0, 0)  # avambracci orizzontali sotto il fascio
         return out
+    def seminare(t):
+        # semina a spaglio camminando piano: sinistra regge il sacco al fianco, destra lancia il seme a ventaglio
+        out = ciclo(t, 14, 30, 0, 0, 4, 0.01)
+        sw = math.sin(2 * math.pi * t)
+        out["braccio_sx"] = (S * -15, 0, 0); out["avambraccio_sx"] = (-85, 0, 0)
+        out["braccio_dx"] = (S * (-25 - 30 * max(0.0, sw)) + 15 * max(0.0, -sw), 0, 0)
+        out["avambraccio_dx"] = (-30 + 20 * sw, 0, 0)
+        out["torace"] = (4, 12 * sw, 0)
+        return out
+    def mietere(t):
+        # chino, la sinistra afferra le spighe, la destra taglia con un colpo basso
+        sw = math.sin(2 * math.pi * t); c = max(0.0, sw)
+        return {"torace": (32 + 4 * c, -14 * sw, 0), "testa": (-14, 0, 0), "bacino": (10, 0, 0),
+                "braccio_sx": (S * (-55 + 8 * sw), 0, 0), "avambraccio_sx": (-25, 0, 0),
+                "braccio_dx": (S * (-35 - 25 * c), 0, 0), "avambraccio_dx": (-40 + 25 * c, 0, 0),
+                "coscia_sx": (-28, 0, 0), "gamba_sx": (32, 0, 0), "piede_sx": (-6, 0, 0),
+                "coscia_dx": (-10, 0, 0), "gamba_dx": (26, 0, 0), "piede_dx": (-14, 0, 0), "sobbalzo": -0.06}
+    def tagliare(t):
+        # colpo d'ascia: carica lenta in alto (0-0,6), colpo rapido in avanti all'altezza del fianco (0,6-0,72), ritorno
+        if t < 0.6: u = t / 0.6; su = 0.5 - 0.5 * math.cos(math.pi * u)
+        elif t < 0.72: u = (t - 0.6) / 0.12; su = 1 - u * u
+        else: u = (t - 0.72) / 0.28; su = 0.35 * (0.5 - 0.5 * math.cos(math.pi * u))
+        b = S * (-40 - 35 * su); f = -45 - 25 * su  # in alto: lama all'indietro sopra la spalla; colpo: lama in avanti
+        return {"torace": (14 - 12 * su, 20 * su, 0), "testa": (-6, -8 * su, 0),
+                "braccio_sx": (b * 0.95, 0, 0), "braccio_dx": (b, 0, 0), "avambraccio_sx": (f, 0, 0), "avambraccio_dx": (f, 0, 0),
+                "coscia_sx": (-16, 0, 0), "gamba_sx": (14, 0, 0), "coscia_dx": (10, 0, 0), "gamba_dx": (12, 0, 0), "piede_dx": (-8, 0, 0),
+                "sobbalzo": -0.02}
+    def guardia(t, avanti):
+        # lancia bassa al fianco, puntata avanti (polso piegato), scudo davanti al petto; avanti 0..1 = affondo
+        r = math.sin(2 * math.pi * t)
+        b = 30 - 55 * avanti; f = -10 - 10 * avanti
+        return {"torace": (8 + 10 * avanti, -10 + 18 * avanti, 0), "testa": (-6, 6 - 14 * avanti, 0),
+                "braccio_dx": (b, 0, 0), "avambraccio_dx": (f, 0, 0), "mano_dx": (80 - b - f, 0, 0),
+                "braccio_sx": (S * -38, 0, 0), "avambraccio_sx": (-62, 0, 0),
+                "coscia_sx": (-22 - 14 * avanti, 0, 0), "gamba_sx": (20 + 10 * avanti, 0, 0), "piede_sx": (-4, 0, 0),
+                "coscia_dx": (14 + 8 * avanti, 0, 0), "gamba_dx": (16, 0, 0), "piede_dx": (-10, 0, 0),
+                "sobbalzo": -0.05 - 0.03 * avanti + 0.003 * r}
+    def affondo(t):
+        if t < 0.45: av = -0.25 * math.sin(math.pi * t / 0.45)               # caricare indietro
+        elif t < 0.6: av = (t - 0.45) / 0.15                                   # colpo
+        else: av = 1 - (t - 0.6) / 0.4                                       # ritorno in guardia
+        return guardia(t, av)
+    def colpito(t):
+        # colpo ricevuto: il tronco va indietro e torna, un passo per riprendere l'equilibrio
+        k = math.sin(math.pi * min(1.0, t * 1.6)) * (1 - t * 0.5)
+        return {"torace": (-18 * k, 8 * k, 0), "testa": (-12 * k, 0, 0), "bacino": (-6 * k, 0, 0),
+                "braccio_sx": (S * -20 * k, 0, 0), "braccio_dx": (S * -14 * k, 0, 0), "avambraccio_sx": (-30 * k, 0, 0), "avambraccio_dx": (-30 * k, 0, 0),
+                "coscia_dx": (18 * k, 0, 0), "gamba_dx": (14 * k, 0, 0), "coscia_sx": (-6 * k, 0, 0), "gamba_sx": (10 * k, 0, 0)}
+    def caduta(t):
+        # cade all'indietro e resta a terra (ultimo fotogramma tenuto dal gioco)
+        u = min(1.0, t / 0.8); e = u * u
+        ginocchia = math.sin(math.pi * min(1.0, u * 1.4)) * 40
+        return {"bacino": (-82 * e, 0, 0), "torace": (-8 * e, 0, 0), "testa": (10 * e, 12 * e, 0),
+                "braccio_sx": (S * -30 * e, 0, 0), "braccio_dx": (S * -45 * e, 0, 0), "avambraccio_sx": (-20 * e, 0, 0), "avambraccio_dx": (-35 * e, 0, 0),
+                "coscia_sx": (-25 * e - ginocchia * 0.5, 0, 0), "gamba_sx": (ginocchia, 0, 0),
+                "coscia_dx": (-10 * e - ginocchia * 0.3, 0, 0), "gamba_dx": (ginocchia * 0.7 + 10 * e, 0, 0),
+                "sobbalzo": -0.5 * H * e}
     acts = [ba.clip(arm, "fermo", 2 * FPS, fermo),
             ba.clip(arm, "passo", FPS, lambda t: ciclo(t, 22, 45, 16, 10, 3, 0.018)),
             ba.clip(arm, "corsa", 16, lambda t: ciclo(t, 38, 85, 32, 70, 10, 0.04)),
             ba.clip(arm, "lavoro", int(1.6 * FPS), lavoro),
-            ba.clip(arm, "porta", FPS, porta)]
+            ba.clip(arm, "porta", FPS, porta),
+            ba.clip(arm, "semina", DURATE["semina"], seminare),
+            ba.clip(arm, "mietitura", DURATE["mietitura"], mietere),
+            ba.clip(arm, "taglio", DURATE["taglio"], tagliare),
+            ba.clip(arm, "affondo", DURATE["affondo"], affondo),
+            ba.clip(arm, "difesa", DURATE["difesa"], lambda t: guardia(t, 0.0)),
+            ba.clip(arm, "colpito", DURATE["colpito"], colpito, ciclo=False),
+            ba.clip(arm, "caduta", DURATE["caduta"], caduta, ciclo=False)]
     return acts
+
+def animazioni_con_postura(arm, ch, H):
+    """gli anziani tengono la schiena curva in tutte le clip"""
+    k = ch.get("postura", 0)
+    if not k: return animazioni(arm, ch, H)
+    vero = ba.clip
+    def clip(arm_, nome, frames, fn, **kw):
+        def g(t):
+            q = dict(fn(t))
+            for osso, d in (("torace", k), ("testa", -k * 0.6), ("collo", k * 0.3)):
+                a = q.get(osso, (0, 0, 0)); q[osso] = (a[0] + d, a[1], a[2])
+            return q
+        return vero(arm_, nome, frames, g, **kw)
+    ba.clip = clip
+    try: return animazioni(arm, ch, H)
+    finally: ba.clip = vero
 
 # ---------- materiali ----------
 def materiali(c, p, ch, o, veste_o, acc, occ):
@@ -402,7 +561,8 @@ def esporta(arm, lods, armi, ident, acts):
     for o in lods + armi: o.select_set(True)
     bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, "people", ident + ".glb"), use_selection=True, export_format='GLB',
                               export_yup=True, export_animations=True, export_animation_mode='NLA_TRACKS', export_skins=True,
-                              export_def_bones=False, export_optimize_animation_size=True)
+                              export_def_bones=False, export_optimize_animation_size=True,
+                              export_vertex_color='NAME', export_vertex_color_name="maschera")
 
 def qa(ident, c, h_corpo, lods, vuoti, acts):
     out = []
@@ -418,7 +578,7 @@ def qa(ident, c, h_corpo, lods, vuoti, acts):
         r(f"budget_{prof}", "PASS" if t0 <= lim else "FAIL", f"LOD0 {t0} triangoli, massimo {lim}")
     r("pelle", "PASS" if not any(vuoti) else "FAIL", f"vertici senza osso per livello: {vuoti}")
     nomi = sorted(a.name for a in acts)
-    r("clip", "PASS" if nomi == ["corsa", "fermo", "lavoro", "passo", "porta"] else "FAIL", ", ".join(nomi))
+    r("clip", "PASS" if nomi == sorted(CLIP_RUOLO[PERSONAGGI[ident]["ruolo"]]) else "FAIL", ", ".join(nomi))
     kb = os.path.getsize(os.path.join(OUT, "people", ident + ".glb")) / 1024
     r("peso_file", "PASS" if kb <= STD["profili"]["pc"]["glb_kb_max"] else "WARNING", f"{kb:.0f} KB")
     return out
@@ -437,6 +597,11 @@ def costruisci(ident):
     materiali(c, p, ch, o, vs, acc, occ)
     g = vs.vertex_groups.new(name="~veste"); g.add(list(range(len(vs.data.vertices))), 1.0, 'REPLACE')  # la gonna non segue le braccia
     o = join([o, vs] + [a for _, a in acc] + occ, ident)
+    maschera(o)
+    if c.get("testa", 1.0) != 1.0:
+        for v in o.data.vertices: v.co = proporzioni(c, v.co)
+        for k in p: p[k] = proporzioni(c, p[k])
+        h_corpo = max(v.co.z for v in o.data.vertices) - min(v.co.z for v in o.data.vertices)
     for v in o.data.vertices: v.co.z -= zmin
     cap = STD["profili"]["telefono"]["triangoli_LOD0_max"]["personaggio"] - 100
     if tri_count(o) > cap:
@@ -447,7 +612,11 @@ def costruisci(ident):
     lods = bp.make_lods(o, ident)
     vuoti = [lega(lods[0], arm)] + [ba.trasferisci(lods[0], l, arm) for l in lods[1:]]
     armi = [arma(n, c, p, arm) for n in ch.get("armi", []) + ch.get("carichi", [])]
-    acts = animazioni(arm, ch)
+    acts = animazioni_con_postura(arm, ch, c["H"])
+    tenere = CLIP_RUOLO[ch["ruolo"]]
+    via = [a for a in acts if a.name not in tenere]
+    acts = [a for a in acts if a.name in tenere]
+    for a in via: bpy.data.actions.remove(a)
     esporta(arm, lods, armi, ident, acts)
     for tr in arm.animation_data.nla_tracks: tr.mute = True
     for pb in arm.pose.bones:
@@ -464,8 +633,14 @@ def costruisci(ident):
                      "passo": {"durata_s": 1, "velocita_ms": round(2 * 2 * L * math.sin(deg(22)), 3)},
                      "corsa": {"durata_s": round(16 / FPS, 3), "velocita_ms": round(2 * 2 * L * math.sin(deg(38)) / (16 / FPS) * 1.15, 3)},
                      "lavoro": {"durata_s": round(int(1.6 * FPS) / FPS, 3)},
-                     "porta": {"durata_s": 1, "velocita_ms": round(2 * 2 * L * math.sin(deg(18)), 3)}},
+                     "porta": {"durata_s": 1, "velocita_ms": round(2 * 2 * L * math.sin(deg(18)), 3)},
+                     **{n: {"durata_s": round(DURATE[n] / FPS, 3), "ciclo": n not in CLIP_UNA_VOLTA} for n in DURATE}},
+            "ruolo": ch["ruolo"],
+            # colore cotto delle parti con maschera (sRGB): il gioco ritinge rispettando chiaroscuro e pieghe
+            "tinta_base": {"a": [round((x + y) / 2, 3) for x, y in zip(ch["veste"][1], ch["veste"][2])],
+                           "b": [round(x * 1.15, 3) for x in ch["mantello"]] if ch.get("mantello") else None},
             "triangoli_lod": [tri_count(l) for l in lods]}
+    meta["clip"] = {k: v for k, v in meta["clip"].items() if k in tenere}
     meta["qa"] = qa(ident, c, h_corpo, lods, vuoti, acts)
     meta["stato"] = "BLOCCATO_QA" if any(x["esito"] == "FAIL" for x in meta["qa"]) else "IN_REVISIONE"
     meta["versione"] = os.environ.get("VERSIONE_ASSET", "0.1.0"); meta["approvazione"] = None
