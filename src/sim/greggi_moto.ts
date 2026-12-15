@@ -50,8 +50,12 @@ export class MotoGreggi {
       while (m.capi.length > voluti) m.capi.pop();
       while (m.capi.length < voluti) {
         // i nuovi nascono accanto a un capo esistente, o al recinto
+        // al primo arrivo al pascolo nascono già nella zona (non ore di cammino dal recinto lontano)
         const v = m.capi.length ? m.capi[this.rng.int(m.capi.length)] : null;
-        const x = (v ? v.x : g.recinto[0]) + this.casuale() * 2 - 1, y = (v ? v.y : g.recinto[1]) + this.casuale() * 2 - 1;
+        let bx = g.recinto[0], by = g.recinto[1];
+        if (v) { bx = v.x; by = v.y; }
+        else if (g.alPascolo && g.celleZona && g.celleZona.length) { const c = g.celleZona[this.rng.int(g.celleZona.length)]; bx = c % this.size; by = Math.floor(c / this.size); m.cx = bx; m.cy = by; }
+        const x = bx + this.casuale() * 2 - 1, y = by + this.casuale() * 2 - 1;
         m.capi.push({ x, y, dir: this.casuale() * 6.283, tx: x, ty: y, azione: AZIONE.fermo, attesa: this.rng.int(50) });
       }
     }
