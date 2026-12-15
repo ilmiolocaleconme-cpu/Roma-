@@ -212,7 +212,7 @@ export class Popolo {
         s ??= this.snap(this.villaggio.x, this.villaggio.z, 60);
         if (!s) continue;
         const v = mescola(m.id, 77) % 30;
-        const a = this.crowd.addAgent(s, { radius: m.tipo === 3 ? 0.25 : 0.35, height: m.tipo === 3 ? 1.1 : 1.65, maxAcceleration: 4,
+        const a = this.crowd.addAgent(s, { radius: m.tipo === 3 ? 0.25 : 0.32, height: m.tipo === 3 ? 1.1 : 1.65, maxAcceleration: 4,
           maxSpeed: (m.tipo >= 2 ? 0.9 : 1.25) + v / 100, collisionQueryRange: 2.5, pathOptimizationRange: 12, separationWeight: 1.5 });
         p = { a, meta: m, conta: 0, attesa: mescola(m.id, 5) % 200, arrivato: true, chiave, carico: 0, lavori: mescola(m.id, 9) % LAVORI_PER_CARICO, velocita: (m.tipo >= 2 ? 0.9 : 1.25) + v / 100 };
         this.persone.set(m.id, p);

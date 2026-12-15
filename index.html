@@ -117,13 +117,26 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 #ditchbar,#ditchnext,#workbar,#hatchbar,#lavbar,#crowdbadge{left:calc(50% + 36px);bottom:max(8px,env(safe-area-inset-bottom));max-width:calc(100vw - 90px)}
 #ditchprof{left:calc(50% + 36px);bottom:calc(max(8px,env(safe-area-inset-bottom)) + 64px);width:min(540px,calc(100vw - 90px))}
 @media (orientation:portrait){body #ditchprof{bottom:calc(max(8px,env(safe-area-inset-bottom)) + 190px)}#foro{bottom:calc(max(8px,env(safe-area-inset-bottom)) + 64px)}}
+/* Pannelli di costruzione che non coprono la vista (richiesta utente 2026-12-14): fondo semitrasparente come il vassoio
+   degli edifici, pulsanti da 40 px, suggerimenti lunghi nascosti in verticale, misure ridotte a una riga sul telefono */
+#ditchbar,#workbar,#hatchbar,#lavbar,#ditchnext,#crowdbadge{background:rgba(28,24,18,.58);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+#ditchprof{background:rgba(28,24,18,.45);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+#ditchbar button,#workbar button,#hatchbar button,#lavbar button{height:40px;min-width:40px;padding:0 8px;font-size:13px;background:rgba(40,34,26,.7)}
+#ditchok,#workok,#hatchok,#lavok{background:rgba(92,122,58,.9)!important}
+@media (orientation:portrait){#workhint,#hatchhint{display:none}#ditchsvg{height:64px}#ditchprof .legend{display:none}
+  body #ditchprof{bottom:calc(max(8px,env(safe-area-inset-bottom)) + 120px)}
+  #ditchbar,#workbar,#hatchbar,#lavbar{gap:4px;padding:4px}}
+body:has(#edifici:not([hidden])) #foro,body:has(#edifici:not([hidden])) #credit{display:none}
+#stats{pointer-events:auto;cursor:pointer}
+#stats.compatto .row:not(:first-child):not(.sempre){display:none}
+#stats.compatto{min-width:0;padding:5px 9px}
 </style>
 </head>
 <body>
 <div id="loading">Carico il terreno del Palatino…<small id="loadinfo">0 kB</small></div>
 <canvas id="scene"></canvas>
-<div id="stats" class="panel" aria-live="off">
-  <div class="row"><span>fps · versione 31</span><b id="fps">–</b></div>
+<div id="stats" class="panel" aria-live="off" title="Tocca per aprire o chiudere le misure">
+  <div class="row"><span>fps · versione 33</span><b id="fps">–</b></div>
   <div class="row"><span>peggiore 5 s</span><span id="fpsmin">–</span></div>
   <div class="row"><span>fotogramma</span><span id="ms">–</span></div>
   <div class="row"><span>triangoli</span><span id="tris">–</span></div>
@@ -134,7 +147,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <div class="row"><span>acqua</span><span id="acqua">–</span></div>
   <div class="row"><span>Tevere</span><span id="tevere">–</span></div>
   <div class="row"><span>soldati</span><span id="crowd">nessuno</span></div>
-  <div class="row"><span>data</span><span id="date">–</span></div>
+  <div class="row sempre"><span>data</span><span id="date">–</span></div>
 </div>
 <div id="side" class="panel">
   <button id="rotl" title="Ruota a sinistra" aria-label="Ruota a sinistra">⟲</button>
@@ -160,7 +173,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <button id="ombre" aria-pressed="true">Ombre</button>
   <button id="erbaBtn" aria-pressed="true">Erba</button>
   <button id="alberiBtn" aria-pressed="true">Alberi</button>
-  <button id="greggiBtn" aria-pressed="false">Greggi di prova</button>
+  <button id="greggiBtn">Vai alle greggi</button>
   <button id="stathide" aria-pressed="false">Nascondi misure</button>
 </div>
 <div id="persone" class="panel" hidden role="dialog" aria-label="Persone">

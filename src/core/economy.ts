@@ -73,6 +73,8 @@ export interface LavoroDati {
 export interface CantieriDati {
   mestiere: string; lavoratoriIniziali: number;
   m3ScavoGiornata: number; m3RiportoGiornata: number; m3MuroGiornata: number; giornatePalizzataCella: number;
+  /** kg che un costruttore raccoglie e porta al cantiere in una giornata [Ipotesi]; il legno esce dalla legna in scorta */
+  raccoltaKgGiornata?: { paglia: number; argilla: number; pietra: number };
 }
 export interface TrasportoDati {
   velocitaMh: number; // passo a piedi (m/ora)
@@ -181,6 +183,8 @@ const meseDi = (giorno: number) => { let m = 0; while (m < 11 && giorno >= MESE_
 export class Economia {
   famiglie: Famiglia[] = [];
   granaio: Scorte = { farro: 0, fave: 0, legna: 0 };
+  /** capienza di cibo e moltiplicatore delle perdite dei granai costruiti (li imposta il World dagli edifici finiti; non è stato) */
+  capienzaEdifici = { ciboKg: 0, moltiplicatorePerditeCibo: 1 };
   /** semente messa da parte al raccolto per la semina dopo: nel granaio, ma non si mangia */
   semente: Record<Alimento, number> = { farro: 0, fave: 0 };
   posti: Posto[] = [];
@@ -515,8 +519,13 @@ export class Economia {
     const perdi = (s: Scorte, tassi: Record<keyof Scorte, number>) => {
       for (const r of RISORSE) { const q = Math.min(s[r], Math.round(s[r] * tassi[r] * k)); s[r] -= q; esito.perditeKg[r] += q; }
     };
-    perdi(this.granaio, M.perditaAnnua.granaio);
-    for (const a of ALIMENTI) { const q = Math.min(this.semente[a], Math.round(this.semente[a] * M.perditaAnnua.granaio[a] * k)); this.semente[a] -= q; esito.perditeKg[a] += q; }
+    // granai costruiti: più posto e perdite pesate sulla capienza (quello di partenza conta come granaio comune)
+    const CE = this.capienzaEdifici, capGranaio = M.capienzaGranaioKg + CE.ciboKg;
+    const kg = (M.capienzaGranaioKg + CE.ciboKg * CE.moltiplicatorePerditeCibo) / Math.max(1, capGranaio);
+    const tassiG = { ...M.perditaAnnua.granaio };
+    for (const a of ALIMENTI) tassiG[a] *= kg;
+    perdi(this.granaio, tassiG);
+    for (const a of ALIMENTI) { const q = Math.min(this.semente[a], Math.round(this.semente[a] * tassiG[a] * k)); this.semente[a] -= q; esito.perditeKg[a] += q; }
     for (const f of this.famiglie) {
       perdi(f.scorte, M.perditaAnnua.casa);
       const cap = (f.uomini + f.donne + f.anziani + f.bambini) * M.capienzaCasaKgPerPersona;
@@ -529,8 +538,8 @@ export class Economia {
     }
     let cibo = this.granaio.farro + this.granaio.fave + this.semente.farro + this.semente.fave;
     for (const a of [...ALIMENTI].reverse()) { // si butta prima l'alimento che si conserva peggio (fave)
-      if (cibo <= M.capienzaGranaioKg) break;
-      const via = Math.min(this.granaio[a], cibo - M.capienzaGranaioKg);
+      if (cibo <= capGranaio) break;
+      const via = Math.min(this.granaio[a], cibo - capGranaio);
       this.granaio[a] -= via; cibo -= via; esito.fuoriCapienzaKg += via;
     }
   }

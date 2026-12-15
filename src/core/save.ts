@@ -1,5 +1,6 @@
 // Salvataggio a delta: il terreno di base è un file fisso, il salvataggio contiene
 // solo le celle diverse dalla base più lo stato del nucleo. Ogni file ha un numero di versione.
+import { Greggi } from "./greggi";
 import { Grid } from "./base";
 import { EraData } from "./era";
 import { fnv1a, hex } from "./hash";
@@ -11,7 +12,7 @@ import { Bosco } from "./bosco";
 import { Fuoco } from "./fuoco";
 
 export const FORMATO = "roma-salvataggio";
-export const VERSIONE = 7; // 7: abitanti in gestione diretta e ultima assegnazione dei posti; 6: bosco vero (alberi per cella di 10 m) e zone dei posti di lavoro; 5: economia (famiglie, scorte, posti di lavoro) e partenza al 21 aprile; 4: opere (argini, muri, paratoie); 2: acqua in mm (fase 1); 3: passo d'acqua diviso in giri (versione 6 della pagina)
+export const VERSIONE = 8; // 8: edifici e loro cantieri, greggi; 7: abitanti in gestione diretta e ultima assegnazione dei posti; 6: bosco vero (alberi per cella di 10 m) e zone dei posti di lavoro; 5: economia (famiglie, scorte, posti di lavoro) e partenza al 21 aprile; 4: opere (argini, muri, paratoie); 2: acqua in mm (fase 1); 3: passo d'acqua diviso in giri (versione 6 della pagina)
 
 /** Sequenze di celle cambiate: [inizio, v1, v2, ...] con valori assoluti. */
 type Runs = number[][];
@@ -38,6 +39,8 @@ export interface SaveFile {
   economia?: EconomiaSalvata;
   cantieriAttivi?: boolean;
   cantieri?: import("./cantieri_terra").CantiereSalvato[];
+  edifici?: import("./edifici_mondo").EdificiSalvati;
+  greggi?: { stato: object; mese: number; prodotti: { latte: number; lana: number; letame: number; carne: number } };
   /** bosco vero e a che punto è il suo mese (dalla versione 6) */
   bosco?: { stato: object; mese: number; parte: number };
   /** incendi in corso e cenere (dalla versione 6) */
@@ -103,6 +106,8 @@ export function saveWorld(w: World, baseId: string): SaveFile {
     ...(w.bosco ? { bosco: { stato: w.bosco.serializza(), mese: w.boscoMese, parte: w.boscoParte } } : {}),
     ...(w.fuoco ? { fuoco: w.fuoco.serializza() } : {}),
     ...(w.cantieriAttivi || w.cantieri.size ? { cantieriAttivi: w.cantieriAttivi, cantieri: [...w.cantieri.values()].map(salvaCantiere) } : {}),
+    ...(w.greggi ? { greggi: { stato: w.greggi.serializza(), mese: w.greggiMese, prodotti: { ...w.prodottiGreggi } } } : {}),
+    ...(w.edifici && (w.edifici.lista.length || w.edifici.next > 1) ? { edifici: w.edifici.salva() } : {}),
     registro: w.registro.map((e) => ({ ...e })),
     improntaStato: w.stateHash(),
   };
@@ -163,6 +168,17 @@ export function loadWorld(raw: unknown, base: Grid, era: EraData, baseId: string
     if (!w.economia?.posti.some((p) => p.id === k.posto && p.cantiere)) throw new Error("Salvataggio danneggiato: cantiere senza posto di lavoro");
     w.cantieri.set(k.posto, k);
   }
+  if (s.greggi && era.greggi) {
+    w.greggi = Greggi.deserializza(s.greggi.stato, era.greggi);
+    w.greggiMese = s.greggi.mese | 0;
+    const P = s.greggi.prodotti ?? {};
+    w.prodottiGreggi = { latte: Number(P.latte) || 0, lana: Number(P.lana) || 0, letame: Number(P.letame) || 0, carne: Number(P.carne) || 0 };
+  } else if (w.greggi) w.greggiMese = w.meseAssoluto(w.tick); // salvataggi senza greggi: le greggi di partenza ripartono da adesso
+  if (s.edifici) {
+    if (!w.edifici) throw new Error("Salvataggio con edifici in un'era senza edifici");
+    w.edifici.carica(s.edifici, w.size);
+    for (const p of w.edifici.posto.values()) if (!w.economia?.posti.some((q) => q.id === p && q.cantiere)) throw new Error("Salvataggio danneggiato: edificio senza posto di lavoro");
+  }
   if (w.bosco && era.bosco) {
     if (s.bosco) caricaBosco(w, s.bosco, era.bosco);
     if (w.fuoco && era.fuoco) {
@@ -178,7 +194,7 @@ export function loadWorld(raw: unknown, base: Grid, era: EraData, baseId: string
   }
   w.afterLoad(s.acquaAttiva, s.acquaGiro);
   // fino alla versione 4 l'impronta copriva solo il mondo fisico, la 5 anche l'economia
-  const got = s.versione < 5 ? w.worldHash() : s.versione < 6 ? w.stateHashV5() : w.stateHash();
+  const got = s.versione < 5 ? w.worldHash() : s.versione < 6 ? w.stateHashV5() : w.stateHash(s.versione >= 8);
   if (got !== s.improntaStato) throw new Error(`Salvataggio danneggiato: impronta ${got} invece di ${s.improntaStato}`);
   return w;
 }

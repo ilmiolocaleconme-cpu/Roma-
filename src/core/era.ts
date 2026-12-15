@@ -5,6 +5,10 @@ import boscoEtaRegia from "../../data/bosco/specie_eta_regia.json";
 import type { DatiBosco } from "./bosco";
 import type { DatiFuoco } from "./fuoco";
 import fuocoEtaRegia from "../../data/fuoco/eta_regia.json";
+import edificiEtaRegia from "../../data/edifici/eta_regia.json";
+import greggiEtaRegia from "../../data/greggi/eta_regia.json";
+import type { DatiGreggi } from "./greggi";
+import type { EdificiDati } from "./edifici";
 
 export interface EraData {
   id: string;
@@ -19,6 +23,10 @@ export interface EraData {
   economia?: EconomiaDati;
   /** specie e crescita del bosco; assente = bosco infinito (alcuni test) */
   bosco?: DatiBosco;
+  /** greggi domestiche (pecore, capre, maiali, buoi); assente = niente greggi */
+  greggi?: DatiGreggi;
+  /** edifici costruibili (capanne, granai…); assente = niente edifici */
+  edifici?: EdificiDati;
   /** fuoco che si propaga (con il bosco); assente = niente incendi */
   fuoco?: DatiFuoco & { combustibile: { kgPieno: number; sottobosco: number; prato: number; macchia: number; canneto: number } };
   acqua: {
@@ -41,6 +49,8 @@ export const ETA_REGIA: EraData = {
   economia: economiaEtaRegia as unknown as EconomiaDati,
   bosco: boscoEtaRegia as unknown as DatiBosco,
   fuoco: fuocoEtaRegia,
+  edifici: edificiEtaRegia as unknown as EdificiDati,
+  greggi: greggiEtaRegia as unknown as DatiGreggi,
   acqua: {
     tickPerPasso: 10,
     sottopassi: 8,

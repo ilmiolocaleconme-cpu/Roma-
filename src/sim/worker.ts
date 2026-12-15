@@ -6,6 +6,8 @@ import { TILE, type AcqueData } from "../core/water";
 import { PARTI_MESE_BOSCO, World } from "../core/world";
 import { elencaAbitanti } from "../core/abitanti";
 import { NOME_CANTIERE } from "../core/cantieri_terra";
+import { MotoGreggi, type GreggeDaMuovere } from "./greggi_moto";
+import { poligonoInCelle } from "../core/poligono";
 import acqueJson from "../../data/terrain/palatino_acque.json";
 import type { AbitanteInfo, EconomiaInfo, FromWorker, StatoBosco, ToWorker } from "./protocol";
 import type * as Nav from "./nav";
@@ -106,7 +108,15 @@ function sincronizzaPopolo(forza = false) {
 
 const NOME_FASE: Record<string, string> = { aratura: "ara", semina: "semina", sarchiatura: "sarchia", mietitura: "miete", trebbiatura: "trebbia", taglio: "taglia legna" };
 function infoCantiere(w: World, p: import("../core/economy").Posto) {
-  const k = w.cantieri.get(p.id);
+  const k = w.cantieri.get(p.id), ed = k ? undefined : w.edifici?.edificioDelPosto(p.id);
+  if (ed?.cantiere && w.edifici) {
+    const pr = w.edifici.prev.get(ed.id)!, f = pr.fasi[ed.cantiere.fase], nome = w.edifici.dati.edifici[ed.tipo].nome;
+    const fatte = pr.fasi.slice(0, ed.cantiere.fase).reduce((s, q) => s + q.giornate, 0) + ed.cantiere.giornateFase;
+    const fermo = w.edifici.fermo.get(ed.id) ?? [];
+    return { nome: `${nome}${f ? ` — ${f.nome}` : ""}${fermo.length ? ` (fermo: ${fermo.join(", ")})` : ""}`, fatto: fatte / Math.max(1e-9, pr.giornateTotali),
+      strato: ed.cantiere.fase + 1, strati: pr.fasi.length, restaGiornate: Math.ceil(p.cantiere?.restaGiornate ?? 0),
+      traccia: (p.zona ?? []).map(([x, y]) => [x, y] as [number, number]), chiusa: true };
+  }
   return { nome: k ? NOME_CANTIERE[k.tipo] ?? k.tipo : "Cantiere", fatto: k ? k.fatte / Math.max(1, k.celle.length * k.strati) : 1, strato: k ? Math.min(k.strati, Math.floor(k.fatte / Math.max(1, k.celle.length)) + 1) : 0, strati: k?.strati ?? 0,
     restaGiornate: Math.ceil(p.cantiere?.restaGiornate ?? 0), traccia: k ? k.traccia.map(([x, y]) => [x, y] as [number, number]) : [],
     chiusa: !!k && (k.tipo === "scava" || k.tipo === "alza") };
@@ -129,6 +139,42 @@ function infoAbitante(id: number): AbitanteInfo | null {
     diretto: a.diretto, alVillaggio: a.diretto && a.posto === 0,
     mestiere, esperienza: mestiere ? Math.round(f.esperienza[mestiere] ?? 0) : null, adulto: a.tipo <= 1,
     posti: e.posti.filter((q) => !q.finito).map((q) => ({ id: q.id, nome: nomePosto(q), zona: !!q.zona })) };
+}
+
+// greggi: il nucleo tiene i conteggi, qui si muovono i singoli capi solo per il disegno (niente salvataggio né impronta)
+let moto: MotoGreggi | null = null, firmaGreggi = "", tickGreggi = 0;
+const celleZonaGreggi = new Map<string, Int32Array>();
+function aggiornaGreggi(forza = false) {
+  const w = world, G = w?.greggi;
+  if (!w || !G) { moto = null; return; }
+  if (!moto || forza) { moto = new MotoGreggi(w.size, w.cellCm / 100, G.dati.specie); firmaGreggi = ""; }
+  const firma = JSON.stringify(G.greggi.map((g) => [g.id, g.adulti + g.giovani, g.alPascolo, g.zona, g.recinto]));
+  if (firma !== firmaGreggi) {
+    firmaGreggi = firma;
+    const lista: GreggeDaMuovere[] = G.greggi.map((g) => {
+      const k = g.zona ? JSON.stringify(g.zona) : "";
+      let celle = k ? celleZonaGreggi.get(k) ?? null : null;
+      if (k && !celle) { celle = poligonoInCelle(g.zona!, w.size); celleZonaGreggi.set(k, celle); }
+      return { id: g.id, specie: g.specie, capi: g.adulti + g.giovani, celleZona: celle, recinto: g.recinto, alPascolo: g.alPascolo };
+    });
+    const prima = !moto.stato().n;
+    moto.imposta(lista);
+    if (prima) for (let t = 0; t < 400; t++) moto.tick(); // già sparsi al pascolo quando si apre la pagina
+  }
+}
+function sendGreggi() {
+  if (!moto) return;
+  const stato = moto.stato();
+  post({ t: "greggi", stato }, [stato.specie.buffer, stato.x.buffer, stato.y.buffer, stato.dir.buffer, stato.azione.buffer]);
+}
+
+let firmaEdifici = "";
+function sendEdifici(forza = false) {
+  if (!world?.edifici) return;
+  const lista = world.edifici.info(), f = JSON.stringify(lista);
+  if (!forza && f === firmaEdifici) return;
+  firmaEdifici = f;
+  post({ t: "edifici", lista });
 }
 
 function sendAbitanti() {
@@ -258,6 +304,7 @@ function loop() {
       waterMsAvg = waterMsAvg * 0.95 + w.waterSim.tickMs * 0.05;
       if (w.waterSim.tickMs > waterMsMax) waterMsMax = w.waterSim.tickMs;
       if (popolo) popolo.step(1 / w.era.tickPerSecondo);
+      if (moto) { if (w.tick % w.era.tickPerGiorno === 0) aggiornaGreggi(); moto.tick(); if (++tickGreggi % 10 === 0) sendGreggi(); }
       if (crowd) {
         crowd.step(1 / w.era.tickPerSecondo);
         const data = crowd.snapshot();
@@ -282,6 +329,7 @@ function loop() {
     lastStatus = now;
     const c = w.calendar();
     if (crowd) sendCrowdInfo();
+    sendEdifici();
     post({ t: "status", tick: w.tick, anno: c.anno, giorno: c.giorno, stepMs: stepMsAvg, memBytes: w.memoryBytes() * 2, paused,
       acquaMs: waterMsAvg, acquaMax: waterMsMax, zone: w.waterSim.lastActive, tratti: w.waterSim.canali.length, tevereCm: w.waterSim.riverLevel, speed, foro: foroHa(), acquaPersaM3: Math.round((w.waterSim.persaMm * (w.cellCm / 100) ** 2) / 1000), economia: economiaInfo(w) });
     waterMsMax = 0;
@@ -299,6 +347,8 @@ ctx.onmessage = (e) => {
         world.waterSim.takeChangedTiles();
         sendFull("ready");
         sendBosco(true);
+        aggiornaGreggi(true); sendGreggi();
+        sendEdifici(true);
         avviaPopolo().catch((err) => post({ t: "error", msg: `Abitanti: ${err instanceof Error ? err.message : String(err)}` }));
         last = performance.now();
         if (!timer) timer = setInterval(loop, 25);
@@ -359,6 +409,8 @@ ctx.onmessage = (e) => {
         navDirty = true;
         sendFull("loaded");
         sendBosco(true);
+        aggiornaGreggi(true); sendGreggi();
+        sendEdifici(true);
         popolo?.destroy(); popolo = null; navMappa?.destroy(); navMappa = null;
         avviaPopolo().catch((err) => post({ t: "error", msg: `Abitanti: ${err instanceof Error ? err.message : String(err)}` }));
         break;
@@ -369,6 +421,19 @@ ctx.onmessage = (e) => {
       case "crowdGo":
         crowd?.moveAll(m.x, m.z);
         break;
+      case "edificio":
+      case "edificioProva": {
+        if (!world?.edifici) { post({ t: "edificioEsito", prova: m.t === "edificioProva", tipo: String(m.tipo), x: m.x | 0, y: m.y | 0, rot: m.rot & 3, ok: false, motivo: "edifici non disponibili" }); return; }
+        const tipo = String(m.tipo), x = m.x | 0, y = m.y | 0, rot = (m.rot | 0) & 3;
+        const es = world.edifici.prova(world.mondoEdifici(), tipo, x, y, rot as 0 | 1 | 2 | 3);
+        post({ t: "edificioEsito", prova: m.t === "edificioProva", tipo, x, y, rot, ok: es.ok, ...(es.ok ? {} : { motivo: es.motivo }) });
+        if (m.t === "edificio" && es.ok) {
+          world.enqueue({ tick: world.tick + 1, kind: "edificio", tipo, x, y, rot });
+          if (paused) { world.step(); flushDirty(); }
+          sincronizzaPopolo(); sendEdifici();
+        }
+        break;
+      }
       case "abitante":
         post({ t: "abitanteInfo", info: infoAbitante(m.id | 0) });
         break;
