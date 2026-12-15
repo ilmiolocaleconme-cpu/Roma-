@@ -14,7 +14,7 @@ export const initNav = () => (ready ??= init());
 
 /** Costruisce la navmesh da una zona della griglia; l'acqua profonda più di 30 cm non è calpestabile. */
 export function buildNavMesh(
-  size: number, cellCm: number, height: Int32Array, water: Uint16Array, r: NavRegion,
+  size: number, cellCm: number, height: Int32Array, water: Uint16Array, r: NavRegion, cs = 1.0,
 ): { navMesh?: NavMesh; stats: NavStats } {
   const t0 = performance.now();
   const cellM = cellCm / 100, half = (size * cellM) / 2;
@@ -35,13 +35,13 @@ export function buildNavMesh(
       if (wet[a] | wet[b] | wet[c] | wet[d]) continue;
       idx.push(a, b, c, b, d, c);
     }
-  const cs = 1.0, ch = 0.2;
+  const ch = 0.2;
   const res = generateTiledNavMesh(pos, idx, {
     cs, ch, tileSize: 64,
     walkableSlopeAngle: 40,
     walkableHeight: Math.ceil(1.8 / ch),
     walkableClimb: Math.floor(0.6 / ch),
-    walkableRadius: Math.ceil(0.4 / cs),
+    walkableRadius: Math.max(1, Math.ceil(0.4 / cs)),
     maxEdgeLen: 12, maxSimplificationError: 1.3,
     minRegionArea: 8, mergeRegionArea: 20,
     maxVertsPerPoly: 6, detailSampleDist: 6, detailSampleMaxError: 1,
@@ -116,6 +116,156 @@ export class CrowdTest {
       out[i * 4 + 3] = Math.hypot(v.x, v.z) > 0.05 ? Math.atan2(v.x, v.z) : NaN;
     });
     return out;
+  }
+
+  destroy() { this.crowd.destroy(); }
+}
+
+/** Dove deve stare una persona: il nucleo dice il posto, qui si sceglie il punto (celle della zona o intorno al villaggio). */
+export interface MetaPersona { id: number; tipo: number; posto: number; lavora: boolean; celle: Int32Array | null;
+  /** taglio con trasporto: dopo un po' di lavoro porta un carico di legna al villaggio e torna (il costo dei viaggi è già nel nucleo) */
+  porta?: boolean }
+
+const STATO_FERMO = 0, STATO_CAMMINA = 1, STATO_LAVORA = 2, STATO_PORTA = 4;
+/** spostamenti di lavoro nella zona prima di portare un carico */
+const LAVORI_PER_CARICO = 3;
+/** chi porta un fascio va più piano (m/s): velocità della clip "porta" del thread personaggi */
+const VELOCITA_CARICO = 1.0;
+
+/** hash intero deterministico (id, contatore) → 0..2^32-1, per scegliere i punti senza toccare il generatore del nucleo */
+function mescola(a: number, b: number): number {
+  let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x632be5ab, 0xc2b2ae35);
+  h ^= h >>> 16; h = Math.imul(h, 0x7feb352d); h ^= h >>> 15; h = Math.imul(h, 0x846ca68b); h ^= h >>> 16;
+  return h >>> 0;
+}
+
+interface Persona { a: CrowdAgent; meta: MetaPersona; conta: number; attesa: number; arrivato: boolean; chiave: string;
+  /** 0 lavora, 1 porta il carico al villaggio, 2 torna alla zona */ carico: number; lavori: number; velocita: number }
+
+/** Folla degli abitanti: ognuno va nel posto che gli dà il nucleo e lì si muove piano tra punti della zona.
+ *  Le posizioni non entrano nel salvataggio: al caricamento ognuno riparte dal suo posto. */
+export class Popolo {
+  readonly crowd: Crowd;
+  private persone = new Map<number, Persona>();
+  stepMs = 0;
+
+  constructor(navMesh: NavMesh, private size: number, private cellM: number, private villaggio: { x: number; z: number }, readonly max = 800,
+    /** posizioni da cui ripartire (navmesh ricostruita): nessuno si teletrasporta */
+    private partenze: Map<number, { x: number; y: number; z: number }> | null = null) {
+    this.crowd = new Crowd(navMesh, { maxAgents: max, maxAgentRadius: 0.5 });
+  }
+
+  get count() { return this.persone.size; }
+
+  private snap(x: number, z: number, raggio = 8) {
+    const q = this.crowd.navMeshQuery.findClosestPoint({ x, y: 50, z }, { halfExtents: { x: raggio, y: 120, z: raggio } });
+    return q.success && q.polyRef ? q.point : null;
+  }
+
+  /** punto n-esimo per una persona: una cella della zona del posto, oppure vicino al villaggio */
+  private punto(m: MetaPersona, n: number): { x: number; z: number } {
+    const h = mescola(m.id, n), half = (this.size * this.cellM) / 2;
+    if (m.posto > 0 && m.celle && m.celle.length) {
+      const c = m.celle[h % m.celle.length];
+      return { x: (c % this.size + 0.5) * this.cellM - half, z: half - (Math.floor(c / this.size) + 0.5) * this.cellM };
+    }
+    // villaggio: adulti fino a 60 m, anziani e bambini più vicini al centro
+    const r = (m.tipo >= 2 ? 35 : 60) * Math.sqrt(((h >>> 8) & 0xffff) / 0xffff), ang = ((h & 0xff) / 256) * Math.PI * 2;
+    return { x: this.villaggio.x + Math.cos(ang) * r, z: this.villaggio.z + Math.sin(ang) * r };
+  }
+
+  /** porta la legna alla catasta del villaggio (un punto a nord del centro, pochi metri di scarto) */
+  private allaCatasta(p: Persona) {
+    const h = mescola(p.meta.id, p.conta++);
+    const s = this.snap(this.villaggio.x + ((h & 0xff) / 25.5 - 5), this.villaggio.z - 25 + (((h >>> 8) & 0xff) / 25.5 - 5), 15);
+    if (s) { p.a.requestMoveTarget(s); p.arrivato = false; } else p.carico = 0;
+  }
+
+  /** nuova meta; `vicino`: fra alcuni punti sceglie il più vicino (chi lavora si sposta poco alla volta nella zona) */
+  private vai(p: Persona, vicino: boolean) {
+    const q = p.a.position();
+    let best: { x: number; y: number; z: number } | null = null, bd = Infinity;
+    for (let k = 0; k < (vicino ? 8 : 6); k++) {
+      const t = this.punto(p.meta, p.conta++);
+      const s = this.snap(t.x, t.z);
+      if (!s) continue;
+      const d = Math.hypot(s.x - q.x, s.z - q.z);
+      if (d < bd) { best = s; bd = d; }
+      if (!vicino) break;
+    }
+    if (best) { p.a.requestMoveTarget(best); p.arrivato = false; }
+  }
+
+  /** allinea la folla all'elenco del nucleo: aggiunge, toglie e rimanda chi ha cambiato posto */
+  sincronizza(metas: MetaPersona[]) {
+    const visti = new Set<number>();
+    for (const m of metas) {
+      visti.add(m.id);
+      const chiave = `${m.posto}`;
+      let p = this.persone.get(m.id);
+      if (!p) {
+        if (this.persone.size >= this.max) continue;
+        // nuove persone (inizio partita, caricamento, nascite): partono già dove devono stare
+        const da = this.partenze?.get(m.id);
+        let s = da ? this.snap(da.x, da.z, 20) : null;
+        for (let k = 0; k < 6 && !s; k++) { const t = this.punto(m, 1000 + k); s = this.snap(t.x, t.z, 20); }
+        s ??= this.snap(this.villaggio.x, this.villaggio.z, 60);
+        if (!s) continue;
+        const v = mescola(m.id, 77) % 30;
+        const a = this.crowd.addAgent(s, { radius: m.tipo === 3 ? 0.25 : 0.35, height: m.tipo === 3 ? 1.1 : 1.65, maxAcceleration: 4,
+          maxSpeed: (m.tipo >= 2 ? 0.9 : 1.25) + v / 100, collisionQueryRange: 2.5, pathOptimizationRange: 12, separationWeight: 1.5 });
+        p = { a, meta: m, conta: 0, attesa: mescola(m.id, 5) % 200, arrivato: true, chiave, carico: 0, lavori: mescola(m.id, 9) % LAVORI_PER_CARICO, velocita: (m.tipo >= 2 ? 0.9 : 1.25) + v / 100 };
+        this.persone.set(m.id, p);
+        if (da) { p.attesa = 0; this.vai(p, false); }
+        continue;
+      }
+      const cambio = p.chiave !== chiave;
+      p.meta = m;
+      if (cambio) { p.chiave = chiave; p.attesa = 0; if (p.carico === 1) p.a.updateParameters({ maxSpeed: p.velocita }); p.carico = 0; this.vai(p, false); }
+    }
+    for (const [id, p] of this.persone) if (!visti.has(id)) { this.crowd.removeAgent(p.a); this.persone.delete(id); }
+  }
+
+  step(dt: number) {
+    const t0 = performance.now();
+    this.crowd.update(dt);
+    for (const p of this.persone.values()) {
+      if (!p.arrivato) {
+        const q = p.a.position(), t = p.a.target();
+        if (Math.hypot(q.x - t.x, q.z - t.z) < 1.2) {
+          p.arrivato = true; p.attesa = 60 + (mescola(p.meta.id, p.conta) % (p.meta.lavora ? 200 : 600));
+          if (p.carico === 1) p.attesa = 30; // scarica alla catasta
+          else if (p.carico === 2) p.carico = 0;
+        }
+      } else if (--p.attesa <= 0) {
+        if (p.carico === 1) { p.carico = 2; p.a.updateParameters({ maxSpeed: p.velocita }); this.vai(p, false); }
+        else if (p.meta.porta && p.meta.lavora && ++p.lavori >= LAVORI_PER_CARICO) { p.lavori = 0; p.carico = 1; p.a.updateParameters({ maxSpeed: Math.min(p.velocita, VELOCITA_CARICO) }); this.allaCatasta(p); }
+        else this.vai(p, true);
+      }
+    }
+    this.stepMs = this.stepMs * 0.9 + (performance.now() - t0) * 0.1;
+  }
+
+  /** stato per il disegno (thread personaggi): id, posizione, stato, tipo, direzione (NaN = fermo) */
+  istantanea() {
+    const n = this.persone.size;
+    const id = new Uint32Array(n), xz = new Float32Array(n * 2), y = new Float32Array(n), stato = new Uint8Array(n), tipo = new Uint8Array(n), dir = new Float32Array(n);
+    let i = 0;
+    for (const p of this.persone.values()) {
+      const q = p.a.position(), v = p.a.velocity(), vel = Math.hypot(v.x, v.z);
+      id[i] = p.meta.id; xz[i * 2] = q.x; xz[i * 2 + 1] = q.z; y[i] = q.y; tipo[i] = p.meta.tipo;
+      stato[i] = vel > 0.15 ? (p.carico === 1 ? STATO_PORTA : STATO_CAMMINA) : p.arrivato && p.meta.lavora && p.carico === 0 ? STATO_LAVORA : STATO_FERMO;
+      dir[i] = vel > 0.05 ? Math.atan2(v.x, v.z) : NaN;
+      i++;
+    }
+    return { n, id, xz, y, stato, tipo, dir };
+  }
+
+  /** posizioni attuali per ricreare la folla dopo una nuova navmesh */
+  posizioni(): Map<number, { x: number; y: number; z: number }> {
+    const m = new Map<number, { x: number; y: number; z: number }>();
+    for (const [id, p] of this.persone) m.set(id, p.a.position());
+    return m;
   }
 
   destroy() { this.crowd.destroy(); }

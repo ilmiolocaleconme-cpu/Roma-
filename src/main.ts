@@ -11,6 +11,8 @@ import { Scena, telefono } from "./render/scena";
 import { TerrainRenderer } from "./render/terrain";
 import { WorksRenderer } from "./render/works";
 import { creaPannelloPersone } from "./ui/persone";
+import { creaSchedaAbitante } from "./ui/abitante";
+import { AbitantiSagome } from "./render/abitanti_sagome";
 import { creaBarra } from "./ui/barra";
 import type { EconomiaInfo, FromWorker, FullState, ToWorker } from "./sim/protocol";
 import { distanzaCelle, ettariCelle, MAX_LATO_AREA, MIN_CELLE_ZONA } from "./core/area";
@@ -60,6 +62,7 @@ let orbit: OrbitCam | null = null;
 let coreMem = 0;
 let gridSize = 0;
 let agents: AgentsRenderer | null = null;
+let sagome: AbitantiSagome | null = null; // persone del villaggio dal nucleo (sagome finché non arrivano i modelli animati)
 let crowdActive = false;
 
 worker.onmessage = (e: MessageEvent<FromWorker>) => {
@@ -90,6 +93,12 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     }
     case "saved": onSaved(m.json); break;
     case "hash": toast(`Impronta dello stato al tick ${m.tick}: ${m.hash}`, 5000); break;
+    case "abitanti":
+      if (!sagome) sagome = new AbitantiSagome(scene);
+      sagome.imposta(m);
+      break;
+    case "abitanteInfo": scheda.mostra(m.info); break;
+    case "info": toast(m.msg, 3000); break;
     case "agents":
       if (!agents) { agents = new AgentsRenderer(500); scene.add(agents.group); }
       agents.setSnapshot(m.data, m.count, performance.now());
@@ -161,7 +170,7 @@ function start(s: FullState) {
   orbit.dist = 1100;
   $("loading").style.display = "none";
   // solo per i controlli automatici: pagina aperta con #debug
-  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, get works() { return works; }, alberi, get animali() { return animali; } };
+  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, get works() { return works; }, alberi, get sagome() { return sagome; }, camera, get animali() { return animali; } };
   requestAnimationFrame(frame);
 }
 
@@ -249,6 +258,7 @@ function frame(now: number) {
   animali?.aggiorna(camera, dtA); passo("animali");
   works?.update(); passo("opere");
   agents?.update(now); passo("soldati");
+  sagome?.aggiorna(); passo("sagome");
   renderer.render(scene, camera); passo("disegno");
   updateStats(now);
 }
@@ -502,8 +512,7 @@ $("workok").addEventListener("click", () => {
   if (ditch.length < 2) return;
   const t = WORK_T[workT];
   send({ t: "opera", punti: ditch, tipo: t.tipo, altezzaCm: WORK_H[workH], ...(t.tipo === "diga" ? { cimaCm: damProfile().top } : {}) });
-  toast(t.tipo === "paratoia" ? "Paratoia costruita, chiusa. Toccala per aprirla"
-    : `${t.nome} di ${Math.round(ditchLength())} m costruito`, 4000);
+  toast(`Cantiere aperto: ${t.nome.toLowerCase()} di ${Math.round(ditchLength())} m. Le persone ci lavorano dalla prossima giornata; il numero lo cambi in Persone`, 5000);
   clearDitch();
 });
 
@@ -594,7 +603,7 @@ $("hatchok").addEventListener("click", () => {
   if (!hatch) return;
   const b: [number, number] = [Math.round(hatch.x + hatch.dx * 8), Math.round(hatch.y + hatch.dy * 8)];
   send({ t: "opera", punti: [[hatch.x, hatch.y], b], tipo: "chiavica", altezzaCm: 0, boccaCm: HATCH_W[hatchW] });
-  toast("Botola costruita, chiusa. Toccala per aprirla o chiuderla", 4000);
+  toast("Cantiere aperto: bocca con botola. Finita, sarà chiusa: toccala per aprirla o chiuderla", 5000);
   clearHatch();
 });
 
@@ -699,10 +708,13 @@ let postiFirma = "";
 function disegnaPosti(e: EconomiaInfo | null) {
   if (!terrain) return;
   const conArea = (e?.posti ?? []).filter((p) => p.zona);
-  const f = JSON.stringify(conArea.map((p) => [p.id, p.tipo, p.coltura, p.disbosca, p.zona]));
+  const cantieri = (e?.posti ?? []).filter((p) => p.cantiere && p.cantiere.traccia.length >= 2);
+  const f = JSON.stringify([conArea.map((p) => [p.id, p.tipo, p.coltura, p.disbosca, p.zona]), cantieri.map((p) => [p.id, p.cantiere!.traccia.length])]);
   if (f === postiFirma) return;
   postiFirma = f;
   for (const c of [...postiGroup.children]) { const l = c as THREE.Line; l.geometry.dispose(); (l.material as THREE.Material).dispose(); postiGroup.remove(l); }
+  // progetto dei cantieri: la linea tracciata (bianca), così si vede dove arriverà l'opera
+  for (const p of cantieri) postiGroup.add(lineaSulTerreno(p.cantiere!.traccia, 0xffffff, p.cantiere!.chiusa));
   for (const p of conArea) postiGroup.add(lineaSulTerreno(p.zona!, p.tipo === "bosco" ? (p.disbosca ? (p.debbio ? LAV_COLORE.debbio : LAV_COLORE.disbosca) : LAV_COLORE.bosco) : LAV_COLORE[(p.coltura as "farro" | "fave") ?? "farro"], true));
 }
 
@@ -775,9 +787,12 @@ const up = (e: PointerEvent) => {
   // in Guarda: un tocco breve su una botola o una paratoia la apre o la chiude, senza cambiare modalità
   if (wasPan && tocco && pts.size === 0 && performance.now() - tocco.t < 400 && Math.hypot(e.clientX - tocco.x, e.clientY - tocco.y) < 10) {
     const g = groundAt(tocco.x, tocco.y);
-    if (g && gateNear(g[0], g[1])) { send({ t: "paratoia", x: g[0], y: g[1] }); toast("Apro o chiudo"); }
+    const chi = sagome && orbit ? sagome.tocca(tocco.x, tocco.y, camera, innerWidth, innerHeight) : null;
+    if (chi !== null) { sagome!.evidenzia(chi); scheda.apri(chi); }
+    else if (g && gateNear(g[0], g[1])) { send({ t: "paratoia", x: g[0], y: g[1] }); toast("Apro o chiudo"); }
   }
   tocco = null;
+  if (wasTool && (mode === "scava" || mode === "alza")) toast(`Cantiere di ${mode === "scava" ? "scavo" : "riporto"}: la terra cambia man mano che le persone ci lavorano (Persone per il numero)`, 4000);
   if (wasTool && mode === "fossato") {
     if (ditch.length >= 2) showDitchBar(true);
     else { clearDitch(); toast("Trascina il dito lungo il percorso del fossato"); }
@@ -911,7 +926,7 @@ $("ditchok").addEventListener("click", () => {
   send({ t: "fossato", punti: ditch, larghezzaCm: DITCH_W[ditchW], profonditaCm: DITCH_D[ditchD],
     ...(bedA !== null || bedB !== null ? { fondoInizioCm: pr.bedStartCm, fondoFineCm: pr.bedEndCm } : {}) });
   lastDug = { end: ditch[ditch.length - 1], bedCm: pr.bedEndCm };
-  toast(`Fossato di ${Math.round(ditchLength())} m scavato. "Prosegui" lo allunga dalla sua fine`, 4000);
+  toast(`Cantiere aperto: fossato di ${Math.round(ditchLength())} m, si scava dal primo punto. "Prosegui" lo allunga dalla sua fine`, 5000);
   clearDitch();
   $("ditchnext").hidden = false;
 });
@@ -992,6 +1007,7 @@ function dataDelGiorno(g: number): string {
   while (m < 11 && d > L[m]) { d -= L[m]; m++; }
   return `${d} ${M[m]}`;
 }
+const scheda = creaSchedaAbitante(send, () => sagome?.evidenzia(null));
 const persone = creaPannelloPersone(send, (tipo) => {
   // dal pannello: chiude il pannello e attiva il disegno del rettangolo sulla mappa
   $("persone").hidden = true;

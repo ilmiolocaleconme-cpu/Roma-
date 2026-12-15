@@ -19,20 +19,23 @@ DATI = json.load(open(os.path.join(ROOT, "data", "edifici", "eta_regia.json")))
 def M():
     return {
         "paglia": bp.material("paglia", (0.42, 0.33, 0.18), (0.70, 0.58, 0.36), scale=10, wave=(40, 'Z', 3), bump_strength=0.9),
-        "argilla": bp.material("argilla", (0.56, 0.43, 0.29), (0.74, 0.62, 0.45), scale=5, bump_strength=0.6),
+        "argilla": bp.material("argilla", (0.56, 0.43, 0.29), (0.74, 0.62, 0.45), scale=13, bump_strength=0.6),  # grana stretta (era 5: macchie da 20 cm)
         "palo": bp.material("palo", (0.22, 0.16, 0.10), (0.40, 0.30, 0.19), scale=14, wave=(8, 'Z', 5), bump_strength=0.7),
         "buio": bp.material("buio", (0.012, 0.01, 0.008), (0.03, 0.025, 0.02), scale=4, bump_strength=0.0),
         "tufo": bp.material("tufo", (0.55, 0.47, 0.30), (0.72, 0.63, 0.42), scale=6, bump_strength=0.8),
-        "pietra": bp.material("pietra", (0.38, 0.36, 0.33), (0.58, 0.55, 0.50), scale=7, bump_strength=0.9),
+        "pietra": bp.material("pietra", (0.42, 0.38, 0.31), (0.63, 0.58, 0.48), scale=7, bump_strength=0.9),  # tufo/cappellaccio locale: grigio caldo, non bluastro
         "terra": bp.material("terra", (0.36, 0.28, 0.19), (0.52, 0.42, 0.29), scale=6, bump_strength=0.5),
         "corteccia": bp.material("corteccia", (0.22, 0.17, 0.12), (0.45, 0.36, 0.26), scale=14, wave=(6, 'Z', 6), bump_strength=0.8),
     }
 
-def F(o, k):
-    """Segna la fase del cantiere (indice in 'fasi' dei dati) su tutte le facce: serve a dividere il modello per fasi."""
+PASSI = 16
+def F(o, k, p=0):
+    """Segna fase del cantiere (indice in 'fasi' dei dati) e passo dentro la fase su tutte le facce
+    (valore k*16+p): il modello si divide in <id>_F<k>_P<p> e la pagina mostra i passi in ordine.
+    I passi seguono l'ordine vero del lavoro: prima ciò che regge, poi ciò che vi appoggia sopra."""
     a = o.data.attributes.get("fase") or o.data.attributes.new("fase", 'INT', 'FACE')
     for i in range(len(a.data)):
-        a.data[i].value = k
+        a.data[i].value = k * PASSI + p
     return o
 
 def superellisse(o, A, B, n):
@@ -80,11 +83,15 @@ def capanna(A, B, n, muro, colmo, gronda, seme, portico=True, grande=False):
     Fasi (indici in 'fasi' dei dati). Piccola: pali 0, pareti 1, tetto 2.
     Grande (una fase per pezzo): pali 0, travi del tetto 1, graticcio 2, intonaco 3, tetto 4, focolare/pavimento/portico 5."""
     m = M(); rng = random.Random(seme); parti = []
-    FA = (dict(pali=0, travi=2, graticcio=1, intonaco=1, tetto=2, finiture=2) if not grande else
+    # ordine vero del lavoro: prima l'ossatura intera (pali di colmo e trave di colmo, pali del giro, anello, puntoni),
+    # poi le pareti, infine la paglia. Nelle piccole l'ossatura è tutta nella fase "pali", nella grande i puntoni sono
+    # la fase "travi del tetto". Passi dentro la fase: 0 pali di colmo, 1 trave di colmo, 2 pali del giro, 3 anello, 4 puntoni
+    FA = (dict(pali=0, travi=0, graticcio=1, intonaco=1, tetto=2, finiture=2) if not grande else
           dict(pali=0, travi=1, graticcio=2, intonaco=3, tetto=4, finiture=5))
+    PT = 4 if not grande else 0  # passo dei puntoni
     # pavimento di argilla battuta appena rialzato
     pav = bp.lathe("pavimento", [(1.0, 0.0), (1.0, 0.06)], segs=40, cap_top=True); superellisse(pav, A + 0.08, B + 0.08, n)
-    bp.set_mat(pav, m["argilla"]); parti.append(F(pav, FA["finiture"]))
+    bp.set_mat(pav, m["argilla"]); parti.append(F(pav, FA["finiture"], 2 if not grande else 0))
     # muro: esterno, cima, interno
     mu = bp.lathe("muro", [(1.0, 0.0), (1.0, muro), (0.94, muro + 0.04), (0.90, muro), (0.90, 0.0)], segs=48, cap_bottom=False)
     superellisse(mu, A, B, n); bp.jitter(mu, 0.025, scale=2.5, seed=seme)
@@ -93,26 +100,39 @@ def capanna(A, B, n, muro, colmo, gronda, seme, portico=True, grande=False):
     bp.set_mat(mu, m["argilla"]); parti.append(F(mu, FA["intonaco"]))
     if grande:
         # graticcio di verghe intrecciate, poi coperto dall'argilla: una fase a sé nelle opere grandi
-        gr_m = bp.material("graticcio", (0.30, 0.22, 0.13), (0.52, 0.40, 0.25), scale=12, wave=(60, 'Z', 2), bump_strength=1.0)
+        gr_m = bp.material("graticcio", (0.40, 0.30, 0.18), (0.63, 0.51, 0.33), scale=12, wave=(60, 'Z', 2), bump_strength=1.0)  # verghe scortecciate: più chiare (prima quasi nere)
         gt = bp.lathe("graticcio", [(0.965, 0.0), (0.965, muro - 0.02)], segs=48, cap_bottom=False)
         superellisse(gt, A, B, n); solidifica(gt, 0.03)
         sottrai(gt, scatola("taglio_porta2", (A, 0, 0.62), (0.9, 0.85, 1.24)))
         bp.set_mat(gt, gr_m); parti.append(F(gt, FA["graticcio"]))
     # buio dentro la porta (l'interno non si modella): appare col tetto
-    parti.append(F(scatola("interno", (A - 1.0, 0, 0.62), (0.1, 0.8, 1.24), m["buio"]), FA["tetto"]))
+    parti.append(F(scatola("interno", (A - 1.0, 0, 0.62), (0.1, 0.8, 1.24), m["buio"]), FA["tetto"], 0))
     # pali nel muro, a metà fuori
     k = 10 if n <= 2 else 12
+    cime = []
     for i in range(k):
         a = 2 * math.pi * (i + 0.5) / k
         c, s = math.cos(a), math.sin(a)
         x = A * math.copysign(abs(c) ** (2 / n), c) * 1.01; y = B * math.copysign(abs(s) ** (2 / n), s) * 1.01
+        cime.append((x, y))
         if x > A * 0.85 and abs(y) < 0.5:
             continue  # niente palo davanti alla porta
-        parti.append(F(cil(f"palo{i}", (x, y, 0), (x, y, muro - 0.12 + rng.uniform(-0.03, 0.03)), 0.075, 6, m["palo"]), FA["pali"]))
+        parti.append(F(cil(f"palo{i}", (x, y, 0), (x, y, muro - 0.06 + rng.uniform(-0.02, 0.02)), 0.075, 6, m["palo"]), FA["pali"], 2))
+    # corrente: anello di travi legate in testa ai pali (sopra la porta passa sull'architrave). Tiene insieme i pali
+    # e regge i puntoni del tetto; senza, lo scheletro restava una fila di pali isolati con il tetto sospeso nel vuoto
+    zc = muro - 0.08
+    for i in range(k):
+        (x0, y0), (x1, y1) = cime[i], cime[(i + 1) % k]
+        parti.append(F(cil(f"corrente{i}", (x0, y0, zc), (x1, y1, zc), 0.06, 5, m["palo"]), FA["pali"], 3))
+    # pali di colmo: due pali interni a forcella reggono la trave di colmo (resti di buche centrali nelle capanne
+    # del Palatino [Probabile]); dentro, a lavoro finito non si vedono
+    lx0 = A * 0.42 + 0.1
+    for sx in (-1, 1):
+        parti.append(F(cil("palo_colmo", (sx * (lx0 - 0.25), 0, 0), (sx * (lx0 - 0.25), 0, colmo + 0.02), 0.085, 6, m["palo"]), FA["pali"], 0))
     # stipiti della porta
     for sy in (-0.45, 0.45):
-        parti.append(F(cil("stipite", (A + 0.02, sy, 0), (A + 0.02, sy, 1.32), 0.08, 6, m["palo"]), FA["pali"]))
-    parti.append(F(cil("architrave", (A + 0.02, -0.55, 1.3), (A + 0.02, 0.55, 1.3), 0.07, 6, m["palo"]), FA["pali"]))
+        parti.append(F(cil("stipite", (A + 0.02, sy, 0), (A + 0.02, sy, 1.32), 0.08, 6, m["palo"]), FA["pali"], 2))
+    parti.append(F(cil("architrave", (A + 0.02, -0.55, 1.3), (A + 0.02, 0.55, 1.3), 0.07, 6, m["palo"]), FA["pali"], 3))
     # tetto di paglia: gronda bassa e sporgente, colmo allungato
     gr = gronda
     tetto = bp.lathe("tetto", [(gr, muro - 0.25), (gr * 0.93, muro - 0.05), (0.62, muro + (colmo - muro) * 0.55),
@@ -125,29 +145,31 @@ def capanna(A, B, n, muro, colmo, gronda, seme, portico=True, grande=False):
         v.co.x += math.copysign(meta * h, v.co.x) if abs(v.co.x) > 1e-6 else 0
     bp.jitter(tetto, 0.05, scale=1.6, seed=seme + 1)
     solidifica(tetto, 0.22)
-    bp.set_mat(tetto, m["paglia"]); parti.append(F(tetto, FA["tetto"]))
+    bp.set_mat(tetto, m["paglia"]); parti.append(F(tetto, FA["tetto"], 0))
     # trave di colmo e travi incrociate alle due estremità
     lx = meta + 0.1
-    parti.append(F(cil("colmo", (-lx, 0, colmo + 0.08), (lx, 0, colmo + 0.08), 0.09, 6, m["palo"]), FA["travi"]))
-    if grande:
-        # orditura del tetto: travi dalla cima del muro al colmo, si vedono prima della paglia
+    # la trave di colmo va subito sui due pali di colmo: è il primo pezzo orizzontale dell'ossatura
+    parti.append(F(cil("colmo", (-lx, 0, colmo + 0.08), (lx, 0, colmo + 0.08), 0.09, 6, m["palo"]), FA["pali"], 1))
+    if True:
+        # orditura del tetto: puntoni dall'anello in testa ai pali fino al colmo, prima della paglia
         kr = 10
         for i in range(kr):
             a = 2 * math.pi * (i + 0.5) / kr
             c, s_ = math.cos(a), math.sin(a)
             x = A * math.copysign(abs(c) ** (2 / n), c) * 0.98; y = B * math.copysign(abs(s_) ** (2 / n), s_) * 0.98
-            parti.append(F(cil("puntone", (x * 1.06, y * 1.06, muro - 0.15), (max(-lx, min(lx, x)), 0, colmo - 0.05), 0.06, 5, m["palo"]), FA["travi"]))
+            parti.append(F(cil("puntone", (x * 1.06, y * 1.06, muro - 0.06), (max(-lx, min(lx, x)), 0, colmo + 0.02), 0.06, 5, m["palo"]), FA["travi"], PT))
+    if grande:
         # focolare di pietre davanti alla porta, sotto il portico (dentro non si vede)
         for i in range(5):
             a = 2 * math.pi * i / 5
-            parti.append(F(scatola("focolare", (A - 1.6 + 0.35 * math.cos(a), 0.35 * math.sin(a), 0.08), (0.18, 0.14, 0.12), m["pietra"]), FA["finiture"]))
+            parti.append(F(scatola("focolare", (A - 1.6 + 0.35 * math.cos(a), 0.35 * math.sin(a), 0.08), (0.18, 0.14, 0.12), m["pietra"]), FA["finiture"], 1))
     for sx in (-1, 1):
         for sy in (-1, 1):
-            parti.append(F(cil("corna", (sx * (lx - 0.05), -sy * 0.22, colmo - 0.1), (sx * (lx + 0.12), sy * 0.22, colmo + 0.45), 0.045, 5, m["palo"]), FA["tetto"]))
+            parti.append(F(cil("corna", (sx * (lx - 0.05), -sy * 0.22, colmo - 0.1), (sx * (lx + 0.12), sy * 0.22, colmo + 0.45), 0.045, 5, m["palo"]), FA["tetto"], 1))
     # portico: due pali che reggono la gronda davanti alla porta
     if portico:
         for sy in (-0.75, 0.75):
-            parti.append(F(cil("portico", (A + 0.28, sy, 0), (A + 0.28, sy, muro - 0.22), 0.08, 6, m["palo"]), FA["finiture"] if grande else FA["pali"]))
+            parti.append(F(cil("portico", (A + 0.28, sy, 0), (A + 0.28, sy, muro - 0.22), 0.08, 6, m["palo"]), FA["finiture"] if grande else FA["pali"], 2))
     return bp.join(parti, "capanna")
 
 def build_capanna_ovale():
@@ -166,7 +188,7 @@ def build_granaio_pali():
             x, y = i * 1.35, j * 1.35
             parti.append(F(cil("pilastro", (x, y, 0), (x, y, 0.85), 0.11, 7, m["palo"]), 0))
             # lastra contro i topi in cima ai pali
-            parti.append(F(cil("lastra", (x, y, 0.85), (x, y, 0.93), 0.3, 10, m["pietra"]), 0))
+            parti.append(F(cil("lastra", (x, y, 0.85), (x, y, 0.93), 0.3, 10, m["pietra"]), 0, 1))  # dopo tutti i pilastri
     parti.append(F(scatola("piano", (0, 0, 1.0), (3.2, 3.2, 0.14), m["palo"]), 1))
     mu = bp.lathe("pareti", [(1.0, 1.07), (1.0, 2.35), (0.93, 2.35), (0.93, 1.07)], segs=40, cap_bottom=False)
     superellisse(mu, 1.5, 1.5, 6); bp.jitter(mu, 0.02, scale=3, seed=2)
@@ -175,14 +197,18 @@ def build_granaio_pali():
     parti.append(F(scatola("interno", (1.25, 0, 1.6), (0.08, 0.65, 0.95), m["buio"]), 3))
     t = bp.lathe("tetto", [(1.25, 2.15), (1.17, 2.35), (0.55, 3.05), (0.05, 3.55)], segs=40, cap_top=True, cap_bottom=False)
     superellisse(t, 1.5, 1.5, 4); bp.jitter(t, 0.04, scale=2, seed=4); solidifica(t, 0.18)
-    bp.set_mat(t, m["paglia"]); parti.append(F(t, 3))
+    bp.set_mat(t, m["paglia"]); parti.append(F(t, 3, 1))
+    # puntoni del tetto: dalla cima delle pareti al vertice, prima della paglia
+    for i in range(6):
+        a = 2 * math.pi * (i + 0.5) / 6
+        parti.append(F(cil("puntone", (1.42 * math.cos(a), 1.42 * math.sin(a), 2.3), (0, 0, 3.45), 0.05, 5, m["palo"]), 3, 0))
     # scala a pioli davanti alla porta
     for sy in (-0.25, 0.25):
-        parti.append(F(cil("montante", (1.98, sy, 0), (1.62, sy, 1.12), 0.04, 5, m["palo"]), 2))
+        parti.append(F(cil("montante", (1.98, sy, 0), (1.62, sy, 1.12), 0.04, 5, m["palo"]), 2, 1))
     for k in range(1, 4):
         f = k / 4
         x = 1.98 + (1.62 - 1.98) * f; z = 1.12 * f
-        parti.append(F(cil("piolo", (x, -0.27, z), (x, 0.27, z), 0.03, 5, m["palo"]), 2))
+        parti.append(F(cil("piolo", (x, -0.27, z), (x, 0.27, z), 0.03, 5, m["palo"]), 2, 1))
     return bp.join(parti, "granaio")
 
 def build_fosse_granarie():
@@ -197,12 +223,12 @@ def build_fosse_granarie():
         cup.location = (x, y, 0); bp.set_mat(cup, m["argilla"]); parti.append(F(cup, 2))
         # la fossa scavata (fase "scavo"): poi la coprono anello e coperchio
         buca = bp.lathe("buca", [(0.6, 0.085), (0.0, 0.085)], segs=16, cap_bottom=False)
-        buca.location = (x, y, 0); bp.set_mat(buca, m["buio"]); parti.append(F(buca, 0))
+        buca.location = (x, y, 0); bp.set_mat(buca, m["buio"]); parti.append(F(buca, 0, 1))  # prima si toglie il cappellaccio, poi si scava
     # pietre sparse e un pestello: dettaglio vicino
     for k in range(10):
         a = rng.uniform(0, 2 * math.pi); r = rng.uniform(2.0, 2.5)
         s = scatola("sasso", (r * math.cos(a), r * math.sin(a), 0.12), (rng.uniform(0.15, 0.3), rng.uniform(0.15, 0.3), 0.12), m["pietra"])
-        bp.jitter(s, 0.03, scale=5, seed=k); parti.append(F(s, 1))
+        bp.jitter(s, 0.03, scale=5, seed=k); parti.append(F(s, 1, 1))
     for o in parti:
         bpy.context.view_layer.objects.active = o
         bpy.ops.object.select_all(action='DESELECT'); o.select_set(True)
@@ -215,7 +241,10 @@ def build_legnaia():
     for x, y, h in pali:
         parti.append(F(cil("palo", (x, y, 0), (x, y, h), 0.09, 7, m["palo"]), 0))
     for y, h in ((-1.5, 2.0), (1.5, 2.55)):
-        parti.append(F(cil("trave", (-2.7, y, h), (2.7, y, h), 0.08, 6, m["palo"]), 1))
+        parti.append(F(cil("trave", (-2.7, y, h), (2.7, y, h), 0.08, 6, m["palo"]), 1, 0))
+    # travicelli traversi dalla trave bassa a quella alta: reggono la falda (prima la paglia poggiava su due travi sole)
+    for x in (-2.5, -1.25, 0, 1.25, 2.5):
+        parti.append(F(cil("travicello", (x, -1.75, 1.93), (x, 1.75, 2.57), 0.05, 5, m["palo"]), 1, 1))
     # falda unica di paglia, inclinata, che sporge
     falda = scatola("falda", (0, 0, 2.3), (5.6, 3.6, 0.2), m["paglia"])
     falda.rotation_euler = (math.atan2(0.55, 3.0), 0, 0)
@@ -230,7 +259,7 @@ def build_legnaia():
                 y = (k - (nfila - 1) / 2) * 0.36
                 z = 0.17 + fila * 0.31
                 lun = rng.uniform(1.0, 1.15)
-                parti.append(F(cil("tronco", (cx - lun, y + rng.uniform(-0.02, 0.02), z), (cx + lun, y, z), rng.uniform(0.14, 0.17), 8, m["corteccia"]), 2))
+                parti.append(F(cil("tronco", (cx - lun, y + rng.uniform(-0.02, 0.02), z), (cx + lun, y, z), rng.uniform(0.14, 0.17), 8, m["corteccia"]), 2, 1))
     return bp.join(parti, "legnaia")
 
 def build_aia():
@@ -249,7 +278,7 @@ def build_aia():
     # covoni appoggiati in attesa della battitura
     for k, (x, y) in enumerate([(-2.0, 1.2), (-1.5, 1.9), (-2.4, 2.0), (-1.9, 2.6), (2.3, -1.5), (2.7, -0.9)]):
         cov = bp.lathe("covone", [(0.3, 0.0), (0.15, 0.45), (0.3, 0.92), (0.04, 1.05)], segs=10, cap_top=True)
-        cov.location = (x, y, 0); cov.rotation_euler = (rng.uniform(-0.12, 0.12), rng.uniform(-0.12, 0.12), 0); bp.jitter(cov, 0.04, scale=6, seed=40 + k); bp.set_mat(cov, m["paglia"]); parti.append(F(cov, 2))
+        cov.location = (x, y, 0); cov.rotation_euler = (rng.uniform(-0.12, 0.12), rng.uniform(-0.12, 0.12), 0); bp.jitter(cov, 0.04, scale=6, seed=40 + k); bp.set_mat(cov, m["paglia"]); parti.append(F(cov, 2, 1))
     for o in parti:
         bpy.context.view_layer.objects.active = o
         bpy.ops.object.select_all(action='DESELECT'); o.select_set(True)
@@ -281,64 +310,45 @@ def qa_edificio(ident, lods, glb_path):
 
 # ---------- cantiere: lo stesso modello diviso per fasi + mucchi di materiali ----------
 
-def dividi_per_fase(o, ident):
-    """Divide il modello cotto in un oggetto per fase (<id>_F<k>), con le facce che quella fase aggiunge."""
+def dividi_per_fase(o, ident, per_passo=True):
+    """Divide il modello in un oggetto per passo (<id>_F<k>_P<j>) o, con per_passo=False, per fase (<id>_F<k>)."""
     att = o.data.attributes["fase"]
-    fasi = sorted({d.value for d in att.data})
+    chiave = (lambda v: v) if per_passo else (lambda v: v // PASSI)
+    fasi = sorted({chiave(d.value) for d in att.data})
     out = []
     for k in fasi:
-        c = o.copy(); c.data = o.data.copy(); bp.link(c); c.name = f"{ident}_F{k}"
+        c = o.copy(); c.data = o.data.copy(); bp.link(c)
+        c.name = f"{ident}_F{k // PASSI}_P{k % PASSI}" if per_passo else f"{ident}_F{k}"
         bm = bmesh.new(); bm.from_mesh(c.data)
         lay = bm.faces.layers.int.get("fase")
-        bmesh.ops.delete(bm, geom=[f for f in bm.faces if f[lay] != k], context='FACES')
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if chiave(f[lay]) != k], context='FACES')
         bm.to_mesh(c.data); bm.free()
         out.append(c)
     bpy.data.objects.remove(o)
     return out
 
 def mucchi():
-    """Mucchi di materiali da cantiere, uno per materiale, alla misura di circa 1000 kg (la pagina li scala con i kg)."""
-    m = M(); rng = random.Random(51); out = {}
+    """Materiali da cantiere a PEZZI: un palo, un fascio di verghe, un fascio di paglia, un sasso (U_<materiale>).
+    La pagina ne impila tanti quanti sono i kg davvero presenti sul posto (kg per pezzo in prova-edifici/main.ts).
+    L'argilla resta un mucchio unico (M_argilla, ~1000 kg) che si scala: è terra sciolta, non pezzi."""
+    m = M(); out = {}
     def fine(nome, parti):
         o = bp.join(parti, nome) if len(parti) > 1 else parti[0]
         o.name = nome
         bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o
         bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
         out[nome] = o
-    # legno duro: pali scortecciati sovrapposti su due traversi (~1000 kg = una ventina di pali)
-    p = [cil("trav", (-0.4, -1.3, 0.07), (-0.4, 1.3, 0.07), 0.07, 6, m["palo"]), cil("trav", (0.4, -1.3, 0.07), (0.4, 1.3, 0.07), 0.07, 6, m["palo"])]
-    for fila in range(4):
-        for k in range(6 - fila):
-            y = (k - (5 - fila) / 2) * 0.2; z = 0.2 + fila * 0.17
-            p.append(cil("palo", (-1.6 + rng.uniform(-0.1, 0.1), y, z), (1.6 + rng.uniform(-0.1, 0.1), y, z), 0.09, 7, m["corteccia"]))
-    fine("M_legnoDuro", p)
-    # legno tenero: fasci di verghe legati
-    p = []
-    for k in range(6):
-        y = (k - 2.5) * 0.34; z = 0.14 + (0.26 if k % 2 else 0)
-        p.append(cil("fascio", (-1.0, y, 0.14), (1.0, y + rng.uniform(-0.05, 0.05), 0.14 + (0.0 if k < 3 else 0.25)), 0.14, 7, m["palo"]))
-    fine("M_legnoTenero", p)
-    # paglia: fasci legati, impilati a piramide (così si portano e si posano sul tetto)
-    p = []
-    for fila, n in enumerate((5, 4, 3, 2)):
-        for k in range(n):
-            y = (k - (n - 1) / 2) * 0.38; z = 0.18 + fila * 0.31
-            x0 = rng.uniform(-0.08, 0.08)
-            f_ = cil("fascio", (x0 - 0.75, y, z), (x0 + 0.75, y, z), 0.19, 8, m["paglia"]); bp.jitter(f_, 0.025, scale=6, seed=fila * 10 + k)
-            p.append(f_)
-            for lx_ in (-0.35, 0.35):  # legacci di vimini
-                p.append(cil("legaccio", (x0 + lx_ - 0.03, y, z), (x0 + lx_ + 0.03, y, z), 0.2, 8, m["palo"]))
-    fine("M_paglia", p)
+    # tutti i pezzi lunghi stanno lungo X, centrati, appoggiati a z = 0
+    f_ = cil("palo", (-1.6, 0, 0.09), (1.6, 0, 0.09), 0.09, 7, m["corteccia"]); fine("U_legnoDuro", [f_])
+    f_ = cil("fascio", (-1.0, 0, 0.14), (1.0, 0, 0.14), 0.14, 7, m["palo"]); bp.jitter(f_, 0.015, scale=8, seed=3)
+    fine("U_legnoTenero", [f_, cil("legaccio", (-0.03, 0, 0.14), (0.03, 0, 0.14), 0.15, 7, m["corteccia"])])
+    f_ = cil("fascio", (-0.75, 0, 0.19), (0.75, 0, 0.19), 0.19, 8, m["paglia"]); bp.jitter(f_, 0.025, scale=6, seed=7)
+    fine("U_paglia", [f_] + [cil("legaccio", (lx_ - 0.03, 0, 0.19), (lx_ + 0.03, 0, 0.19), 0.2, 8, m["palo"]) for lx_ in (-0.35, 0.35)])
+    sa = scatola("sasso", (0, 0, 0.1), (0.26, 0.24, 0.2), m["pietra"]); bp.jitter(sa, 0.03, scale=5, seed=11)
+    fine("U_pietra", [sa])
     # argilla: mucchio di terra argillosa
     c = bp.lathe("argilla", [(0.9, 0.0), (0.7, 0.3), (0.35, 0.55), (0.0, 0.62)], segs=16, cap_top=True)
     bp.jitter(c, 0.06, scale=3, seed=4); bp.set_mat(c, m["argilla"]); fine("M_argilla", [c])
-    # pietra: cumulo di sassi
-    p = []
-    for k in range(14):
-        a = rng.uniform(0, 2 * math.pi); r = rng.uniform(0, 0.55); z = 0.12 + (0.55 - r) * 0.5
-        s = scatola("sasso", (r * math.cos(a), r * math.sin(a), z), (rng.uniform(0.2, 0.32), rng.uniform(0.18, 0.3), rng.uniform(0.15, 0.25)), m["pietra"])
-        s.rotation_euler = (rng.uniform(0, 1), rng.uniform(0, 1), rng.uniform(0, 3)); bp.jitter(s, 0.04, scale=5, seed=k); p.append(s)
-    fine("M_pietra", p)
     # attrezzo di cantiere: scala a pioli (appoggiata al muro durante pareti e tetto)
     p = [cil("montante", (0, -0.24, 0), (0, -0.24, 3.6), 0.045, 6, m["palo"]), cil("montante", (0, 0.24, 0), (0, 0.24, 3.6), 0.045, 6, m["palo"])]
     for k in range(1, 11):
@@ -358,8 +368,18 @@ def costruisci_cantieri(out_dir, solo):
         o.location.z -= zmin
         bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o
         bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-        bp.bake(o, ident + "_cantiere")
-        parti = dividi_per_fase(o, ident)
+        # ogni fase cotta con presenti solo le fasi già fatte: le parti coperte dopo (graticcio sotto l'intonaco,
+        # travi e anello sotto la paglia) non vengono più nere proprio quando sono scoperte. Texture 256 px per fase.
+        # una texture per FASE (i passi della fase la condividono: un'immagine sola nel file), poi divisione in passi
+        fasi_o = dividi_per_fase(o, ident, per_passo=False)
+        tex0 = bp.TEX; bp.TEX = 256
+        for i, c in enumerate(fasi_o):
+            for j, x in enumerate(fasi_o): x.hide_render = j > i
+            bp.bake(c, c.name)
+        for x in fasi_o: x.hide_render = False
+        bp.TEX = tex0
+        parti = []
+        for c in fasi_o: parti += dividi_per_fase(c, ident)
         bpy.ops.object.select_all(action='DESELECT')
         for c in parti: c.select_set(True)
         bpy.ops.export_scene.gltf(filepath=os.path.join(out_dir, "cantieri", ident + ".glb"), use_selection=True,
@@ -368,6 +388,8 @@ def costruisci_cantieri(out_dir, solo):
     if not solo or "mucchi" in solo:
         bp.reset()
         ms = mucchi()
+        # i mucchi sono piccoli e si vedono solo da vicino nei cantieri: texture a 256 px bastano (un quarto della memoria)
+        bp.TEX = 256
         for nome, o in ms.items():
             # i mucchi stanno tutti nell'origine: nascondo gli altri, se no l'occlusione li cuoce neri
             for x in ms.values(): x.hide_render = x is not o
@@ -378,6 +400,111 @@ def costruisci_cantieri(out_dir, solo):
         bpy.ops.export_scene.gltf(filepath=os.path.join(out_dir, "cantieri", "mucchi.glb"), use_selection=True,
                                   export_format='GLB', export_yup=True, export_apply=True)
         print("MUCCHI", [(n, bp.tri_count(o)) for n, o in ms.items()], flush=True)
+
+# ---------- alleggerimento per il telefono (come per gli alberi) ----------
+# LOD0 sotto il budget del telefono (standard_scala.json "edificio": 2500) con un margine;
+# LOD1 e LOD2 più leggeri di quelli degli oggetti: un villaggio ne mostra decine insieme.
+TRI_MAX_LOD0 = 2300
+# (triangoli obiettivo, pezzi più piccoli di questa diagonale in metri tolti prima della riduzione)
+LOD_PIANO = ((300, 0.35), (110, 1.6))
+
+_bake_originale = bp.bake
+def _bake_edificio(o, ident):
+    # il tetto ai triangoli va messo prima della cottura (le UV si fanno dopo la riduzione);
+    # i cantieri no: la riduzione mescolerebbe l'attributo "fase" tra facce vicine
+    if not ident.endswith("_cantiere") and not ident.startswith(("M_", "A_")) and bp.tri_count(o) > TRI_MAX_LOD0:
+        d = o.modifiers.new("tetto", 'DECIMATE'); d.ratio = TRI_MAX_LOD0 / bp.tri_count(o)
+        bp.apply_all(o)
+    return _bake_originale(o, ident)
+bp.bake = _bake_edificio
+
+def _isole(bm):
+    bm.faces.ensure_lookup_table()
+    visti, out = set(), []
+    for f0 in bm.faces:
+        if f0.index in visti: continue
+        isola, coda = [], [f0]; visti.add(f0.index)
+        while coda:
+            f = coda.pop(); isola.append(f)
+            for e in f.edges:
+                for g in e.link_faces:
+                    if g.index not in visti: visti.add(g.index); coda.append(g)
+        vs = {v for f in isola for v in f.verts}
+        lo = [min(v.co[i] for v in vs) for i in range(3)]; hi = [max(v.co[i] for v in vs) for i in range(3)]
+        out.append((isola, lo, hi))
+    return out
+
+def togli_pezzi_piccoli(o, diag_min):
+    """Toglie i pezzi staccati più piccoli di diag_min (pali, sassi, travicelli: da lontano non si vedono, ma
+    ridurli insieme al resto obbliga il decimatore a mangiarsi il tetto) e quelli chiusi dentro un altro pezzo
+    (buio interno, focolare, porta): con meno triangoli le pareti si assottigliano e da fuori comparirebbero scuri."""
+    bm = bmesh.new(); bm.from_mesh(o.data)
+    isole = _isole(bm); via = []
+    dentro = lambda a, b: all(b[1][i] - 0.05 <= a[1][i] and a[2][i] <= b[2][i] + 0.05 for i in range(3))
+    for k, a in enumerate(isole):
+        # i pali che toccano terra restano sempre: senza, il granaio su pali galleggerebbe a un metro da terra
+        palo = a[1][2] < 0.05 and a[2][2] - a[1][2] > 0.5
+        piccolo = math.dist(a[1], a[2]) < diag_min and not palo
+        chiuso = any(j != k and len(b[0]) > len(a[0]) and dentro(a, b) for j, b in enumerate(isole))
+        if piccolo or chiuso: via.extend(a[0])
+    if len(via) < len(bm.faces):
+        bmesh.ops.delete(bm, geom=via, context='FACES')
+    bm.to_mesh(o.data); bm.free()
+
+def guscio(c, sorgente):
+    """LOD lontano delle capanne: l'involucro esterno (tetto + pareti) con la texture copiata dal modello pieno.
+    Il decimatore da solo, a 100 triangoli, apre buchi nel tetto di paglia."""
+    bm = bmesh.new(); bm.from_mesh(c.data)
+    ris = bmesh.ops.convex_hull(bm, input=bm.verts[:])
+    tieni = set(ris["geom"])
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if f not in tieni], context='FACES')
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
+    # la base del guscio sta a terra e non si vede: via le facce rivolte in basso
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.normal.z < -0.9], context='FACES')
+    # texture: ogni faccia prende un solo punto della texture cotta, quello della faccia più vicina del modello
+    # pieno (paglia sul tetto, graticcio sulle pareti). Copiare le UV per interpolazione attraversa le cuciture.
+    from mathutils.bvhtree import BVHTree
+    sb = bmesh.new(); sb.from_mesh(sorgente.data); sb.faces.ensure_lookup_table()
+    suv = sb.loops.layers.uv.active; albero = BVHTree.FromBMesh(sb)
+    uv = bm.loops.layers.uv.active or bm.loops.layers.uv.new("UVMap")
+    img = next(n.image for m in sorgente.data.materials for n in m.node_tree.nodes if n.type == 'TEX_IMAGE' and n.image and n.image.name.endswith("_col"))
+    W, H = img.size; px = img.pixels[:]
+    def luce(u):
+        x = min(W - 1, max(0, int(u.x * W))); y = min(H - 1, max(0, int(u.y * H))); k = (y * W + x) * 4
+        return px[k] + px[k + 1] + px[k + 2]
+    for f in bm.faces:
+        cen = f.calc_center_median()
+        prove = []
+        for q in [cen] + [cen.lerp(v.co, 0.6) for v in f.verts]:
+            _, _, idx, _ = albero.find_nearest(q)
+            sf = sb.faces[idx]
+            u = sum((l[suv].uv for l in sf.loops), Vector((0, 0))) / len(sf.loops)
+            prove.append((luce(u), u))
+        # luminosità mediana: scarta la trave scura o l'angolo in ombra capitati per caso
+        u = sorted(prove, key=lambda t: t[0])[len(prove) // 2][1]
+        for l in f.loops: l[uv].uv = u
+        f.smooth = True
+    sb.free()
+    bm.to_mesh(c.data); bm.free()
+
+def _lod_edificio(o, ident):
+    o.name = ident + "_LOD0"
+    lods = [o]
+    for i, (obiettivo, diag) in enumerate(LOD_PIANO, start=1):
+        c = o.copy(); c.data = o.data.copy(); bp.link(c); c.name = f"{ident}_LOD{i}"
+        togli_pezzi_piccoli(c, diag)
+        r = min(1.0, obiettivo / max(bp.tri_count(c), 1))
+        if r < 0.99:
+            mod = c.modifiers.new("dec", 'DECIMATE'); mod.ratio = r
+            bp.apply_all(c)
+        if i == 2 and ident.startswith("capanna"):
+            guscio(c, o)
+        # tolti i sassi e ridotto il resto, la base può alzarsi di qualche cm: ogni livello poggia a terra come il pieno
+        zmin = min(v.co.z for v in c.data.vertices)
+        for v in c.data.vertices: v.co.z -= zmin
+        lods.append(c)
+    return lods
+bp.make_lods = _lod_edificio
 
 if __name__ == "__main__":
     if os.environ.get("CANTIERI"):

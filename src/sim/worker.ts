@@ -4,8 +4,10 @@ import { ETA_REGIA } from "../core/era";
 import { loadWorld, saveWorld } from "../core/save";
 import { TILE, type AcqueData } from "../core/water";
 import { PARTI_MESE_BOSCO, World } from "../core/world";
+import { elencaAbitanti } from "../core/abitanti";
+import { NOME_CANTIERE } from "../core/cantieri_terra";
 import acqueJson from "../../data/terrain/palatino_acque.json";
-import type { EconomiaInfo, FromWorker, StatoBosco, ToWorker } from "./protocol";
+import type { AbitanteInfo, EconomiaInfo, FromWorker, StatoBosco, ToWorker } from "./protocol";
 import type * as Nav from "./nav";
 
 export const BASE_ID = "palatino_base_v2";
@@ -52,6 +54,89 @@ async function setCrowd(count: number) {
   crowd = new nav.CrowdTest(navMesh, count, { x: 370, z: 0 }, 80, 753);
   sendCrowdInfo();
 }
+// ---- abitanti: folla di tutto il villaggio su una navmesh dell'intera mappa (celle 2 m, campionata ogni 8 m) ----
+const NAV_MAPPA = { gx0: 0, gy0: 0, cells: 1499, step: 4 };
+let navMappa: import("recast-navigation").NavMesh | null = null;
+let navMappaSporca = false;
+let popolo: Nav.Popolo | null = null;
+let popoloFirma = "";
+let popoloCarico = false;
+let ultimoAbitanti = 0;
+
+async function avviaPopolo() {
+  if (popoloCarico || !world) return;
+  popoloCarico = true;
+  try {
+    nav ??= await import("./nav");
+    await nav.initNav();
+    costruisciPopolo();
+  } finally { popoloCarico = false; }
+}
+
+function costruisciPopolo() {
+  const w = world!;
+  if (!nav || !w.economia) return;
+  const t0 = performance.now();
+  const r = nav.buildNavMesh(w.size, w.cellCm, w.height, w.water, NAV_MAPPA, 2);
+  if (!r.navMesh) throw new Error(`navmesh degli abitanti non costruita: ${r.stats.error}`);
+  const partenze = popolo?.posizioni() ?? null;
+  popolo?.destroy(); navMappa?.destroy();
+  navMappa = r.navMesh; navMappaSporca = false;
+  const T = w.economia.dati.lavoro.trasporto;
+  popolo = new nav.Popolo(navMappa, w.size, w.cellCm / 100, { x: T?.villaggioM[0] ?? 370, z: T?.villaggioM[1] ?? 0 }, 800, partenze);
+  popoloFirma = "";
+  sincronizzaPopolo(true);
+  post({ t: "info", msg: `Abitanti: percorsi pronti in ${Math.round(performance.now() - t0)} ms` });
+}
+
+/** dal nucleo alla folla: chi c'è e in quale posto lavora (solo quando cambia) */
+function sincronizzaPopolo(forza = false) {
+  const w = world, e = w?.economia;
+  if (!popolo || !w || !e) return;
+  const firma = `${e.passo}:${e.posti.length}:${[...e.diretti].join(",")}:${e.famiglie.length}`;
+  if (!forza && firma === popoloFirma) return;
+  popoloFirma = firma;
+  const posti = new Map(e.posti.map((p) => [p.id, p]));
+  popolo.sincronizza(elencaAbitanti(e).map((a) => {
+    const p = a.posto > 0 ? posti.get(a.posto) : undefined;
+    return { id: a.id, tipo: a.tipo, posto: p?.zona ? a.posto : 0, lavora: !!a.fase && !!p?.zona, celle: p?.zona ? w.celleDelPosto(p) : null,
+      porta: a.fase === "taglio" && !(p?.disbosca && p.debbio) };
+  }));
+}
+
+const NOME_FASE: Record<string, string> = { aratura: "ara", semina: "semina", sarchiatura: "sarchia", mietitura: "miete", trebbiatura: "trebbia", taglio: "taglia legna" };
+function infoCantiere(w: World, p: import("../core/economy").Posto) {
+  const k = w.cantieri.get(p.id);
+  return { nome: k ? NOME_CANTIERE[k.tipo] ?? k.tipo : "Cantiere", fatto: k ? k.fatte / Math.max(1, k.celle.length * k.strati) : 1, strato: k ? Math.min(k.strati, Math.floor(k.fatte / Math.max(1, k.celle.length)) + 1) : 0, strati: k?.strati ?? 0,
+    restaGiornate: Math.ceil(p.cantiere?.restaGiornate ?? 0), traccia: k ? k.traccia.map(([x, y]) => [x, y] as [number, number]) : [],
+    chiusa: !!k && (k.tipo === "scava" || k.tipo === "alza") };
+}
+function nomePosto(p: import("../core/economy").Posto): string {
+  if (p.tipo === "cantiere") return `Cantiere: ${infoCantiere(world!, p).nome} (n. ${p.id})`;
+  const n = p.tipo === "campo" ? `Campo di ${p.coltura}` : p.disbosca ? (p.debbio ? "Debbio" : "Disboscamento") : "Taglio del bosco";
+  return `${n} (n. ${p.id})`;
+}
+function infoAbitante(id: number): AbitanteInfo | null {
+  const e = world?.economia;
+  if (!e) return null;
+  const a = elencaAbitanti(e).find((q) => q.id === id);
+  if (!a) return null;
+  const f = e.famiglie.find((q) => q.id === a.famiglia)!;
+  const p = a.posto > 0 ? e.posti.find((q) => q.id === a.posto) : undefined;
+  const mestiere = p ? e.mestiereDi(p) : null;
+  return { id, tipo: a.tipo, famiglia: f.id, famigliaPersone: f.uomini + f.donne + f.anziani + f.bambini,
+    posto: p ? p.id : 0, postoNome: p ? nomePosto(p) : "", fase: a.fase ? NOME_FASE[a.fase] ?? a.fase : null,
+    diretto: a.diretto, alVillaggio: a.diretto && a.posto === 0,
+    mestiere, esperienza: mestiere ? Math.round(f.esperienza[mestiere] ?? 0) : null, adulto: a.tipo <= 1,
+    posti: e.posti.filter((q) => !q.finito).map((q) => ({ id: q.id, nome: nomePosto(q), zona: !!q.zona })) };
+}
+
+function sendAbitanti() {
+  if (!popolo) return;
+  const s = popolo.istantanea();
+  post({ t: "abitanti", ...s, stepMs: popolo.stepMs }, [s.id.buffer, s.xz.buffer, s.y.buffer, s.stato.buffer, s.tipo.buffer, s.dir.buffer]);
+}
+
 function sendCrowdInfo() {
   post({ t: "crowdInfo", count: crowd?.agents.length ?? 0, ...navStats, stepMs: crowd?.stepMs ?? 0 });
 }
@@ -68,6 +153,7 @@ function flushDirty() {
   const w = world!;
   for (const r of w.takeDirty()) {
     navDirty = true; // la navmesh si ricostruisce alla prossima folla (prova: niente aggiornamento per blocchi)
+    navMappaSporca = true; // quella degli abitanti alla prossima giornata di lavoro
     const bw = r.x1 - r.x0 + 1, bh = r.y1 - r.y0 + 1;
     const height = new Int32Array(bw * bh), water = new Uint16Array(bw * bh), veg = new Uint8Array(bw * bh), opera = new Uint8Array(bw * bh);
     for (let y = 0; y < bh; y++) {
@@ -134,7 +220,8 @@ function economiaInfo(w: World): EconomiaInfo | null {
       aratoHa: Math.round(p.aratoHa * 10) / 10, seminatoHa: Math.round(p.seminatoHa * 10) / 10, sarchiatoHa: Math.round(p.sarchiatoHa * 10) / 10,
       raccoltoHa: Math.round(p.raccoltoHa * 10) / 10, covoniKg: p.covoniKg, distanzaM: p.distanzaM, zona: p.zona ? p.zona.map(([x, y]) => [x, y] as [number, number]) : undefined,
       resa: p.tipo === "bosco" ? e.legnaPerGiorno(p) / D.lavoro.bosco.legnaKgPerGiornoLavoro : e.fattoreCammino(p),
-      disbosca: !!p.disbosca, debbio: !!p.debbio, legnaRestaKg: p.tipo === "bosco" && p.zona && w.bosco ? Math.round(w.legnaNellaZona(p)) : null })),
+      disbosca: !!p.disbosca, debbio: !!p.debbio, legnaRestaKg: p.tipo === "bosco" && p.zona && w.bosco ? Math.round(w.legnaNellaZona(p)) : null,
+      ...(p.cantiere ? { cantiere: infoCantiere(w, p) } : {}) })),
     ultimo: u ? { copertura: u.copertura, freddo: u.freddo, nati: u.nati, morti: u.morti, mortiFame: u.mortiFame, mortiFreddo: u.mortiFreddo,
       seminatoHa: u.lavoro.seminatoHa, raccoltoKg: u.lavoro.raccoltoKg, persoHa: u.lavoro.persoHa, legnaKg: u.lavoro.legnaKg, sementeMancante: u.lavoro.sementeMancante,
       aratoHa: u.lavoro.aratoHa, sarchiatoHa: u.lavoro.sarchiatoHa, trebbiatoKg: u.lavoro.trebbiatoKg, persoCovoniKg: u.lavoro.persoCovoniKg,
@@ -170,6 +257,7 @@ function loop() {
       w.step();
       waterMsAvg = waterMsAvg * 0.95 + w.waterSim.tickMs * 0.05;
       if (w.waterSim.tickMs > waterMsMax) waterMsMax = w.waterSim.tickMs;
+      if (popolo) popolo.step(1 / w.era.tickPerSecondo);
       if (crowd) {
         crowd.step(1 / w.era.tickPerSecondo);
         const data = crowd.snapshot();
@@ -183,6 +271,12 @@ function loop() {
   last = now;
   flushDirty();
   sendBosco();
+  if (popolo) {
+    // terreno cambiato: nuova navmesh al cambio di giornata (costa ~2 s sul server; per blocchi più avanti)
+    if (navMappaSporca && w.economia && `${w.economia.passo}` !== popoloFirma.split(":")[0]) costruisciPopolo();
+    sincronizzaPopolo();
+    if (now - ultimoAbitanti > 200) { ultimoAbitanti = now; sendAbitanti(); }
+  }
   if (now - lastWater > 400) { lastWater = now; flushWater(); }
   if (now - lastStatus > 500) {
     lastStatus = now;
@@ -201,9 +295,11 @@ ctx.onmessage = (e) => {
       case "init": {
         grid = expandBase(parseBase(m.base), FINE_CELL_CM);
         world = new World(grid, ETA_REGIA, m.seed, ACQUE);
+        world.cantieriAttivi = true; // nel gioco le opere di terra le fanno le persone
         world.waterSim.takeChangedTiles();
         sendFull("ready");
         sendBosco(true);
+        avviaPopolo().catch((err) => post({ t: "error", msg: `Abitanti: ${err instanceof Error ? err.message : String(err)}` }));
         last = performance.now();
         if (!timer) timer = setInterval(loop, 25);
         break;
@@ -245,6 +341,7 @@ ctx.onmessage = (e) => {
         if (!world || !m.op || typeof m.op !== "object") return;
         world.enqueue({ tick: world.tick + 1, kind: "lavoro", op: m.op });
         if (paused) world.step();
+        sincronizzaPopolo();
         break;
       case "speed": speed = m.x === 5 ? 5 : 1; acc = 0; break;
       case "pause": paused = m.paused; last = performance.now(); acc = 0; break;
@@ -262,6 +359,8 @@ ctx.onmessage = (e) => {
         navDirty = true;
         sendFull("loaded");
         sendBosco(true);
+        popolo?.destroy(); popolo = null; navMappa?.destroy(); navMappa = null;
+        avviaPopolo().catch((err) => post({ t: "error", msg: `Abitanti: ${err instanceof Error ? err.message : String(err)}` }));
         break;
       }
       case "crowd":
@@ -269,6 +368,9 @@ ctx.onmessage = (e) => {
         break;
       case "crowdGo":
         crowd?.moveAll(m.x, m.z);
+        break;
+      case "abitante":
+        post({ t: "abitanteInfo", info: infoAbitante(m.id | 0) });
         break;
       case "hash":
         if (world) post({ t: "hash", hash: world.stateHash(), tick: world.tick });
