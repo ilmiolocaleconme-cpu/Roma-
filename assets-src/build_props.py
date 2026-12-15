@@ -542,6 +542,8 @@ def qa(ident, lods, glb_path):
     r("lod", "PASS" if tris[0] >= tris[1] >= tris[2] else "FAIL", f"triangoli per livello {tris}")
     cat = spec["categoria"] if spec else "oggetto"
     for prof, lim in STD["profili"].items():
+        if not isinstance(lim, dict):  # note di testo tra i profili (es. nota_personaggio)
+            continue
         mx = lim["triangoli_LOD0_max"][cat]
         r(f"budget {prof}", "PASS" if tris[0] <= mx else "WARNING", f"LOD0 {tris[0]} triangoli, limite {mx}")
     # reimportazione: il file esportato deve riaprirsi con le stesse misure

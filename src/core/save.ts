@@ -4,13 +4,14 @@ import { Grid } from "./base";
 import { EraData } from "./era";
 import { fnv1a, hex } from "./hash";
 import { AcqueData } from "./water";
+import { caricaCantiere, salvaCantiere } from "./cantieri_terra";
 import { Economia, EconomiaSalvata } from "./economy";
 import { Command, EventoRegistro, PARTI_MESE_BOSCO, World } from "./world";
 import { Bosco } from "./bosco";
 import { Fuoco } from "./fuoco";
 
 export const FORMATO = "roma-salvataggio";
-export const VERSIONE = 6; // 6: bosco vero (alberi per cella di 10 m) e zone dei posti di lavoro; 5: economia (famiglie, scorte, posti di lavoro) e partenza al 21 aprile; 4: opere (argini, muri, paratoie); 2: acqua in mm (fase 1); 3: passo d'acqua diviso in giri (versione 6 della pagina)
+export const VERSIONE = 7; // 7: abitanti in gestione diretta e ultima assegnazione dei posti; 6: bosco vero (alberi per cella di 10 m) e zone dei posti di lavoro; 5: economia (famiglie, scorte, posti di lavoro) e partenza al 21 aprile; 4: opere (argini, muri, paratoie); 2: acqua in mm (fase 1); 3: passo d'acqua diviso in giri (versione 6 della pagina)
 
 /** Sequenze di celle cambiate: [inizio, v1, v2, ...] con valori assoluti. */
 type Runs = number[][];
@@ -35,6 +36,8 @@ export interface SaveFile {
   paratoie?: import("./works").Paratoia[];
   /** famiglie, scorte e posti di lavoro (dalla versione 5) */
   economia?: EconomiaSalvata;
+  cantieriAttivi?: boolean;
+  cantieri?: import("./cantieri_terra").CantiereSalvato[];
   /** bosco vero e a che punto è il suo mese (dalla versione 6) */
   bosco?: { stato: object; mese: number; parte: number };
   /** incendi in corso e cenere (dalla versione 6) */
@@ -99,6 +102,7 @@ export function saveWorld(w: World, baseId: string): SaveFile {
     ...(w.economia ? { economia: w.economia.toJSON() } : {}),
     ...(w.bosco ? { bosco: { stato: w.bosco.serializza(), mese: w.boscoMese, parte: w.boscoParte } } : {}),
     ...(w.fuoco ? { fuoco: w.fuoco.serializza() } : {}),
+    ...(w.cantieriAttivi || w.cantieri.size ? { cantieriAttivi: w.cantieriAttivi, cantieri: [...w.cantieri.values()].map(salvaCantiere) } : {}),
     registro: w.registro.map((e) => ({ ...e })),
     improntaStato: w.stateHash(),
   };
@@ -128,6 +132,7 @@ export function loadWorld(raw: unknown, base: Grid, era: EraData, baseId: string
   applyRuns(w.height, s.delta.quota);
   applyRuns(w.water, s.delta.acqua);
   applyRuns(w.soil, s.delta.suolo);
+  w.veg.set(w.base.veg); // il delta è rispetto alla base: così vale anche se un mondo nuovo parte diverso dalla base (radura)
   applyRuns(w.veg, s.delta.vegetazione);
   w.tick = s.tick;
   w.rng.state = s.rng >>> 0;
@@ -145,10 +150,18 @@ export function loadWorld(raw: unknown, base: Grid, era: EraData, baseId: string
     else {
       // salvataggi fino alla versione 4: niente economia. Si riparte con la comunità iniziale, portata al giorno del salvataggio.
       // Nota: dalla versione 5 la partita comincia il 21 aprile, quindi il calendario dei vecchi salvataggi si sposta di 110 giorni.
-      const e = Economia.nuova(era.economia, s.seme), P = era.economia.passiPerAnno, d = w.giorniPassati();
+      // la comunità iniziale è quella del mondo nuovo (con le zone dei campi di partenza); il bosco vero non si tocca qui
+      const e = w.economia, P = era.economia.passiPerAnno, d = w.giorniPassati(), br = e.boscoReale;
+      e.boscoReale = null;
       while (Math.floor(e.passo / P) * 365 + Math.floor((((e.passo % P) + 1) * 365) / P) <= d) e.step();
-      w.economia = e;
+      e.boscoReale = br;
     }
+  }
+  w.cantieriAttivi = !!s.cantieriAttivi;
+  for (const c of s.cantieri ?? []) {
+    const k = caricaCantiere(c, w.size);
+    if (!w.economia?.posti.some((p) => p.id === k.posto && p.cantiere)) throw new Error("Salvataggio danneggiato: cantiere senza posto di lavoro");
+    w.cantieri.set(k.posto, k);
   }
   if (w.bosco && era.bosco) {
     if (s.bosco) caricaBosco(w, s.bosco, era.bosco);

@@ -64,6 +64,13 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 #hatchbar:not([hidden]) ~ #foro{display:none}
 #persone{right:calc(max(8px,env(safe-area-inset-right)) + 112px);top:max(8px,env(safe-area-inset-top));width:min(420px,calc(100vw - 130px));max-height:calc(100vh - 140px);overflow:auto;padding:8px 10px;font-size:13px;z-index:5}
 #persone[hidden]{display:none}
+#abitante{left:calc(max(8px,env(safe-area-inset-left)) + 70px);bottom:max(8px,env(safe-area-inset-bottom));width:min(340px,calc(100vw - 90px));max-height:50vh;overflow:auto;padding:8px 10px;font-size:13px;z-index:5}
+#abitante[hidden]{display:none}
+#abitante .phead{display:flex;justify-content:space-between;align-items:center}
+#abitante p{margin:4px 0}
+#abitante .prow{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-top:5px}
+#abitante select{max-width:220px}
+#abitante .pnota{font-size:11px;opacity:.8}
 #persone .phead{display:flex;justify-content:space-between;align-items:center}
 #persone h3{font-size:13px;margin:10px 0 4px}
 #persone p{margin:4px 0}
@@ -116,7 +123,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 <div id="loading">Carico il terreno del Palatino…<small id="loadinfo">0 kB</small></div>
 <canvas id="scene"></canvas>
 <div id="stats" class="panel" aria-live="off">
-  <div class="row"><span>fps · versione 28</span><b id="fps">–</b></div>
+  <div class="row"><span>fps · versione 31</span><b id="fps">–</b></div>
   <div class="row"><span>peggiore 5 s</span><span id="fpsmin">–</span></div>
   <div class="row"><span>fotogramma</span><span id="ms">–</span></div>
   <div class="row"><span>triangoli</span><span id="tris">–</span></div>
@@ -153,11 +160,16 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <button id="ombre" aria-pressed="true">Ombre</button>
   <button id="erbaBtn" aria-pressed="true">Erba</button>
   <button id="alberiBtn" aria-pressed="true">Alberi</button>
+  <button id="greggiBtn" aria-pressed="false">Greggi di prova</button>
   <button id="stathide" aria-pressed="false">Nascondi misure</button>
 </div>
 <div id="persone" class="panel" hidden role="dialog" aria-label="Persone">
   <div class="phead"><b>Persone</b><button id="personeX" aria-label="Chiudi">✕</button></div>
   <div id="personebody"></div>
+</div>
+<div id="abitante" class="panel" hidden role="dialog" aria-label="Abitante">
+  <div class="phead"><b>Abitante</b><button id="abitanteX" aria-label="Chiudi">✕</button></div>
+  <div id="abitantebody"></div>
 </div>
 <div id="rail" class="panel" role="toolbar" aria-label="Comandi"></div>
 <div id="rail2" class="panel" role="group" aria-label="Costruisci" hidden></div>

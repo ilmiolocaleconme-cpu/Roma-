@@ -6,10 +6,14 @@ import { OrbitCam } from "./render/camera";
 import { Erba } from "./render/erba";
 import { AlberiRenderer, type StatoBosco } from "./render/alberi";
 import { AbitantiRenderer } from "./render/abitanti";
+import { AnimaliRenderer } from "./render/animali";
+import { ProvaGreggi } from "./render/prova_greggi";
 import { Scena, telefono } from "./render/scena";
 import { TerrainRenderer } from "./render/terrain";
 import { WorksRenderer } from "./render/works";
 import { creaPannelloPersone } from "./ui/persone";
+import { creaSchedaAbitante } from "./ui/abitante";
+import { AbitantiSagome } from "./render/abitanti_sagome";
 import { creaBarra } from "./ui/barra";
 import type { EconomiaInfo, FromWorker, FullState, ToWorker } from "./sim/protocol";
 import { distanzaCelle, ettariCelle, MAX_LATO_AREA, MIN_CELLE_ZONA } from "./core/area";
@@ -26,15 +30,20 @@ function toast(msg: string, ms = 2600) {
 
 // ---------- scena ----------
 const canvas = $<HTMLCanvasElement>("scene");
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" }); // MSAA: sui telefoni (GPU a tasselli) costa poco e serve ai bordi di foglie e canne
 const dpr = window.devicePixelRatio || 1;
 const RES = [1, 1.5, 2].filter((r) => r <= Math.max(1, dpr));
 let resIdx = telefono ? 0 : Math.min(1, RES.length - 1); // telefono: 1× (1,5× costa 2,25 volte i pixel)
-renderer.setPixelRatio(RES[resIdx]);
+// risoluzione dinamica sul telefono: sotto 27 fps si abbassa (fino al 70%), sopra 40 risale; il pulsante Risoluzione resta la base
+let dinScala = 1, dinUltimo = 0, dinCambia = false; // il cambio si applica all'inizio del fotogramma: ridimensionare la tela dopo il disegno la lascia vuota (lampo chiaro)
+const applicaRes = () => renderer.setPixelRatio(RES[resIdx] * dinScala);
+applicaRes();
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(50, 1, 2, 6000);
 const scena = new Scena(renderer, scene, camera); // cielo, luce, ombre, nebbia (src/render/scena.ts)
 let alberi: AlberiRenderer | null = null; // alberi e canneti del bosco (src/render/alberi.ts), stato dal nucleo
+let animali: AnimaliRenderer | null = null; // capi delle greggi animati (src/render/animali.ts), posizioni dal worker
+let provaGreggi: ProvaGreggi | null = null; // PROVVISORIO: greggi mosse nella pagina finché il nucleo non manda {t:"greggi"}
 let erba: Erba | null = null; // erba e canne lette dallo strato vegetazione (src/render/erba.ts)
 
 function resize() {
@@ -54,6 +63,7 @@ let orbit: OrbitCam | null = null;
 let coreMem = 0;
 let gridSize = 0;
 let agents: AgentsRenderer | null = null;
+let sagome: AbitantiSagome | null = null; // persone del villaggio dal nucleo (sagome finché non arrivano i modelli animati)
 let crowdActive = false;
 
 worker.onmessage = (e: MessageEvent<FromWorker>) => {
@@ -84,6 +94,12 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     }
     case "saved": onSaved(m.json); break;
     case "hash": toast(`Impronta dello stato al tick ${m.tick}: ${m.hash}`, 5000); break;
+    case "abitanti":
+      if (!sagome) sagome = new AbitantiSagome(scene);
+      sagome.imposta(m);
+      break;
+    case "abitanteInfo": scheda.mostra(m.info); break;
+    case "info": toast(m.msg, 3000); break;
     case "agents":
       if (!agents) { agents = new AgentsRenderer(500); scene.add(agents.group); }
       agents.setSnapshot(m.data, m.count, performance.now());
@@ -139,7 +155,13 @@ function start(s: FullState) {
   scene.add(alberi.group);
   if (boscoStato) alberi.imposta(boscoStato);
   alberi.carica(new URL("./alberi/alberi.json", document.baseURI).href)
+    // i programmi della scheda grafica si preparano tutti ora: compilarli quando un albero appare per la prima volta fa scattare il gioco
+    .then(() => { alberi!.cuoci(renderer, scene.environment); alberi!.preparaTutte(); return renderer.compileAsync(scene, camera); })
     .catch((err) => toast(`Alberi non caricati: ${err.message}`, 6000));
+  animali = new AnimaliRenderer(terrain);
+  scene.add(animali.group);
+  animali.carica(new URL("./animali/animali.json", document.baseURI).href)
+    .catch((err) => toast(`Animali non caricati: ${err.message}`, 6000));
   works = new WorksRenderer(s, (x, y) => terrain!.toScene(x, y), terrain.cellMeters);
   scene.add(works.group);
   const half = (s.size * s.cellCm) / 200;
@@ -149,7 +171,7 @@ function start(s: FullState) {
   orbit.dist = 1100;
   $("loading").style.display = "none";
   // solo per i controlli automatici: pagina aperta con #debug
-  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, get works() { return works; }, alberi };
+  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, get works() { return works; }, alberi, get sagome() { return sagome; }, camera, get animali() { return animali; } };
   requestAnimationFrame(frame);
 }
 
@@ -176,6 +198,9 @@ function toggleFigures(on: boolean) {
   }
 }
 
+// se il telefono toglie la scheda grafica alla pagina (memoria), lo diciamo invece di lasciare uno schermo vuoto
+canvas.addEventListener("webglcontextlost", () => toast("La scheda grafica si è fermata (memoria del telefono): ricarica la pagina se non riparte", 8000));
+
 // ---------- misure ----------
 const frameTimes: number[] = [];
 /** per ogni fotogramma: quanto ha impiegato ogni parte (ms), per sapere chi causa il fotogramma peggiore */
@@ -188,6 +213,12 @@ function updateStats(now: number) {
   lastStats = now;
   const recent = frameTimes.filter((t) => t > now - 1000).length;
   $("fps").textContent = String(recent);
+  if (telefono && now - dinUltimo > 2000 && frameTimes.length > 30) {
+    const prima = dinScala;
+    if (recent < 27 && dinScala > 0.7) dinScala = Math.max(0.7, dinScala - 0.1);
+    else if (recent > 40 && dinScala < 1) dinScala = Math.min(1, dinScala + 0.1);
+    if (dinScala !== prima) { dinUltimo = now; dinCambia = true; }
+  }
   let worst = 0;
   let wi = -1;
   for (let i = 1; i < frameTimes.length; i++) if (frameTimes[i] - frameTimes[i - 1] > worst) { worst = frameTimes[i] - frameTimes[i - 1]; wi = i - 1; }
@@ -198,7 +229,7 @@ function updateStats(now: number) {
     causa = v >= 8 ? ` · ${k} ${Math.round(v)} ms` : " · grafica/sistema";
   }
   $("fpsmin").textContent = worst ? `${Math.round(1000 / worst)} fps${causa}` : "–";
-  $("ms").textContent = `${(1000 / Math.max(1, recent)).toFixed(1)} ms · ${RES[resIdx]}×`;
+  $("ms").textContent = `${(1000 / Math.max(1, recent)).toFixed(1)} ms · ${+(RES[resIdx] * dinScala).toFixed(2)}×`;
   $("tris").textContent = renderer.info.render.triangles.toLocaleString("it-IT");
   $("calls").textContent = String(renderer.info.render.calls);
   const pm = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory;
@@ -210,8 +241,9 @@ function frame(now: number) {
   requestAnimationFrame(frame);
   frameTimes.push(now);
   const parts: Record<string, number> = {}; frameParts.push(parts);
-  lastFrame = now;
+  const prevFrame = lastFrame; lastFrame = now;
   if (!orbit || !terrain) return;
+  if (dinCambia) { dinCambia = false; applicaRes(); resize(); }
   if (heldRot) orbit.rotate(heldRot[0], heldRot[1]);
   orbit.apply();
   let t0 = performance.now();
@@ -221,9 +253,14 @@ function frame(now: number) {
   scena.update(orbit.target, orbit.dist); passo("luce");
   erba?.update(orbit.target, orbit.dist, now / 1000); passo("erba");
   alberi?.update(camera, orbit.target, now / 1000); passo("alberi");
+  const dtA = Math.min(0.1, (now - prevFrame) / 1000);
+  if (animali) animali.ritmo = speed;
+  provaGreggi?.aggiorna(dtA, speed);
+  animali?.aggiorna(camera, dtA); passo("animali");
   works?.update(); passo("opere");
   agents?.update(now); passo("soldati");
   abitanti.aggiorna(Math.min(0.1, (now - tAbitanti) / 1000), camera); tAbitanti = now; passo("abitanti");
+  sagome?.aggiorna(); passo("sagome");
   renderer.render(scene, camera); passo("disegno");
   updateStats(now);
 }
@@ -477,8 +514,7 @@ $("workok").addEventListener("click", () => {
   if (ditch.length < 2) return;
   const t = WORK_T[workT];
   send({ t: "opera", punti: ditch, tipo: t.tipo, altezzaCm: WORK_H[workH], ...(t.tipo === "diga" ? { cimaCm: damProfile().top } : {}) });
-  toast(t.tipo === "paratoia" ? "Paratoia costruita, chiusa. Toccala per aprirla"
-    : `${t.nome} di ${Math.round(ditchLength())} m costruito`, 4000);
+  toast(`Cantiere aperto: ${t.nome.toLowerCase()} di ${Math.round(ditchLength())} m. Le persone ci lavorano dalla prossima giornata; il numero lo cambi in Persone`, 5000);
   clearDitch();
 });
 
@@ -569,7 +605,7 @@ $("hatchok").addEventListener("click", () => {
   if (!hatch) return;
   const b: [number, number] = [Math.round(hatch.x + hatch.dx * 8), Math.round(hatch.y + hatch.dy * 8)];
   send({ t: "opera", punti: [[hatch.x, hatch.y], b], tipo: "chiavica", altezzaCm: 0, boccaCm: HATCH_W[hatchW] });
-  toast("Botola costruita, chiusa. Toccala per aprirla o chiuderla", 4000);
+  toast("Cantiere aperto: bocca con botola. Finita, sarà chiusa: toccala per aprirla o chiuderla", 5000);
   clearHatch();
 });
 
@@ -674,10 +710,13 @@ let postiFirma = "";
 function disegnaPosti(e: EconomiaInfo | null) {
   if (!terrain) return;
   const conArea = (e?.posti ?? []).filter((p) => p.zona);
-  const f = JSON.stringify(conArea.map((p) => [p.id, p.tipo, p.coltura, p.disbosca, p.zona]));
+  const cantieri = (e?.posti ?? []).filter((p) => p.cantiere && p.cantiere.traccia.length >= 2);
+  const f = JSON.stringify([conArea.map((p) => [p.id, p.tipo, p.coltura, p.disbosca, p.zona]), cantieri.map((p) => [p.id, p.cantiere!.traccia.length])]);
   if (f === postiFirma) return;
   postiFirma = f;
   for (const c of [...postiGroup.children]) { const l = c as THREE.Line; l.geometry.dispose(); (l.material as THREE.Material).dispose(); postiGroup.remove(l); }
+  // progetto dei cantieri: la linea tracciata (bianca), così si vede dove arriverà l'opera
+  for (const p of cantieri) postiGroup.add(lineaSulTerreno(p.cantiere!.traccia, 0xffffff, p.cantiere!.chiusa));
   for (const p of conArea) postiGroup.add(lineaSulTerreno(p.zona!, p.tipo === "bosco" ? (p.disbosca ? (p.debbio ? LAV_COLORE.debbio : LAV_COLORE.disbosca) : LAV_COLORE.bosco) : LAV_COLORE[(p.coltura as "farro" | "fave") ?? "farro"], true));
 }
 
@@ -750,9 +789,12 @@ const up = (e: PointerEvent) => {
   // in Guarda: un tocco breve su una botola o una paratoia la apre o la chiude, senza cambiare modalità
   if (wasPan && tocco && pts.size === 0 && performance.now() - tocco.t < 400 && Math.hypot(e.clientX - tocco.x, e.clientY - tocco.y) < 10) {
     const g = groundAt(tocco.x, tocco.y);
-    if (g && gateNear(g[0], g[1])) { send({ t: "paratoia", x: g[0], y: g[1] }); toast("Apro o chiudo"); }
+    const chi = sagome && orbit ? sagome.tocca(tocco.x, tocco.y, camera, innerWidth, innerHeight) : null;
+    if (chi !== null) { sagome!.evidenzia(chi); scheda.apri(chi); }
+    else if (g && gateNear(g[0], g[1])) { send({ t: "paratoia", x: g[0], y: g[1] }); toast("Apro o chiudo"); }
   }
   tocco = null;
+  if (wasTool && (mode === "scava" || mode === "alza")) toast(`Cantiere di ${mode === "scava" ? "scavo" : "riporto"}: la terra cambia man mano che le persone ci lavorano (Persone per il numero)`, 4000);
   if (wasTool && mode === "fossato") {
     if (ditch.length >= 2) showDitchBar(true);
     else { clearDitch(); toast("Trascina il dito lungo il percorso del fossato"); }
@@ -830,7 +872,7 @@ $("figs").addEventListener("click", () => {
   $("figs").setAttribute("aria-pressed", String(on)); toggleFigures(on);
 });
 $("res").addEventListener("click", () => {
-  resIdx = (resIdx + 1) % RES.length; renderer.setPixelRatio(RES[resIdx]); resize();
+  resIdx = (resIdx + 1) % RES.length; applicaRes(); resize();
   toast(`Risoluzione ${RES[resIdx]}× (schermo ${dpr}×)`);
 });
 $("hash").addEventListener("click", () => send({ t: "hash" }));
@@ -860,6 +902,12 @@ $("ditchnext").addEventListener("click", () => {
 });
 // grafica: interruttori per misurare quanto costano sul telefono
 $("ombre").addEventListener("click", () => { scena.ombre = !scena.ombre; $("ombre").setAttribute("aria-pressed", String(scena.ombre)); });
+$("greggiBtn").addEventListener("click", () => {
+  if (!animali || !terrain || !orbit) return;
+  if (provaGreggi) { provaGreggi = null; animali.imposta({ n: 0, cellaM: terrain.cellMeters, specie: new Uint8Array(0), x: new Float32Array(0), y: new Float32Array(0), dir: new Float32Array(0), azione: new Uint8Array(0) }); }
+  else { provaGreggi = new ProvaGreggi(gridSize, terrain.cellMeters, terrain.toGrid(orbit.target.x, orbit.target.z), animali); orbit.dist = Math.min(orbit.dist, 90); toast("Greggi di prova attorno al centro della vista: 120 pecore, 55 capre, 40 maiali, 8 buoi", 5000); }
+  $("greggiBtn").setAttribute("aria-pressed", String(!!provaGreggi));
+});
 $("alberiBtn").addEventListener("click", () => {
   if (!alberi) return;
   alberi.attivo = !alberi.attivo; $("alberiBtn").setAttribute("aria-pressed", String(alberi.attivo));
@@ -880,7 +928,7 @@ $("ditchok").addEventListener("click", () => {
   send({ t: "fossato", punti: ditch, larghezzaCm: DITCH_W[ditchW], profonditaCm: DITCH_D[ditchD],
     ...(bedA !== null || bedB !== null ? { fondoInizioCm: pr.bedStartCm, fondoFineCm: pr.bedEndCm } : {}) });
   lastDug = { end: ditch[ditch.length - 1], bedCm: pr.bedEndCm };
-  toast(`Fossato di ${Math.round(ditchLength())} m scavato. "Prosegui" lo allunga dalla sua fine`, 4000);
+  toast(`Cantiere aperto: fossato di ${Math.round(ditchLength())} m, si scava dal primo punto. "Prosegui" lo allunga dalla sua fine`, 5000);
   clearDitch();
   $("ditchnext").hidden = false;
 });
@@ -961,6 +1009,7 @@ function dataDelGiorno(g: number): string {
   while (m < 11 && d > L[m]) { d -= L[m]; m++; }
   return `${d} ${M[m]}`;
 }
+const scheda = creaSchedaAbitante(send, () => sagome?.evidenzia(null));
 const persone = creaPannelloPersone(send, (tipo) => {
   // dal pannello: chiude il pannello e attiva il disegno del rettangolo sulla mappa
   $("persone").hidden = true;

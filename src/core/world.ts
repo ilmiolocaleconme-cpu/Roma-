@@ -8,6 +8,8 @@ import { AcqueData, WaterSim } from "./water";
 import { Alimento, Economia, EsitoPasso, Posto } from "./economy";
 import { Adatta, Bosco, creaAdatta, daVegetazione } from "./bosco";
 import { Fuoco } from "./fuoco";
+import { campiIniziali } from "./campi_iniziali";
+import { CantiereTerra, costoCella, improntaCantiere, NOME_CANTIERE, quotaStrato, restaGiornate, stratiCantiere } from "./cantieri_terra";
 import { distanzaCelle, ettariCelle, MAX_LATO_AREA, MIN_CELLE_ZONA } from "./area";
 import { celleSiToccano, controllaPoligono, inMetri, Poligono, poligonoInCelle } from "./poligono";
 import { codiceBotola, lineCells, MAX_DIGA_CM, OPERA, Paratoia, TipoOpera } from "./works";
@@ -37,7 +39,9 @@ export type ComandoLavoro =
   | { op: "lavoratori"; id: number; n: number }
   | { op: "priorita"; id: number; p: number }
   | { op: "fissa"; id: number; famiglia: number; fissa: boolean }
-  | { op: "chiudi"; id: number };
+  | { op: "chiudi"; id: number }
+  /** gestione diretta di una persona (id da abitanti.ts): posto > 0 lavora lì, 0 resta al villaggio, null decide la famiglia */
+  | { op: "dirigi"; persona: number; posto: number | null };
 
 export interface EventoRegistro { tick: number; testo: string }
 
@@ -46,6 +50,14 @@ export interface DirtyRect { x0: number; y0: number; x1: number; y1: number } //
 /** scavo massimo di un fossato sotto il terreno alle estremità (cm) */
 export const MAX_SCAVO_CM = 1500;
 /** in quanti tick si spezza il mese del bosco (39 ms su 3×3 km in un colpo solo: troppo per un tick sul telefono) */
+/** rettangolo intorno a un gruppo di celle (vertici in celle), per disegnare dove lavora uno scavo */
+function riquadroCelle(celle: number[], S: number): [number, number][] {
+  let x0 = S, y0 = S, x1 = 0, y1 = 0;
+  for (const i of celle) { const x = i % S, y = Math.floor(i / S); if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  return [[x0, y0], [x1 + 1, y0], [x1 + 1, y1 + 1], [x0, y1 + 1]];
+}
+/** pennellate di scavo o riporto entro tanti tick dalla prima finiscono nello stesso cantiere (10 s) */
+const TICK_UNISCI_PENNELLATE = 100;
 export const PARTI_MESE_BOSCO = 40;
 const MESE_INIZIO = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
 const meseDi = (g: number) => { let m = 0; while (m < 11 && g >= MESE_INIZIO[m + 1]) m++; return m; };
@@ -86,6 +98,10 @@ export class World {
   fuoco: Fuoco | null = null;
   /** celle bruciate fuori dalle zone di debbio nell'ultimo giorno (per gli avvisi; non fa parte dello stato) */
   ultimoIncendio = { accese: 0, fuoriZona: 0 };
+  /** opere di terra come cantieri fatti dalle persone (il gioco); spento = opere istantanee (prove del nucleo, vecchi salvataggi) */
+  cantieriAttivi = false;
+  /** cantieri delle opere di terra, per posto di lavoro */
+  readonly cantieri = new Map<number, CantiereTerra>();
 
   constructor(readonly base: Grid, readonly era: EraData, readonly seed: number, readonly acque: AcqueData = { sorgenti: [] }) {
     this.size = base.size;
@@ -108,6 +124,51 @@ export class World {
       if (era.fuoco) { this.fuoco = new Fuoco(this.bosco.nx, this.bosco.ny, era.fuoco, seed); this.fuoco.nuovoGiorno(this.meseAnno()); }
     }
     this.collegaBosco();
+    this.raduraVillaggio();
+    this.zoneCampiIniziali();
+  }
+
+  /** I campi seminati di partenza diventano zone sulla terra libera più vicina al villaggio (DECISO utente 2026-12-14). */
+  private zoneCampiIniziali(): void {
+    const e = this.economia, I = e?.dati.inizio, T = e?.dati.lavoro.trasporto;
+    if (!e || !I?.campiSeminati || !T) return;
+    const m = this.cellCm / 100, half = (this.size * m) / 2;
+    const villaggio = { gx: (T.villaggioM[0] + half) / m, gy: (half - T.villaggioM[1]) / m };
+    const vecchi = e.posti.filter((p) => p.tipo === "campo" && !p.zona && p.coltura && I.campiSeminati![p.coltura]);
+    if (!vecchi.length) return;
+    const richiesti = vecchi.map((p) => ({ coltura: p.coltura!, ettari: p.seminatoHa }));
+    const zone = campiIniziali(this.size, this.cellCm, this.opera, this.veg, this.water, villaggio, richiesti, ((I.raduraVillaggioM ?? 0) + 40) / m);
+    for (const v of vecchi) {
+      const mie = zone.filter((z) => z.coltura === v.coltura);
+      if (!mie.length) continue; // niente terra libera: resta il campo senza zona
+      e.chiudiPosto(v.id);
+      let resta = v.seminatoHa, persone = v.lavoratoriVoluti;
+      mie.forEach((z, k) => {
+        const celle = poligonoInCelle(z.zona, this.size);
+        const ha = this.ettariCelle("campo", celle);
+        const quota = k === mie.length - 1 ? persone : Math.round((v.lavoratoriVoluti * ha) / v.seminatoHa);
+        const p = e.creaPosto("campo", ha, Math.max(0, Math.min(persone, quota)), v.coltura, v.priorita,
+          { zona: z.zona, distanzaM: distanzaCelle(celle, this.size, this.cellCm, T) });
+        persone -= p.lavoratoriVoluti;
+        const sem = Math.min(ha, Math.max(0, resta)); resta -= sem;
+        p.aratoHa = p.seminatoHa = p.sarchiatoHa = sem;
+        this.celleZone.set(p.id, celle);
+      });
+    }
+  }
+
+  /** A inizio partita il villaggio sta in una radura (dato [Ipotesi] dell'economia): alberi tolti, terra a prato. */
+  private raduraVillaggio(): void {
+    const r = this.economia?.dati.inizio.raduraVillaggioM, T = this.economia?.dati.lavoro.trasporto, b = this.bosco;
+    if (!r || !T || !b) return;
+    const m = b.dati.cellaM, half = (this.size * this.cellCm) / 200;
+    for (let cy = 0; cy < b.ny; cy++)
+      for (let cx = 0; cx < b.nx; cx++) {
+        const x = (cx + 0.5) * m - half, z = half - (cy + 0.5) * m;
+        if (Math.hypot(x - T.villaggioM[0], z - T.villaggioM[1]) > r) continue;
+        const c = cy * b.nx + cx;
+        b.disbosca([c]); this.liberaCelleFini(c);
+      }
   }
 
   meseAnno(): number { return meseDi((Math.floor(this.tick / this.era.tickPerGiorno) + this.era.giornoInizio) % 365); }
@@ -248,6 +309,8 @@ export class World {
   /** celle di ogni zona dei posti (si ricalcolano dal poligono, non vanno nel salvataggio) */
   private celleZone = new Map<number, Int32Array>();
   celleDelPosto(p: Posto): Int32Array {
+    const k = this.cantieri.get(p.id);
+    if (k) { const a = Math.min(k.fatte % k.celle.length, k.celle.length - 1); return k.celle.subarray(a, Math.min(k.celle.length, a + 300)); }
     let c = this.celleZone.get(p.id);
     if (!c) { c = poligonoInCelle(p.zona ?? [], this.size); this.celleZone.set(p.id, c); }
     return c;
@@ -259,7 +322,7 @@ export class World {
   private aggiornaAree(): void {
     const e = this.economia!;
     for (const p of e.posti) {
-      if (!p.zona) continue;
+      if (!p.zona || p.tipo === "cantiere") continue;
       const ha = this.ettariCelle(p.tipo, this.celleDelPosto(p));
       if (ha === p.ettari) continue;
       if (p.tipo === "campo") e.setEttari(p.id, ha); else p.ettari = ha;
@@ -297,7 +360,7 @@ export class World {
       this.pending = later;
       for (const c of now) this.apply(c);
     }
-    if (this.tick % this.era.tickPerGiorno === 0) { this.waterSim.onNewDay(this.calendar().giorno); this.avanzaEconomia(); }
+    if (this.tick % this.era.tickPerGiorno === 0) { this.waterSim.onNewDay(this.calendar().giorno); this.avanzaEconomia(); this.avanzaCantieri(); }
     this.avanzaBosco();
     this.avanzaFuoco();
     this.waterSim.tickStep(this.tick % this.era.acqua.tickPerPasso);
@@ -306,6 +369,105 @@ export class World {
   }
 
   private apply(c: Command): void {
+    if ((c.kind === "scava" || c.kind === "alza" || c.kind === "fossato" || c.kind === "opera") && this.cantieriAttivi && this.economia?.dati.lavoro.cantieri) { this.creaCantiere(c); return; }
+    this.applyNow(c);
+  }
+
+  /** Un'opera di terra diventa un cantiere: si calcola il risultato finale, poi il terreno torna com'era e cambia cella per cella col lavoro. */
+  private creaCantiere(c: Extract<Command, { kind: "scava" | "alza" | "fossato" | "opera" }>): void {
+    const e = this.economia!, D = e.dati.lavoro.cantieri!, S = this.size;
+    const tipo = c.kind === "opera" ? c.tipo : c.kind;
+    // pennellate di scavo o riporto una dopo l'altra (trascinando il dito): un solo cantiere, che si somma
+    let unisci: CantiereTerra | null = null;
+    if (c.kind === "scava" || c.kind === "alza")
+      for (const k of this.cantieri.values())
+        if (k.tipo === tipo && k.fatte === 0 && k.parziale === 0 && this.tick - k.creato <= TICK_UNISCI_PENNELLATE && k.celle.length < 40000) unisci = k;
+    const H = this.height.slice(), W = this.water.slice(), V = this.veg.slice(), O = this.opera.slice();
+    // il cantiere da unire si mette giù per finta, così la nuova pennellata si somma alla vecchia
+    if (unisci) for (let j = 0; j < unisci.celle.length; j++) { const i = unisci.celle[j]; this.height[i] = unisci.quota[j]; this.veg[i] = unisci.veg[j]; this.opera[i] = unisci.opera[j]; }
+    const nCan = this.waterSim.canali.length, nPar = this.paratoie.length, nDirty = this.dirty.length, nReg = this.registro.length;
+    this.applyNow(c);
+    const rects = this.dirty.splice(nDirty), canali = this.waterSim.canali.splice(nCan), paratoie = this.paratoie.splice(nPar);
+    const testo = this.registro.slice(nReg).map((r) => r.testo).join("; ");
+    this.registro.length = nReg;
+    const viste = new Set<number>(unisci ? unisci.celle : []), celle: number[] = unisci ? [...unisci.celle] : [];
+    const fin = new Map<number, [number, number, number]>();
+    for (const r of rects)
+      for (let y = r.y0; y <= r.y1; y++)
+        for (let x = r.x0, i = y * S + x; x <= r.x1; x++, i++) if (!viste.has(i)) { viste.add(i); celle.push(i); }
+    const tengo: number[] = [];
+    for (const i of celle) {
+      if (this.height[i] !== H[i] || this.veg[i] !== V[i] || this.opera[i] !== O[i]) { tengo.push(i); fin.set(i, [this.height[i], this.veg[i], this.opera[i]]); }
+      // il terreno resta com'era finché qualcuno non ci lavora
+      this.height[i] = H[i]; this.water[i] = W[i]; this.veg[i] = V[i]; this.opera[i] = O[i];
+    }
+    if (!tengo.length) { if (!unisci) this.registro.push({ tick: this.tick, testo: `${NOME_CANTIERE[tipo] ?? tipo}: niente da fare qui` }); return; }
+    // si comincia dal primo punto tracciato (o dal centro del primo scavo)
+    const o = unisci ? [unisci.celle[0] % S, Math.floor(unisci.celle[0] / S)] : c.kind === "fossato" || c.kind === "opera" ? c.punti[0] : [c.x, c.y];
+    const d2 = (i: number) => (i % S - o[0]) ** 2 + (Math.floor(i / S) - o[1]) ** 2;
+    tengo.sort((a, b) => d2(a) - d2(b) || a - b);
+    const n = tengo.length, cellM2 = (this.cellCm / 100) ** 2;
+    const k: CantiereTerra = { posto: unisci?.posto ?? 0, tipo, creato: this.tick, celle: Int32Array.from(tengo), prima: new Int32Array(n), quota: new Int32Array(n), veg: new Uint8Array(n), opera: new Uint8Array(n),
+      costo: new Float64Array(n), strati: 1, fatte: 0, parziale: 0, canali, paratoie, testo: unisci ? unisci.testo : testo,
+      traccia: c.kind === "fossato" || c.kind === "opera" ? c.punti.map(([x, y]) => [x | 0, y | 0] as [number, number])
+        : riquadroCelle(tengo, S) };
+    let tot = 0;
+    for (let j = 0; j < n; j++) {
+      const i = tengo[j];
+      k.prima[j] = this.height[i];
+      const [fh, fv, fo] = fin.get(i)!;
+      k.quota[j] = fh; k.veg[j] = fv; k.opera[j] = fo;
+      k.costo[j] = costoCella(D, tipo, k.prima[j], k.quota[j], k.opera[j] !== this.opera[i], cellM2);
+      tot += k.costo[j];
+    }
+    k.strati = stratiCantiere(tipo, k.prima, k.quota);
+    const p = unisci ? e.posti.find((q) => q.id === unisci!.posto)! : e.creaPosto("cantiere", 0, D.lavoratoriIniziali, undefined, 1);
+    k.posto = p.id;
+    p.cantiere!.restaGiornate = tot;
+    p.distanzaM = distanzaCelle(k.celle, S, this.cellCm, e.dati.lavoro.trasporto);
+    this.cantieri.set(p.id, k);
+    if (!unisci) this.registro.push({ tick: this.tick, testo: `cantiere ${p.id}: ${testo} — ${Math.ceil(tot)} giornate di lavoro` });
+  }
+
+  /** Ogni giorno i cantieri spendono le giornate lavorate: le celle cambiano in ordine. */
+  private avanzaCantieri(): void {
+    const e = this.economia;
+    if (!e || !this.cantieri.size) return;
+    const S = this.size;
+    for (const p of [...e.posti]) {
+      const k = this.cantieri.get(p.id), c = p.cantiere;
+      if (!k || !c) continue;
+      let spesa = Math.min(c.credito, c.perGiorno);
+      c.credito -= spesa;
+      let x0 = S, y0 = S, x1 = -1, y1 = -1;
+      const n = k.celle.length, tot = n * k.strati;
+      while (spesa > 1e-9 && k.fatte < tot) {
+        const j = k.fatte % n, st = Math.floor(k.fatte / n), manca = k.costo[j] / k.strati - k.parziale;
+        if (spesa + 1e-9 < manca) { k.parziale += spesa; spesa = 0; break; }
+        spesa -= manca; k.parziale = 0; k.fatte++;
+        // strato per strato: tutta l'opera sale (o scende) insieme, ciò che regge prima di ciò che ci poggia
+        const i = k.celle[j], prima = this.height[i], q = quotaStrato(k, j, st);
+        const h = k.quota[j] < k.prima[j] ? Math.min(prima, q) : Math.max(prima, q);
+        this.height[i] = h;
+        if (this.water[i] > 0) this.water[i] = Math.max(0, Math.min(65535, this.water[i] - (h - prima) * 10));
+        if (st === 0) { this.veg[i] = k.veg[j]; this.opera[i] = k.opera[j]; }
+        const x = i % S, y = Math.floor(i / S);
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      }
+      c.credito += spesa; // quello che avanza (cantiere finito) non si perde nel conto
+      c.restaGiornate = restaGiornate(k);
+      if (x1 >= 0) { this.dirty.push({ x0, y0, x1, y1 }); this.waterSim.wakeRect(x0, y0, x1, y1); }
+      if (k.fatte >= tot) {
+        for (const ch of k.canali) this.waterSim.canali.push({ ...ch, id: this.waterSim.canali.length + 1 });
+        for (const g of k.paratoie) this.paratoie.push({ ...g, id: this.paratoie.length + 1 });
+        this.cantieri.delete(p.id);
+        e.chiudiPosto(p.id); e.pulisciDiretti();
+        this.registro.push({ tick: this.tick, testo: `cantiere ${p.id} finito: ${k.testo}` });
+      }
+    }
+  }
+
+  private applyNow(c: Command): void {
     if (c.kind === "fossato") { this.applyDitch(c); return; }
     if (c.kind === "opera") { this.applyWork(c); return; }
     if (c.kind === "paratoia") { this.toggleGate(c.x | 0, c.y | 0); return; }
@@ -621,7 +783,8 @@ export class World {
         case "lavoratori": e.setLavoratori(o.id | 0, Math.max(0, Math.min(5000, o.n | 0))); break;
         case "priorita": e.setPriorita(o.id | 0, Number(o.p) || 0); break;
         case "fissa": e.fissaFamiglia(o.id | 0, o.famiglia | 0, !!o.fissa); break;
-        case "chiudi": e.chiudiPosto(o.id | 0); this.registro.push({ tick: this.tick, testo: `posto ${o.id | 0} chiuso` }); break;
+        case "chiudi": e.chiudiPosto(o.id | 0); e.pulisciDiretti(); this.cantieri.delete(o.id | 0); this.registro.push({ tick: this.tick, testo: `posto ${o.id | 0} chiuso` }); break;
+        case "dirigi": e.dirigi(o.persona | 0, o.posto === null ? null : Math.max(0, o.posto | 0)); break;
       }
     } catch (err) {
       this.registro.push({ tick: this.tick, testo: `comando lavoro rifiutato: ${(err as Error).message}` });
@@ -644,6 +807,10 @@ export class World {
     if (this.economia) parti.push(this.economia.stateHash() >>> 0);
     if (this.bosco) parti.push(parseInt(this.bosco.impronta(), 16) >>> 0, this.boscoMese, this.boscoParte);
     if (this.fuoco) parti.push(parseInt(this.fuoco.impronta(), 16) >>> 0);
+    if (this.cantieriAttivi || this.cantieri.size) {
+      parti.push(0xca7, this.cantieriAttivi ? 1 : 0);
+      for (const id of [...this.cantieri.keys()].sort((a, b) => a - b)) parti.push(...improntaCantiere(this.cantieri.get(id)!));
+    }
     return parti.length === 1 ? w : hex(fnv1a([new Uint32Array(parti)]));
   }
   /** impronta dei salvataggi di versione 5 (mondo + economia, senza bosco) */

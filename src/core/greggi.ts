@@ -1,0 +1,201 @@
+// Greggi domestiche dell'età regia (DECISO utente 2026-12-11: si parte con greggi; 2026-12-14: "greggi vere nel gioco").
+// Il nucleo tiene solo conteggi interi per gregge (adulti, giovani), la zona di pascolo disegnata a mano, il recinto e
+// lo stato (al pascolo o al recinto). Le posizioni dei singoli capi NON stanno qui: le calcola il worker per il disegno
+// (src/sim/greggi_moto.ts), senza salvataggio né impronta, come la folla.
+// Passo mensile spezzabile su più tick (passoMeseParte), deterministico con Rng. Tutti i numeri sono in
+// data/greggi/eta_regia.json e sono [Ipotesi] da bilanciare.
+import { Rng } from "./rng";
+import { fnv1a, hex } from "./hash";
+import { poligonoInCelle, type Poligono } from "./poligono";
+
+export type SpecieGregge = "pecora" | "capra" | "maiale" | "bue";
+export const SPECIE_GREGGE: SpecieGregge[] = ["pecora", "capra", "maiale", "bue"];
+
+export interface DatiSpecieGregge {
+  pascoloKgGiorno: number;                                // sostanza secca per adulto (i giovani mangiano metà)
+  nascite: { mesi: number[]; perAdultoAnno: number };
+  mortiAnnue: number; mortiGiovaniAnnue: number; mesiDaGiovane: number;
+  latte?: { mesi: number[]; litriGiorno: number };        // per adulto (metà femmine in lattazione già compresa nel numero)
+  lana?: { mese: number; kgCapo: number };
+  letameKgGiorno: number;
+  velocitaMs: number; raggioM: number;                    // solo per il disegno (src/sim/greggi_moto.ts)
+}
+export interface DatiGreggi {
+  pascoloKgHaGiorno: number[];                            // 12 mesi
+  mesiFieno: number[];                                    // mesi in cui il gregge sta al recinto
+  specie: Record<SpecieGregge, DatiSpecieGregge>;
+  fameMortiMese: number;
+  inizio: { specie: SpecieGregge; adulti: number; giovani: number }[];
+}
+
+/** strato vegetazione della griglia (come in bosco.ts) */
+const VEG = { prato: 1, macchia: 2, bosco: 3 };
+/** dove trova da mangiare ogni specie: prato per tutti, macchia per le capre, bosco (ghiande) per i maiali */
+const VEG_PASCOLO: Record<SpecieGregge, number[]> = {
+  pecora: [VEG.prato], capra: [VEG.prato, VEG.macchia], maiale: [VEG.prato, VEG.bosco], bue: [VEG.prato],
+};
+const HA_CELLA = 0.0004; // 2 m × 2 m
+
+export interface TerrenoPascolo { n: number; veg: Uint8Array; acquaMm: Uint16Array }
+
+export interface Gregge {
+  id: number;
+  specie: SpecieGregge;
+  adulti: number;
+  giovani: number;
+  zona: Poligono | null;     // pascolo disegnato dal giocatore (celle 2 m)
+  recinto: [number, number]; // cella scelta dal giocatore (il recinto vero arriva coi cantieri)
+  alPascolo: boolean;        // per il disegno: dove stanno i capi questo mese
+  quotaCibo: number;         // 0..1 del fabbisogno coperto nell'ultimo mese (per avvisi e pannelli)
+}
+
+/** prodotti del mese, kg (latte in litri ≈ kg) */
+export interface ProdottiGreggi { latte: number; lana: number; letame: number; carne: number }
+export interface EsitoMeseGreggi { prodotti: ProdottiGreggi; nati: number; morti: number; mortiDiFame: number; fienoUsatoKg: number }
+
+const KG_CARNE: Record<SpecieGregge, number> = { pecora: 18, capra: 16, maiale: 45, bue: 180 }; // [Ipotesi] resa in carne di un adulto
+
+export class Greggi {
+  readonly greggi: Gregge[] = [];
+  readonly rng: Rng;
+  private prossimoId = 1;
+  /** esito del mese in corso, accumulato dalle parti */
+  private esito: EsitoMeseGreggi = vuoto();
+
+  constructor(readonly dati: DatiGreggi, seme: number) { this.rng = new Rng(seme ^ 0x67e66); }
+
+  /** greggi di partenza, tutte nello stesso recinto e senza zona (la disegna il giocatore) */
+  static iniziali(dati: DatiGreggi, recinto: [number, number], seme: number): Greggi {
+    const g = new Greggi(dati, seme);
+    for (const i of dati.inizio) g.aggiungi(i.specie, i.adulti, i.giovani, recinto);
+    return g;
+  }
+
+  aggiungi(specie: SpecieGregge, adulti: number, giovani: number, recinto: [number, number]): Gregge {
+    const g: Gregge = { id: this.prossimoId++, specie, adulti, giovani, zona: null, recinto: [recinto[0], recinto[1]], alPascolo: false, quotaCibo: 1 };
+    this.greggi.push(g);
+    return g;
+  }
+
+  trova(id: number): Gregge | undefined { return this.greggi.find((g) => g.id === id); }
+
+  /** il giocatore disegna (o toglie, con null) la zona di pascolo di un gregge */
+  impostaZona(id: number, zona: Poligono | null) { const g = this.trova(id); if (g) g.zona = zona ? zona.map(([x, y]) => [x, y] as [number, number]) : null; }
+  impostaRecinto(id: number, cella: [number, number]) { const g = this.trova(id); if (g) g.recinto = [cella[0], cella[1]]; }
+
+  /** macellare n adulti: carne subito nei prodotti del mese in corso (il giocatore decide) */
+  macella(id: number, n: number): number {
+    const g = this.trova(id); if (!g) return 0;
+    const k = Math.max(0, Math.min(g.adulti, Math.floor(n)));
+    g.adulti -= k;
+    const kg = k * KG_CARNE[g.specie];
+    this.esito.prodotti.carne += kg;
+    return kg;
+  }
+
+  totale(specie?: SpecieGregge): number {
+    let n = 0; for (const g of this.greggi) if (!specie || g.specie === specie) n += g.adulti + g.giovani;
+    return n;
+  }
+
+  /** ettari della zona dove la specie trova da mangiare (prato, macchia, bosco secondo la specie; niente acqua) */
+  ettariPascolo(g: Gregge, t: TerrenoPascolo): number {
+    if (!g.zona) return 0;
+    const ok = VEG_PASCOLO[g.specie];
+    let n = 0;
+    for (const c of poligonoInCelle(g.zona, t.n)) if (t.acquaMm[c] < 50 && ok.includes(t.veg[c])) n++;
+    return n * HA_CELLA;
+  }
+
+  /**
+   * una parte del mese (parte 0..parti-1): ogni parte fa i greggi con indice ≡ parte (mod parti).
+   * L'esito si accumula; lo restituisce (e azzera) passoMeseFine. fienoKg: fieno dato a ciascun gregge al recinto
+   * (oggi nessuna scorta di fieno: 0); pastori: pastori al lavoro nel mese per gregge (riducono le perdite).
+   */
+  passoMeseParte(mese: number, t: TerrenoPascolo, parte: number, parti: number, pastori: (g: Gregge) => number = () => 0, fienoKg: (g: Gregge, kg: number) => number = () => 0) {
+    const D = this.dati, e = this.esito;
+    for (let i = parte; i < this.greggi.length; i += parti) {
+      const g = this.greggi[i], s = D.specie[g.specie];
+      const capi = g.adulti + g.giovani;
+      if (!capi) { g.quotaCibo = 1; continue; }
+      const fabbisogno = (g.adulti + g.giovani * 0.5) * s.pascoloKgGiorno * 30;
+      const inverno = D.mesiFieno.includes(mese);
+      const ha = this.ettariPascolo(g, t);
+      const erba = inverno ? 0 : ha * D.pascoloKgHaGiorno[mese] * 30;
+      const mancaErba = Math.max(0, fabbisogno - erba);
+      const fieno = mancaErba > 0 ? Math.max(0, Math.min(mancaErba, fienoKg(g, mancaErba))) : 0;
+      e.fienoUsatoKg += fieno;
+      const quota = Math.min(1, (erba + fieno) / fabbisogno);
+      g.quotaCibo = quota;
+      g.alPascolo = !inverno && ha > 0 && erba >= fabbisogno * 0.5;
+      // morti: naturali (più alte senza pastori: lupi, dispersi) + fame in proporzione al cibo mancante
+      const cura = pastori(g) > 0 ? 1 : 1.5;
+      const fame = (1 - quota) * D.fameMortiMese;
+      const mortiA = this.intero(g.adulti * ((s.mortiAnnue / 12) * cura + fame));
+      const mortiG = this.intero(g.giovani * ((s.mortiGiovaniAnnue / 12) * cura + fame * 1.5));
+      const mortiFame = this.intero((g.adulti + g.giovani) * fame);
+      g.adulti -= Math.min(g.adulti, mortiA); g.giovani -= Math.min(g.giovani, mortiG);
+      e.morti += mortiA + mortiG; e.mortiDiFame += Math.min(mortiFame, mortiA + mortiG);
+      // i giovani crescono
+      const crescono = this.intero(g.giovani / s.mesiDaGiovane);
+      g.giovani -= crescono; g.adulti += crescono;
+      // nascite nei mesi giusti, ridotte dalla fame
+      if (s.nascite.mesi.includes(mese)) {
+        const nati = this.intero((g.adulti * s.nascite.perAdultoAnno / s.nascite.mesi.length) * quota);
+        g.giovani += nati; e.nati += nati;
+      }
+      // prodotti
+      if (s.latte && s.latte.mesi.includes(mese)) e.prodotti.latte += Math.round(g.adulti * s.latte.litriGiorno * 30 * quota);
+      if (s.lana && s.lana.mese === mese) e.prodotti.lana += Math.round(g.adulti * s.lana.kgCapo);
+      e.prodotti.letame += Math.round((g.adulti + g.giovani * 0.5) * s.letameKgGiorno * 30);
+    }
+  }
+
+  /** chiude il mese: restituisce l'esito accumulato (compresa la carne dei capi macellati) e lo azzera */
+  passoMeseFine(): EsitoMeseGreggi { const e = this.esito; this.esito = vuoto(); return e; }
+
+  /** mese intero in un colpo (test, simulatore) */
+  passoMese(mese: number, t: TerrenoPascolo, pastori?: (g: Gregge) => number, fienoKg?: (g: Gregge, kg: number) => number): EsitoMeseGreggi {
+    this.passoMeseParte(mese, t, 0, 1, pastori, fienoKg);
+    return this.passoMeseFine();
+  }
+
+  /** arrotondamento casuale deterministico: 2,3 diventa 2 o 3 con probabilità 0,7 / 0,3 */
+  private intero(x: number): number {
+    const f = Math.floor(x);
+    return f + (this.rng.int(1_000_000) < (x - f) * 1_000_000 ? 1 : 0);
+  }
+
+  // ---------- salvataggio ----------
+
+  serializza(): object {
+    return {
+      v: 1, rng: this.rng.state, prossimoId: this.prossimoId,
+      esito: this.esito,
+      greggi: this.greggi.map((g) => ({ ...g, zona: g.zona ? g.zona.map((p) => [p[0], p[1]]) : null, recinto: [...g.recinto] })),
+    };
+  }
+
+  static deserializza(o: any, dati: DatiGreggi): Greggi {
+    if (o.v !== 1) throw new Error(`greggi: versione ${o.v} non supportata`);
+    const g = new Greggi(dati, 1);
+    g.rng.state = o.rng >>> 0; g.prossimoId = o.prossimoId; g.esito = { ...vuoto(), ...o.esito, prodotti: { ...vuoto().prodotti, ...o.esito?.prodotti } };
+    for (const x of o.greggi) g.greggi.push({ ...x, recinto: [x.recinto[0], x.recinto[1]], zona: x.zona ? x.zona.map((p: number[]) => [p[0], p[1]]) : null });
+    return g;
+  }
+
+  impronta(): string {
+    const v: number[] = [this.rng.state, this.prossimoId];
+    for (const g of this.greggi) {
+      v.push(g.id, SPECIE_GREGGE.indexOf(g.specie), g.adulti, g.giovani, g.recinto[0], g.recinto[1], g.alPascolo ? 1 : 0, Math.round(g.quotaCibo * 1000));
+      if (g.zona) for (const p of g.zona) v.push(p[0], p[1]); else v.push(-1);
+    }
+    const p = this.esito.prodotti;
+    v.push(p.latte, p.lana, p.letame, p.carne, this.esito.nati, this.esito.morti);
+    return hex(fnv1a([new Int32Array(v)]));
+  }
+}
+
+function vuoto(): EsitoMeseGreggi {
+  return { prodotti: { latte: 0, lana: 0, letame: 0, carne: 0 }, nati: 0, morti: 0, mortiDiFame: 0, fienoUsatoKg: 0 };
+}

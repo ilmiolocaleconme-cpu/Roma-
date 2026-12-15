@@ -48,7 +48,10 @@ export class Erba {
   attiva = true;
 
   constructor(private terrain: TerrainRenderer) {
-    const mat = new THREE.MeshStandardMaterial({ map: texture(), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 1, metalness: 0 });
+    // telefono: luce semplice (Lambert) e niente ombre ricevute; l'erba copre mezzo schermo e il costo è tutto per pixel
+    const mat = telefono
+      ? (() => { const t = texture(); return new THREE.MeshLambertMaterial({ map: t, emissiveMap: t, emissive: new THREE.Color(0.35, 0.35, 0.35), alphaTest: 0.45, alphaToCoverage: true, side: THREE.DoubleSide }); })()
+      : new THREE.MeshStandardMaterial({ map: texture(), alphaTest: 0.45, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 1, metalness: 0 });
     const wind = this.wind;
     mat.onBeforeCompile = (sh) => {
       sh.uniforms.uWind = wind;
@@ -56,11 +59,13 @@ export class Erba {
       vec4 wp = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
       float sway = sin(uWind * 1.7 + wp.x * 0.35 + wp.z * 0.2) * 0.12 * position.y;
       transformed.x += sway; transformed.z += sway * 0.5;`);
+      // normale verso l'alto anche sul retro: i ciuffi visti da dietro non diventano neri
+      sh.fragmentShader = sh.fragmentShader.replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\n  normal = normalize(vNormal);");
     };
     this.mesh = new THREE.InstancedMesh(ciuffo(), mat, this.N);
     this.mesh.count = 0;
     this.mesh.frustumCulled = false;
-    this.mesh.receiveShadow = true;
+    this.mesh.receiveShadow = !telefono;
   }
 
   /** quota del terreno interpolata tra le quattro celle vicine (m) */

@@ -12,7 +12,13 @@ export type Materiale = "legnoDuro" | "legnoTenero" | "paglia" | "argilla" | "pi
 export const MATERIALI: Materiale[] = ["legnoDuro", "legnoTenero", "paglia", "argilla", "pietra"];
 export type MaterialiKg = Partial<Record<Materiale, number>>;
 
-export interface FaseDati { nome: string; giornate: number; materiali: Materiale[] }
+export interface FaseDati {
+  nome: string; giornate: number; materiali: Materiale[];
+  /** giorni di attesa senza lavoro a fase finita (argilla che asciuga) */
+  attesaGiorni?: number;
+  /** finestra di giorni dell'anno (0..364, può scavalcare capodanno) in cui la fase non si fa (gelo) */
+  vietata?: [number, number];
+}
 
 export interface FunzioneEdificio {
   famiglie?: number; personeMax?: number; riparoFreddo?: boolean; dispensaKgPerPersona?: number; focolare?: boolean; riunioni?: boolean;
@@ -41,12 +47,16 @@ export interface EdificiDati {
     mestiere: string;
     taglioGiornateCella: Record<string, number>;
     legnaKgCellaTagliata: Record<string, number>;
+    /** canne tagliate dal canneto: vanno nel cantiere come paglia per il tetto */
+    canneKgCellaTagliata?: Record<string, number>;
     spianoGiornatePerMetro: number;
     dislivelloMaxCm: number;
     acquaMaxMm: number;
     scavoMaxCm: number;
   };
   manutenzione: { sogliaDanno: number; recuperoMacerie: number };
+  /** scoperte dall'uso: ogni edificio dello stesso tipo già finito accorcia il lavoro dei successivi */
+  esperienza?: { riduzionePerEdificio: number; riduzioneMax: number };
   edifici: Record<string, EdificioDati>;
   quartiere: { varianti: string[]; spazioTraCapanneM: number };
 }
@@ -122,14 +132,18 @@ export function puoPosare(dati: EdificiDati, tipo: string, p: Impronta, c: Conte
 
 // ---------------------------------------------------------------- cantiere
 
-export interface FaseCantiere { nome: string; giornate: number; materiali: MaterialiKg }
+export interface FaseCantiere { nome: string; giornate: number; materiali: MaterialiKg; attesaGiorni?: number; vietata?: [number, number] }
 
 export interface Preventivo {
   fasi: FaseCantiere[];
   giornateTotali: number;
   materialiKg: MaterialiKg;
-  /** legna che esce dal taglio della vegetazione dell'impronta */
+  /** legna che esce dal taglio della vegetazione dell'impronta (va all'economia) */
   legnaDalTaglioKg: number;
+  /** canne dal taglio del canneto: finito il taglio entrano nel cantiere come paglia */
+  pagliaDalTaglioKg: number;
+  /** quota di lavoro risparmiata grazie agli edifici dello stesso tipo già costruiti (0..riduzioneMax) */
+  riduzioneEsperienza: number;
   quotaSpiano: number; // quota (cm) a cui viene spianato il fondo: la media dell'impronta
 }
 
@@ -138,12 +152,13 @@ export interface Preventivo {
  * e spianamento (se servono), poi le fasi dell'edificio. I materiali di ogni fase sono la
  * parte dei materiali totali dei suoi tipi, divisa tra le fasi che usano lo stesso tipo.
  */
-export function preventivo(dati: EdificiDati, tipo: string, celle: number[], c: Pick<ContestoPosa, "height" | "veg">): Preventivo {
+export function preventivo(dati: EdificiDati, tipo: string, celle: number[], c: Pick<ContestoPosa, "height" | "veg">,
+  opz: { costruiti?: number } = {}): Preventivo {
   const d = dati.edifici[tipo], K = dati.cantiere;
   const fasi: FaseCantiere[] = [];
-  let taglio = 0, legna = 0;
+  let taglio = 0, legna = 0, canne = 0;
   // solo la vegetazione che si taglia (macchia, bosco, canneto): il prato resta
-  if (c.veg) for (const i of celle) { const v = String(c.veg[i]); taglio += K.taglioGiornateCella[v] ?? 0; legna += K.legnaKgCellaTagliata[v] ?? 0; }
+  if (c.veg) for (const i of celle) { const v = String(c.veg[i]); taglio += K.taglioGiornateCella[v] ?? 0; legna += K.legnaKgCellaTagliata[v] ?? 0; canne += K.canneKgCellaTagliata?.[v] ?? 0; }
   if (taglio > 0) fasi.push({ nome: "taglio", giornate: taglio, materiali: {} });
   let hMin = Infinity, hMax = -Infinity, somma = 0;
   for (const i of celle) { hMin = Math.min(hMin, c.height[i]); hMax = Math.max(hMax, c.height[i]); somma += c.height[i]; }
@@ -151,14 +166,19 @@ export function preventivo(dati: EdificiDati, tipo: string, celle: number[], c: 
   if (spiano > 0) fasi.push({ nome: "spianamento", giornate: spiano, materiali: {} });
   const usi: Partial<Record<Materiale, number>> = {};
   for (const f of d.fasi) for (const m of f.materiali) usi[m] = (usi[m] ?? 0) + 1;
+  const E = dati.esperienza;
+  const rid = E ? Math.min(E.riduzioneMax, E.riduzionePerEdificio * (opz.costruiti ?? 0)) : 0;
   for (const f of d.fasi) {
     const mat: MaterialiKg = {};
     for (const m of f.materiali) mat[m] = Math.round((d.materialiKg[m] ?? 0) / (usi[m] ?? 1));
-    fasi.push({ nome: f.nome, giornate: f.giornate, materiali: mat });
+    const fc: FaseCantiere = { nome: f.nome, giornate: Math.round(f.giornate * (1 - rid) * 10) / 10, materiali: mat };
+    if (f.attesaGiorni) fc.attesaGiorni = f.attesaGiorni;
+    if (f.vietata) fc.vietata = f.vietata;
+    fasi.push(fc);
   }
   return {
     fasi, giornateTotali: fasi.reduce((s, f) => s + f.giornate, 0), materialiKg: { ...d.materialiKg },
-    legnaDalTaglioKg: legna, quotaSpiano: Math.round(somma / celle.length),
+    legnaDalTaglioKg: legna, pagliaDalTaglioKg: canne, riduzioneEsperienza: rid, quotaSpiano: Math.round(somma / celle.length),
   };
 }
 
@@ -166,43 +186,76 @@ export interface StatoCantiere {
   fase: number; // indice in preventivo.fasi; = fasi.length a lavoro finito
   giornateFase: number; // giornate già fatte nella fase corrente
   arrivati: MaterialiKg; // materiali portati in cantiere e non ancora usati nelle fasi finite
+  /** giorni di asciugatura che mancano prima di poter iniziare la fase corrente */
+  asciuga?: number;
 }
 
 export const nuovoCantiere = (): StatoCantiere => ({ fase: 0, giornateFase: 0, arrivati: {} });
 
-export interface EsitoAvanza { stato: StatoCantiere; giornateUsate: number; finito: boolean; fasiFinite: string[]; attesaMateriali: Materiale[] }
+export type Fermo = "materiali" | "asciugatura" | "stagione";
+export interface EsitoAvanza {
+  stato: StatoCantiere; giornateUsate: number; finito: boolean; fasiFinite: string[]; attesaMateriali: Materiale[];
+  /** perché il cantiere si è fermato in questo passo (vuoto se ha lavorato tutto) */
+  fermo: Fermo[];
+}
+
+const inFinestra = (g: number, [a, b]: [number, number]) => (a <= b ? g >= a && g <= b : g >= a || g <= b);
 
 /**
  * Avanza un cantiere (puro: non tocca lo stato in ingresso). `giornate` sono le giornate-uomo
  * del passo, `portati` i materiali arrivati nel passo. Una fase non supera la parte del suo lavoro
  * coperta dai materiali arrivati (con metà dei pali si fa metà della fase dei pali).
- * Le giornate non usate (materiali mancanti) tornano allo scheduler tramite `giornateUsate`.
+ * Con `cal` (primo giorno dell'anno del passo e numero di giorni) il passo va giorno per giorno:
+ * le giornate si dividono in parti uguali, i giorni di asciugatura e quelli vietati dalla stagione
+ * non usano lavoro. Senza `cal` non ci sono attese né stagioni (prova veloce e vecchi chiamanti).
+ * Le giornate non usate tornano allo scheduler tramite `giornateUsate`.
  */
-export function avanza(p: Preventivo, s0: StatoCantiere, giornate: number, portati: MaterialiKg = {}): EsitoAvanza {
-  const s: StatoCantiere = { fase: s0.fase, giornateFase: s0.giornateFase, arrivati: { ...s0.arrivati } };
+export function avanza(p: Preventivo, s0: StatoCantiere, giornate: number, portati: MaterialiKg = {},
+  cal?: { giorno: number; giorni: number }): EsitoAvanza {
+  const s: StatoCantiere = { fase: s0.fase, giornateFase: s0.giornateFase, arrivati: { ...s0.arrivati }, asciuga: s0.asciuga ?? 0 };
   for (const m of MATERIALI) if (portati[m]) s.arrivati[m] = (s.arrivati[m] ?? 0) + portati[m]!;
-  let resto = giornate;
   const fasiFinite: string[] = [];
   const attesa = new Set<Materiale>();
-  while (s.fase < p.fasi.length && resto > 1e-9) {
-    const f = p.fasi[s.fase];
-    // quota della fase sbloccata dai materiali presenti (minimo tra i materiali della fase)
-    let quota = 1;
-    for (const m of Object.keys(f.materiali) as Materiale[]) {
-      const serve = f.materiali[m]!;
-      if (serve > 0) { const q = Math.min(1, (s.arrivati[m] ?? 0) / serve); if (q < 1) attesa.add(m); quota = Math.min(quota, q); }
+  const fermo = new Set<Fermo>();
+  let usate = 0;
+  /** lavora con `budget` giornate senza calendario; restituisce le giornate usate */
+  const lavora = (budget: number, giorno: number | null) => {
+    let resto = budget;
+    while (s.fase < p.fasi.length && resto > 1e-9) {
+      const f = p.fasi[s.fase];
+      if (giorno !== null && (s.asciuga ?? 0) > 0) { fermo.add("asciugatura"); break; }
+      if (giorno !== null && f.vietata && inFinestra(giorno, f.vietata)) { fermo.add("stagione"); break; }
+      let quota = 1;
+      for (const m of Object.keys(f.materiali) as Materiale[]) {
+        const serve = f.materiali[m]!;
+        if (serve > 0) { const q = Math.min(1, (s.arrivati[m] ?? 0) / serve); if (q < 1) attesa.add(m); quota = Math.min(quota, q); }
+      }
+      const fattibili = f.giornate * quota - s.giornateFase;
+      if (fattibili <= 1e-9) { fermo.add("materiali"); break; }
+      const fatte = Math.min(resto, fattibili);
+      s.giornateFase += fatte; resto -= fatte;
+      if (s.giornateFase >= f.giornate - 1e-9) {
+        for (const m of Object.keys(f.materiali) as Materiale[]) s.arrivati[m] = Math.max(0, (s.arrivati[m] ?? 0) - f.materiali[m]!);
+        if (f.nome === "taglio" && p.pagliaDalTaglioKg > 0) s.arrivati.paglia = (s.arrivati.paglia ?? 0) + p.pagliaDalTaglioKg;
+        s.fase++; s.giornateFase = 0; fasiFinite.push(f.nome);
+        if (giorno !== null && f.attesaGiorni) { s.asciuga = f.attesaGiorni; break; } // il resto della giornata non serve
+      }
     }
-    const fattibili = f.giornate * quota - s.giornateFase;
-    if (fattibili <= 1e-9) break;
-    const fatte = Math.min(resto, fattibili);
-    s.giornateFase += fatte; resto -= fatte;
-    if (s.giornateFase >= f.giornate - 1e-9) {
-      for (const m of Object.keys(f.materiali) as Materiale[]) s.arrivati[m] = Math.max(0, (s.arrivati[m] ?? 0) - f.materiali[m]!);
-      s.fase++; s.giornateFase = 0; fasiFinite.push(f.nome);
+    return budget - resto;
+  };
+  if (!cal) usate = lavora(giornate, null);
+  else {
+    const perGiorno = giornate / Math.max(1, cal.giorni);
+    for (let k = 0; k < cal.giorni && s.fase < p.fasi.length; k++) {
+      const g = (cal.giorno + k) % 365;
+      if ((s.asciuga ?? 0) > 0) { s.asciuga!--; fermo.add("asciugatura"); continue; }
+      usate += lavora(perGiorno, g);
     }
   }
+  if (!s.asciuga) delete s.asciuga;
   const finito = s.fase >= p.fasi.length;
-  return { stato: s, giornateUsate: giornate - resto, finito, fasiFinite, attesaMateriali: finito ? [] : [...attesa] };
+  if (finito) fermo.clear();
+  return { stato: s, giornateUsate: usate, finito, fasiFinite, attesaMateriali: finito ? [] : [...attesa], fermo: [...fermo] };
 }
 
 /** Materiali che mancano ancora per finire il cantiere (per i portatori). */
