@@ -44,7 +44,7 @@ describe("posti di lavoro", () => {
       e.granaio.farro += 100_000; // semente abbondante
       vaiAlGiorno(e, 274);
       const p = e.creaPosto("campo", 10, n, "farro");
-      p.aratoHa = 10; // terra già arata: qui si misura solo la semina
+      p.pulitoHa = p.aratoHa = p.arato2Ha = p.erpicatoHa = 10; // terra già pronta: qui si misura solo la semina
       const g0 = e.granaio.farro;
       let passi = 0;
       while (p.seminatoHa < p.ettari - 1e-9 && passi < 10) { e.step(); passi++; }

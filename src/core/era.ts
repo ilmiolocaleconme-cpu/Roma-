@@ -8,6 +8,8 @@ import fuocoEtaRegia from "../../data/fuoco/eta_regia.json";
 import edificiEtaRegia from "../../data/edifici/eta_regia.json";
 import greggiEtaRegia from "../../data/greggi/eta_regia.json";
 import type { DatiGreggi } from "./greggi";
+import animaliLavoroEtaRegia from "../../data/animali_lavoro/eta_regia.json";
+import type { DatiAnimaliLavoro } from "./animali_lavoro";
 import type { EdificiDati } from "./edifici";
 
 export interface EraData {
@@ -25,6 +27,8 @@ export interface EraData {
   bosco?: DatiBosco;
   /** greggi domestiche (pecore, capre, maiali, buoi); assente = niente greggi */
   greggi?: DatiGreggi;
+  /** buoi, asini e cavalli al lavoro nei posti (con le greggi); assente = si lavora solo a braccia */
+  animaliLavoro?: DatiAnimaliLavoro;
   /** edifici costruibili (capanne, granai…); assente = niente edifici */
   edifici?: EdificiDati;
   /** fuoco che si propaga (con il bosco); assente = niente incendi */
@@ -51,6 +55,7 @@ export const ETA_REGIA: EraData = {
   fuoco: fuocoEtaRegia,
   edifici: edificiEtaRegia as unknown as EdificiDati,
   greggi: greggiEtaRegia as unknown as DatiGreggi,
+  animaliLavoro: animaliLavoroEtaRegia as unknown as DatiAnimaliLavoro,
   acqua: {
     tickPerPasso: 10,
     sottopassi: 8,

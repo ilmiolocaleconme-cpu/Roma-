@@ -41,13 +41,17 @@ export interface EconomiaInfo {
   uomini: number; donne: number; anziani: number; bambini: number;
   scorte: { farro: number; fave: number; legna: number }; granaio: { farro: number; fave: number; legna: number };
   giorniDiCibo: number; // a questo ritmo di consumo
-  posti: { id: number; tipo: "campo" | "bosco" | "cantiere"; coltura?: string; ettari: number; voluti: number; priorita: number; aratoHa: number; seminatoHa: number; sarchiatoHa: number; raccoltoHa: number; covoniKg: number;
+  posti: { id: number; tipo: "campo" | "bosco" | "cantiere"; coltura?: string; ettari: number; voluti: number; priorita: number; pulitoHa: number; aratoHa: number; arato2Ha: number; erpicatoHa: number; seminatoHa: number; sarchiatoHa: number; raccoltoHa: number; covoniKg: number;
     /** metri dal villaggio, zona disegnata sulla mappa (vertici in celle), parte del lavoro che resta dopo il cammino (0..1) */
     distanzaM: number; zona?: [number, number][]; resa: number;
     /** solo bosco: disboscamento, e legna ancora in piedi nella zona (kg; null = bosco infinito) */
     disbosca: boolean; debbio: boolean; legnaRestaKg: number | null;
     /** solo cantiere: che opera è, quanto è fatto (0..1), giornate-uomo che mancano, linea tracciata (celle) */
-    cantiere?: { nome: string; fatto: number; strato: number; strati: number; restaGiornate: number; traccia: [number, number][]; chiusa: boolean } }[];
+    cantiere?: { nome: string; fatto: number; strato: number; strati: number; restaGiornate: number; traccia: [number, number][]; chiusa: boolean };
+    /** animali da lavoro sul posto */
+    animali: { bue: number; asino: number; cavallo: number } }[];
+  /** animali da lavoro: adulti nelle greggi e quanti sono già su un posto; null = l'era non li ha */
+  animali: null | { adulti: { bue: number; asino: number; cavallo: number }; alLavoro: { bue: number; asino: number; cavallo: number }; cavalliDaSoma: boolean };
   /** incendi: celle da 10 m che bruciano ora, ettari bruciati fuori dalle zone di debbio dall'inizio */
   fuoco: { accese: number; fuoriZonaHa: number } | null;
   ultimo: null | { copertura: number; freddo: boolean; nati: number; morti: number; mortiFame: number; mortiFreddo: number;
@@ -67,6 +71,15 @@ export interface FullState {
   height: Int32Array; water: Uint16Array; soil: Uint8Array; veg: Uint8Array; opera: Uint8Array;
 }
 
+/** Campo a celle da 10 m (src/core/campo_celle.ts). stati: codici STATO_CELLA per cella (w*h, riga per riga dall'angolo x0,y0
+ *  in celle da 10 m; 0 = fuori); covoniKg: kg di grano in covoni sulla cella (solo stato 8). Cella grossa (x, y) = celle fini
+ *  da x·k a x·k+k-1 con k = cellaM / 2. Mandato all'avvio e a ogni giornata in cui un campo cambia. */
+export interface CampoCelle {
+  posto: number; coltura: string; fase: string | null;
+  x0: number; y0: number; w: number; h: number; cellaM: number;
+  stati: Uint8Array; covoniKg: Float32Array;
+}
+
 export type FromWorker =
   | ({ t: "ready" | "loaded" } & FullState)
   | { t: "patch"; x0: number; y0: number; w: number; h: number; height: Int32Array; water: Uint16Array; veg: Uint8Array; opera: Uint8Array }
@@ -78,6 +91,9 @@ export type FromWorker =
   /** edifici (finiti e in cantiere); si manda quando cambia qualcosa */
   /** capi delle greggi da disegnare (posizioni in celle), ogni 10 tick */
   | { t: "greggi"; stato: import("./greggi_moto").StatoMotoGreggi }
+  /** buoi, asini e cavalli al lavoro (posizioni in celle; stato: 0 va al posto, 1 ara, 2 traina, 3 basto carico, 4 basto vuoto, 5 riposo), ogni 10 tick */
+  | { t: "campi"; lista: CampoCelle[] }
+  | { t: "animaliLavoro"; lista: import("./animali_lavoro_moto").AnimaleAlLavoro[] }
   | { t: "edifici"; lista: import("../core/edifici_mondo").EdificioInfo[] }
   /** risposta a edificio (posa accettata o motivo del rifiuto) e a edificioProva */
   | { t: "edificioEsito"; prova: boolean; tipo: string; x: number; y: number; rot: number; ok: boolean; motivo?: string }

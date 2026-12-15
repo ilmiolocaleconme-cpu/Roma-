@@ -10,6 +10,18 @@ const dove = (p: EconomiaInfo["posti"][number]) => p.zona || p.cantiere
   : "vicino al villaggio";
 const NOMI: Record<string, string> = { farro: "Campo di farro", fave: "Campo di fave" };
 
+/** buoi sui campi (a coppie, per arare), buoi a strascico e asini col basto sui tagli di legna; niente nei cantieri e nel debbio */
+function rigaAnimali(p: EconomiaInfo["posti"][number], e: EconomiaInfo): string {
+  const A = e.animali;
+  if (!A || p.tipo === "cantiere" || (p.tipo === "bosco" && p.debbio)) return "";
+  const liberi = (sp: "bue" | "asino" | "cavallo") => A.adulti[sp] - A.alLavoro[sp];
+  const voce = (sp: "bue" | "asino" | "cavallo", passo: number, nome: string) =>
+    `<button data-a="animale" data-sp="${sp}" data-d="${-passo}" data-id="${p.id}" aria-label="Meno ${nome}" ${p.animali[sp] <= 0 ? "disabled" : ""}>−${passo}</button><span>${p.animali[sp]} ${nome}</span><button data-a="animale" data-sp="${sp}" data-d="${passo}" data-id="${p.id}" aria-label="Più ${nome}" ${liberi(sp) < passo ? "disabled" : ""}>+${passo}</button>`;
+  const voci = p.tipo === "campo" ? [voce("bue", 2, "buoi")] : [voce("bue", 1, "buoi"), voce("asino", 1, "asini"), ...(A.cavalliDaSoma ? [voce("cavallo", 1, "cavalli")] : [])];
+  const nota = p.tipo === "campo" ? `una coppia col bifolco ara ${(0.25).toLocaleString("it-IT")} ha al giorno` : "buoi a strascico, asini col basto: portano la legna, le persone tagliano e li guidano";
+  return `<div class="prow">${voci.join("")}</div><p class="pnota">${nota} · liberi: ${liberi("bue")} buoi, ${liberi("asino")} asini</p>`;
+}
+
 export function creaPannelloPersone(send: (m: ToWorker) => void, disegnaSullaMappa: (tipo: "farro" | "fave" | "bosco" | "disbosca" | "debbio") => void) {
   const panel = document.getElementById("persone")!;
   const body = document.getElementById("personebody")!;
@@ -30,6 +42,10 @@ export function creaPannelloPersone(send: (m: ToWorker) => void, disegnaSullaMap
       case "su": if (p) send({ t: "lavoro", op: { op: "priorita", id, p: p.priorita + 1 } }); break;
       case "giu": if (p) send({ t: "lavoro", op: { op: "priorita", id, p: p.priorita - 1 } }); break;
       case "chiudi": if (p) send({ t: "lavoro", op: { op: "chiudi", id } }); break;
+      case "animale": if (p) {
+        const sp = b.dataset.sp as "bue" | "asino" | "cavallo", d = Number(b.dataset.d);
+        send({ t: "lavoro", op: { op: "animali", id, specie: sp, n: Math.max(0, p.animali[sp] + d) } });
+      } break;
       case "nuovo": disegnaSullaMappa(b.dataset.tipo as "farro" | "fave" | "bosco" | "disbosca" | "debbio"); break;
     }
   });
@@ -65,13 +81,13 @@ export function creaPannelloPersone(send: (m: ToWorker) => void, disegnaSullaMap
       <h3>Posti di lavoro</h3>
       ${e.posti.length ? "" : "<p>Nessuno: tutti gli adulti restano a casa.</p>"}
       ${e.posti.map((p) => `<div class="pposto">
-        <div>${p.cantiere ? `<b>Cantiere: ${esc(p.cantiere.nome)}</b> · fatto ${Math.round(p.cantiere.fatto * 100)}%${p.cantiere.strati > 1 ? ` · strato ${p.cantiere.strato} di ${p.cantiere.strati}` : ""} · mancano ${p.cantiere.restaGiornate.toLocaleString("it-IT")} giornate-uomo · ${dove(p)} · priorità ${p.priorita}</div>` : `<b>${p.tipo === "bosco" ? (p.disbosca ? (p.debbio ? "Debbio" : "Disboscamento") : "Taglio del bosco") : esc(NOMI[p.coltura ?? ""] ?? "Campo")}</b>${p.tipo === "campo" ? ` · ${ha(p.ettari)} · arati ${ha(p.aratoHa)}, seminati ${ha(p.seminatoHa)}, sarchiati ${ha(p.sarchiatoHa)}${p.raccoltoHa ? `, mietuti ${ha(p.raccoltoHa)}` : ""}${p.covoniKg ? `, covoni ${kg(p.covoniKg)}` : ""}` : ` · ${ha(p.ettari)} di bosco${p.legnaRestaKg !== null ? ` · legna in piedi ${kg(p.legnaRestaKg)}` : ""}`} · ${dove(p)} · priorità ${p.priorita}</div>`}
+        <div>${p.cantiere ? `<b>Cantiere: ${esc(p.cantiere.nome)}</b> · fatto ${Math.round(p.cantiere.fatto * 100)}%${p.cantiere.strati > 1 ? ` · strato ${p.cantiere.strato} di ${p.cantiere.strati}` : ""} · mancano ${p.cantiere.restaGiornate.toLocaleString("it-IT")} giornate-uomo · ${dove(p)} · priorità ${p.priorita}</div>` : `<b>${p.tipo === "bosco" ? (p.disbosca ? (p.debbio ? "Debbio" : "Disboscamento") : "Taglio del bosco") : esc(NOMI[p.coltura ?? ""] ?? "Campo")}</b>${p.tipo === "campo" ? ` · ${ha(p.ettari)} · puliti ${ha(p.pulitoHa)}, arati ${ha(p.aratoHa)}${p.coltura === "farro" ? `, arati di traverso ${ha(p.arato2Ha)}` : ""}, erpicati ${ha(p.erpicatoHa)}, seminati ${ha(p.seminatoHa)}, sarchiati ${ha(p.sarchiatoHa)}${p.raccoltoHa ? `, mietuti ${ha(p.raccoltoHa)}` : ""}${p.covoniKg ? `, covoni ${kg(p.covoniKg)}` : ""}` : ` · ${ha(p.ettari)} di bosco${p.legnaRestaKg !== null ? ` · legna in piedi ${kg(p.legnaRestaKg)}` : ""}`} · ${dove(p)} · priorità ${p.priorita}</div>`}
         <div class="prow"><button data-a="meno" data-id="${p.id}" aria-label="Meno persone">−5</button><span>${p.voluti} persone</span><button data-a="piu" data-id="${p.id}" aria-label="Più persone">+5</button>
         <button data-a="su" data-id="${p.id}" aria-label="Priorità più alta">▲</button><button data-a="giu" data-id="${p.id}" aria-label="Priorità più bassa">▼</button>
-        <button data-a="chiudi" data-id="${p.id}">Chiudi</button></div></div>`).join("")}
+        <button data-a="chiudi" data-id="${p.id}">Chiudi</button></div>${rigaAnimali(p, e)}</div>`).join("")}
       <h3>Nuovo posto: disegnalo sulla mappa</h3>
       <div class="prow"><button data-a="nuovo" data-tipo="farro">Campo di farro</button><button data-a="nuovo" data-tipo="fave">Campo di fave</button><button data-a="nuovo" data-tipo="bosco">Taglio del bosco</button><button data-a="nuovo" data-tipo="disbosca">Disbosca, porta la legna</button><button data-a="nuovo" data-tipo="debbio">Debbio, brucia</button></div>
-      <p class="pnota">Disegna col dito il contorno della zona sulla mappa: i campi contano solo la terra libera e asciutta (prato), il taglio solo bosco e macchia. Il cammino dal villaggio sul Palatino toglie ore di lavoro; la legna si porta a spalla, un carico per viaggio. Il taglio prende gli alberi vecchi e adulti e lascia i ceppi: il bosco ricresce. Disbosca taglia tutto, porta a casa la legna e cava i ceppi (lento); il debbio brucia tutto sul posto (molto più veloce, niente legna). A lavoro finito il posto si chiude e la terra è libera per un campo. I campi seminati di partenza sono sulla terra libera più vicina al villaggio. Scavi, riporti, fossati e opere sono cantieri: la terra cambia man mano che le persone ci lavorano (1,5 m³ di scavo, 1 m³ di riporto, 0,5 m³ di muro per giornata, 1,5 giornate per 2 m di palizzata, [Ipotesi]). Farro: aratura ago–nov, semina ott–nov, sarchiatura gen–mar, mietitura giu–lug, trebbiatura fino a set. Fave: aratura lug–nov, semina nov–gen, sarchiatura feb–apr, mietitura mag–giu, trebbiatura fino ad ago. Numeri [Ipotesi].</p>`;
+      <p class="pnota">Disegna col dito il contorno della zona sulla mappa: i campi contano solo la terra libera e asciutta (prato), il taglio solo bosco e macchia. Il cammino dal villaggio sul Palatino toglie ore di lavoro; la legna si porta a spalla, un carico per viaggio. Il taglio prende gli alberi vecchi e adulti e lascia i ceppi: il bosco ricresce. Disbosca taglia tutto, porta a casa la legna e cava i ceppi (lento); il debbio brucia tutto sul posto (molto più veloce, niente legna). A lavoro finito il posto si chiude e la terra è libera per un campo. I campi seminati di partenza sono sulla terra libera più vicina al villaggio. Scavi, riporti, fossati e opere sono cantieri: la terra cambia man mano che le persone ci lavorano (1,5 m³ di scavo, 1 m³ di riporto, 0,5 m³ di muro per giornata, 1,5 giornate per 2 m di palizzata, [Ipotesi]). Prima della semina, nella finestra di aratura, si fa in ordine: pulizia, prima aratura, aratura di traverso (solo farro), erpicatura; ogni lavoro va solo dove è finito il precedente. Farro: aratura ago–nov, semina ott–nov, sarchiatura gen–mar, mietitura giu–lug, trebbiatura fino a set. Fave: aratura lug–nov, semina nov–gen, sarchiatura feb–apr, mietitura mag–giu, trebbiatura fino ad ago. Numeri [Ipotesi].</p>`;
   }
 
   return {

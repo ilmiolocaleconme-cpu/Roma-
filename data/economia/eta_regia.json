@@ -54,6 +54,8 @@
           330
         ],
         "lavoroAraturaHa": 12,
+        "quoteAratura": {"pulizia": 0.15, "aratura": 0.4, "aratura2": 0.25, "erpicatura": 0.2},
+        "_quoteAratura": "[Ipotesi] le 12 giornate/ha di prima divise in pulizia, prima aratura (proscindere), aratura incrociata ed erpicatura: totale invariato (piano Campi visibili, passo 2). Da verificare su Varrone e Columella.",
         "sarchiatura": [
           0,
           90
@@ -84,6 +86,8 @@
           330
         ],
         "lavoroAraturaHa": 10,
+        "quoteAratura": {"pulizia": 0.2, "aratura": 0.5, "erpicatura": 0.3},
+        "_quoteAratura": "[Ipotesi] le fave senza seconda aratura obbligata (piano Campi visibili)",
         "sarchiatura": [
           32,
           120

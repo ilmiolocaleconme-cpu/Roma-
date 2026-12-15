@@ -25,6 +25,8 @@ def M():
         "tufo": bp.material("tufo", (0.55, 0.47, 0.30), (0.72, 0.63, 0.42), scale=6, bump_strength=0.8),
         "pietra": bp.material("pietra", (0.42, 0.38, 0.31), (0.63, 0.58, 0.48), scale=7, bump_strength=0.9),  # tufo/cappellaccio locale: grigio caldo, non bluastro
         "terra": bp.material("terra", (0.36, 0.28, 0.19), (0.52, 0.42, 0.29), scale=6, bump_strength=0.5),
+        "spighe": bp.material("spighe", (0.55, 0.42, 0.20), (0.82, 0.68, 0.40), scale=18, wave=(60, 'Z', 2), bump_strength=1.0),
+        "grano": bp.material("grano", (0.40, 0.25, 0.12), (0.62, 0.44, 0.24), scale=40, bump_strength=0.8),  # farro vestito: chicchi bruno-rossicci
         "corteccia": bp.material("corteccia", (0.22, 0.17, 0.12), (0.45, 0.36, 0.26), scale=14, wave=(6, 'Z', 6), bump_strength=0.8),
     }
 
@@ -355,6 +357,56 @@ def mucchi():
         z = k * 0.33
         p.append(cil("piolo", (0, -0.27, z), (0, 0.27, z), 0.03, 5, m["palo"]))
     fine("A_scala", p)
+    # ---- raccolto (piano campi visibili, passo 9) ----
+    # covone di farro [Ipotesi] ~6 kg, di cui ~2,5 kg di grano. Fatto di NASTRI di steli (piani sottili a due facce, la pagina
+    # li disegna DoubleSide): larghi e aperti alla base tagliata, stretti al legaccio, aperti di nuovo in cima con le spighe.
+    # Così ha il profilo sfrangiato delle foto (covoni veri, richiesta utente) invece di un cono pieno.
+    rng_c = random.Random(9)
+    def covone(nome, seed, nastri=20):
+        r_ = random.Random(seed); v, f = [], []
+        livelli = ((0.0, 0.20, 0.055), (0.45, 0.055, 0.022), (0.93, 0.16, 0.05), (1.10, 0.22, 0.035))
+        for k in range(nastri):
+            dentro = k % 2 == 1  # un nastro su tre più interno: riempie il centro
+            a = 2 * math.pi * k / nastri + r_.uniform(-0.15, 0.15)
+            dx, dy, tx, ty = math.cos(a), math.sin(a), -math.sin(a), math.cos(a)
+            i0 = len(v)
+            for z, r, w in livelli:
+                rr = r * (0.55 if dentro else 1.0) * r_.uniform(0.85, 1.15); zz = z + (r_.uniform(-0.06, 0.05) if z > 1.0 else (r_.uniform(0, 0.04) if z == 0 else 0))
+                v += [(dx * rr - tx * w / 2, dy * rr - ty * w / 2, zz), (dx * rr + tx * w / 2, dy * rr + ty * w / 2, zz)]
+            for q in range(len(livelli) - 1):
+                f.append((i0 + 2 * q, i0 + 2 * q + 1, i0 + 2 * q + 3, i0 + 2 * q + 2))
+        o = bp.mesh_obj(nome, v, f)
+        # le spighe (sopra il legaccio, metà alta) prendono il materiale delle spighe, gli steli quello della paglia
+        bp.set_mat(o, m["paglia"]); o.data.materials.append(m["spighe"])
+        for pf in o.data.polygons:
+            pf.material_index = 1 if pf.center.z > 0.7 else 0
+        lg = bp.lathe("legaccio", [(0.065, 0.42), (0.065, 0.50)], segs=6, cap_bottom=False); bp.set_mat(lg, m["paglia"])
+        return [o, lg]
+    # pezzo da impilare sull'aia e sui carichi: covone steso lungo X, come gli altri pezzi lunghi
+    parti = covone("covone", 21)
+    for o in parti:
+        o.rotation_euler = (0, math.pi / 2, 0); o.location = (-0.55, 0, 0.2)
+    fine("U_covone", parti)
+    # sul campo dopo la mietitura: bica A TENDA, due file di 3 covoni in piedi appoggiati a coppie con le spighe che si toccano
+    # (si asciugano prima del trasporto). ~630 triangoli: si usa solo da vicino, oltre c'è S_bica_1.
+    parti = []
+    for i_, x in enumerate((-0.42, 0.0, 0.42)):
+        for lato in (-1, 1):
+            for o in covone("covone", 30 + i_ * 2 + (lato > 0)):
+                o.rotation_euler = (lato * 0.30 + rng_c.uniform(-0.05, 0.05), rng_c.uniform(-0.08, 0.08), rng_c.uniform(-0.4, 0.4))
+                o.location = (x + rng_c.uniform(-0.04, 0.04), lato * 0.30, 0)
+                parti.append(o)
+    fine("S_bica", parti)
+    # la stessa bica da lontano: due falde di paglia a tenda, svasate in basso (~40 triangoli)
+    parti = []
+    for lato in (-1, 1):
+        fa = bp.lathe("falda", [(0.30, 0.0), (0.12, 0.45), (0.24, 0.95), (0.10, 1.10)], segs=5, cap_bottom=False, cap_top=False)
+        fa.scale = (2.2, 0.9, 1.0); fa.rotation_euler = (lato * 0.30, 0, 0); fa.location = (0, lato * 0.30, 0)
+        bp.jitter(fa, 0.03, scale=6, seed=60 + lato); bp.set_mat(fa, m["spighe"]); parti.append(fa)
+    fine("S_bica_1", parti)
+    # grano trebbiato e vagliato sull'aia, mucchio unico che si scala (~500 kg)
+    c = bp.lathe("grano", [(0.75, 0.0), (0.55, 0.18), (0.25, 0.36), (0.0, 0.42)], segs=14, cap_top=True)
+    bp.jitter(c, 0.02, scale=4, seed=5); bp.set_mat(c, m["grano"]); fine("M_grano", [c])
     return out
 
 def costruisci_cantieri(out_dir, solo):
