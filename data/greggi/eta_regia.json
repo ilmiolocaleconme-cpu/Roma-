@@ -23,6 +23,22 @@
   "_asinoCavallo": "[Ipotesi] asino e cavallo: niente latte né lana nel gioco; servono al lavoro (data/animali_lavoro). [Probabile] cavalli rari nel Lazio dell'VIII sec. (morsi nelle tombe di rango): pochi all'inizio.",
   "_specie": "[Ipotesi] nascite = agnelli/capretti/maialini/vitelli per adulto all'anno, distribuiti sui mesi indicati; morti = frazione all'anno; la fame (pascolo + fieno sotto il fabbisogno) aggiunge morti in proporzione alla mancanza",
   "fameMortiMese": 0.15,
+  "pastori": {
+    "_nota": "[Probabile] Varrone (Res rusticae II, 10): in Italia un pastore ogni 80 pecore da lana fine, 100 da lana grossa. Le altre specie [Ipotesi]. Copertura = pastori / voluti: senza pastori le perdite naturali crescono fino a ×1,5 (dispersi, furti); i lupi colpiscono i capi che dormono fuori dallo stazzo.",
+    "capiPerPastore": { "pecora": 90, "capra": 60, "maiale": 40, "bue": 25, "asino": 25, "cavallo": 15 },
+    "perditeSenzaPastori": 0.5,
+    "lupiMeseFuoriStazzo": { "pecora": 0.02, "capra": 0.02, "maiale": 0.01, "bue": 0.003, "asino": 0.005, "cavallo": 0.005 }
+  },
+  "cani": {
+    "_nota": "[Probabile] Varrone (Res rusticae II, 9) e Columella (VII, 12): cani da pastore grossi e chiari (per distinguerli dal lupo di notte), almeno due per gregge, col collare a punte. Numeri [Ipotesi]: ogni cane vale mezzo pastore contro i dispersi e taglia i lupi; mangiano avanzi, siero e pane d'orzo, non pascolano.",
+    "perPastore": 2, "valePastore": 0.5, "lupiTagliati": 0.8,
+    "mortiAnnue": 0.1, "cuccioliPerCoppiaAnno": 4, "mesiCucciolo": 8, "ciboKgGiorno": 0.6,
+    "inizioPerGregge": 2
+  },
+  "fienagione": {
+    "_nota": "[Ipotesi] prato naturale del Lazio falciato a fine maggio-giugno: ~1500 kg/ha di fieno secco; falce messoria e rastrello: ~4 giornate per ettaro tra taglio, voltare e portare all'asciutto. Il fieno all'aperto o in un fienile si perde poco; senza riparo si guasta (perdita al mese).",
+    "mesi": [4, 5], "kgHa": 1500, "giornateHa": 4, "perditaMeseScoperto": 0.08, "perditaMeseFienile": 0.01
+  },
   "_fame": "[Ipotesi] con zero cibo per un mese muore il 15% dei capi; in proporzione alla quota mancante",
   "inizio": [
     { "specie": "pecora", "adulti": 90, "giovani": 30 },

@@ -6,8 +6,11 @@
 import { Rng } from "../core/rng";
 import type { SpecieGregge } from "../core/greggi";
 
-export const AZIONE = { fermo: 0, passo: 1, pascolo: 2 } as const;
+export const AZIONE = { fermo: 0, passo: 1, pascolo: 2, trotto: 4 } as const; // 3 = tiro (solo animali da lavoro)
 export const SPECIE_MOTO: SpecieGregge[] = ["pecora", "capra", "maiale", "bue", "asino", "cavallo"];
+/** i cani da pastore seguono il gregge: indice di specie nello stato subito dopo le specie delle greggi */
+export const SPECIE_CANE = SPECIE_MOTO.length;
+const CANE_MS = 0.42;   // trotto del modello del cane (velocita_ms della clip): i piedi non scivolano
 const MAX_PER_GREGGE = 300;            // oltre, si disegnano 300 capi (il conto vero resta quello del nucleo)
 const SECONDI_TICK = 0.1;
 
@@ -17,6 +20,7 @@ export interface GreggeDaMuovere {
   celleZona: Int32Array | null;        // celle del pascolo (indici della griglia), null = nessuna zona
   recinto: [number, number];           // cella
   alPascolo: boolean;
+  cani?: number;                       // cani da pastore del gregge
 }
 export interface DatiMoto { velocitaMs: number; raggioM: number }
 
@@ -27,7 +31,7 @@ export interface StatoMotoGreggi {
 }
 
 interface Capo { x: number; y: number; dir: number; tx: number; ty: number; azione: number; attesa: number }
-interface GreggeMoto { g: GreggeDaMuovere; capi: Capo[]; cx: number; cy: number; prossimoCentro: number }
+interface GreggeMoto { g: GreggeDaMuovere; capi: Capo[]; cani: Capo[]; cx: number; cy: number; prossimoCentro: number }
 
 export class MotoGreggi {
   private greggi = new Map<number, GreggeMoto>();
@@ -42,7 +46,7 @@ export class MotoGreggi {
     for (const g of lista) {
       visti.add(g.id);
       let m = this.greggi.get(g.id);
-      if (!m) { m = { g, capi: [], cx: g.recinto[0], cy: g.recinto[1], prossimoCentro: 0 }; this.greggi.set(g.id, m); }
+      if (!m) { m = { g, capi: [], cani: [], cx: g.recinto[0], cy: g.recinto[1], prossimoCentro: 0 }; this.greggi.set(g.id, m); }
       const cambiaPosto = m.g.alPascolo !== g.alPascolo || m.g.celleZona !== g.celleZona;
       m.g = g;
       if (cambiaPosto) m.prossimoCentro = 0;
@@ -57,6 +61,14 @@ export class MotoGreggi {
         else if (g.alPascolo && g.celleZona && g.celleZona.length) { const c = g.celleZona[this.rng.int(g.celleZona.length)]; bx = c % this.size; by = Math.floor(c / this.size); m.cx = bx; m.cy = by; }
         const x = bx + this.casuale() * 2 - 1, y = by + this.casuale() * 2 - 1;
         m.capi.push({ x, y, dir: this.casuale() * 6.283, tx: x, ty: y, azione: AZIONE.fermo, attesa: this.rng.int(50) });
+      }
+      // cani: nascono accanto al gregge
+      const nc = Math.min(20, Math.max(0, g.cani ?? 0));
+      while (m.cani.length > nc) m.cani.pop();
+      while (m.cani.length < nc) {
+        const v = m.capi.length ? m.capi[this.rng.int(m.capi.length)] : null;
+        const x = (v ? v.x : m.cx) + this.casuale() * 4 - 2, y = (v ? v.y : m.cy) + this.casuale() * 4 - 2;
+        m.cani.push({ x, y, dir: this.casuale() * 6.283, tx: x, ty: y, azione: AZIONE.fermo, attesa: this.rng.int(30) });
       }
     }
     for (const id of [...this.greggi.keys()]) if (!visti.has(id)) this.greggi.delete(id);
@@ -90,16 +102,31 @@ export class MotoGreggi {
           a.azione = AZIONE.passo;
         }
       }
+      // cani: girano al bordo del gregge al trotto, si fermano poco a guardare
+      const passoCane = (CANE_MS * SECONDI_TICK) / this.cellaM;
+      for (const a of m.cani) {
+        if (a.azione === AZIONE.trotto) {
+          const dx = a.tx - a.x, dy = a.ty - a.y, l = Math.hypot(dx, dy);
+          if (l <= passoCane) { a.x = a.tx; a.y = a.ty; a.azione = AZIONE.fermo; a.attesa = 30 + this.rng.int(120); }
+          else { a.x += (dx / l) * passoCane; a.y += (dy / l) * passoCane; a.dir = Math.atan2(dx, dy); }
+        } else if (--a.attesa <= 0) {
+          const ang = this.casuale() * 6.283, rr = r * (0.9 + this.casuale() * 0.35);
+          a.tx = Math.max(0, Math.min(this.size - 1, m.cx + Math.cos(ang) * rr));
+          a.ty = Math.max(0, Math.min(this.size - 1, m.cy + Math.sin(ang) * rr));
+          a.azione = AZIONE.trotto;
+        }
+      }
     }
   }
 
   stato(): StatoMotoGreggi {
-    let n = 0; for (const m of this.greggi.values()) n += m.capi.length;
+    let n = 0; for (const m of this.greggi.values()) n += m.capi.length + m.cani.length;
     const s: StatoMotoGreggi = { n, cellaM: this.cellaM, specie: new Uint8Array(n), x: new Float32Array(n), y: new Float32Array(n), dir: new Float32Array(n), azione: new Uint8Array(n) };
     let i = 0;
     for (const m of this.greggi.values()) {
       const sp = SPECIE_MOTO.indexOf(m.g.specie);
       for (const a of m.capi) { s.specie[i] = sp; s.x[i] = a.x; s.y[i] = a.y; s.dir[i] = a.dir; s.azione[i] = a.azione; i++; }
+      for (const a of m.cani) { s.specie[i] = SPECIE_CANE; s.x[i] = a.x; s.y[i] = a.y; s.dir[i] = a.dir; s.azione[i] = a.azione; i++; }
     }
     return s;
   }

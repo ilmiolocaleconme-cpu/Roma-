@@ -14,9 +14,9 @@ import type { TerrainRenderer } from "./terrain";
 import type { StatoMotoGreggi } from "../sim/greggi_moto";
 
 /** stesso ordine di SPECIE_MOTO in src/sim/greggi_moto.ts (indice nel campo specie dello stato) */
-export const SPECIE_DISEGNO = ["pecora", "capra", "maiale", "bue", "asino", "cavallo"] as const;
-/** 0 fermo, 1 passo, 2 pascolo (stesso ordine di AZIONE del movimento greggi), 3 tiro (giogo, strascico, basto carico) */
-const CLIP = ["fermo", "passo", "pascolo", "tiro"] as const;
+export const SPECIE_DISEGNO = ["pecora", "capra", "maiale", "bue", "asino", "cavallo", "cane"] as const; // cane = SPECIE_CANE
+/** 0 fermo, 1 passo, 2 pascolo, 4 trotto (stessi numeri di AZIONE del movimento greggi), 3 tiro (giogo, strascico, basto carico) */
+const CLIP = ["fermo", "passo", "pascolo", "tiro", "trotto"] as const;
 /** stato degli animali da lavoro (messaggio {t:"animaliLavoro"} del worker) → clip */
 export const LAVORO = { va: 0, ara: 1, traina: 2, bastoCarico: 3, bastoVuoto: 4, riposo: 5 } as const;
 const CLIP_LAVORO = [1, 3, 3, 3, 1, 0];
@@ -309,7 +309,7 @@ vec3 vatMix(int k) {
     pos.set(x, y, z); q.setFromAxisAngle(su, rot); sc.setScalar(taglia);
     mx.compose(pos, q, sc); lod.mesh.setMatrixAt(j, mx);
     const c = s.clip[clip] ?? s.clip[0];
-    const fps = clip === 1 || clip === 3 ? FPS * this.ritmo / taglia : FPS;
+    const fps = clip === 1 || clip === 3 || clip === 4 ? FPS * this.ritmo / taglia : FPS;
     lod.ani.setXYZW(j, c.inizio, c.n, fps, ((seme * 0.7548776) % 1) * c.n);
   }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MotoGreggi, AZIONE, type DatiMoto } from "../src/sim/greggi_moto";
+import { MotoGreggi, AZIONE, SPECIE_CANE, type DatiMoto } from "../src/sim/greggi_moto";
 import type { SpecieGregge } from "../src/core/greggi";
 import datiJson from "../data/greggi/eta_regia.json";
 
@@ -60,5 +60,26 @@ describe("movimento greggi (solo disegno)", () => {
     M.imposta([{ id: 1, specie: "pecora", capi: 50, celleZona: zona(300, 300, 30), recinto: [10, 10], alPascolo: true }]);
     const s = M.stato();
     for (let i = 0; i < s.n; i++) { expect(s.x[i]).toBeGreaterThan(298); expect(s.y[i]).toBeGreaterThan(298); }
+  });
+  it("i cani da pastore stanno al bordo del gregge e trottano", () => {
+    const M = new MotoGreggi(N, 2, specie);
+    M.imposta([{ id: 1, specie: "pecora", capi: 60, cani: 2, celleZona: zona(150, 150, 30), recinto: [150, 150], alPascolo: true }]);
+    let trotto = false;
+    for (let t = 0; t < 6000; t++) {
+      M.tick();
+      const s = M.stato();
+      for (let i = 0; i < s.n; i++) if (s.specie[i] === SPECIE_CANE && s.azione[i] === AZIONE.trotto) trotto = true;
+    }
+    const s = M.stato();
+    expect(s.n).toBe(62);
+    let cx = 0, cy = 0, nc = 0;
+    for (let i = 0; i < s.n; i++) if (s.specie[i] !== SPECIE_CANE) { cx += s.x[i]; cy += s.y[i]; nc++; }
+    cx /= nc; cy /= nc;
+    const cani = [...s.specie].map((v, i) => (v === SPECIE_CANE ? i : -1)).filter((i) => i >= 0);
+    expect(cani.length).toBe(2);
+    for (const i of cani) expect(Math.hypot(s.x[i] - cx, s.y[i] - cy)).toBeLessThan(40);
+    expect(trotto).toBe(true);
+    M.imposta([{ id: 1, specie: "pecora", capi: 60, cani: 0, celleZona: zona(150, 150, 30), recinto: [150, 150], alPascolo: true }]);
+    expect(M.stato().n).toBe(60);
   });
 });
