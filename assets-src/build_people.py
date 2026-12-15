@@ -24,6 +24,8 @@ OUT = sys.argv[1] if len(sys.argv) > 1 else "/tmp/people"
 ONLY = set(sys.argv[2:])
 bp.OUT = OUT
 FPS = 24
+CARICHI = ("fascio",)  # oggetti portati solo in certi stati (nodi carico_*, nascosti dal gioco quando non servono)
+LAVORO_SEGNO = 1  # verso della rotazione delle braccia in avanti (verificato col render di lato)
 STD = bp.STD
 
 # ---------- corpi ----------
@@ -43,9 +45,9 @@ PERSONAGGI = {
                              armi=["lancia", "scudo_rotondo"], braccio_dx=0.35),
     "contadino": dict(corpo="uomo", veste=(0.38, (0.5, 0.44, 0.33), (0.62, 0.56, 0.44)), barba=True,
                       capelli=(0.2, 0.14, 0.09), calzari=True, mantello=(0.33, 0.24, 0.16), cintura=True,
-                      armi=["bastone"], braccio_dx=0.35),
+                      armi=["bastone"], carichi=["fascio"], braccio_dx=0.35),
     "donna": dict(corpo="donna", veste=(0.04, (0.3, 0.36, 0.32), (0.4, 0.46, 0.4)), barba=False,
-                  capelli=(0.16, 0.1, 0.07), calzari=True, crocchia=True, collana=True, cintura=True, armi=[]),
+                  capelli=(0.16, 0.1, 0.07), calzari=True, crocchia=True, collana=True, cintura=True, armi=[], carichi=["fascio"]),
 }
 
 def deg(a): return math.radians(a)
@@ -73,9 +75,9 @@ def scheletro(c):
     for lato, k in (("sx", 1), ("dx", -1)):
         p[f"clav_{lato}"] = Vector((0, k * 0.025 * H, 0.82 * H))
         p[f"spalla_{lato}"] = Vector((-0.005 * H, k * 0.122 * H * s, 0.81 * H))
-        p[f"gomito_{lato}"] = Vector((-0.012 * H, k * 0.142 * H * s, 0.625 * H))
-        p[f"polso_{lato}"] = Vector((0.01 * H, k * 0.152 * H * s, 0.48 * H))
-        p[f"dita_{lato}"] = Vector((0.015 * H, k * 0.155 * H * s, 0.41 * H))
+        p[f"gomito_{lato}"] = Vector((-0.012 * H, k * 0.15 * H * s, 0.625 * H))
+        p[f"polso_{lato}"] = Vector((0.01 * H, k * 0.172 * H * s, 0.48 * H))  # mano staccata dalla coscia: se si fondono, alzando il braccio la pelle del fianco segue la mano
+        p[f"dita_{lato}"] = Vector((0.015 * H, k * 0.175 * H * s, 0.41 * H))
         p[f"anca_{lato}"] = Vector((0, k * 0.055 * H * f, 0.52 * H))
         p[f"ginocchio_{lato}"] = Vector((0.01 * H, k * 0.052 * H * f, 0.285 * H))
         p[f"caviglia_{lato}"] = Vector((-0.005 * H, k * 0.05 * H * f, 0.045 * H))
@@ -225,7 +227,19 @@ def arma(nome, c, p, arm):
         u = bpy.context.object; u.scale = (1, 0.45, 1); u.rotation_euler = (0, 0, deg(-25))
         u.location = cen + Vector((0.008, 0.02, 0)); bp.set_mat(u, bronzo); parti.append(u)
         osso = "avambraccio_sx"
-    o = join(parti, "arma_" + nome)
+    elif nome == "fascio":
+        # fascio di rami (legna dal taglio alla catasta), portato in braccio davanti al petto, di traverso
+        for i in range(7):
+            a_ = i * 2 * math.pi / 7; r_ = 0.05 if i else 0.0
+            bpy.ops.mesh.primitive_cylinder_add(vertices=5, radius=0.022 + 0.006 * (i % 3), depth=0.95 + 0.08 * (i % 2))
+            b_ = bpy.context.object; b_.rotation_euler = (deg(90), 0, deg(4 * (i % 3) - 4))
+            b_.location = (0.15 * H + r_ * math.cos(a_), 0, 0.675 * H + r_ * math.sin(a_)); bp.set_mat(b_, legno); parti.append(b_)
+        for yy in (-0.22, 0.22):
+            bpy.ops.mesh.primitive_torus_add(major_radius=0.085, minor_radius=0.008, major_segments=10, minor_segments=4)
+            l_ = bpy.context.object; l_.rotation_euler = (deg(90), 0, 0); l_.location = (0.15 * H, yy, 0.675 * H)
+            bp.set_mat(l_, piatto("corda", (0.5, 0.42, 0.28))); parti.append(l_)
+        osso = "torace"
+    o = join(parti, ("carico_" if nome in CARICHI else "arma_") + nome)
     bpy.ops.object.select_all(action='DESELECT')
     o.select_set(True); arm.select_set(True); bpy.context.view_layer.objects.active = arm
     bpy.ops.object.mode_set(mode='POSE')
@@ -252,6 +266,33 @@ def lega(mesh, arm):
             if dest not in vg: vg.new(name=dest)
             vg[dest].add([v.index], 1.0, 'REPLACE')
     for n in rig: vg.remove(vg[n])
+    if "~veste" in vg:
+        iv = vg["~veste"].index
+        braccia = [g for g in vg if any(k in g.name for k in ("braccio", "mano", "spalla"))]
+        for v in mesh.data.vertices:
+            if not any(g.group == iv and g.weight > 0.5 for g in v.groups): continue
+            for g in braccia: g.remove([v.index])
+            if not any(g.weight > 0.01 for g in v.groups if g.group != iv):
+                if "bacino" not in vg: vg.new(name="bacino")
+                vg["bacino"].add([v.index], 1.0, 'REPLACE')
+        vg.remove(vg["~veste"])
+    # fianchi vicini alle mani: tiene il peso del braccio solo se il vertice è davvero sul braccio (distanza meno spessore tipico)
+    H = max(v.co.z for v in mesh.data.vertices)
+    seg = {b.name: (b.head_local, b.tail_local) for b in arm.data.bones}
+    def dseg(c, n):
+        a, b = seg[n]; ab = b - a; t = max(0.0, min(1.0, (c - a).dot(ab) / max(ab.length_squared, 1e-9)))
+        return (a + ab * t - c).length
+    tronco = {n: (0.085 if n == "torace" else 0.065) for n in seg if n.startswith(("coscia", "bacino", "torace"))}
+    for v in mesh.data.vertices:
+        if v.co.z > 0.72 * H: continue
+        ga = [g for g in v.groups if any(k in vg[g.group].name for k in ("braccio", "mano")) and g.weight > 0]
+        if not ga: continue
+        da = min(dseg(v.co, vg[g.group].name) for g in ga) - 0.03 * H
+        dg = min(dseg(v.co, n) - r * H for n, r in tronco.items())
+        if dg < da:
+            for g in ga: vg[g.group].remove([v.index])
+            if not any(g.weight > 0.01 for g in v.groups):
+                vg["bacino"].add([v.index], 1.0, 'REPLACE')
     ossa = [(b.name, b.head_local, b.tail_local) for b in arm.data.bones if b.name != "radice"]
     def dist(c, a, b):
         ab = b - a; t = max(0.0, min(1.0, (c - a).dot(ab) / max(ab.length_squared, 1e-9)))
@@ -289,9 +330,31 @@ def animazioni(arm, ch):
         out["testa"] = (-chino * 0.6, 0, 0)
         out["sobbalzo"] = sob * abs(math.cos(2 * math.pi * t))
         return out
+    def lavoro(t):
+        # zappare: alza l'attrezzo lentamente (0-0,55), colpo rapido (0,55-0,7), tira la terra verso di sé (0,7-1)
+        if t < 0.55: u = t / 0.55; su = 0.5 - 0.5 * math.cos(math.pi * u)          # 0 -> 1 alzata
+        elif t < 0.7: u = (t - 0.55) / 0.15; su = 1 - u * u                         # 1 -> 0 colpo
+        else: u = (t - 0.7) / 0.3; su = -0.15 * math.sin(math.pi * u)               # tirata
+        colpo = max(0.0, 1 - abs(t - 0.66) / 0.06)
+        b = LAVORO_SEGNO * (-20 - 60 * su)  # oltre ~80° la pelle dell'ascella si strappa (corpo a metaball)
+        return {"torace": (18 + 14 * (1 - su) + 4 * colpo, 0, 0), "testa": (-10 - 6 * (1 - su), 0, 0), "collo": (0, 0, 0),
+                "braccio_sx": (b, 0, 0), "braccio_dx": (b * 0.9, 0, 0),
+                "avambraccio_sx": (-35 + 20 * su, 0, 0), "avambraccio_dx": (-45 + 25 * su, 0, 0),
+                "coscia_sx": (-18, 0, 0), "gamba_sx": (20, 0, 0), "piede_sx": (-2, 0, 0),
+                "coscia_dx": (10, 0, 0), "gamba_dx": (16, 0, 0), "piede_dx": (-8, 0, 0),
+                "bacino": (6, 0, 0), "sobbalzo": -0.03 - 0.01 * colpo}
+    def porta(t):
+        # passo con un carico in braccio davanti al petto: gambe del passo, passo un po' più corto, braccia ferme sotto il fascio
+        out = ciclo(t, 18, 40, 0, 0, -3, 0.014)
+        for l in ("sx", "dx"):
+            out[f"braccio_{l}"] = (LAVORO_SEGNO * -20, 0, 0)
+            out[f"avambraccio_{l}"] = (-70, 0, 0)  # avambracci orizzontali sotto il fascio
+        return out
     acts = [ba.clip(arm, "fermo", 2 * FPS, fermo),
             ba.clip(arm, "passo", FPS, lambda t: ciclo(t, 22, 45, 16, 10, 3, 0.018)),
-            ba.clip(arm, "corsa", 16, lambda t: ciclo(t, 38, 85, 32, 70, 10, 0.04))]
+            ba.clip(arm, "corsa", 16, lambda t: ciclo(t, 38, 85, 32, 70, 10, 0.04)),
+            ba.clip(arm, "lavoro", int(1.6 * FPS), lavoro),
+            ba.clip(arm, "porta", FPS, porta)]
     return acts
 
 # ---------- materiali ----------
@@ -355,7 +418,7 @@ def qa(ident, c, h_corpo, lods, vuoti, acts):
         r(f"budget_{prof}", "PASS" if t0 <= lim else "FAIL", f"LOD0 {t0} triangoli, massimo {lim}")
     r("pelle", "PASS" if not any(vuoti) else "FAIL", f"vertici senza osso per livello: {vuoti}")
     nomi = sorted(a.name for a in acts)
-    r("clip", "PASS" if nomi == ["corsa", "fermo", "passo"] else "FAIL", ", ".join(nomi))
+    r("clip", "PASS" if nomi == ["corsa", "fermo", "lavoro", "passo", "porta"] else "FAIL", ", ".join(nomi))
     kb = os.path.getsize(os.path.join(OUT, "people", ident + ".glb")) / 1024
     r("peso_file", "PASS" if kb <= STD["profili"]["pc"]["glb_kb_max"] else "WARNING", f"{kb:.0f} KB")
     return out
@@ -372,6 +435,7 @@ def costruisci(ident):
     acc = accessori(c, p, ch)
     occ = occhi(c)
     materiali(c, p, ch, o, vs, acc, occ)
+    g = vs.vertex_groups.new(name="~veste"); g.add(list(range(len(vs.data.vertices))), 1.0, 'REPLACE')  # la gonna non segue le braccia
     o = join([o, vs] + [a for _, a in acc] + occ, ident)
     for v in o.data.vertices: v.co.z -= zmin
     cap = STD["profili"]["telefono"]["triangoli_LOD0_max"]["personaggio"] - 100
@@ -382,7 +446,7 @@ def costruisci(ident):
     arm = ba.crea_armatura(p, OSSA, "BIPEDE_BASE")
     lods = bp.make_lods(o, ident)
     vuoti = [lega(lods[0], arm)] + [ba.trasferisci(lods[0], l, arm) for l in lods[1:]]
-    armi = [arma(n, c, p, arm) for n in ch.get("armi", [])]
+    armi = [arma(n, c, p, arm) for n in ch.get("armi", []) + ch.get("carichi", [])]
     acts = animazioni(arm, ch)
     esporta(arm, lods, armi, ident, acts)
     for tr in arm.animation_data.nla_tracks: tr.mute = True
@@ -395,9 +459,12 @@ def costruisci(ident):
     L = (p["anca_sx"] - p["caviglia_sx"]).length
     meta = {"id": ident, "scheletro": "BIPEDE_BASE", "corpo": ch["corpo"], "altezza_m": round(h_corpo, 3), "era": "eta_regia",
             "armi": ["arma_" + n for n in ch.get("armi", [])],
+            "carichi": ["carico_" + n for n in ch.get("carichi", [])],
             "clip": {"fermo": {"durata_s": 2},
                      "passo": {"durata_s": 1, "velocita_ms": round(2 * 2 * L * math.sin(deg(22)), 3)},
-                     "corsa": {"durata_s": round(16 / FPS, 3), "velocita_ms": round(2 * 2 * L * math.sin(deg(38)) / (16 / FPS) * 1.15, 3)}},
+                     "corsa": {"durata_s": round(16 / FPS, 3), "velocita_ms": round(2 * 2 * L * math.sin(deg(38)) / (16 / FPS) * 1.15, 3)},
+                     "lavoro": {"durata_s": round(int(1.6 * FPS) / FPS, 3)},
+                     "porta": {"durata_s": 1, "velocita_ms": round(2 * 2 * L * math.sin(deg(18)), 3)}},
             "triangoli_lod": [tri_count(l) for l in lods]}
     meta["qa"] = qa(ident, c, h_corpo, lods, vuoti, acts)
     meta["stato"] = "BLOCCATO_QA" if any(x["esito"] == "FAIL" for x in meta["qa"]) else "IN_REVISIONE"

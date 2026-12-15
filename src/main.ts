@@ -5,6 +5,7 @@ import { AgentsRenderer } from "./render/agents";
 import { OrbitCam } from "./render/camera";
 import { Erba } from "./render/erba";
 import { AlberiRenderer, type StatoBosco } from "./render/alberi";
+import { AbitantiRenderer } from "./render/abitanti";
 import { Scena, telefono } from "./render/scena";
 import { TerrainRenderer } from "./render/terrain";
 import { WorksRenderer } from "./render/works";
@@ -222,6 +223,7 @@ function frame(now: number) {
   alberi?.update(camera, orbit.target, now / 1000); passo("alberi");
   works?.update(); passo("opere");
   agents?.update(now); passo("soldati");
+  abitanti.aggiorna(Math.min(0.1, (now - tAbitanti) / 1000), camera); tAbitanti = now; passo("abitanti");
   renderer.render(scene, camera); passo("disegno");
   updateStats(now);
 }
@@ -964,3 +966,11 @@ const persone = creaPannelloPersone(send, (tipo) => {
   $("persone").hidden = true;
   lavTipo = tipo; barra.attivo({ mode: "lavoro", tipo }); setMode("lavoro");
 });
+
+// ---------- abitanti del villaggio (solo disegno: src/render/abitanti.ts) ----------
+// Posizioni, stato e tipo arrivano dal nucleo col messaggio "abitanti" (5 Hz): il blocco messaggi chiama abitanti.imposta(m),
+// il blocco tocco sceglie l'abitante e chiama abitanti.evidenzia(id). Qui solo istanza e caricamento dei modelli.
+const abitanti = new AbitantiRenderer(scene, (x, z) => (terrain ? terrain.heightAt(x, z) : 0));
+let tAbitanti = performance.now();
+abitanti.carica(new URL("./persone/persone.json", document.baseURI).href)
+  .catch((err) => toast(`Abitanti non caricati: ${err.message}`, 6000));

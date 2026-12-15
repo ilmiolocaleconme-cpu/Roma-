@@ -5,6 +5,9 @@
  "altezza_m": 1.542,
  "era": "eta_regia",
  "armi": [],
+ "carichi": [
+  "carico_fascio"
+ ],
  "clip": {
   "fermo": {
    "durata_s": 2
@@ -16,6 +19,13 @@
   "corsa": {
    "durata_s": 0.667,
    "velocita_ms": 3.088
+  },
+  "lavoro": {
+   "durata_s": 1.583
+  },
+  "porta": {
+   "durata_s": 1,
+   "velocita_ms": 0.898
   }
  },
  "triangoli_lod": [
@@ -52,12 +62,12 @@
   {
    "controllo": "clip",
    "esito": "PASS",
-   "motivo": "corsa, fermo, passo"
+   "motivo": "corsa, fermo, lavoro, passo, porta"
   },
   {
    "controllo": "peso_file",
    "esito": "WARNING",
-   "motivo": "944 KB"
+   "motivo": "981 KB"
   }
  ],
  "stato": "IN_REVISIONE",
