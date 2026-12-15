@@ -14,11 +14,69 @@
   "immigrazione": {
     "famiglieAnnoMax": 2,
     "coperturaMin": 0.95,
-    "persone": { "uomini": [1, 1], "donne": [1, 1], "anziani": [0, 1], "bambini": [0, 2] },
+    "persone": {
+      "uomini": [
+        1,
+        1
+      ],
+      "donne": [
+        1,
+        1
+      ],
+      "anziani": [
+        0,
+        1
+      ],
+      "bambini": [
+        0,
+        2
+      ]
+    },
     "esperienzaContadino": 20,
     "_immigrazione": "[Ipotesi] Famiglie di pastori e contadini latini che arrivano (asilo di Romolo, Livio I.8, [Probabile] come racconto): al massimo 2 all'anno, solo se ci sono capanne libere dopo le divisioni e il cibo dell'ultimo passo copriva almeno il 95% del fabbisogno. Arrivano senza scorte."
   },
   "cammino": {
     "_cammino": "Il cammino al lavoro si misura dalla capanna della famiglia al baricentro della zona del posto (linea d'aria × fattorePercorso dei dati di trasporto). Chi non ha casa parte dal centro del villaggio."
+  },
+  "giorno": {
+    "latitudine": 41.89,
+    "rientroOreFisse": 1,
+    "crepuscoloOre": 0.75,
+    "lavoro": {
+      "pauseOre": 2,
+      "minOre": 6,
+      "maxOre": 11
+    },
+    "_giorno": "Giornata simbolica = un passo dell'economia (~3 min). Notte da calcolo astronomico per Roma (41,9° N): ~9 h a giugno, ~15 h a dicembre (DECISO utente 2026-12-11). Ore di lavoro = luce − 2 h di pause, tra 6 e 11 [Ipotesi]; nel nucleo entra solo il rapporto con la media dell'anno (fattoreLuce), così il totale annuo resta quello già bilanciato."
+  },
+  "focolare": {
+    "legnaSenzaCasa": 1.5,
+    "legnaCasaDanneggiata": 1.3,
+    "freddoSenzaCasa": 0.5,
+    "freddoCasaDanneggiata": 0.15,
+    "riposoSenzaCasa": 0.85,
+    "_focolare": "[Ipotesi] Nei mesi freddi: chi non ha una capanna brucia il 50% di legna in più all'aperto e soffre comunque il freddo (peso 0,5 sulle morti di freddo anche con la legna); una capanna danneggiata (sotto la soglia di danno) chiede il 30% di legna in più e lascia un po' di freddo (0,15). Senza casa si dorme male: lavoro al 85% tutto l'anno."
+  },
+  "incendio": {
+    "meseMoltiplicatore": [
+      1.6,
+      1.6,
+      1.2,
+      0.8,
+      0.6,
+      0.8,
+      1.2,
+      1.4,
+      1.0,
+      0.8,
+      1.2,
+      1.6
+    ],
+    "propagaVicine": 0.35,
+    "_incendio": "[Ipotesi] Ogni capanna ha il suo rischioFuocoAnno (dati edifici, 2%). Il focolare acceso di più d'inverno e la paglia secca d'estate cambiano il rischio per mese. Una capanna che brucia passa il fuoco a quelle più vicine di distanzaFuocoM (6 m) con probabilità 0,35 ciascuna, a catena. La capanna bruciata crolla (macerie) e la dispensa della famiglia va persa."
+  },
+  "manutenzione": {
+    "sogliaRiparazione": 0.6,
+    "_manutenzione": "[Ipotesi] Quando lo stato di una capanna scende sotto 0,6 la famiglia la ripara da sola (costoRiparazione degli edifici: giornate tolte al suo lavoro, legno dalla sua legna). Se non ha braccia o legna la capanna continua a consumarsi: sotto la soglia di danno (0,35) scalda male, a 0 crolla."
   }
 }

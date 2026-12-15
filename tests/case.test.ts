@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  assegnaCase, capanneLibere, capanneServono, distanzaCasaM, dividi, famigliaImmigrata, fattoreNascite, immigrati, personeDi, puoDividersi,
+  assegnaCase, capanneLibere, capanneServono, daRiparare, fattoreRiposo, incendiFocolari, legnaFocolare, pesoFreddo, distanzaCasaM, dividi, famigliaImmigrata, fattoreNascite, immigrati, personeDi, puoDividersi,
   tiraDivisione, type Capanna, type CaseDati, type FamigliaCasa,
 } from "../src/core/case";
 import { Rng } from "../src/core/rng";
@@ -98,5 +98,39 @@ describe("cammino da casa", () => {
   it("dal centro della capanna al baricentro della zona, × fattore di percorso", () => {
     expect(distanzaCasaM({ x: 0, y: 0 }, [[30, 40], [30, 40], [30, 40]], 2, 1.3)).toBe(130);
     expect(distanzaCasaM({ x: 0, y: 0 }, undefined, 2, 1.3)).toBeNull();
+  });
+});
+
+describe("focolare e freddo", () => {
+  it("senza casa: più legna e freddo anche con la legna; casa buona: solo la legna che manca", () => {
+    expect(legnaFocolare("buono", true, D)).toBe(1);
+    expect(legnaFocolare("nessuno", true, D)).toBeGreaterThan(legnaFocolare("danneggiato", true, D));
+    expect(legnaFocolare("nessuno", false, D)).toBe(1); // d'estate il focolare serve solo a cucinare
+    expect(pesoFreddo("buono", true, 1, D)).toBe(0);
+    expect(pesoFreddo("buono", true, 0.4, D)).toBeCloseTo(0.6);
+    expect(pesoFreddo("nessuno", true, 1, D)).toBe(D.focolare!.freddoSenzaCasa);
+    expect(pesoFreddo("nessuno", false, 0, D)).toBe(0);
+    expect(fattoreRiposo("nessuno", D)).toBeLessThan(1); expect(fattoreRiposo("danneggiato", D)).toBe(1);
+  });
+  it("riparazione sotto la soglia, non per le crollate", () => {
+    expect(daRiparare(0.5, D)).toBe(true); expect(daRiparare(0.9, D)).toBe(false); expect(daRiparare(0, D)).toBe(false);
+  });
+});
+
+describe("incendi dai focolari", () => {
+  const fila = (n: number, passo: number) => Array.from({ length: n }, (_, k) => ({ id: k + 1, x: k * passo, y: 0, rischioAnno: 0.02, distanzaFuocoM: 6 }));
+  it("deterministico, più incendi d'inverno, nessuno senza rischio", () => {
+    const conta = (mese: number) => { const r = new Rng(9); let n = 0; for (let k = 0; k < 3000; k++) n += incendiFocolari(fila(40, 5), mese, 1 / 30, 2, D, r).length; return n; };
+    expect(conta(0)).toBe(conta(0));
+    expect(conta(0)).toBeGreaterThan(conta(4));
+    expect(incendiFocolari(fila(5, 5).map((c) => ({ ...c, rischioAnno: 0 })), 0, 1, 2, D, new Rng(1))).toEqual([]);
+  });
+  it("il fuoco passa solo alle capanne vicine (sotto i 6 m), a catena", () => {
+    const vicine = fila(10, 2).map((c) => ({ ...c, rischioAnno: c.id === 1 ? 1e9 : 0 })); // 4 m tra capanne
+    const lontane = fila(10, 4).map((c) => ({ ...c, rischioAnno: c.id === 1 ? 1e9 : 0 })); // 8 m
+    let catena = 0;
+    for (let s = 1; s <= 200; s++) catena += incendiFocolari(vicine, 0, 1, 2, D, new Rng(s)).length;
+    expect(catena / 200).toBeGreaterThan(1.3);
+    for (let s = 1; s <= 50; s++) expect(incendiFocolari(lontane, 0, 1, 2, D, new Rng(s))).toEqual([1]);
   });
 });
