@@ -6,6 +6,8 @@ import type { DatiBosco } from "./bosco";
 import type { DatiFuoco } from "./fuoco";
 import fuocoEtaRegia from "../../data/fuoco/eta_regia.json";
 import edificiEtaRegia from "../../data/edifici/eta_regia.json";
+import caseEtaRegia from "../../data/case/eta_regia.json";
+import type { CaseDati } from "./case";
 import greggiEtaRegia from "../../data/greggi/eta_regia.json";
 import type { DatiGreggi } from "./greggi";
 import animaliLavoroEtaRegia from "../../data/animali_lavoro/eta_regia.json";
@@ -31,6 +33,8 @@ export interface EraData {
   animaliLavoro?: DatiAnimaliLavoro;
   /** edifici costruibili (capanne, granai…); assente = niente edifici */
   edifici?: EdificiDati;
+  /** casa degli abitanti (thread casa): capanne per famiglia, nascite col tetto, divisioni, immigrati; assente = niente case */
+  case?: CaseDati;
   /** fuoco che si propaga (con il bosco); assente = niente incendi */
   fuoco?: DatiFuoco & { combustibile: { kgPieno: number; sottobosco: number; prato: number; macchia: number; canneto: number } };
   acqua: {
@@ -54,6 +58,7 @@ export const ETA_REGIA: EraData = {
   bosco: boscoEtaRegia as unknown as DatiBosco,
   fuoco: fuocoEtaRegia,
   edifici: edificiEtaRegia as unknown as EdificiDati,
+  case: caseEtaRegia as unknown as CaseDati,
   greggi: greggiEtaRegia as unknown as DatiGreggi,
   animaliLavoro: animaliLavoroEtaRegia as unknown as DatiAnimaliLavoro,
   acqua: {

@@ -25,7 +25,7 @@ function legnaiaFinita(seed: number) {
     }
   expect(pos).toBeTruthy();
   w.enqueue({ tick: 1, kind: "edificio", tipo: "legnaia", x: pos![0], y: pos![1], rot: 0 }); w.step();
-  const ed = E.lista[0], pid = E.posto.get(ed.id)!;
+  const ed = E.lista[E.lista.length - 1], pid = E.posto.get(ed.id)!;
   w.enqueue({ tick: w.tick + 1, kind: "lavoro", op: { op: "lavoratori", id: pid, n: 20 } }); w.step();
   for (let t = 0; t < DAY * 400 && ed.cantiere; t++) w.step();
   expect(ed.cantiere).toBeNull();
@@ -53,7 +53,7 @@ describe("ampliamento a campate nel mondo", () => {
     // a metà: salva e ricarica, stesso stato
     const w2 = loadWorld(JSON.parse(JSON.stringify(saveWorld(w, "palatino_base_v1"))), grid, ETA_REGIA, "palatino_base_v1");
     expect(w2.stateHash()).toBe(w.stateHash());
-    expect(w2.edifici!.lista[0].campataCantiere).toEqual(ed.campataCantiere);
+    expect(w2.edifici!.lista.find((b) => b.id === ed.id)!.campataCantiere).toEqual(ed.campataCantiere);
     for (let t = 0; t < DAY * 400 && ed.campataCantiere; t++) w.step();
     expect(ed.campataCantiere).toBeNull();
     expect(ed.campate).toBe(1);
@@ -69,7 +69,7 @@ describe("ampliamento a campate nel mondo", () => {
     w.enqueue({ tick: w.tick + 1, kind: "amplia", id: ed.id }); w.step();
     const pid = E.posto.get(ed.id)!;
     w.enqueue({ tick: w.tick + 1, kind: "lavoro", op: { op: "chiudi", id: pid } }); w.step();
-    expect(E.lista).toHaveLength(1);
+    expect(E.lista.includes(ed)).toBe(true);
     expect(ed.campataCantiere ?? null).toBeNull();
     expect(ed.campate ?? 0).toBe(0);
     // la striscia è di nuovo libera: si può ripartire
@@ -85,7 +85,7 @@ describe("ampliamento a campate nel mondo", () => {
         if (w.edifici!.prova(w.mondoEdifici(), "aia", 935 + dx, 752 + dy, 0).ok) { pos = [935 + dx, 752 + dy]; break; }
       }
     w.enqueue({ tick: 1, kind: "edificio", tipo: "aia", x: pos![0], y: pos![1], rot: 0 }); w.step();
-    const ed = w.edifici!.lista[0];
+    const ed = w.edifici!.lista[w.edifici!.lista.length - 1];
     expect(w.edifici!.provaAmplia(w.mondoEdifici(), ed.id).ok).toBe(false);
     ed.cantiere = null;
     const es = w.edifici!.provaAmplia(w.mondoEdifici(), ed.id);
@@ -156,9 +156,9 @@ describe("demolizione (cantiere al contrario)", () => {
     expect(w2.edifici!.inDemolizione(ed.id)).toBe(true);
     const legnaPrima = w.economia!.granaio.legna;
     let campataVia = false;
-    for (let t = 0; t < DAY * 200 && E.lista.length; t++) { w.step(); if ((ed.campate ?? 0) === 0) campataVia = true; }
+    for (let t = 0; t < DAY * 200 && E.lista.includes(ed); t++) { w.step(); if ((ed.campate ?? 0) === 0) campataVia = true; }
     expect(campataVia).toBe(true);
-    expect(E.lista).toHaveLength(0);
+    expect(E.lista.includes(ed)).toBe(false);
     expect(E.cella.some((v) => v === ed.id)).toBe(false);
     expect(celle).toBeGreaterThan(0);
     expect(w.economia!.posti.some((p) => p.id === pid)).toBe(false);
@@ -179,7 +179,7 @@ describe("demolizione (cantiere al contrario)", () => {
     const pid = E.posto.get(ed.id)!;
     w.enqueue({ tick: w.tick + 1, kind: "lavoro", op: { op: "chiudi", id: pid } }); w.step();
     expect(E.inDemolizione(ed.id)).toBe(false);
-    expect(E.lista).toHaveLength(1);
+    expect(E.lista.includes(ed)).toBe(true);
     expect(E.capienze().legnaKg).toBe(cap);
     expect(E.provaDemolisci(w.mondoEdifici(), ed.id).ok).toBe(true);
   });

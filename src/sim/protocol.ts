@@ -24,7 +24,9 @@ export type ToWorker =
   /** ampliamento a campate dell'edificio id; prova = solo controllo (per la scheda) */
   | { t: "amplia"; id: number; prova?: boolean }
   /** demolizione (cantiere al contrario) dell'edificio id */
-  | { t: "demolisci"; id: number };
+  | { t: "demolisci"; id: number }
+  /** zona per abitazioni: prova = quante capanne ci stanno (non cambia nulla) */
+  | { t: "quartiere"; op: import("../core/world").ComandoQuartiere | { op: "prova"; zona: [number, number][] } };
 
 /** Scheda di un abitante (solo lettura). */
 export interface AbitanteInfo {
@@ -42,6 +44,10 @@ export interface AbitanteInfo {
 
 /** Riassunto dell'economia per il pannello Persone (solo lettura: l'interfaccia non simula nulla). */
 export interface EconomiaInfo {
+  /** zone per abitazioni: capanne (finite, in cantiere), abitate, libere */
+  quartieri?: { id: number; capanne: number; inCantiere: number; abitate: number; libere: number }[];
+  /** capanne che servirebbero adesso (case.ts capanneServono) */
+  caseServono?: { senzaCasa: number; coppiePronte: number; libere: number; totale: number };
   passo: number; giorniPasso: number;
   popolazione: number; famiglie: number; adulti: number; occupati: number;
   uomini: number; donne: number; anziani: number; bambini: number;
@@ -57,7 +63,7 @@ export interface EconomiaInfo {
     legna: { case: number; coperta: number; capCoperta: number; aperta: number; capAperta: number; oltre: number };
     paglia: { aie: number; sciolta: number }; pula: number; covoniSulleAie: number;
   };
-  posti: { id: number; tipo: "campo" | "bosco" | "cantiere"; coltura?: string; ettari: number; voluti: number; priorita: number; pulitoHa: number; aratoHa: number; arato2Ha: number; erpicatoHa: number; seminatoHa: number; sarchiatoHa: number; raccoltoHa: number; covoniKg: number;
+  posti: { id: number; tipo: "campo" | "bosco" | "cantiere" | "pascolo"; coltura?: string; ettari: number; voluti: number; priorita: number; pulitoHa: number; aratoHa: number; arato2Ha: number; erpicatoHa: number; seminatoHa: number; sarchiatoHa: number; raccoltoHa: number; covoniKg: number;
     /** metri dal villaggio, zona disegnata sulla mappa (vertici in celle), parte del lavoro che resta dopo il cammino (0..1) */
     distanzaM: number; zona?: [number, number][]; resa: number;
     /** solo bosco: disboscamento, e legna ancora in piedi nella zona (kg; null = bosco infinito) */
@@ -70,6 +76,8 @@ export interface EconomiaInfo {
     edificio: number | null;
     /** opera di terra dove gli animali portano terra o pietre (riporto, argine, diga, muro) */
     portaTerra?: boolean;
+    /** solo pascolo: il gregge, i pastori consigliati (greggi.pastoriVoluti) e quelli al lavoro nell'ultimo passo */
+    pascolo?: { specie: string; adulti: number; giovani: number; cani: number; consigliati: number; pastori: number; quotaCibo: number; stazzoCapi: number };
     /** cantiere di una demolizione (niente animali: il legno recuperato va alla scorta alla fine) */
     demolizione?: boolean }[];
   /** greggi (per la scheda del pascolo toccato) */
@@ -123,6 +131,8 @@ export type FromWorker =
   | { t: "edificioEsito"; prova: boolean; tipo: string; x: number; y: number; rot: number; ok: boolean; motivo?: string }
   | { t: "ampliaEsito"; id: number; prova: boolean; ok: boolean; motivo?: string }
   | { t: "demolisciEsito"; id: number; ok: boolean; motivo?: string }
+  /** risposta alla prova della zona per abitazioni: capanne che ci stanno e quante ne servono adesso */
+  | { t: "quartiereEsito"; ok: boolean; entrano: number; servono: number; motivo?: string }
   | { t: "saved"; json: string; bytes: number }
   | { t: "hash"; hash: string; tick: number }
   | { t: "error"; msg: string }
@@ -136,4 +146,4 @@ export type FromWorker =
   | { t: "abitanteInfo"; info: AbitanteInfo | null }
   /** risposta a "tocca": edificio (id) o posto di lavoro (id) nella cella toccata, null = niente */
   /** celle (indici size×size) da evidenziare: solo al tocco o quando la zona sotto il mouse cambia */
-  | { t: "toccato"; cosa: null | { kind: "edificio" | "posto" | "gregge"; id: number }; hover?: boolean; celle?: Int32Array; size?: number };
+  | { t: "toccato"; cosa: null | { kind: "edificio" | "posto" | "gregge" | "quartiere"; id: number }; hover?: boolean; celle?: Int32Array; size?: number };

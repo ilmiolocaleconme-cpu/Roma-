@@ -31,7 +31,7 @@
   },
   "cani": {
     "_nota": "[Probabile] Varrone (Res rusticae II, 9) e Columella (VII, 12): cani da pastore grossi e chiari (per distinguerli dal lupo di notte), almeno due per gregge, col collare a punte. Numeri [Ipotesi]: ogni cane vale mezzo pastore contro i dispersi e taglia i lupi; mangiano avanzi, siero e pane d'orzo, non pascolano.",
-    "perPastore": 2, "valePastore": 0.5, "lupiTagliati": 0.8,
+    "perPastore": 2, "valePastore": 0.5, "aiutoPastore": 0.33, "_notaAiuto": "DECISO utente 2026-12-15: i cani aiutano il pastore, non lo sostituiscono. Un pastore con i suoi 2 cani custodisce un terzo di capi in più (90 pecore → 120) [Ipotesi]; senza pastori i cani non bastano. valePastore non si usa più per la copertura.", "lupiTagliati": 0.8,
     "mortiAnnue": 0.1, "cuccioliPerCoppiaAnno": 4, "mesiCucciolo": 8, "ciboKgGiorno": 0.6,
     "inizioPerGregge": 2
   },

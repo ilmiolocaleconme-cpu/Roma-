@@ -1,6 +1,7 @@
 // Salvataggio a delta: il terreno di base è un file fisso, il salvataggio contiene
 // solo le celle diverse dalla base più lo stato del nucleo. Ogni file ha un numero di versione.
 import { Greggi } from "./greggi";
+import { controllaPoligono } from "./poligono";
 import { AnimaliLavoro } from "./animali_lavoro";
 import { Grid } from "./base";
 import { EraData } from "./era";
@@ -41,6 +42,8 @@ export interface SaveFile {
   cantieriAttivi?: boolean;
   cantieri?: import("./cantieri_terra").CantiereSalvato[];
   edifici?: import("./edifici_mondo").EdificiSalvati;
+  /** zone per abitazioni (salvataggi senza: nessuna) */
+  quartieri?: { id: number; zona: [number, number][] }[]; nextQuartiere?: number;
   animali?: ReturnType<import("./animali_lavoro").AnimaliLavoro["serializza"]>;
   greggi?: { stato: object; mese: number; prodotti: { latte: number; lana: number; letame: number; carne: number } };
   /** bosco vero e a che punto è il suo mese (dalla versione 6) */
@@ -111,6 +114,7 @@ export function saveWorld(w: World, baseId: string): SaveFile {
     ...(w.greggi ? { greggi: { stato: w.greggi.serializza(), mese: w.greggiMese, prodotti: { ...w.prodottiGreggi } } } : {}),
     ...(w.animali && (w.animali.assegnati.size || w.animali.cavalliDaSoma) ? { animali: w.animali.serializza() } : {}),
     ...(w.edifici && (w.edifici.lista.length || w.edifici.next > 1) ? { edifici: w.edifici.salva() } : {}),
+    ...(w.quartieri.length || w.nextQuartiere > 1 ? { quartieri: w.quartieri.map((q) => ({ id: q.id, zona: q.zona.map(([x, y]) => [x, y] as [number, number]) })), nextQuartiere: w.nextQuartiere } : {}),
     registro: w.registro.map((e) => ({ ...e })),
     improntaStato: w.stateHash(),
   };
@@ -191,6 +195,15 @@ export function loadWorld(raw: unknown, base: Grid, era: EraData, baseId: string
     if (!w.edifici) throw new Error("Salvataggio con edifici in un'era senza edifici");
     w.edifici.carica(s.edifici, w.size);
     for (const p of w.edifici.posto.values()) if (!w.economia?.posti.some((q) => q.id === p && q.cantiere)) throw new Error("Salvataggio danneggiato: edificio senza posto di lavoro");
+  }
+  w.quartieri = []; w.nextQuartiere = 1;
+  if (s.quartieri) {
+    for (const q of s.quartieri) {
+      const r = controllaPoligono(q.zona, w.size, { minCelle: 1, maxLato: w.size });
+      if (!r.ok || !Number.isInteger(q.id) || q.id < 1) throw new Error("Salvataggio danneggiato: zona per abitazioni non valida");
+      w.quartieri.push({ id: q.id, zona: r.p });
+    }
+    w.nextQuartiere = Math.max(Number(s.nextQuartiere) | 0, ...w.quartieri.map((q) => q.id + 1), 1);
   }
   if (w.bosco && era.bosco) {
     if (s.bosco) caricaBosco(w, s.bosco, era.bosco);
