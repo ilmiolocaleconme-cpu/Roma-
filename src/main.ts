@@ -46,6 +46,8 @@ let edifici: EdificiRenderer | null = null; // capanne, granai… e loro cantier
 let edificiLista: EdificioInfo[] | null = null;
 let alberi: AlberiRenderer | null = null; // alberi e canneti del bosco (src/render/alberi.ts), stato dal nucleo
 let animali: AnimaliRenderer | null = null; // capi delle greggi animati (src/render/animali.ts), posizioni dal worker
+let ultimiCampi: import("./sim/protocol").CampoCelle[] = []; // campi a celle da 10 m dal nucleo
+let ultimiAlLavoro: import("./sim/animali_lavoro_moto").AnimaleAlLavoro[] = []; // buoi, asini, cavalli al lavoro (arriva prima di "greggi")
 let ultimiGreggi: import("./sim/greggi_moto").StatoMotoGreggi | null = null; // ultime posizioni dei capi dal worker
 let erba: Erba | null = null; // erba e canne lette dallo strato vegetazione (src/render/erba.ts)
 
@@ -76,7 +78,9 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     case "loaded": terrain?.setState(m); works?.setState(m); toast("Salvataggio caricato"); break;
     case "patch": terrain?.patch(m.x0, m.y0, m.w, m.h, m.height, m.water, m.veg, m.opera); works?.patch(m.x0, m.y0, m.w, m.h); break;
     case "bosco": boscoStato = m.stato; alberi?.imposta(m.stato); break;
-    case "greggi": ultimiGreggi = m.stato; animali?.imposta(m.stato); break;
+    case "animaliLavoro": ultimiAlLavoro = m.lista; animali?.impostaLavoroLista(m.lista); break;
+    case "campi": ultimiCampi = m.lista; edifici?.raccolto(m.lista); break; // biche di covoni (thread edifici); terra per stato: thread grafica (passo 5)
+    case "greggi": ultimiGreggi = m.stato; animali?.imposta(ultimiGreggi); break;
     case "edifici": edificiLista = m.lista; edifici?.imposta(m.lista); break;
     case "edificioEsito": {
       if (m.prova) {
@@ -177,13 +181,14 @@ function start(s: FullState) {
     .catch((err) => toast(`Alberi non caricati: ${err.message}`, 6000));
   animali = new AnimaliRenderer(terrain);
   scene.add(animali.group);
+  if (ultimiAlLavoro.length) animali.impostaLavoroLista(ultimiAlLavoro);
   animali.carica(new URL("./animali/animali.json", document.baseURI).href)
     .catch((err) => toast(`Animali non caricati: ${err.message}`, 6000));
   edifici = new EdificiRenderer(terrain);
   edifici.prepara(renderer);
   scene.add(edifici.group);
   if (edificiLista) edifici.imposta(edificiLista);
-  edifici.carica(new URL("./edifici/edifici.json", document.baseURI).href).then(() => pannelloEdifici.impostaIcone(edifici!.icone())).catch((err) => toast(`Edifici non caricati: ${err.message}`, 6000));
+  edifici.carica(new URL("./edifici/edifici.json", document.baseURI).href).then(() => { pannelloEdifici.impostaIcone(edifici!.icone()); edifici!.raccolto(ultimiCampi); }).catch((err) => toast(`Edifici non caricati: ${err.message}`, 6000));
   works = new WorksRenderer(s, (x, y) => terrain!.toScene(x, y), terrain.cellMeters);
   scene.add(works.group);
   const half = (s.size * s.cellCm) / 200;
@@ -193,7 +198,7 @@ function start(s: FullState) {
   orbit.dist = 1100;
   $("loading").style.display = "none";
   // solo per i controlli automatici: pagina aperta con #debug
-  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, get works() { return works; }, alberi, get abitanti() { return abitanti; }, camera, get animali() { return animali; }, get edifici() { return edifici; }, get edificiLista() { return edificiLista; } };
+  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, get works() { return works; }, alberi, get abitanti() { return abitanti; }, camera, get animali() { return animali; }, get edifici() { return edifici; }, get edificiLista() { return edificiLista; }, get campi() { return ultimiCampi; } };
   requestAnimationFrame(frame);
 }
 

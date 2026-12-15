@@ -18,6 +18,19 @@ import datiEdifici from "../../data/edifici/eta_regia.json";
 const DATI = datiEdifici as unknown as EdificiDati;
 const MATERIALI: Materiale[] = ["legnoDuro", "legnoTenero", "paglia", "argilla", "pietra"];
 const LOD_DIST = telefono ? [70, 150, 500] : [70, 170, 500];
+/** biche di covoni sui campi: disegnate solo entro questo raggio (oltre basta il colore del campo) */
+const RAGGIO_RACCOLTO = telefono ? 150 : 250;
+/** entro questo raggio la bica a nastri di steli (S_bica, ~790 tri), oltre la tenda semplice (S_bica_1, 60 tri) */
+const RAGGIO_BICA_FINE = telefono ? 45 : 80;
+/** grano in una bica di 6 covoni da ~2,5 kg [Ipotesi], e biche al massimo per cella da 10 m */
+const KG_BICA = 15, MAX_BICHE_CELLA = 4;
+const STATO_COVONI = 8;
+
+/** campo come lo manda il nucleo ({t:"campi"}): riquadro in celle da 10 m, stati e kg di covoni per cella */
+export interface CampoRaccolto {
+  x0: number; y0: number; w: number; h: number; cellaM: number;
+  stati: Uint8Array; covoniKg: Float32Array;
+}
 
 /** stato di un edificio come lo manda il nucleo */
 export interface EdificioDisegno {
@@ -62,6 +75,11 @@ export class EdificiRenderer {
   private ultimaCam = new THREE.Vector3(1e9, 0, 0);
   private fantasma: { tipo: string; obj: THREE.Group; ok: boolean | null } | null = null;
   private matOk = new THREE.MeshBasicMaterial({ color: 0x6fdc6f, transparent: true, opacity: 0.45, depthWrite: false });
+  /** biche sui campi: posizioni (x, y, z, rotazione) di tutte, e una InstancedMesh per le sole vicine */
+  private biche = new Float32Array(0);
+  private nBiche = 0;
+  private imBiche: (THREE.InstancedMesh | null)[] = [null, null];
+  private camBiche = new THREE.Vector3(1e9, 0, 0);
   private matNo = new THREE.MeshBasicMaterial({ color: 0xe25b4a, transparent: true, opacity: 0.45, depthWrite: false });
   triangoli = 0;
 
@@ -137,14 +155,77 @@ export class EdificiRenderer {
     if (f.ok !== ok) { f.ok = ok; f.obj.traverse((m) => { if ((m as THREE.Mesh).isMesh) (m as THREE.Mesh).material = ok === false ? this.matNo : this.matOk; }); }
   }
 
+  /**
+   * Covoni sui campi (piano campi visibili, passo 9): una bica di 6 covoni ogni ~15 kg di grano sulle celle con stato 8,
+   * fino a 4 per cella, in punti fissi dentro la cella (stesso campo → stesse posizioni a ogni giornata).
+   * Va chiamata col messaggio {t:"campi"} del nucleo; le biche si disegnano solo vicino alla camera.
+   */
+  raccolto(campi: CampoRaccolto[]) {
+    let n = 0;
+    for (const c of campi) for (let i = 0; i < c.w * c.h; i++) if (c.stati[i] === STATO_COVONI && c.covoniKg[i] > 0) n += Math.min(MAX_BICHE_CELLA, Math.ceil(c.covoniKg[i] / KG_BICA));
+    if (this.biche.length < n * 4) this.biche = new Float32Array(Math.ceil(n * 1.5) * 4 + 16);
+    let k = 0;
+    for (const c of campi) {
+      const fini = c.cellaM / (this.terrain.toScene(1, 0)[0] - this.terrain.toScene(0, 0)[0]); // celle da 2 m per lato della cella del campo
+      for (let j = 0; j < c.h; j++) for (let i = 0; i < c.w; i++) {
+        const q = j * c.w + i;
+        if (c.stati[q] !== STATO_COVONI || !(c.covoniKg[q] > 0)) continue;
+        const nb = Math.min(MAX_BICHE_CELLA, Math.ceil(c.covoniKg[q] / KG_BICA));
+        const gx = (c.x0 + i) * fini, gy = (c.y0 + j) * fini;
+        for (let b = 0; b < nb; b++) {
+          // punti fissi: quattro quarti della cella, scostati da un hash della cella
+          let h = Math.imul((c.x0 + i) * 73856093 ^ (c.y0 + j) * 19349663 ^ b * 83492791, 2654435761) >>> 0;
+          const r = () => { h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0; return h / 4294967296; };
+          const fx = gx + fini * (0.25 + 0.5 * (b & 1)) + (r() - 0.5) * fini * 0.3;
+          const fy = gy + fini * (0.25 + 0.5 * (b >> 1)) + (r() - 0.5) * fini * 0.3;
+          const [sx, sz] = this.terrain.toScene(fx, fy);
+          this.biche[k * 4] = sx; this.biche[k * 4 + 1] = this.terrain.heightAt(sx, sz); this.biche[k * 4 + 2] = sz; this.biche[k * 4 + 3] = r() * Math.PI * 2;
+          k++;
+        }
+      }
+    }
+    this.nBiche = k; this.camBiche.set(1e9, 0, 0);
+  }
+
   update(camera: THREE.Camera) {
     this.group.visible = this.attivo;
     if (!this.pronto || !this.attivo) return;
+    if (camera.position.distanceToSquared(this.camBiche) > 64) { this.camBiche.copy(camera.position); this.disponiBiche(camera.position); }
     if (this.sporco) { this.ricostruisci(); this.sporco = false; this.disponi(camera.position); this.ultimaCam.copy(camera.position); return; }
     if (camera.position.distanceToSquared(this.ultimaCam) > 0.25) { this.ultimaCam.copy(camera.position); this.disponi(camera.position); }
   }
 
   // ---------- interni ----------
+
+  private disponiBiche(cp: THREE.Vector3) {
+    const fine = this.pezzi.get("S_bica"), lont = this.pezzi.get("S_bica_1") ?? fine;
+    if (!fine || !lont) return;
+    const R2 = (RAGGIO_RACCOLTO + 20) ** 2, F2 = RAGGIO_BICA_FINE ** 2;
+    const sel: number[][] = [[], []];
+    for (let k = 0; k < this.nBiche; k++) {
+      const dx = this.biche[k * 4] - cp.x, dz = this.biche[k * 4 + 2] - cp.z, d2 = dx * dx + dz * dz;
+      if (d2 < R2) sel[d2 < F2 ? 0 : 1].push(k);
+    }
+    const o = new THREE.Object3D();
+    [fine, lont].forEach((base, l) => {
+      let im = this.imBiche[l];
+      if (!im || im.instanceMatrix.count < sel[l].length) {
+        if (im) { this.group.remove(im); im.dispose(); }
+        im = this.imBiche[l] = new THREE.InstancedMesh(base.geometry, base.material, Math.ceil(sel[l].length * 1.5) + 8);
+        // nastri di steli a due facce: senza DoubleSide metà covone sparisce
+        const mt = (base.material as THREE.Material).clone(); mt.side = THREE.DoubleSide; im.material = mt;
+        im.castShadow = !telefono && l === 0; im.receiveShadow = true; im.frustumCulled = false;
+        this.group.add(im);
+      }
+      base.updateMatrix();
+      im.count = 0;
+      for (const k of sel[l]) {
+        o.position.set(this.biche[k * 4], this.biche[k * 4 + 1], this.biche[k * 4 + 2]); o.rotation.set(0, this.biche[k * 4 + 3], 0);
+        o.updateMatrix(); im.setMatrixAt(im.count++, o.matrix.clone().multiply(base.matrix));
+      }
+      im.instanceMatrix.needsUpdate = true;
+    });
+  }
 
   /** telefono: Lambert col solo colore cotto (l'occlusione è già nella texture) + luce del cielo come emissione */
   private leggeri = new Map<THREE.Material, THREE.Material>();

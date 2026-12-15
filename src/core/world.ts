@@ -5,15 +5,17 @@ import { EraData } from "./era";
 import { fnv1a, hex } from "./hash";
 import { Rng } from "./rng";
 import { AcqueData, WaterSim } from "./water";
-import { Alimento, Economia, EsitoPasso, Posto } from "./economy";
+import { Alimento, Economia, ETTARI_FASE, EsitoPasso, type FasePreparazione, Posto } from "./economy";
 import { Adatta, Bosco, creaAdatta, daVegetazione } from "./bosco";
 import { Fuoco } from "./fuoco";
 import { campiIniziali } from "./campi_iniziali";
 import { EdificiMondo, MondoPerEdifici } from "./edifici_mondo";
-import { Greggi, type EsitoMeseGreggi } from "./greggi";
+import { Greggi, type EsitoMeseGreggi, type SpecieGregge } from "./greggi";
+import { AnimaliLavoro, SPECIE_LAVORO, type SpecieLavoro } from "./animali_lavoro";
 import type { Rotazione } from "./edifici";
 import { CantiereTerra, costoCella, improntaCantiere, NOME_CANTIERE, quotaStrato, restaGiornate, stratiCantiere } from "./cantieri_terra";
-import { distanzaCelle, ettariCelle, MAX_LATO_AREA, MIN_CELLE_ZONA } from "./area";
+import { cellaAdatta, distanzaCelle, ettariCelle, MAX_LATO_AREA, MIN_CELLE_ZONA, SCAVO_MAX_CAMPO_CM } from "./area";
+import { preparaCelleCampo, statiCelle, type CelleCampo } from "./campo_celle";
 import { celleSiToccano, controllaPoligono, inMetri, Poligono, poligonoInCelle } from "./poligono";
 import { codiceBotola, lineCells, MAX_DIGA_CM, OPERA, Paratoia, TipoOpera } from "./works";
 
@@ -46,7 +48,9 @@ export type ComandoLavoro =
   | { op: "fissa"; id: number; famiglia: number; fissa: boolean }
   | { op: "chiudi"; id: number }
   /** gestione diretta di una persona (id da abitanti.ts): posto > 0 lavora lì, 0 resta al villaggio, null decide la famiglia */
-  | { op: "dirigi"; persona: number; posto: number | null };
+  | { op: "dirigi"; persona: number; posto: number | null }
+  /** animali da lavoro su un posto: buoi (aratura, legna a strascico), asini e cavalli (basto); n = quanti in tutto */
+  | { op: "animali"; id: number; specie: SpecieLavoro; n: number };
 
 export interface EventoRegistro { tick: number; testo: string }
 
@@ -115,6 +119,8 @@ export class World {
   prodottiGreggi = { latte: 0, lana: 0, letame: 0, carne: 0 };
   /** esito dell'ultimo mese delle greggi (per l'interfaccia; non è stato) */
   ultimoMeseGreggi: EsitoMeseGreggi | null = null;
+  /** buoi, asini e cavalli assegnati ai posti di lavoro (escono dalle greggi); null se l'era non li ha */
+  animali: AnimaliLavoro | null = null;
   /** edifici e loro cantieri; null se l'era non ha dati di edifici */
   edifici: EdificiMondo | null = null;
 
@@ -143,6 +149,7 @@ export class World {
     this.raduraVillaggio();
     this.zoneCampiIniziali();
     this.greggiIniziali();
+    if (era.animaliLavoro && this.greggi && this.economia) { this.animali = new AnimaliLavoro(era.animaliLavoro); this.economia.animali = this.animali; }
   }
 
   /**
@@ -178,7 +185,36 @@ export class World {
     const G = this.greggi;
     if (!G || this.meseAssoluto(this.tick) <= this.greggiMese) return;
     this.greggiMese++;
-    const e = G.passoMese(this.greggiMese % 12, { n: this.size, veg: this.veg, acquaMm: this.water });
+    const mese = this.greggiMese % 12, t = { n: this.size, veg: this.veg, acquaMm: this.water };
+    // i capi al lavoro mangiano di più: il cibo in più si chiede al pascolo del loro gregge (il primo della specie)
+    const A = this.animali, primo = new Map<SpecieGregge, number>();
+    for (const g of G.greggi) if (!primo.has(g.specie)) primo.set(g.specie, g.id);
+    const extra = (g: { id: number; specie: SpecieGregge }) => {
+      if (!A || primo.get(g.specie) !== g.id || !(SPECIE_LAVORO as string[]).includes(g.specie)) return 0;
+      const sp = g.specie as SpecieLavoro, F = A.dati.fatica;
+      return A.alLavoro(sp) * G.dati.specie[sp].pascoloKgGiorno * F.ciboInPiuLavoro * F.giorniLavoroMese;
+    };
+    const e = G.passoMese(mese, t, undefined, undefined, extra);
+    // maiali: crescono di ~3 volte l'anno; a novembre (mese della ghianda finita) si macella quello che il pascolo non regge [Ipotesi]
+    if (mese === 10) {
+      const erbaMedia = G.dati.pascoloKgHaGiorno.reduce((a, b) => a + b, 0) / 12;
+      for (const g of G.greggi) {
+        if (g.specie !== "maiale") continue;
+        const s = G.dati.specie.maiale, regge = Math.floor((G.ettariPascolo(g, t) * erbaMedia) / s.pascoloKgGiorno - g.giovani * 0.5);
+        const via = g.adulti - Math.max(0, regge);
+        if (via > 0) {
+          const kg = G.macella(g.id, via); e.prodotti.carne += kg;
+          this.registro.push({ tick: this.tick, testo: `maiali: ${via} macellati a novembre (il pascolo ne regge ${Math.max(0, regge)}), ${kg} kg di carne` });
+        }
+      }
+      G.passoMeseFine(); // la carne è già nell'esito del mese
+    }
+    // morti e macellati: le squadre al lavoro si accorciano
+    if (A) {
+      const adulti: Partial<Record<SpecieGregge, number>> = {};
+      for (const g of G.greggi) adulti[g.specie] = (adulti[g.specie] ?? 0) + g.adulti;
+      A.adegua(adulti);
+    }
     for (const k of ["latte", "lana", "letame", "carne"] as const) this.prodottiGreggi[k] += e.prodotti[k];
     this.ultimoMeseGreggi = e;
     if (e.mortiDiFame > 0) this.registro.push({ tick: this.tick, testo: `greggi: ${e.mortiDiFame} capi morti di fame (pascolo scarso o niente fieno)` });
@@ -207,7 +243,7 @@ export class World {
           { zona: z.zona, distanzaM: distanzaCelle(celle, this.size, this.cellCm, T) });
         persone -= p.lavoratoriVoluti;
         const sem = Math.min(ha, Math.max(0, resta)); resta -= sem;
-        p.aratoHa = p.seminatoHa = p.sarchiatoHa = sem;
+        p.pulitoHa = p.aratoHa = p.arato2Ha = p.erpicatoHa = p.seminatoHa = p.sarchiatoHa = sem;
         this.celleZone.set(p.id, celle);
       });
     }
@@ -360,6 +396,8 @@ export class World {
         e.chiudiPosto(p.id);
         this.registro.push({ tick: this.tick, testo: `disboscamento finito (posto ${p.id}): terra libera per un campo` });
       }
+      // posti chiusi (disboscamenti e cantieri finiti): gli animali tornano al gregge
+      if (this.animali) for (const id of [...this.animali.assegnati.keys()]) if (!e.posti.some((q) => q.id === id)) this.animali.togliPosto(id);
     }
   }
 
@@ -371,6 +409,52 @@ export class World {
     let c = this.celleZone.get(p.id);
     if (!c) { c = poligonoInCelle(p.zona ?? [], this.size); this.celleZone.set(p.id, c); }
     return c;
+  }
+  /** celle da 10 m dei campi (cache per posto; si rifanno quando cambiano gli ettari, cioè il terreno sotto il campo) */
+  private celleCampi = new Map<number, { ha: number; c: CelleCampo }>();
+  celleCampo(p: Posto): CelleCampo {
+    const v = this.celleCampi.get(p.id);
+    if (v && v.ha === p.ettari) return v.c;
+    const H = this.height, B = this.base.height;
+    const c = preparaCelleCampo(this.celleDelPosto(p), this.size, this.cellCm,
+      (i) => cellaAdatta("campo", this.opera[i], this.veg[i], this.water[i]) && B[i] - H[i] <= SCAVO_MAX_CAMPO_CM);
+    this.celleCampi.set(p.id, { ha: p.ettari, c });
+    return c;
+  }
+  /** campo a celle: stato di ogni cella da 10 m e covoni per cella (piano "Campi visibili", passo 1) */
+  statoCampo(p: Posto): (CelleCampo & ReturnType<typeof statiCelle>) | null {
+    if (p.tipo !== "campo" || !p.zona || !p.coltura || !this.economia) return null;
+    const c = this.celleCampo(p), C = this.economia.dati.lavoro.colture[p.coltura];
+    return { ...c, ...statiCelle(c, { pulitoHa: p.pulitoHa, aratoHa: p.aratoHa, arato2Ha: p.arato2Ha, erpicatoHa: p.erpicatoHa, seminatoHa: p.seminatoHa, sarchiatoHa: p.sarchiatoHa, raccoltoHa: p.raccoltoHa,
+      // stessa resa della mietitura (cala sulla parte non sarchiata): così i covoni coprono la terra giusta
+      covoniKg: p.covoniKg, resaKgHa: C.resaKgHa * (1 - this.economia.dati.lavoro.malusSenzaSarchiatura * (1 - (p.seminatoHa > 0 ? Math.min(1, p.sarchiatoHa / p.seminatoHa) : 0))),
+      stoppie: !!p.stoppie }) };
+  }
+  /** Celle fini della striscia in corso per la fase del campo (piano "Campi visibili", passo 3): le prossime celle da 10 m
+   *  dopo il punto a cui è arrivato quel lavoro, nell'ordine delle strisce. null = nessuna (si usa tutta la zona). */
+  celleFronte(p: Posto, fase: string, quante = 8): Int32Array | null {
+    if (p.tipo !== "campo" || !p.zona || !this.economia) return null;
+    const c = this.celleCampo(p);
+    if (!c.ordine.length) return null;
+    let scelte: number[] = [];
+    if (fase === "trebbiatura") {
+      const s = this.statoCampo(p)!;
+      scelte = [...c.ordine].filter((j) => s.stati[j] === 8).slice(0, quante);
+    } else {
+      const fatto = fase === "semina" ? p.seminatoHa : fase === "sarchiatura" ? p.sarchiatoHa : fase === "mietitura" ? p.raccoltoHa
+        : fase in ETTARI_FASE ? p[ETTARI_FASE[fase as FasePreparazione]] : null;
+      if (fatto === null) return null;
+      let W = 0, q = 0;
+      while (q < c.ordine.length && W + c.peso[c.ordine[q]] / 2 <= fatto) { W += c.peso[c.ordine[q]]; q++; }
+      scelte = [...c.ordine.slice(q, q + quante)];
+    }
+    if (!scelte.length) return null;
+    const zona = new Set(this.celleDelPosto(p)), out: number[] = [];
+    for (const j of scelte) {
+      const gx = (c.x0 + (j % c.w)) * c.k, gy = (c.y0 + Math.floor(j / c.w)) * c.k;
+      for (let y = gy; y < gy + c.k && y < this.size; y++) for (let x = gx; x < gx + c.k && x < this.size; x++) if (zona.has(y * this.size + x)) out.push(y * this.size + x);
+    }
+    return out.length ? Int32Array.from(out) : null;
   }
   ettariCelle(tipo: "campo" | "bosco", celle: Int32Array): number {
     return ettariCelle(tipo, celle, this.cellCm, this.opera, this.veg, this.water, { ora: this.height, base: this.base.height });
@@ -867,8 +951,20 @@ export class World {
         case "lavoratori": e.setLavoratori(o.id | 0, Math.max(0, Math.min(5000, o.n | 0))); break;
         case "priorita": e.setPriorita(o.id | 0, Number(o.p) || 0); break;
         case "fissa": e.fissaFamiglia(o.id | 0, o.famiglia | 0, !!o.fissa); break;
-        case "chiudi": e.chiudiPosto(o.id | 0); e.pulisciDiretti(); this.cantieri.delete(o.id | 0); this.edifici?.chiudiPosto(o.id | 0); this.registro.push({ tick: this.tick, testo: `posto ${o.id | 0} chiuso` }); break;
+        case "chiudi": e.chiudiPosto(o.id | 0); e.pulisciDiretti(); this.cantieri.delete(o.id | 0); this.edifici?.chiudiPosto(o.id | 0); this.animali?.togliPosto(o.id | 0); this.registro.push({ tick: this.tick, testo: `posto ${o.id | 0} chiuso` }); break;
         case "dirigi": e.dirigi(o.persona | 0, o.posto === null ? null : Math.max(0, o.posto | 0)); break;
+        case "animali": {
+          const A = this.animali, sp = o.specie, p = e.posti.find((q) => q.id === (o.id | 0));
+          if (!A || !this.greggi) throw new Error("niente animali da lavoro in quest'era");
+          if (!SPECIE_LAVORO.includes(sp)) throw new Error("specie da lavoro sconosciuta");
+          if (!p) throw new Error("posto inesistente");
+          if (p.tipo === "cantiere") throw new Error("nei cantieri gli animali non servono ancora");
+          if (p.tipo === "campo" && sp !== "bue") throw new Error("ad arare servono i buoi");
+          let adulti = 0; for (const g of this.greggi.greggi) if (g.specie === sp) adulti += g.adulti;
+          const n = A.assegna(p.id, sp, Math.max(0, Math.min(1000, o.n | 0)), adulti);
+          this.registro.push({ tick: this.tick, testo: `posto ${p.id}: ${n} ${sp === "bue" ? "buoi" : sp === "asino" ? "asini" : "cavalli"} al lavoro` });
+          break;
+        }
       }
     } catch (err) {
       this.registro.push({ tick: this.tick, testo: `comando lavoro rifiutato: ${(err as Error).message}` });
@@ -897,6 +993,7 @@ export class World {
       for (const id of [...this.cantieri.keys()].sort((a, b) => a - b)) parti.push(...improntaCantiere(this.cantieri.get(id)!));
     }
     if (this.edifici?.lista.length || (this.edifici?.next ?? 1) > 1) parti.push(...this.edifici!.impronta());
+    if (this.animali && (this.animali.assegnati.size || this.animali.cavalliDaSoma)) parti.push(0xa1a7, parseInt(hex(fnv1a([new TextEncoder().encode(this.animali.impronta())])), 16) >>> 0);
     if (this.greggi && conGreggi) { const P = this.prodottiGreggi; parti.push(0x6e66, parseInt(this.greggi.impronta(), 16) >>> 0, this.greggiMese, P.latte, P.lana, P.letame, P.carne); }
     return parti.length === 1 ? w : hex(fnv1a([new Uint32Array(parti.map((v) => v >>> 0))]));
   }

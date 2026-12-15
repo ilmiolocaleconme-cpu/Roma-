@@ -113,13 +113,13 @@ export class Greggi {
    * L'esito si accumula; lo restituisce (e azzera) passoMeseFine. fienoKg: fieno dato a ciascun gregge al recinto
    * (oggi nessuna scorta di fieno: 0); pastori: pastori al lavoro nel mese per gregge (riducono le perdite).
    */
-  passoMeseParte(mese: number, t: TerrenoPascolo, parte: number, parti: number, pastori: (g: Gregge) => number = () => 0, fienoKg: (g: Gregge, kg: number) => number = () => 0) {
+  passoMeseParte(mese: number, t: TerrenoPascolo, parte: number, parti: number, pastori: (g: Gregge) => number = () => 0, fienoKg: (g: Gregge, kg: number) => number = () => 0, extraKg: (g: Gregge) => number = () => 0) {
     const D = this.dati, e = this.esito;
     for (let i = parte; i < this.greggi.length; i += parti) {
       const g = this.greggi[i], s = D.specie[g.specie];
       const capi = g.adulti + g.giovani;
       if (!capi) { g.quotaCibo = 1; continue; }
-      const fabbisogno = (g.adulti + g.giovani * 0.5) * s.pascoloKgGiorno * 30;
+      const fabbisogno = (g.adulti + g.giovani * 0.5) * s.pascoloKgGiorno * 30 + Math.max(0, extraKg(g)); // extraKg: cibo in più dei capi al lavoro
       // d'inverno nel Lazio si pascola: l'erba cresce poco (pascoloKgHaGiorno basso), il fieno integra se c'è
       const inverno = D.mesiFieno.includes(mese);
       const ha = this.ettariPascolo(g, t);
@@ -157,8 +157,8 @@ export class Greggi {
   passoMeseFine(): EsitoMeseGreggi { const e = this.esito; this.esito = vuoto(); return e; }
 
   /** mese intero in un colpo (test, simulatore) */
-  passoMese(mese: number, t: TerrenoPascolo, pastori?: (g: Gregge) => number, fienoKg?: (g: Gregge, kg: number) => number): EsitoMeseGreggi {
-    this.passoMeseParte(mese, t, 0, 1, pastori, fienoKg);
+  passoMese(mese: number, t: TerrenoPascolo, pastori?: (g: Gregge) => number, fienoKg?: (g: Gregge, kg: number) => number, extraKg?: (g: Gregge) => number): EsitoMeseGreggi {
+    this.passoMeseParte(mese, t, 0, 1, pastori, fienoKg, extraKg);
     return this.passoMeseFine();
   }
 

@@ -7,6 +7,8 @@ import { PARTI_MESE_BOSCO, World } from "../core/world";
 import { elencaAbitanti } from "../core/abitanti";
 import { NOME_CANTIERE } from "../core/cantieri_terra";
 import { MotoGreggi, type GreggeDaMuovere } from "./greggi_moto";
+import { MotoLavoro, type PostoConAnimali } from "./animali_lavoro_moto";
+import { SPECIE_LAVORO, type SpecieLavoro } from "../core/animali_lavoro";
 import { poligonoInCelle } from "../core/poligono";
 import acqueJson from "../../data/terrain/palatino_acque.json";
 import type { AbitanteInfo, EconomiaInfo, FromWorker, StatoBosco, ToWorker } from "./protocol";
@@ -99,14 +101,17 @@ function sincronizzaPopolo(forza = false) {
   if (!forza && firma === popoloFirma) return;
   popoloFirma = firma;
   const posti = new Map(e.posti.map((p) => [p.id, p]));
+  const fronti = new Map<number, Int32Array | null>();
   popolo.sincronizza(elencaAbitanti(e).map((a) => {
     const p = a.posto > 0 ? posti.get(a.posto) : undefined;
-    return { id: a.id, tipo: a.tipo, posto: p?.zona ? a.posto : 0, lavora: !!a.fase && !!p?.zona, celle: p?.zona ? w.celleDelPosto(p) : null,
+    // nei campi si lavora sulla striscia in corso, non a caso nella zona
+    const fronte = p?.zona && a.fase ? fronti.get(p.id) ?? (fronti.set(p.id, w.celleFronte(p, a.fase)), fronti.get(p.id)!) : null;
+    return { id: a.id, tipo: a.tipo, posto: p?.zona ? a.posto : 0, lavora: !!a.fase && !!p?.zona, celle: p?.zona ? fronte ?? w.celleDelPosto(p) : null,
       porta: a.fase === "taglio" && !(p?.disbosca && p.debbio) };
   }));
 }
 
-const NOME_FASE: Record<string, string> = { aratura: "ara", semina: "semina", sarchiatura: "sarchia", mietitura: "miete", trebbiatura: "trebbia", taglio: "taglia legna" };
+const NOME_FASE: Record<string, string> = { pulizia: "pulisce il campo", aratura2: "ara di traverso", erpicatura: "rompe le zolle", aratura: "ara", semina: "semina", sarchiatura: "sarchia", mietitura: "miete", trebbiatura: "trebbia", taglio: "taglia legna" };
 function infoCantiere(w: World, p: import("../core/economy").Posto) {
   const k = w.cantieri.get(p.id), ed = k ? undefined : w.edifici?.edificioDelPosto(p.id);
   if (ed?.cantiere && w.edifici) {
@@ -148,21 +153,74 @@ function aggiornaGreggi(forza = false) {
   const w = world, G = w?.greggi;
   if (!w || !G) { moto = null; return; }
   if (!moto || forza) { moto = new MotoGreggi(w.size, w.cellCm / 100, G.dati.specie); firmaGreggi = ""; }
-  const firma = JSON.stringify(G.greggi.map((g) => [g.id, g.adulti + g.giovani, g.alPascolo, g.zona, g.recinto]));
+  // gli animali al lavoro escono dal gregge (il primo della loro specie) e si muovono con il loro posto
+  const alLavoro = new Map<number, number>();
+  if (w.animali) for (const sp of SPECIE_LAVORO) { const g = G.greggi.find((q) => q.specie === sp); if (g) alLavoro.set(g.id, w.animali.alLavoro(sp)); }
+  const firma = JSON.stringify(G.greggi.map((g) => [g.id, g.adulti + g.giovani - (alLavoro.get(g.id) ?? 0), g.alPascolo, g.zona, g.recinto]));
+  aggiornaLavoro(forza);
   if (firma !== firmaGreggi) {
     firmaGreggi = firma;
     const lista: GreggeDaMuovere[] = G.greggi.map((g) => {
       const k = g.zona ? JSON.stringify(g.zona) : "";
       let celle = k ? celleZonaGreggi.get(k) ?? null : null;
       if (k && !celle) { celle = poligonoInCelle(g.zona!, w.size); celleZonaGreggi.set(k, celle); }
-      return { id: g.id, specie: g.specie, capi: g.adulti + g.giovani, celleZona: celle, recinto: g.recinto, alPascolo: g.alPascolo };
+      return { id: g.id, specie: g.specie, capi: Math.max(0, g.adulti + g.giovani - (alLavoro.get(g.id) ?? 0)), celleZona: celle, recinto: g.recinto, alPascolo: g.alPascolo };
     });
     const prima = !moto.stato().n;
     moto.imposta(lista);
     if (prima) for (let t = 0; t < 400; t++) moto.tick(); // già sparsi al pascolo quando si apre la pagina
   }
 }
+// buoi, asini e cavalli al lavoro: posizione e gesto (ara, traina, basto) per il disegno, ogni 10 tick con le greggi
+let motoLavoro: MotoLavoro | null = null, firmaLavoro = "";
+function aggiornaLavoro(forza = false) {
+  const w = world, A = w?.animali, e = w?.economia, G = w?.greggi;
+  if (!w || !A || !e || !G) { motoLavoro = null; return; }
+  const m = w.cellCm / 100, half = (w.size * m) / 2, T = e.dati.lavoro.trasporto;
+  const vx = T ? (T.villaggioM[0] + half) / m : w.size / 2, vy = T ? (half - T.villaggioM[1]) / m : w.size / 2;
+  if (!motoLavoro || forza) {
+    const primo: Partial<Record<SpecieLavoro, number>> = {};
+    for (const sp of SPECIE_LAVORO) { const g = G.greggi.find((q) => q.specie === sp); if (g) primo[sp] = g.id; }
+    motoLavoro = new MotoLavoro(m, primo, [vx, vy - 25 / m]); // catasta 25 m a nord, come per la legna a spalla
+    firmaLavoro = "";
+  }
+  const posti: PostoConAnimali[] = [];
+  for (const [id, squadra] of [...A.assegnati].sort((a, b) => a[0] - b[0])) {
+    const p = e.posti.find((q) => q.id === id); if (!p) continue;
+    const fase = e.fasi.find((f) => f.posto === id)?.fase ?? null;
+    const lavoro = fase === "aratura" ? "aratura" : fase === "taglio" && !(p.disbosca && p.debbio) && p.distanzaM > 0 ? "trasporto" : null;
+    let riquadro: [number, number, number, number] = [vx + 10, vy + 10, vx + 20, vy + 20];
+    if (p.zona?.length) { const xs = p.zona.map((v) => v[0]), ys = p.zona.map((v) => v[1]); riquadro = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; }
+    posti.push({ posto: id, lavoro, riquadro, squadra: { ...squadra } });
+  }
+  const firma = JSON.stringify(posti);
+  if (firma !== firmaLavoro) { firmaLavoro = firma; motoLavoro.imposta(posti); }
+}
+function sendLavoro() {
+  if (!motoLavoro) return;
+  post({ t: "animaliLavoro", lista: motoLavoro.stato() });
+}
+// campi a celle da 10 m (piano "Campi visibili"): stato di ogni cella e covoni, mandato quando cambia il lavoro
+let firmaCampi = "";
+function sendCampi(forza = false) {
+  const w = world, e = w?.economia;
+  if (!w || !e) return;
+  const campi = e.posti.filter((p) => p.tipo === "campo" && p.zona);
+  const f = JSON.stringify(campi.map((p) => [p.id, p.ettari, p.pulitoHa, p.aratoHa, p.arato2Ha, p.erpicatoHa, p.seminatoHa, p.sarchiatoHa, p.raccoltoHa, p.covoniKg, p.stoppie, p.zona!.length]));
+  if (!forza && f === firmaCampi) return;
+  firmaCampi = f;
+  const lista: import("./protocol").CampoCelle[] = [];
+  const buf: ArrayBuffer[] = [];
+  for (const p of campi) {
+    const s = w.statoCampo(p); if (!s) continue;
+    lista.push({ posto: p.id, coltura: p.coltura!, fase: e.fasi.find((q) => q.posto === p.id)?.fase ?? null, x0: s.x0, y0: s.y0, w: s.w, h: s.h, cellaM: (s.k * w.cellCm) / 100, stati: s.stati, covoniKg: s.covoniKg });
+    buf.push(s.stati.buffer as ArrayBuffer, s.covoniKg.buffer as ArrayBuffer);
+  }
+  post({ t: "campi", lista }, buf);
+}
+
 function sendGreggi() {
+  sendLavoro();
   if (!moto) return;
   const stato = moto.stato();
   post({ t: "greggi", stato }, [stato.specie.buffer, stato.x.buffer, stato.y.buffer, stato.dir.buffer, stato.azione.buffer]);
@@ -258,15 +316,21 @@ function economiaInfo(w: World): EconomiaInfo | null {
   const u = w.ultimoEsito;
   return {
     passo: e.passo, giorniPasso: e.giorniPasso().giorni,
+    animali: w.animali && w.greggi ? (() => {
+      const A = w.animali!, adulti = { bue: 0, asino: 0, cavallo: 0 };
+      for (const g of w.greggi!.greggi) if (g.specie === "bue" || g.specie === "asino" || g.specie === "cavallo") adulti[g.specie] += g.adulti;
+      return { adulti, alLavoro: { bue: A.alLavoro("bue"), asino: A.alLavoro("asino"), cavallo: A.alLavoro("cavallo") }, cavalliDaSoma: A.cavalliDaSoma };
+    })() : null,
     fuoco: w.fuoco && w.bosco ? { accese: w.fuoco.inCorso(), fuoriZonaHa: (w.ultimoIncendio.fuoriZona * w.bosco.dati.cellaM ** 2) / 10000 } : null,
     popolazione: uomini + donne + anziani + bambini, famiglie: e.famiglie.length, adulti: uomini + donne, occupati: u?.lavoro.occupati ?? 0,
     uomini, donne, anziani, bambini, scorte: s, granaio: { ...e.granaio },
     giorniDiCibo: kcal > 0 ? Math.floor(kcalScorte / kcal) : 0,
     posti: e.posti.map((p) => ({ id: p.id, tipo: p.tipo, coltura: p.coltura, ettari: p.ettari, voluti: p.lavoratoriVoluti, priorita: p.priorita,
+      pulitoHa: Math.round(p.pulitoHa * 10) / 10, arato2Ha: Math.round(p.arato2Ha * 10) / 10, erpicatoHa: Math.round(p.erpicatoHa * 10) / 10,
       aratoHa: Math.round(p.aratoHa * 10) / 10, seminatoHa: Math.round(p.seminatoHa * 10) / 10, sarchiatoHa: Math.round(p.sarchiatoHa * 10) / 10,
       raccoltoHa: Math.round(p.raccoltoHa * 10) / 10, covoniKg: p.covoniKg, distanzaM: p.distanzaM, zona: p.zona ? p.zona.map(([x, y]) => [x, y] as [number, number]) : undefined,
       resa: p.tipo === "bosco" ? e.legnaPerGiorno(p) / D.lavoro.bosco.legnaKgPerGiornoLavoro : e.fattoreCammino(p),
-      disbosca: !!p.disbosca, debbio: !!p.debbio, legnaRestaKg: p.tipo === "bosco" && p.zona && w.bosco ? Math.round(w.legnaNellaZona(p)) : null,
+      disbosca: !!p.disbosca, debbio: !!p.debbio, animali: { bue: 0, asino: 0, cavallo: 0, ...w.animali?.assegnati.get(p.id) }, legnaRestaKg: p.tipo === "bosco" && p.zona && w.bosco ? Math.round(w.legnaNellaZona(p)) : null,
       ...(p.cantiere ? { cantiere: infoCantiere(w, p) } : {}) })),
     ultimo: u ? { copertura: u.copertura, freddo: u.freddo, nati: u.nati, morti: u.morti, mortiFame: u.mortiFame, mortiFreddo: u.mortiFreddo,
       seminatoHa: u.lavoro.seminatoHa, raccoltoKg: u.lavoro.raccoltoKg, persoHa: u.lavoro.persoHa, legnaKg: u.lavoro.legnaKg, sementeMancante: u.lavoro.sementeMancante,
@@ -304,7 +368,8 @@ function loop() {
       waterMsAvg = waterMsAvg * 0.95 + w.waterSim.tickMs * 0.05;
       if (w.waterSim.tickMs > waterMsMax) waterMsMax = w.waterSim.tickMs;
       if (popolo) popolo.step(1 / w.era.tickPerSecondo);
-      if (moto) { if (w.tick % w.era.tickPerGiorno === 0) aggiornaGreggi(); moto.tick(); if (++tickGreggi % 10 === 0) sendGreggi(); }
+      if (w.tick % w.era.tickPerGiorno === 0) sendCampi();
+      if (moto) { if (w.tick % w.era.tickPerGiorno === 0) aggiornaGreggi(); moto.tick(); motoLavoro?.tick(); if (++tickGreggi % 10 === 0) { aggiornaGreggi(); sendGreggi(); } }
       if (crowd) {
         crowd.step(1 / w.era.tickPerSecondo);
         const data = crowd.snapshot();
@@ -348,6 +413,7 @@ ctx.onmessage = (e) => {
         sendFull("ready");
         sendBosco(true);
         aggiornaGreggi(true); sendGreggi();
+        sendCampi(true);
         sendEdifici(true);
         avviaPopolo().catch((err) => post({ t: "error", msg: `Abitanti: ${err instanceof Error ? err.message : String(err)}` }));
         last = performance.now();
@@ -410,6 +476,7 @@ ctx.onmessage = (e) => {
         sendFull("loaded");
         sendBosco(true);
         aggiornaGreggi(true); sendGreggi();
+        sendCampi(true);
         sendEdifici(true);
         popolo?.destroy(); popolo = null; navMappa?.destroy(); navMappa = null;
         avviaPopolo().catch((err) => post({ t: "error", msg: `Abitanti: ${err instanceof Error ? err.message : String(err)}` }));

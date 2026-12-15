@@ -1,6 +1,7 @@
 // Salvataggio a delta: il terreno di base è un file fisso, il salvataggio contiene
 // solo le celle diverse dalla base più lo stato del nucleo. Ogni file ha un numero di versione.
 import { Greggi } from "./greggi";
+import { AnimaliLavoro } from "./animali_lavoro";
 import { Grid } from "./base";
 import { EraData } from "./era";
 import { fnv1a, hex } from "./hash";
@@ -12,7 +13,7 @@ import { Bosco } from "./bosco";
 import { Fuoco } from "./fuoco";
 
 export const FORMATO = "roma-salvataggio";
-export const VERSIONE = 8; // 8: edifici e loro cantieri, greggi; 7: abitanti in gestione diretta e ultima assegnazione dei posti; 6: bosco vero (alberi per cella di 10 m) e zone dei posti di lavoro; 5: economia (famiglie, scorte, posti di lavoro) e partenza al 21 aprile; 4: opere (argini, muri, paratoie); 2: acqua in mm (fase 1); 3: passo d'acqua diviso in giri (versione 6 della pagina)
+export const VERSIONE = 9; // 9: animali da lavoro sui posti; 8: edifici e loro cantieri, greggi; 7: abitanti in gestione diretta e ultima assegnazione dei posti; 6: bosco vero (alberi per cella di 10 m) e zone dei posti di lavoro; 5: economia (famiglie, scorte, posti di lavoro) e partenza al 21 aprile; 4: opere (argini, muri, paratoie); 2: acqua in mm (fase 1); 3: passo d'acqua diviso in giri (versione 6 della pagina)
 
 /** Sequenze di celle cambiate: [inizio, v1, v2, ...] con valori assoluti. */
 type Runs = number[][];
@@ -40,6 +41,7 @@ export interface SaveFile {
   cantieriAttivi?: boolean;
   cantieri?: import("./cantieri_terra").CantiereSalvato[];
   edifici?: import("./edifici_mondo").EdificiSalvati;
+  animali?: ReturnType<import("./animali_lavoro").AnimaliLavoro["serializza"]>;
   greggi?: { stato: object; mese: number; prodotti: { latte: number; lana: number; letame: number; carne: number } };
   /** bosco vero e a che punto è il suo mese (dalla versione 6) */
   bosco?: { stato: object; mese: number; parte: number };
@@ -107,6 +109,7 @@ export function saveWorld(w: World, baseId: string): SaveFile {
     ...(w.fuoco ? { fuoco: w.fuoco.serializza() } : {}),
     ...(w.cantieriAttivi || w.cantieri.size ? { cantieriAttivi: w.cantieriAttivi, cantieri: [...w.cantieri.values()].map(salvaCantiere) } : {}),
     ...(w.greggi ? { greggi: { stato: w.greggi.serializza(), mese: w.greggiMese, prodotti: { ...w.prodottiGreggi } } } : {}),
+    ...(w.animali && (w.animali.assegnati.size || w.animali.cavalliDaSoma) ? { animali: w.animali.serializza() } : {}),
     ...(w.edifici && (w.edifici.lista.length || w.edifici.next > 1) ? { edifici: w.edifici.salva() } : {}),
     registro: w.registro.map((e) => ({ ...e })),
     improntaStato: w.stateHash(),
@@ -174,6 +177,15 @@ export function loadWorld(raw: unknown, base: Grid, era: EraData, baseId: string
     const P = s.greggi.prodotti ?? {};
     w.prodottiGreggi = { latte: Number(P.latte) || 0, lana: Number(P.lana) || 0, letame: Number(P.letame) || 0, carne: Number(P.carne) || 0 };
   } else if (w.greggi) w.greggiMese = w.meseAssoluto(w.tick); // salvataggi senza greggi: le greggi di partenza ripartono da adesso
+  if (s.animali) {
+    if (!w.animali || !era.animaliLavoro || s.animali.v !== 1 || !Array.isArray(s.animali.posti)) throw new Error("Salvataggio con animali da lavoro non valido");
+    const a = AnimaliLavoro.deserializza(era.animaliLavoro, s.animali);
+    for (const [id, s2] of a.assegnati) {
+      if (!w.economia?.posti.some((p) => p.id === id)) throw new Error("Salvataggio danneggiato: animali su un posto che non c'è");
+      if ([s2.bue, s2.asino, s2.cavallo].some((n) => !Number.isInteger(n) || n < 0)) throw new Error("Salvataggio danneggiato: numero di animali non valido");
+    }
+    w.animali = a; w.economia!.animali = a;
+  }
   if (s.edifici) {
     if (!w.edifici) throw new Error("Salvataggio con edifici in un'era senza edifici");
     w.edifici.carica(s.edifici, w.size);
