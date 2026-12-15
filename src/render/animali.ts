@@ -15,6 +15,8 @@ import type { StatoMotoGreggi } from "../sim/greggi_moto";
 
 /** stesso ordine di SPECIE_MOTO in src/sim/greggi_moto.ts (indice nel campo specie dello stato) */
 export const SPECIE_DISEGNO = ["pecora", "capra", "maiale", "bue", "asino", "cavallo", "cane"] as const; // cane = SPECIE_CANE
+/** fauna selvatica (seconda istanza del renderer, pacco public/animali/fauna.json): stesso ordine di SPECIE_FAUNA + lupo */
+export const FAUNA_DISEGNO = ["capriolo", "cinghiale", "cervo", "lepre", "volpe", "lupo"] as const;
 /** 0 fermo, 1 passo, 2 pascolo, 4 trotto (stessi numeri di AZIONE del movimento greggi), 3 tiro (giogo, strascico, basto carico) */
 const CLIP = ["fermo", "passo", "pascolo", "tiro", "trotto"] as const;
 /** stato degli animali da lavoro (messaggio {t:"animaliLavoro"} del worker) → clip */
@@ -78,7 +80,7 @@ export class AnimaliRenderer {
   readonly group = new THREE.Group();
   /** velocità del gioco (×1, ×5): le zampe vanno a tempo con lo spostamento */
   ritmo = 1;
-  private specie: (Specie | null)[] = SPECIE_DISEGNO.map(() => null);
+  private specie: (Specie | null)[];
   private uniforms = { uTempo: { value: 0 } };
   private greggi = new Branco();
   private lavoro = new Branco();
@@ -86,7 +88,11 @@ export class AnimaliRenderer {
   private attrezzi: Attrezzi;
   private pronto = false;
 
-  constructor(private terrain: TerrainRenderer) { this.attrezzi = new Attrezzi(this.group); }
+  /** nomi: le specie di questo renderer (greggi e lavoro, oppure fauna selvatica), nell'ordine degli indici del worker */
+  constructor(private terrain: TerrainRenderer, readonly nomi: readonly string[] = SPECIE_DISEGNO) {
+    this.attrezzi = new Attrezzi(this.group);
+    this.specie = nomi.map(() => null);
+  }
 
   /** nuovo stato delle greggi dal worker */
   imposta(s: StatoMotoGreggi) { this.greggi.imposta(s.n, s.x, s.y, s.dir, s.specie, s.azione); }
@@ -96,7 +102,7 @@ export class AnimaliRenderer {
     const n = lista.length;
     const s: StatoAnimaliLavoro = { n, specie: new Uint8Array(n), x: new Float32Array(n), y: new Float32Array(n), dir: new Float32Array(n), stato: new Uint8Array(n), posto: new Int32Array(n) };
     lista.forEach((a, i) => {
-      s.specie[i] = typeof a.specie === "number" ? a.specie : Math.max(0, SPECIE_DISEGNO.indexOf(a.specie as (typeof SPECIE_DISEGNO)[number]));
+      s.specie[i] = typeof a.specie === "number" ? a.specie : Math.max(0, this.nomi.indexOf(a.specie as string));
       s.x[i] = a.x; s.y[i] = a.y; s.dir[i] = a.dir; s.stato[i] = a.stato; s.posto[i] = a.posto;
     });
     this.impostaLavoro(s);
@@ -114,7 +120,7 @@ export class AnimaliRenderer {
     if (!res.ok) throw new Error(`animali non trovati (${res.status})`);
     const pacco = (await res.json()) as { glb: Record<string, string>; meta: Record<string, { clip: Record<string, { velocita_ms?: number }> }> };
     const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
-    for (const [k, nome] of SPECIE_DISEGNO.entries()) {
+    for (const [k, nome] of this.nomi.entries()) {
       const b64 = pacco.glb[nome]; if (!b64) continue;
       const bin = atob(b64); const buf = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
@@ -250,7 +256,7 @@ vec3 vatMix(int k) {
     if (!this.pronto) return;
     const ora = performance.now();
     // capienza: si allargano le InstancedMesh se i capi di una specie sono troppi
-    const conta = new Int32Array(SPECIE_DISEGNO.length);
+    const conta = new Int32Array(this.nomi.length);
     for (const b of [this.greggi, this.lavoro]) for (let i = 0; i < b.n; i++) conta[b.sp[i]]++;
     for (const [k, s] of this.specie.entries()) {
       if (!s) continue;
@@ -271,7 +277,7 @@ vec3 vatMix(int k) {
       this.disegna(camera, B.sp[i], gx, gy, rot, B.az[i], i, 0.92 + ((i * 0.6180339) % 1) * 0.16);
     }
     // al lavoro: i buoi che arano vanno a coppie sotto lo stesso giogo (il secondo si mette accanto al primo)
-    const L = this.lavoro, al = L.alfa(ora), bue = SPECIE_DISEGNO.indexOf("bue"), asino = SPECIE_DISEGNO.indexOf("asino");
+    const L = this.lavoro, al = L.alfa(ora), bue = this.nomi.indexOf("bue"), asino = this.nomi.indexOf("asino");
     let compagno = -1;
     for (let i = 0; i < L.n; i++) {
       let [gx, gy, rot] = L.muovi(i, al, giro);

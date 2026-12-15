@@ -108,6 +108,13 @@ describe("greggi", () => {
     expect(bene.lupi).toBe(0);
     expect(male.lupi).toBeGreaterThan(0);
     expect(male.capi).toBeLessThan(bene.capi);
+    // senza branco di lupi nel mese (fauna.ts: fattoreLupi 0) nessun capo è preso dai lupi
+    const G = Greggi.iniziali(dati, [10, 10], 11);
+    const p = G.greggi.find((g) => g.specie === "pecora")!;
+    G.impostaZona(p.id, quadrato(0, 0, 599)); G.impostaStazzo(p.id, [10, 10], 0);
+    let lupi = 0;
+    for (let m = 3; m < 9; m++) lupi += G.passoMese(m, t, () => 0, undefined, undefined, () => 0).mortiLupi;
+    expect(lupi).toBe(0);
   });
 
   it("pastori voluti (Varrone ~1 ogni 80-100 pecore) e fienagione solo a fine primavera", () => {

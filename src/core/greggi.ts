@@ -140,7 +140,7 @@ export class Greggi {
    * L'esito si accumula; lo restituisce (e azzera) passoMeseFine. fienoKg: fieno dato a ciascun gregge al recinto
    * (oggi nessuna scorta di fieno: 0); pastori: pastori al lavoro nel mese per gregge (riducono le perdite).
    */
-  passoMeseParte(mese: number, t: TerrenoPascolo, parte: number, parti: number, pastori: (g: Gregge) => number = () => 0, fienoKg: (g: Gregge, kg: number) => number = () => 0, extraKg: (g: Gregge) => number = () => 0) {
+  passoMeseParte(mese: number, t: TerrenoPascolo, parte: number, parti: number, pastori: (g: Gregge) => number = () => 0, fienoKg: (g: Gregge, kg: number) => number = () => 0, extraKg: (g: Gregge) => number = () => 0, fattoreLupi: (g: Gregge) => number = () => 1) {
     const D = this.dati, e = this.esito;
     for (let i = parte; i < this.greggi.length; i += parti) {
       const g = this.greggi[i], s = D.specie[g.specie];
@@ -164,7 +164,7 @@ export class Greggi {
       const cura = 1 + D.pastori.perditeSenzaPastori * (1 - copertura);
       const fame = (1 - quota) * D.fameMortiMese;
       const fuori = this.fuoriStazzo(g);
-      const lupi = capi > 0 ? (fuori / capi) * D.pastori.lupiMeseFuoriStazzo[g.specie] * (1.5 - 0.5 * copertura) * (1 - C.lupiTagliati * quotaCani) : 0;
+      const lupi = capi > 0 ? (fuori / capi) * D.pastori.lupiMeseFuoriStazzo[g.specie] * (1.5 - 0.5 * copertura) * (1 - C.lupiTagliati * quotaCani) * Math.max(0, fattoreLupi(g)) : 0; // fattoreLupi: branco presente (fauna.ts), media 1
       const mortiA = this.intero(g.adulti * ((s.mortiAnnue / 12) * cura + fame + lupi));
       const mortiG = this.intero(g.giovani * ((s.mortiGiovaniAnnue / 12) * cura + fame * 1.5 + lupi * 1.5));
       const mortiFame = this.intero((g.adulti + g.giovani) * fame);
@@ -200,8 +200,8 @@ export class Greggi {
   passoMeseFine(): EsitoMeseGreggi { const e = this.esito; this.esito = vuoto(); return e; }
 
   /** mese intero in un colpo (test, simulatore) */
-  passoMese(mese: number, t: TerrenoPascolo, pastori?: (g: Gregge) => number, fienoKg?: (g: Gregge, kg: number) => number, extraKg?: (g: Gregge) => number): EsitoMeseGreggi {
-    this.passoMeseParte(mese, t, 0, 1, pastori, fienoKg, extraKg);
+  passoMese(mese: number, t: TerrenoPascolo, pastori?: (g: Gregge) => number, fienoKg?: (g: Gregge, kg: number) => number, extraKg?: (g: Gregge) => number, fattoreLupi?: (g: Gregge) => number): EsitoMeseGreggi {
+    this.passoMeseParte(mese, t, 0, 1, pastori, fienoKg, extraKg, fattoreLupi);
     return this.passoMeseFine();
   }
 
