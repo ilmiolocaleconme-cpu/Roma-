@@ -13,6 +13,11 @@ export interface CaseDati {
     persone: { uomini: [number, number]; donne: [number, number]; anziani: [number, number]; bambini: [number, number] };
     esperienzaContadino: number;
   };
+  /** giorno e notte (giorno.ts); assente nei vecchi dati */
+  giorno?: import("./giorno").GiornoDati;
+  focolare?: { legnaSenzaCasa: number; legnaCasaDanneggiata: number; freddoSenzaCasa: number; freddoCasaDanneggiata: number; riposoSenzaCasa: number };
+  incendio?: { meseMoltiplicatore: number[]; propagaVicine: number };
+  manutenzione?: { sogliaRiparazione: number };
 }
 
 /** Quello che serve di una capanna: solo case abitabili (finite, non crollate, non in demolizione). */
@@ -153,4 +158,66 @@ export function capanneServono(famiglie: readonly FamigliaCasa[], capanne: reado
   }
   const libere = capanneLibere(capanne, assegnate).length;
   return { senzaCasa, coppiePronte, libere, totale: Math.max(0, senzaCasa + coppiePronte - libere) };
+}
+
+// ---------------------------------------------------------------- focolare, freddo, riposo
+
+/** Com'è la casa della famiglia per il freddo: nessuna, buona, o danneggiata (sotto la soglia di danno degli edifici). */
+export type Riparo = "nessuno" | "buono" | "danneggiato";
+
+/** Moltiplicatore della legna chiesta dalla famiglia nel passo (solo nei mesi freddi cambia qualcosa). */
+export function legnaFocolare(riparo: Riparo, meseFreddo: boolean, D: CaseDati): number {
+  const F = D.focolare;
+  if (!F || !meseFreddo) return 1;
+  return riparo === "nessuno" ? F.legnaSenzaCasa : riparo === "danneggiato" ? F.legnaCasaDanneggiata : 1;
+}
+
+/**
+ * Peso del freddo sulle morti (0..1, come `senzaLegna` della demografia): la legna che manca,
+ * ma chi non ha una casa buona soffre il freddo anche con la legna.
+ */
+export function pesoFreddo(riparo: Riparo, meseFreddo: boolean, coperturaLegna: number, D: CaseDati): number {
+  if (!meseFreddo) return 0;
+  const manca = Math.max(0, Math.min(1, 1 - coperturaLegna)), F = D.focolare;
+  if (!F) return manca;
+  const minimo = riparo === "nessuno" ? F.freddoSenzaCasa : riparo === "danneggiato" ? F.freddoCasaDanneggiata : 0;
+  return Math.max(manca, minimo);
+}
+
+/** Lavoro di una famiglia dopo la notte: chi dorme senza tetto rende meno. */
+export function fattoreRiposo(riparo: Riparo, D: CaseDati): number {
+  return riparo === "nessuno" && D.focolare ? D.focolare.riposoSenzaCasa : 1;
+}
+
+/** La famiglia deve riparare la sua capanna? (stato da edifici: 1 nuova, 0 crollata) */
+export function daRiparare(stato: number, D: CaseDati): boolean {
+  return !!D.manutenzione && stato > 0 && stato < D.manutenzione.sogliaRiparazione;
+}
+
+// ---------------------------------------------------------------- incendi dai focolari
+
+export interface CapannaFuoco { id: number; x: number; y: number; rischioAnno: number; distanzaFuocoM: number }
+
+/**
+ * Capanne che bruciano in questo passo: ognuna prende fuoco dal suo focolare con rischioAnno × mese × frazione d'anno,
+ * poi il fuoco passa a catena alle capanne più vicine di distanzaFuocoM (la più grande delle due) con propagaVicine.
+ * Ordine fisso (id) e rng del chiamante: deterministico. Restituisce gli id in ordine di accensione.
+ */
+export function incendiFocolari(capanne: readonly CapannaFuoco[], mese: number, fa: number, cellM: number, D: CaseDati, rng: Rng): number[] {
+  const I = D.incendio;
+  if (!I || capanne.length === 0) return [];
+  const ord = [...capanne].sort((a, b) => a.id - b.id);
+  const tira = (p: number) => rng.int(1_000_000) < Math.round(Math.max(0, Math.min(1, p)) * 1_000_000);
+  const k = (I.meseMoltiplicatore[mese] ?? 1) * fa;
+  const bruciate: number[] = [], visto = new Set<number>(), coda: CapannaFuoco[] = [];
+  for (const c of ord) if (tira(c.rischioAnno * k)) { visto.add(c.id); bruciate.push(c.id); coda.push(c); }
+  while (coda.length) {
+    const a = coda.shift()!;
+    for (const b of ord) {
+      if (visto.has(b.id)) continue;
+      const d = Math.hypot(a.x - b.x, a.y - b.y) * cellM;
+      if (d < Math.max(a.distanzaFuocoM, b.distanzaFuocoM) && tira(I.propagaVicine)) { visto.add(b.id); bruciate.push(b.id); coda.push(b); }
+    }
+  }
+  return bruciate;
 }
