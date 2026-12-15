@@ -22,7 +22,7 @@ export interface DatiSpecieGregge {
 }
 export interface DatiGreggi {
   pascoloKgHaGiorno: number[];                            // 12 mesi
-  mesiFieno: number[];                                    // mesi in cui il gregge sta al recinto
+  mesiFieno: number[];                                    // mesi in cui l'erba non basta e si chiede fieno (si pascola lo stesso)
   specie: Record<SpecieGregge, DatiSpecieGregge>;
   fameMortiMese: number;
   inizio: { specie: SpecieGregge; adulti: number; giovani: number }[];
@@ -119,15 +119,16 @@ export class Greggi {
       const capi = g.adulti + g.giovani;
       if (!capi) { g.quotaCibo = 1; continue; }
       const fabbisogno = (g.adulti + g.giovani * 0.5) * s.pascoloKgGiorno * 30;
+      // d'inverno nel Lazio si pascola: l'erba cresce poco (pascoloKgHaGiorno basso), il fieno integra se c'è
       const inverno = D.mesiFieno.includes(mese);
       const ha = this.ettariPascolo(g, t);
-      const erba = inverno ? 0 : ha * D.pascoloKgHaGiorno[mese] * 30;
+      const erba = ha * D.pascoloKgHaGiorno[mese] * 30;
       const mancaErba = Math.max(0, fabbisogno - erba);
-      const fieno = mancaErba > 0 ? Math.max(0, Math.min(mancaErba, fienoKg(g, mancaErba))) : 0;
+      const fieno = mancaErba > 0 && (inverno || erba === 0) ? Math.max(0, Math.min(mancaErba, fienoKg(g, mancaErba))) : 0;
       e.fienoUsatoKg += fieno;
       const quota = Math.min(1, (erba + fieno) / fabbisogno);
       g.quotaCibo = quota;
-      g.alPascolo = !inverno && ha > 0 && erba >= fabbisogno * 0.5;
+      g.alPascolo = ha > 0 && erba > 0;
       // morti: naturali (più alte senza pastori: lupi, dispersi) + fame in proporzione al cibo mancante
       const cura = pastori(g) > 0 ? 1 : 1.5;
       const fame = (1 - quota) * D.fameMortiMese;
