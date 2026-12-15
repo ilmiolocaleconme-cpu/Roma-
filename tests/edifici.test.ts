@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  avanza, capienze, capienzaEdificio, capiStazzo, celleImpronta, improntaCampata, costoRiparazione, impronta, materialiMancanti, nuovoCantiere, posaNelQuartiere,
+  avanza, capienze, capienzaEdificio, capiStazzo, celleImpronta, contestoPosto, improntaCampata, costoRiparazione, impronta, materialiMancanti, nuovoCantiere, posaNelQuartiere,
   preventivo, puoPosare, usura, vicinanzeFuoco, type ContestoPosa, type EdificiDati, type Edificio,
 } from "../src/core/edifici";
 import { Rng } from "../src/core/rng";
@@ -17,7 +17,7 @@ describe("dati degli edifici", () => {
   it("ogni edificio serve a qualcosa nella simulazione e ha fasi coerenti", () => {
     for (const [k, d] of Object.entries(D.edifici)) {
       const f = d.funzione;
-      expect(f.famiglie || f.ciboKg || f.legnaKg || f.trebbiaturaHaStagione || f.recintoM2 || f.capiBovini || f.fienoKg, k).toBeTruthy();
+      expect(f.famiglie || f.ciboKg || f.legnaKg || f.trebbiaturaHaStagione || f.recintoM2 || f.capiBovini || f.fienoKg || f.posti, k).toBeTruthy();
       expect(d.fasi.length, k).toBeGreaterThan(0);
       // ogni materiale dell'edificio è usato da almeno una fase, e viceversa
       const usati = new Set(d.fasi.flatMap((x) => x.materiali));
@@ -258,5 +258,34 @@ describe("tempi: asciugatura, stagione, esperienza", () => {
     const g = (n: number) => preventivo(D, "capanna_ovale", celle, piano(), { costruiti: n }).giornateTotali;
     expect(g(5)).toBeLessThan(g(0));
     expect(g(100)).toBeCloseTo(g(0) * 0.7, 0);
+  });
+});
+
+describe("botteghe dei mestieri (ondata 3)", () => {
+  it("ci sono gli edifici richiamati dai mestieri, con posti di lavoro", () => {
+    for (const t of ["fucina", "fornace", "conceria", "bottega_carpentiere", "tintoria"]) {
+      expect(D.edifici[t]?.gruppo, t).toBe("lavoro");
+      expect(D.edifici[t].funzione.posti, t).toBeGreaterThan(0);
+    }
+  });
+  it("acqua, case e valle attorno al posto", () => {
+    const c = piano(); const water = c.water as Uint16Array, height = c.height as Int32Array;
+    // fiume sulla colonna 50, case in alto a sinistra a quota 30 m, il posto a quota 28 m
+    for (let y = 0; y < S; y++) water[y * S + 50] = 2000;
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) height[y * S + x] = x < 20 ? 3000 : 2800;
+    const casa: Edificio = { id: 1, tipo: "capanna_ovale", x: 10, y: 10, rot: 0, cantiere: null, stato: 1 };
+    const p = impronta(D.edifici.conceria, 40, 10, 0); // x 38..43
+    const v = contestoPosto(D, p, c, [casa]);
+    expect(v.distanzaAcquaM).toBe((50 - 43) * 2);
+    expect(v.distanzaCaseM).toBe((38 - 12) * 2);
+    expect(v.aValleDelleCase).toBe(true);
+    // stesso posto ma alla quota delle case: non è a valle
+    height.fill(3000);
+    expect(contestoPosto(D, p, c, [casa]).aValleDelleCase).toBe(false);
+    // senza acqua vicina né case
+    const lontano = contestoPosto(D, p, piano(), []);
+    expect(lontano.distanzaAcquaM).toBe(Infinity);
+    expect(lontano.distanzaCaseM).toBe(Infinity);
+    expect(lontano.aValleDelleCase).toBe(true);
   });
 });

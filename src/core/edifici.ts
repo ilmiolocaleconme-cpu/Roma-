@@ -29,6 +29,8 @@ export interface FunzioneEdificio {
   recintoM2?: number; m2PerCapo?: Record<string, number>; riparoPastore?: boolean;
   stallaM2?: number; capiBovini?: number;
   fienoKg?: number; fienoCoperto?: boolean;
+  /** botteghe (ondata 3, mestieri): persone che ci lavorano insieme al massimo */
+  posti?: number;
 }
 
 export interface EdificioDati {
@@ -79,6 +81,8 @@ export interface EdificiDati {
   esperienza?: { riduzionePerEdificio: number; riduzioneMax: number };
   edifici: Record<string, EdificioDati>;
   quartiere: { varianti: string[]; spazioTraCapanneM: number };
+  /** misure per i vincoli del posto delle botteghe (vedi contestoPosto) */
+  posto?: { acquaMinMm: number; cercaAcquaM: number; valleRaggioM: number; valleMargineCm: number };
 }
 
 /** rotazione in quarti di giro (0..3): con 1 e 3 larghezza e profondità si scambiano */
@@ -425,6 +429,58 @@ export function vicinanzeFuoco(dati: EdificiDati, edifici: Edificio[], cellaM = 
     if (Math.hypot(gx, gy) * cellaM < dmin) out.push([A.id, B.id]);
   }
   return out;
+}
+
+// ---------------------------------------------------------------- posto delle botteghe (ondata 3)
+
+/** Quello che i vincoli dei mestieri chiedono del posto (stessa forma di ContestoPosto in src/core/mestieri.ts). */
+export interface VicinanzePosto {
+  /** dal bordo dell'impronta alla cella d'acqua più vicina, m (Infinity se non c'è entro posto.cercaAcquaM) */
+  distanzaAcquaM: number;
+  /** dal bordo dell'impronta al bordo della casa più vicina, m (Infinity senza case) */
+  distanzaCaseM: number;
+  /** [Ipotesi] il posto sta almeno valleMargineCm sotto ogni casa entro valleRaggioM (vero se non ce ne sono);
+   *  la direzione della corrente non è ancora considerata */
+  aValleDelleCase: boolean;
+}
+
+const distanzaBordi = (a: Impronta, b: Impronta) =>
+  Math.hypot(Math.max(0, b.x0 - (a.x0 + a.w), a.x0 - (b.x0 + b.w)), Math.max(0, b.y0 - (a.y0 + a.h), a.y0 - (b.y0 + b.h)));
+
+const quotaMedia = (p: Impronta, size: number, height: ArrayLike<number>) => {
+  let s = 0, n = 0;
+  for (let y = Math.max(0, p.y0); y < Math.min(size, p.y0 + p.h); y++) for (let x = Math.max(0, p.x0); x < Math.min(size, p.x0 + p.w); x++) { s += height[y * size + x]; n++; }
+  return n ? s / n : 0;
+};
+
+/**
+ * Acqua, case e valle attorno a un'impronta: il nucleo lo passa a vincoliPosto dei mestieri durante la prova di posa.
+ * Le case sono gli edifici del gruppo "casa" (anche in cantiere).
+ */
+export function contestoPosto(dati: EdificiDati, p: Impronta, c: Pick<ContestoPosa, "size" | "height" | "water">,
+  edifici: Edificio[], cellaM = 2): VicinanzePosto {
+  const P = dati.posto ?? { acquaMinMm: 300, cercaAcquaM: 300, valleRaggioM: 400, valleMargineCm: 100 };
+  const S = c.size, R = Math.ceil(P.cercaAcquaM / cellaM);
+  let acqua = Infinity;
+  for (let y = Math.max(0, p.y0 - R); y < Math.min(S, p.y0 + p.h + R); y++) {
+    const dy = Math.max(0, p.y0 - y, y - (p.y0 + p.h - 1));
+    if (dy >= acqua) continue;
+    for (let x = Math.max(0, p.x0 - R); x < Math.min(S, p.x0 + p.w + R); x++) {
+      if (c.water[y * S + x] < P.acquaMinMm) continue;
+      const d = Math.hypot(Math.max(0, p.x0 - x, x - (p.x0 + p.w - 1)), dy);
+      if (d < acqua) acqua = d;
+    }
+  }
+  const qui = quotaMedia(p, S, c.height);
+  let caseM = Infinity, valle = true;
+  for (const e of edifici) {
+    const d = dati.edifici[e.tipo];
+    if (!d || d.gruppo !== "casa") continue;
+    const q = impronta(d, e.x, e.y, e.rot, e.campate ?? 0), m = distanzaBordi(p, q) * cellaM;
+    caseM = Math.min(caseM, m);
+    if (m <= P.valleRaggioM && qui > quotaMedia(q, S, c.height) - P.valleMargineCm) valle = false;
+  }
+  return { distanzaAcquaM: acqua * cellaM, distanzaCaseM: caseM, aValleDelleCase: valle };
 }
 
 // ---------------------------------------------------------------- quartiere
