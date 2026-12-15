@@ -12,8 +12,8 @@ import { campiIniziali } from "./campi_iniziali";
 import { EdificiMondo, MondoPerEdifici } from "./edifici_mondo";
 import { Greggi, type EsitoMeseGreggi, type SpecieGregge } from "./greggi";
 import { AnimaliLavoro, SPECIE_LAVORO, type SpecieLavoro } from "./animali_lavoro";
-import type { Rotazione } from "./edifici";
-import { CantiereTerra, costoCella, improntaCantiere, NOME_CANTIERE, quotaStrato, restaGiornate, stratiCantiere } from "./cantieri_terra";
+import { impronta, type Rotazione } from "./edifici";
+import { CantiereTerra, costoCella, improntaCantiere, NOME_CANTIERE, quotaStrato, quotaTrasportoTerra, restaGiornate, stratiCantiere } from "./cantieri_terra";
 import { cellaAdatta, distanzaCelle, ettariCelle, MAX_LATO_AREA, MIN_CELLE_ZONA, SCAVO_MAX_CAMPO_CM } from "./area";
 import { preparaCelleCampo, statiCelle, type CelleCampo } from "./campo_celle";
 import { celleSiToccano, controllaPoligono, inMetri, Poligono, poligonoInCelle } from "./poligono";
@@ -36,7 +36,8 @@ export type Command =
   /** Posti di lavoro (economia): il giocatore decide dove e quante persone. */
   | { tick: number; kind: "lavoro"; op: ComandoLavoro }
   /** Edificio posato dal giocatore: (x, y) = cella toccata, centro dell'impronta; rot in quarti di giro. Diventa un cantiere. */
-  | { tick: number; kind: "edificio"; tipo: string; x: number; y: number; rot: number };
+  | { tick: number; kind: "edificio"; tipo: string; x: number; y: number; rot: number }
+  | { tick: number; kind: "amplia"; id: number };
 
 export type ComandoLavoro =
   /** con `zona` (disegnata a mano sulla mappa, vertici in celle) gli ettari si contano dalla terra adatta e `ettari` è ignorato */
@@ -50,7 +51,7 @@ export type ComandoLavoro =
   /** gestione diretta di una persona (id da abitanti.ts): posto > 0 lavora lì, 0 resta al villaggio, null decide la famiglia */
   | { op: "dirigi"; persona: number; posto: number | null }
   /** animali da lavoro su un posto: buoi (aratura, legna a strascico), asini e cavalli (basto); n = quanti in tutto */
-  | { op: "animali"; id: number; specie: SpecieLavoro; n: number };
+  | { op: "animali"; id: number; specie: SpecieLavoro; n: number; /** aia toccata (id dell'edificio) al posto del posto di lavoro */ edificio?: number };
 
 export interface EventoRegistro { tick: number; testo: string }
 
@@ -376,6 +377,30 @@ export class World {
     };
   }
 
+  /** Aie finite → Economia.aie (stato, una volta sola) e, per ogni campo, l'aia più vicina con i metri da fare coi covoni. */
+  private aggiornaAie(): void {
+    const e = this.economia, E = this.edifici;
+    if (!e || !E || !e.dati.lavoro.aia) return;
+    const m = this.cellCm / 100, f = e.dati.lavoro.trasporto?.fattorePercorso ?? 1, centri: { id: number; x: number; y: number }[] = [];
+    for (const ed of E.lista) {
+      if (ed.tipo !== "aia" || ed.cantiere) continue;
+      if (!e.aie.some((a) => a.id === ed.id)) e.aie.push({ id: ed.id, covoni: { farro: 0, fave: 0 }, grano: { farro: 0, fave: 0 }, pagliaKg: 0 });
+      const im = impronta(E.dati.edifici[ed.tipo], ed.x, ed.y, ed.rot);
+      centri.push({ id: ed.id, x: im.x0 + im.w / 2, y: im.y0 + im.h / 2 });
+    }
+    e.aiaDelPosto.clear();
+    if (!centri.length) return;
+    for (const p of e.posti) {
+      if (p.tipo !== "campo" || !p.zona?.length) continue;
+      let cx = 0, cy = 0;
+      for (const [x, y] of p.zona) { cx += x; cy += y; }
+      cx /= p.zona.length; cy /= p.zona.length;
+      let best = centri[0], d = Infinity;
+      for (const c of centri) { const q = Math.hypot(c.x - cx, c.y - cy); if (q < d) { d = q; best = c; } }
+      e.aiaDelPosto.set(p.id, { aia: best.id, m: Math.round(d * m * f) });
+    }
+  }
+
   /** giorni interi passati dall'inizio della partita */
   giorniPassati(): number { return Math.floor(this.tick / this.era.tickPerGiorno); }
 
@@ -389,7 +414,8 @@ export class World {
       const fine = anno * 365 + Math.floor(((k + 1) * 365) / P);
       if (d < fine) break;
       this.aggiornaAree();
-      if (this.edifici) { const c = this.edifici.capienze(); e.capienzaEdifici = { ciboKg: c.ciboKg, moltiplicatorePerditeCibo: c.moltiplicatorePerditeCibo }; }
+      if (this.edifici) { const c = this.edifici.capienze(); e.capienzaEdifici = { ciboKg: c.ciboKg, moltiplicatorePerditeCibo: c.moltiplicatorePerditeCibo, legnaKg: c.legnaKg, moltiplicatorePerditeLegna: c.moltiplicatorePerditeLegna }; }
+      this.aggiornaAie();
       this.ultimoEsito = e.step();
       // disboscamenti finiti: il posto si chiude da solo, la terra è libera per un campo
       for (const p of e.posti.filter((q) => q.finito)) {
@@ -397,7 +423,7 @@ export class World {
         this.registro.push({ tick: this.tick, testo: `disboscamento finito (posto ${p.id}): terra libera per un campo` });
       }
       // posti chiusi (disboscamenti e cantieri finiti): gli animali tornano al gregge
-      if (this.animali) for (const id of [...this.animali.assegnati.keys()]) if (!e.posti.some((q) => q.id === id)) this.animali.togliPosto(id);
+      if (this.animali) for (const id of [...this.animali.assegnati.keys()]) if (id < 0 ? !e.aie.some((A) => A.id === -id) : !e.posti.some((q) => q.id === id)) this.animali.togliPosto(id);
     }
   }
 
@@ -510,6 +536,7 @@ export class World {
   }
 
   private apply(c: Command): void {
+    if (c.kind === "amplia") { this.edifici?.amplia(this.mondoEdifici(), c.id | 0); return; }
     if (c.kind === "edificio") { this.edifici?.posa(this.mondoEdifici(), String(c.tipo), c.x | 0, c.y | 0, ((c.rot | 0) & 3) as Rotazione); return; }
     if ((c.kind === "scava" || c.kind === "alza" || c.kind === "fossato" || c.kind === "opera") && this.cantieriAttivi && this.economia?.dati.lavoro.cantieri) { this.creaCantiere(c); return; }
     this.applyNow(c);
@@ -596,6 +623,26 @@ export class World {
     if (!unisci) this.registro.push({ tick: this.tick, testo: `cantiere ${p.id}: ${testo} — ${Math.ceil(tot)} giornate di lavoro` });
   }
 
+  /**
+   * Animali su un'opera di terra (richiesta utente 2026-12-15: ogni trasporto si fa con gli animali se assegnati).
+   * Una parte della giornata del riporto (terra presa vicino) o del muro (pietre) è trasporto; con buoi a strascico e asini col basto
+   * le persone scavano e caricano soltanto, le guide non scavano. Restituisce le giornate "equivalenti" del costo dell'opera:
+   * mai meno di quelle lavorate (se gli animali non convengono, si lavora come prima). [Ipotesi] nei dati lavoro.cantieri.
+   */
+  private conAnimaliTerra(pid: number, k: CantiereTerra, g: number): number {
+    const e = this.economia, An = this.animali, T = e?.dati.lavoro.trasporto, CD = e?.dati.lavoro.cantieri;
+    if (!e || !An || !T || !CD || g <= 1e-9 || !An.assegnati.has(pid)) return g;
+    const q = Math.min(0.9, quotaTrasportoTerra(e.dati, k.tipo));
+    if (q <= 0) return g;
+    const muro = k.tipo === "muro", kgM3 = muro ? CD.kgM3Pietra ?? 2000 : CD.kgM3Terra ?? 1600;
+    const r = (muro ? CD.m3MuroGiornata : CD.m3RiportoGiornata) * kgM3, r2 = r / (1 - q); // kg per giornata: a mano, e solo scavo+carico
+    const t = An.trasportoGiorno(pid, CD.distanzaTerraM ?? 60, Math.max(1, Math.floor(g)), T);
+    const cap = t.kg * (An.dati.fatica.giorniLavoroMese / 30);
+    if (cap <= 0) return g;
+    const kg = (g * r2) / (1 + (t.persone * r2) / cap);
+    return Math.max(g, kg / r);
+  }
+
   /** Ogni giorno i cantieri spendono le giornate lavorate: le celle cambiano in ordine. */
   private avanzaCantieri(): void {
     const e = this.economia;
@@ -606,6 +653,7 @@ export class World {
       if (!k || !c) continue;
       let spesa = Math.min(c.credito, c.perGiorno);
       c.credito -= spesa;
+      spesa = this.conAnimaliTerra(p.id, k, spesa);
       let x0 = S, y0 = S, x1 = -1, y1 = -1;
       const n = k.celle.length, tot = n * k.strati;
       while (spesa > 1e-9 && k.fatte < tot) {
@@ -639,7 +687,7 @@ export class World {
     if (c.kind === "opera") { this.applyWork(c); return; }
     if (c.kind === "paratoia") { this.toggleGate(c.x | 0, c.y | 0); return; }
     if (c.kind === "lavoro") { this.applyLavoro(c.op); return; }
-    if (c.kind === "edificio") return;
+    if (c.kind === "edificio" || c.kind === "amplia") return;
     const r = Math.max(1, Math.min(40, c.raggio | 0));
     const amount = Math.max(1, Math.min(500, c.cm | 0)) * (c.kind === "scava" ? -1 : 1);
     const r2 = r * r;
@@ -957,12 +1005,17 @@ export class World {
           const A = this.animali, sp = o.specie, p = e.posti.find((q) => q.id === (o.id | 0));
           if (!A || !this.greggi) throw new Error("niente animali da lavoro in quest'era");
           if (!SPECIE_LAVORO.includes(sp)) throw new Error("specie da lavoro sconosciuta");
-          if (!p) throw new Error("posto inesistente");
-          if (p.tipo === "cantiere") throw new Error("nei cantieri gli animali non servono ancora");
-          if (p.tipo === "campo" && sp !== "bue") throw new Error("ad arare servono i buoi");
+          // un'aia si sceglie toccando l'edificio: chiave −id; gli animali portano lì i covoni dei campi vicini
+          const aia = o.edificio !== undefined ? e.aie.find((A) => A.id === (o.edificio! | 0)) : undefined;
+          if (o.edificio !== undefined && !aia) throw new Error("gli animali si assegnano solo a un'aia finita");
+          if (!aia && !p) throw new Error("posto inesistente");
+          if (p?.tipo === "campo" && sp !== "bue") throw new Error("ad arare servono i buoi");
+          if (p?.tipo === "cantiere" && !this.edifici?.edificioDelPosto(p.id) && !(this.cantieri.get(p.id) && quotaTrasportoTerra(this.economia!.dati, this.cantieri.get(p.id)!.tipo) > 0))
+            throw new Error("qui non c'è niente da portare: la terra scavata resta a lato del fosso");
+          if (sp === "cavallo" && !A.cavalliDaSoma && (aia || p?.tipo === "cantiere")) throw new Error("i cavalli non portano carichi in quest'era");
           let adulti = 0; for (const g of this.greggi.greggi) if (g.specie === sp) adulti += g.adulti;
-          const n = A.assegna(p.id, sp, Math.max(0, Math.min(1000, o.n | 0)), adulti);
-          this.registro.push({ tick: this.tick, testo: `posto ${p.id}: ${n} ${sp === "bue" ? "buoi" : sp === "asino" ? "asini" : "cavalli"} al lavoro` });
+          const n = A.assegna(aia ? -aia.id : p!.id, sp, Math.max(0, Math.min(1000, o.n | 0)), adulti);
+          this.registro.push({ tick: this.tick, testo: `${aia ? `aia ${aia.id}` : `posto ${p!.id}`}: ${n} ${sp === "bue" ? "buoi" : sp === "asino" ? "asini" : "cavalli"} al lavoro` });
           break;
         }
       }

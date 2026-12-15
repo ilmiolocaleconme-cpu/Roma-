@@ -53,9 +53,9 @@
           213,
           330
         ],
-        "lavoroAraturaHa": 12,
+        "lavoroAraturaHa": 40,
         "quoteAratura": {"pulizia": 0.15, "aratura": 0.4, "aratura2": 0.25, "erpicatura": 0.2},
-        "_quoteAratura": "[Ipotesi] le 12 giornate/ha di prima divise in pulizia, prima aratura (proscindere), aratura incrociata ed erpicatura: totale invariato (piano Campi visibili, passo 2). Da verificare su Varrone e Columella.",
+        "_quoteAratura": "[Ipotesi] 40 giornate/ha a zappa (deciso utente 2026-12-15: prima erano 12, una coppia di buoi valeva 1,2 zappatori; Columella da memoria ~4 giornate di buoi per iugero [Probabile]) divise in pulizia, prima aratura (proscindere), aratura incrociata ed erpicatura: totale invariato (piano Campi visibili, passo 2). Da verificare su Varrone e Columella.",
         "sarchiatura": [
           0,
           90
@@ -85,7 +85,7 @@
           182,
           330
         ],
-        "lavoroAraturaHa": 10,
+        "lavoroAraturaHa": 33,
         "quoteAratura": {"pulizia": 0.2, "aratura": 0.5, "erpicatura": 0.3},
         "_quoteAratura": "[Ipotesi] le fave senza seconda aratura obbligata (piano Campi visibili)",
         "sarchiatura": [
@@ -112,11 +112,12 @@
       "_nota": "[Ipotesi] opere di terra fatte a mano con attrezzi di legno e ferro e ceste: scavo con la terra lasciata a lato, riporto con terra presa vicino, muro a secco in pietra grezza, palizzata (pali già tagliati: il legname non si conta ancora). Da verificare con il ricercatore storico. Il thread edifici usa 6 giornate per metro di dislivello su una cella da 2 m (spianare e portare via la terra, ~0,7 m³ al giorno).",
       "mestiere": "costruttore", "lavoratoriIniziali": 10,
       "m3ScavoGiornata": 1.5, "m3RiportoGiornata": 1.0, "m3MuroGiornata": 0.5, "giornatePalizzataCella": 1.5,
-      "raccoltaKgGiornata": { "paglia": 100, "argilla": 300, "pietra": 200 },
+      "raccoltaKgGiornata": { "paglia": 100, "argilla": 300, "pietra": 200 }, "quotaTrasportoRaccolta": 0.5, "distanzaRaccoltaM": 300, "quotaTrasportoTerra": {"alza": 0.5, "argine": 0.5, "diga": 0.5, "muro": 0.3}, "distanzaTerraM": 60, "kgM3Terra": 1600, "kgM3Pietra": 2000, "_notaTerra": "[Ipotesi] richiesta utente 2026-12-15: animali anche sulle opere di terra. Riporto, argine e diga: metà della giornata è portare la terra presa a ~60 m; muro: 30% portare le pietre. Palizzata: i pali escono dalla legna in scorta, il trasporto non si conta ancora. Scavo e fossato: la terra resta a lato, niente da portare. Terra 1600 kg/m³, pietra a secco 2000 kg/m³.", "_notaAnimali": "[Ipotesi] con asini o buoi sul cantiere i costruttori scavano e caricano soltanto: metà della giornata di raccolta era trasporto, a 300 m dal cantiere; gli animali portano fino al loro carico per viaggio e le guide non raccolgono.",
       "_raccolta": "[Ipotesi] kg che un costruttore raccoglie e porta al cantiere degli edifici in una giornata (taglio di paglia/canne, scavo di argilla, raccolta di pietre vicino al cantiere); il legno esce dalla legna in scorta. In attesa della scelta utente sui materiali."
     },
+    "aia": {"granoKgViaggio": 25, "perditaSenzaAia": 0.15, "pagliaKgPerKgGrano": 1.5, "kgAiata": 500, "quoteFasi": [0.15, 0.45, 0.15, 0.25], "pulaKgPerKgGrano": 0.2, "covoneKgPerKgGrano": 2.4, "_notaFasi": "[Ipotesi] richiesta utente 2026-12-15: covoni stesi sull'aia e poi battuti. Un'aiata = ~500 kg di grano lavorati insieme; fasi stendere (slegare e spargere), battere (calpestio di animali o bastoni), spagliare (paglia tolta con le forche), ventilare (grano e pula al vento) con quote delle giornate di trebbiatura 15/45/15/25%, totale invariato. Pula 0,2 kg per kg di grano. Varrone I 51-52 e Columella II 20 citati a memoria, da verificare. Animali alla battitura non ancora.", "_nota": "[Ipotesi] passo 10 del piano Campi visibili (approvato dall'utente 2026-12-15): i covoni si portano a spalla all'aia finita più vicina, una decina di covoni (~60 kg, ~25 kg di grano) per viaggio, e si trebbiano lì; il grano trebbiato arriva al granaio al passo dopo (aie vicine al villaggio, il viaggio non si conta). Senza aia si batte sul campo e si perde il 15% del grano (deciso dall'utente: perdite più alte, numero da verificare). Paglia 1,5 kg per kg di grano, usata dai cantieri prima di raccoglierne. Da verificare con Varrone e Columella."},
     "trasporto": {"_nota": "[Ipotesi] passo a piedi 4 km/h su terreno senza strade (percorso 1,3 volte la linea d'aria), giornata di 8 ore cammino compreso, 30 kg di legna a spalla per viaggio. Villaggio = cima del Palatino, 370 m a est del centro della mappa (stesso punto della prova folla). Da verificare.", "velocitaMh": 4000, "oreLavoro": 8, "caricoLegnaKg": 30, "fattorePercorso": 1.3, "villaggioM": [370, 0]},
     "_notaCiclo": "[Ipotesi] ciclo del campo: aratura prima della semina (si semina solo terra arata), sarchiatura dopo la semina (senza, la resa cala del malus), mietitura in covoni, trebbiatura che porta il grano nel granaio (covoni non trebbiati entro la finestra = persi). Giornate per ettaro da verificare con le fonti (Columella, Varrone)."
   },
-  "magazzini": {"_nota": "[Ipotesi] perdite annue nelle scorte (topi, insetti, umidità, muffa) e capienze: da verificare con il ricercatore storico. Il granaio comune conserva meglio delle case.", "perditaAnnua": {"granaio": {"farro": 0.06, "fave": 0.1, "legna": 0.1}, "casa": {"farro": 0.12, "fave": 0.15, "legna": 0.1}}, "moltiplicatoreMese": [0.8, 0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.3, 1.1, 1, 0.9, 0.8], "capienzaGranaioKg": 80000, "capienzaCasaKgPerPersona": 250}
+  "magazzini": {"_nota": "[Ipotesi] perdite annue nelle scorte (topi, insetti, umidità, muffa) e capienze: da verificare con il ricercatore storico. Il granaio comune conserva meglio delle case.", "perditaAnnua": {"granaio": {"farro": 0.06, "fave": 0.1, "legna": 0.1}, "casa": {"farro": 0.12, "fave": 0.15, "legna": 0.1}}, "moltiplicatoreMese": [0.8, 0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.3, 1.1, 1, 0.9, 0.8], "capienzaGranaioKg": 80000, "capienzaCasaKgPerPersona": 250, "catastaApertaKg": 100000, "moltiplicatoreOltreCatasta": 3, "_notaLegna": "[Ipotesi] legna comune: nelle legnaie si rovina meno (moltiplicatore dell'edificio), in catasta all'aperto fino a 100 t con le perdite normali, oltre si ammucchia male e si rovina 3 volte più in fretta."}
 }

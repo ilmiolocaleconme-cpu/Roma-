@@ -181,7 +181,8 @@ export function loadWorld(raw: unknown, base: Grid, era: EraData, baseId: string
     if (!w.animali || !era.animaliLavoro || s.animali.v !== 1 || !Array.isArray(s.animali.posti)) throw new Error("Salvataggio con animali da lavoro non valido");
     const a = AnimaliLavoro.deserializza(era.animaliLavoro, s.animali);
     for (const [id, s2] of a.assegnati) {
-      if (!w.economia?.posti.some((p) => p.id === id)) throw new Error("Salvataggio danneggiato: animali su un posto che non c'è");
+      // chiave negativa = animali assegnati a un'aia (−id dell'edificio)
+      if (id < 0 ? !w.economia?.aie.some((A) => A.id === -id) : !w.economia?.posti.some((p) => p.id === id)) throw new Error("Salvataggio danneggiato: animali su un posto che non c'è");
       if ([s2.bue, s2.asino, s2.cavallo].some((n) => !Number.isInteger(n) || n < 0)) throw new Error("Salvataggio danneggiato: numero di animali non valido");
     }
     w.animali = a; w.economia!.animali = a;

@@ -19,6 +19,8 @@ export interface PostoConAnimali {
   /** riquadro della zona del posto in celle [x0, y0, x1, y1] */
   riquadro: [number, number, number, number];
   squadra: Record<SpecieLavoro, number>;
+  /** dove si porta il carico (cella): assente = la catasta del villaggio */
+  meta?: [number, number];
 }
 
 const VEL_MS: Record<SpecieLavoro, number> = { bue: 0.7, asino: 1.1, cavallo: 1.4 }; // ≈ velocitaMh dei dati / 3600
@@ -74,7 +76,7 @@ export class MotoLavoro {
       } else if (p.lavoro === "trasporto") {
         // fase pari: carica al posto e porta alla catasta; dispari: torna vuoto
         const carico = Math.floor(m.fase) % 2 === 0;
-        [tx, ty] = carico ? [vx, vy] : [cx, cy];
+        [tx, ty] = carico ? p.meta ?? [vx, vy] : [cx, cy];
         stato = m.specie === "bue" ? (carico ? STATO_LAVORO.traina : STATO_LAVORO.alPosto) : carico ? STATO_LAVORO.bastoCarico : STATO_LAVORO.bastoVuoto;
         if (Math.hypot(m.a.x - tx, m.a.y - ty) < 2) m.fase = Math.floor(m.fase) + 1;
       } else if (Math.hypot(m.a.x - cx, m.a.y - cy) > 6) stato = STATO_LAVORO.alPosto;
