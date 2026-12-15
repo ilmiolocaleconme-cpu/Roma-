@@ -16,15 +16,26 @@ export type MsgAbitanti = {
   id: Uint32Array;
   /** x, z in metri di scena, a coppie */
   xz: Float32Array;
-  /** 0 fermo, 1 cammina, 2 lavora (campi, scavi), 3 corre, 4 cammina con un carico (fascio di legna) */
+  /** 0 fermo, 1 cammina, 2 lavora (campi, scavi, bosco), 3 corre, 4 cammina con un carico (fascio di legna),
+   *  5 colpito (una volta), 6 caduto (resta a terra) */
   stato: Uint8Array;
   /** 0 uomo, 1 donna, 2 anziano, 3 bambino */
   tipo: Uint8Array;
   /** verso in radianti attorno all'asse verticale: dir = atan2(vx, vz), 0 = verso +z; NaN quando è fermo (resta il verso di prima) */
   dir: Float32Array;
+  /** facoltativo: 0 nessuno, 1 campo, 2 bosco, 3 pascolo, 4 soldato. Sceglie la figura degli uomini adulti
+   *  (boscaiolo, pastore, guerriero della leva) e il lavoro di chi non manda `lavoro` */
+  mestiere?: Uint8Array;
+  /** facoltativo, solo con stato 2: 0 zappa/scavo, 1 semina, 2 mietitura, 3 taglio dell'albero */
+  lavoro?: Uint8Array;
 };
 
-const CLIP = ["fermo", "passo", "lavoro", "corsa", "porta"] as const;
+const CLIP = ["fermo", "passo", "lavoro", "corsa", "porta", "colpito", "caduta"] as const;
+const LAVORI = ["lavoro", "semina", "mietitura", "taglio"] as const;
+type NomeClip = (typeof CLIP)[number] | (typeof LAVORI)[number] | "affondo" | "difesa";
+const UNA_VOLTA = new Set<string>(["colpito", "caduta"]);
+/** se un modello non ha la clip chiesta (ogni ruolo porta solo le sue), quella che la sostituisce */
+const RIPIEGO: Record<string, string> = { corsa: "passo", porta: "passo", semina: "lavoro", mietitura: "lavoro", taglio: "lavoro", lavoro: "fermo", colpito: "fermo", caduta: "fermo" };
 const MAX_ANIMATI = telefono ? 24 : 40;
 const DIST_ANIMATI = 60; // m
 const DIST_LOD0 = 25; // m: oltre, la figura animata usa il LOD1 (~720 triangoli)
@@ -32,31 +43,80 @@ const PERIODO = 0.2; // s tra due messaggi del nucleo (5 Hz)
 const FRONTE = -Math.PI / 2; // nei modelli glTF il davanti è +x
 const SCELTA_OGNI = 0.25; // s: ogni quanto si ricalcola chi è animato
 
-/** Modelli provvisori finché non ci sono anziani e bambini veri [Ipotesi di disegno, non di gioco]:
- *  anziano = contadino un po' più basso, bambino = contadino o donna al 62% senza attrezzo. */
-function modelloPer(tipo: number, id: number): { nome: string; scala: number; attrezzo: boolean } {
+/** figura per tipo e mestiere. Anziani e bambini: il nucleo non manda il sesso, si alterna con l'id [scelta di disegno]. */
+function modelloPer(tipo: number, id: number, mestiere = 0): { nome: string; scala: number; attrezzo: boolean } {
   switch (tipo) {
     case 1: return { nome: "donna", scala: 1, attrezzo: true };
-    case 2: return { nome: "contadino", scala: 0.97, attrezzo: true };
-    case 3: return { nome: id % 2 ? "donna" : "contadino", scala: 0.62, attrezzo: false };
-    default: return { nome: "contadino", scala: 1, attrezzo: true };
+    case 2: return { nome: id % 2 ? "anziana" : "anziano", scala: 1, attrezzo: true };
+    case 3: return { nome: id % 2 ? "bambina" : "bambino", scala: 1, attrezzo: false };
+    default: return { nome: ["contadino", "contadino", "boscaiolo", "pastore", "guerriero_leva"][mestiere] ?? "contadino", scala: 1, attrezzo: true };
   }
 }
+/** finché il modello giusto non è scaricato si usa uno già pronto dello stesso genere */
+const PRIMA = ["contadino", "donna"];
 
-type Meta = { id: string; clip: Record<string, { durata_s: number; velocita_ms?: number }> };
+type Meta = { id: string; clip: Record<string, { durata_s: number; velocita_ms?: number; ciclo?: boolean }>;
+  /** colore cotto (sRGB) di veste e mantello, per ritingere rispettando il chiaroscuro */
+  tinta_base?: { a: number[]; b: number[] | null } };
+type Tinte = { tintaA: { value: THREE.Color }; tintaB: { value: THREE.Color } };
+
+// ---------- tinture ----------
+// Vesti dell'età regia: lana non tinta (écru, grigio, bruno) e tinture vegetali spente: robbia (rosso), guado (blu),
+// reseda (giallo), guado+reseda (verde), mallo di noce (bruno) [Probabile: tinture note in Italia nella prima età del ferro;
+// i pesi, cioè quanto è comune ogni colore, sono Ipotesi]. Colori vivi e porpora restano ai ceti alti delle ere dopo.
+const TINTE_VESTE: [number, number, number, number][] = [
+  [0.78, 0.72, 0.6, 3], [0.6, 0.58, 0.54, 2], [0.45, 0.36, 0.27, 2], [0.36, 0.27, 0.19, 1.5],
+  [0.62, 0.32, 0.24, 1.5], [0.38, 0.45, 0.55, 1], [0.72, 0.63, 0.36, 1], [0.45, 0.5, 0.34, 0.8]];
+const TINTE_MANTELLO: [number, number, number, number][] = [
+  [0.42, 0.34, 0.26, 3], [0.55, 0.52, 0.47, 2], [0.3, 0.24, 0.19, 2], [0.66, 0.6, 0.5, 1.5], [0.48, 0.25, 0.2, 1], [0.32, 0.36, 0.42, 0.8]];
+function scegliTinta(tab: [number, number, number, number][], id: number, sale: number, out: THREE.Color) {
+  const tot = tab.reduce((a, t) => a + t[3], 0);
+  let u = (((Math.imul(id ^ sale, 2654435761) >>> 0) / 4294967296)) * tot;
+  let t = tab[0];
+  for (const x of tab) { if (u < x[3]) { t = x; break; } u -= x[3]; }
+  // piccola variazione individuale: tessuti sbiaditi o più scuri
+  const v = 0.9 + 0.2 * ((Math.imul(id + sale, 2246822519) >>> 0) / 4294967296);
+  return out.setRGB(t[0] * v, t[1] * v, t[2] * v, THREE.SRGBColorSpace);
+}
+const luminanza = (c: number[]) => { const l = new THREE.Color().setRGB(c[0], c[1], c[2], THREE.SRGBColorSpace); return 0.2126 * l.r + 0.7152 * l.g + 0.0722 * l.b; };
+
+/** veste (maschera R) e mantello (maschera G) ritinti: per figura (uniform) o per sagoma istanziata (attributo) */
+function tinteggia(m: THREE.Material, base: Meta["tinta_base"], uni: Tinte | null) {
+  const la = base ? luminanza(base.a) : 0.2, lb = base?.b ? luminanza(base.b) : la;
+  const ist = !uni;
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.refA = { value: Math.max(0.02, la) }; sh.uniforms.refB = { value: Math.max(0.02, lb) };
+    if (uni) { sh.uniforms.tintaA = uni.tintaA; sh.uniforms.tintaB = uni.tintaB; }
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", `#include <common>
+attribute vec4 maschera; varying vec2 vMasc;${ist ? "\nattribute vec3 tintaA; attribute vec3 tintaB; varying vec3 vTA; varying vec3 vTB;" : ""}`)
+      .replace("#include <begin_vertex>", `#include <begin_vertex>
+vMasc = maschera.rg;${ist ? " vTA = tintaA; vTB = tintaB;" : ""}`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", `#include <common>
+uniform float refA; uniform float refB; varying vec2 vMasc;${ist ? " varying vec3 vTA; varying vec3 vTB;" : " uniform vec3 tintaA; uniform vec3 tintaB;"}`)
+      .replace("#include <map_fragment>", `#include <map_fragment>
+{ float l = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+  vec3 ta = ${ist ? "vTA" : "tintaA"}; vec3 tb = ${ist ? "vTB" : "tintaB"};
+  diffuseColor.rgb = mix(diffuseColor.rgb, ta * min(l / refA, 1.8), vMasc.r);
+  diffuseColor.rgb = mix(diffuseColor.rgb, tb * min(l / refB, 1.8), vMasc.g); }`);
+  };
+  m.customProgramCacheKey = () => (ist ? "tinta-istanze" : "tinta-figura");
+  m.needsUpdate = true;
+}
 type Modello = {
   nome: string; scena: THREE.Object3D; clips: THREE.AnimationClip[]; meta: Meta;
   sagome: THREE.InstancedMesh[]; usate: number;
 };
 type Figura = {
   modello: string; obj: THREE.Object3D; mixer: THREE.AnimationMixer;
-  azioni: Partial<Record<(typeof CLIP)[number], THREE.AnimationAction>>; lod: THREE.Object3D[]; armi: THREE.Object3D[]; carichi: THREE.Object3D[];
-  attiva: string; libera: boolean; pari: boolean; fase: number;
+  azioni: Partial<Record<string, THREE.AnimationAction>>; lod: THREE.Object3D[]; armi: THREE.Object3D[]; carichi: THREE.Object3D[];
+  attiva: string; libera: boolean; pari: boolean; fase: number; tinte: Tinte;
 };
 type Ab = {
   id: number; px: number; pz: number; cx: number; cz: number; yp: number; yc: number;
   x: number; y: number; z: number; yaw: number; vel: number;
-  stato: number; tipo: number; fig: Figura | null; visto: number;
+  stato: number; tipo: number; mestiere: number; lavoro: number; fig: Figura | null; visto: number;
 };
 
 export class AbitantiRenderer {
@@ -73,6 +133,8 @@ export class AbitantiRenderer {
   private anello: THREE.Mesh;
   private pronto = false;
   private m = new THREE.Matrix4();
+  private ca = new THREE.Color();
+  private cb = new THREE.Color();
   private q = new THREE.Quaternion();
   private v = new THREE.Vector3();
   private s = new THREE.Vector3();
@@ -90,31 +152,65 @@ export class AbitantiRenderer {
     this.group.add(this.anello);
   }
 
-  /** modelli: file di testo {glb: {nome: base64}, meta: {nome: {...}}} (le pagine non servono .glb) */
+  private indice: { meta: Record<string, Meta>; file: Record<string, string> } | null = null;
+  private base = "";
+  private inArrivo = new Set<string>();
+  private loader = (() => { const l = new GLTFLoader(); l.setMeshoptDecoder(MeshoptDecoder); return l; })();
+
+  /** indice dei modelli (persone.json) e subito i due modelli di base; gli altri si scaricano quando servono */
   async carica(url: string) {
     const res = await fetch(url);
     if (!res.ok) throw new Error(`persone non trovate (${res.status})`);
-    const pacco = (await res.json()) as { glb: Record<string, string>; meta: Record<string, Meta> };
-    const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
-    for (const [nome, b64] of Object.entries(pacco.glb)) {
-      const bin = atob(b64); const buf = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
-      const g = await loader.parseAsync(buf.buffer, "");
-      g.scene.updateMatrixWorld(true);
-      if (telefono) g.scene.traverse((o) => { const mm = o as THREE.Mesh; if (mm.isMesh) mm.material = leggero(mm.material as THREE.MeshStandardMaterial); });
-      this.modelli.set(nome, { nome, scena: g.scene, clips: g.animations, meta: pacco.meta[nome], sagome: this.sagome(nome, g.scene), usate: 0 });
-    }
+    this.indice = await res.json();
+    this.base = url.slice(0, url.lastIndexOf("/") + 1);
+    await Promise.all(PRIMA.map((n) => this.caricaModello(n)));
     this.pronto = true;
   }
 
+  private async caricaModello(nome: string) {
+    if (this.modelli.has(nome) || this.inArrivo.has(nome) || !this.indice?.file[nome]) return;
+    this.inArrivo.add(nome);
+    try {
+      const res = await fetch(this.base + this.indice.file[nome]);
+      if (!res.ok) throw new Error(`${nome}: ${res.status}`);
+      const b64 = ((await res.json()) as { glb: string }).glb;
+      const bin = atob(b64); const buf = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+      const g = await this.loader.parseAsync(buf.buffer, "");
+      g.scene.updateMatrixWorld(true);
+      // la maschera dei vestiti arriva come colore di vertice: non va moltiplicata sul colore
+      g.scene.traverse((o) => {
+        const mm = o as THREE.Mesh; if (!mm.isMesh) return;
+        const c = mm.geometry.getAttribute("color");
+        if (c) { mm.geometry.setAttribute("maschera", c); mm.geometry.deleteAttribute("color"); (mm.material as THREE.MeshStandardMaterial).vertexColors = false; }
+      });
+      if (telefono) g.scene.traverse((o) => { const mm = o as THREE.Mesh; if (mm.isMesh) mm.material = leggero(mm.material as THREE.MeshStandardMaterial); });
+      this.modelli.set(nome, { nome, scena: g.scene, clips: g.animations, meta: this.indice.meta[nome], sagome: this.sagome(nome, g.scene, this.indice.meta[nome]), usate: 0 });
+      this.prossimaScelta = 0; // chi aspettava questo modello lo prende subito
+    } catch (e) {
+      console.warn("modello non caricato", e);
+    } finally {
+      this.inArrivo.delete(nome);
+    }
+  }
+
+  /** nome del modello da usare adesso per questo abitante (chiede quello giusto se manca) */
+  private nomeModello(a: Ab): string | null {
+    const n = modelloPer(a.tipo, a.id, a.mestiere).nome;
+    if (this.modelli.has(n)) return n;
+    void this.caricaModello(n);
+    const ripiego = a.tipo === 1 || n === "anziana" || n === "bambina" ? "donna" : "contadino";
+    return this.modelli.has(ripiego) ? ripiego : null;
+  }
+
   /** sagome ferme: il LOD2 nella posa di riposo, istanziato */
-  private sagome(nome: string, scena: THREE.Object3D): THREE.InstancedMesh[] {
+  private sagome(nome: string, scena: THREE.Object3D, meta: Meta): THREE.InstancedMesh[] {
     const out: THREE.InstancedMesh[] = [];
     const lod2 = scena.getObjectByName(`${nome}_LOD2`);
     lod2?.traverse((o) => {
       const mm = o as THREE.Mesh; if (!mm.isMesh) return;
       const geo = new THREE.BufferGeometry();
-      for (const at of ["position", "normal", "uv"]) {
+      for (const at of ["position", "normal", "uv", "maschera"]) {
         const a = mm.geometry.getAttribute(at) as THREE.BufferAttribute | undefined; if (!a) continue;
         // meshopt: interi normalizzati; in float prima di applicare la matrice
         const k = a.itemSize, f = new Float32Array(a.count * k);
@@ -136,7 +232,10 @@ export class AbitantiRenderer {
         geo.deleteAttribute("normal"); geo.computeVertexNormals();
       }
       geo.applyMatrix4(mm.matrixWorld);
-      const im = new THREE.InstancedMesh(geo, mm.material as THREE.Material, 64);
+      let mat = mm.material as THREE.Material;
+      if (geo.getAttribute("maschera")) { mat = mat.clone(); tinteggia(mat, meta.tinta_base, null); }
+      const im = new THREE.InstancedMesh(geo, mat, 64);
+      tinteIstanze(im);
       im.count = 0; im.frustumCulled = false; im.castShadow = false; im.receiveShadow = true;
       this.group.add(im); out.push(im);
     });
@@ -152,7 +251,7 @@ export class AbitantiRenderer {
       let a = this.ab.get(id);
       if (!a) {
         const d0 = Number.isFinite(msg.dir[i]) ? msg.dir[i] : ((id * 2654435761) >>> 0) / 4294967296 * 2 * Math.PI; // fermo: NaN dal nucleo
-        a = { id, px: x, pz: z, cx: x, cz: z, yp: d0, yc: d0, x, y: 0, z, yaw: d0, vel: 0, stato: 0, tipo: 0, fig: null, visto: 0 };
+        a = { id, px: x, pz: z, cx: x, cz: z, yp: d0, yc: d0, x, y: 0, z, yaw: d0, vel: 0, stato: 0, tipo: 0, mestiere: 0, lavoro: 0, fig: null, visto: 0 };
         this.ab.set(id, a);
       } else {
         a.vel = Math.hypot(x - a.cx, z - a.cz) / PERIODO;
@@ -161,6 +260,8 @@ export class AbitantiRenderer {
       a.cx = x; a.cz = z;
       a.yc = Number.isFinite(msg.dir[i]) ? msg.dir[i] : a.yc;
       a.stato = msg.stato[i]; a.tipo = msg.tipo[i]; a.visto = this.giro;
+      a.mestiere = msg.mestiere ? msg.mestiere[i] : 0;
+      a.lavoro = msg.lavoro ? msg.lavoro[i] : a.mestiere === 2 ? 3 : 0;
     }
     for (const [id, a] of this.ab) if (a.visto !== this.giro) { this.libera(a); this.ab.delete(id); }
     this.ordine = [...this.ab.values()];
@@ -190,7 +291,8 @@ export class AbitantiRenderer {
     const cam = camera.position;
     for (const mo of this.modelli.values()) mo.usate = 0;
     for (const a of this.ordine) {
-      const mp = modelloPer(a.tipo, a.id);
+      const mp = modelloPer(a.tipo, a.id, a.mestiere);
+      const nome = this.nomeModello(a);
       this.q.setFromAxisAngle(this.su, a.yaw + FRONTE);
       if (a.fig) {
         const f = a.fig, o = f.obj;
@@ -206,18 +308,24 @@ export class AbitantiRenderer {
         else { f.pari = !f.pari; if (f.pari) f.mixer.update(dt * 2); }
         continue;
       }
-      const mo = this.modelli.get(mp.nome); if (!mo) continue;
+      const mo = nome ? this.modelli.get(nome) : undefined; if (!mo) continue;
       this.s.setScalar(mp.scala); this.v.set(a.x, a.y, a.z);
       this.m.compose(this.v, this.q, this.s);
       if (mo.sagome.length && mo.usate >= mo.sagome[0].instanceMatrix.count) this.allarga(mo);
-      for (const im of mo.sagome) im.setMatrixAt(mo.usate, this.m);
+      scegliTinta(TINTE_VESTE, a.id, 17, this.ca); scegliTinta(TINTE_MANTELLO, a.id, 91, this.cb);
+      for (const im of mo.sagome) {
+        im.setMatrixAt(mo.usate, this.m);
+        const ta = im.geometry.getAttribute("tintaA") as THREE.InstancedBufferAttribute | undefined;
+        const tb = im.geometry.getAttribute("tintaB") as THREE.InstancedBufferAttribute | undefined;
+        if (ta && tb) { ta.setXYZ(mo.usate, this.ca.r, this.ca.g, this.ca.b); tb.setXYZ(mo.usate, this.cb.r, this.cb.g, this.cb.b); ta.needsUpdate = tb.needsUpdate = true; }
+      }
       mo.usate++;
     }
     for (const mo of this.modelli.values()) for (const im of mo.sagome) { im.count = mo.usate; im.instanceMatrix.needsUpdate = true; }
 
     const s = this.sel !== null ? this.ab.get(this.sel) : undefined;
     this.anello.visible = !!s;
-    if (s) { this.anello.position.set(s.x, s.y + 0.06, s.z); this.anello.scale.setScalar(modelloPer(s.tipo, s.id).scala); }
+    if (s) { this.anello.position.set(s.x, s.y + 0.06, s.z); this.anello.scale.setScalar(s.tipo === 3 ? 0.75 : 1); }
   }
 
   /** i più vicini alla telecamera, dentro l'inquadratura ed entro DIST_ANIMATI, diventano figure animate */
@@ -237,8 +345,8 @@ export class AbitantiRenderer {
     const scelti = new Set(cand.slice(0, MAX_ANIMATI).map((x) => x.a));
     const sel = this.sel !== null ? this.ab.get(this.sel) : undefined;
     if (sel && !scelti.has(sel)) { const ultimo = cand[MAX_ANIMATI - 1]?.a; if (ultimo) scelti.delete(ultimo); scelti.add(sel); }
-    for (const a of this.ordine) if (a.fig && (!scelti.has(a) || a.fig.modello !== modelloPer(a.tipo, a.id).nome)) this.libera(a);
-    for (const a of scelti) if (!a.fig) a.fig = this.prendi(modelloPer(a.tipo, a.id).nome, a.id);
+    for (const a of this.ordine) if (a.fig && (!scelti.has(a) || a.fig.modello !== this.nomeModello(a))) this.libera(a);
+    for (const a of scelti) if (!a.fig) { const n = this.nomeModello(a); if (n) a.fig = this.prendi(n, a.id); }
   }
 
   private prendi(nome: string, id: number): Figura | null {
@@ -260,11 +368,20 @@ export class AbitantiRenderer {
       obj.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.frustumCulled = false; o.castShadow = !telefono; o.receiveShadow = true; } });
       const mixer = new THREE.AnimationMixer(obj);
       const azioni: Figura["azioni"] = {};
-      for (const c of mo.clips) if ((CLIP as readonly string[]).includes(c.name)) azioni[c.name as (typeof CLIP)[number]] = mixer.clipAction(c);
-      f = { modello: nome, obj, mixer, azioni, lod, armi, carichi, attiva: "", libera: false, pari: false, fase: 0 };
+      for (const c of mo.clips) {
+        const az = mixer.clipAction(c); azioni[c.name] = az;
+        if (UNA_VOLTA.has(c.name)) { az.setLoop(THREE.LoopOnce, 1); az.clampWhenFinished = true; }
+      }
+      const tinte: Tinte = { tintaA: { value: new THREE.Color() }, tintaB: { value: new THREE.Color() } };
+      obj.traverse((o) => {
+        const mm = o as THREE.Mesh;
+        if (mm.isMesh && mm.geometry.getAttribute("maschera")) { const c = (mm.material as THREE.Material).clone(); tinteggia(c, mo.meta.tinta_base, tinte); mm.material = c; }
+      });
+      f = { modello: nome, obj, mixer, azioni, lod, armi, carichi, attiva: "", libera: false, pari: false, fase: 0, tinte };
       this.figure.push(f); this.group.add(obj);
     }
     f.libera = false; f.obj.visible = true; f.attiva = "";
+    scegliTinta(TINTE_VESTE, id, 17, f.tinte.tintaA.value); scegliTinta(TINTE_MANTELLO, id, 91, f.tinte.tintaB.value);
     f.mixer.stopAllAction();
     // ognuno parte da un punto diverso della clip: venti persone ferme non respirano all'unisono
     f.fase = ((id * 2654435761) >>> 0) / 4294967296;
@@ -277,19 +394,23 @@ export class AbitantiRenderer {
   }
 
   private clip(f: Figura, a: Ab) {
-    let nome: (typeof CLIP)[number] = CLIP[a.stato] ?? "fermo";
+    let nome: NomeClip = CLIP[a.stato] ?? "fermo";
+    if (a.stato === 2) nome = LAVORI[a.lavoro] ?? "lavoro";
+    if (nome === "lavoro" && f.modello.startsWith("guerriero")) nome = "difesa"; // il soldato "al lavoro" sta in guardia
     // un abitante che "cammina" ma è già arrivato (velocità quasi nulla) non muove le gambe sul posto
     if ((nome === "passo" || nome === "corsa" || nome === "porta") && a.vel < 0.15) nome = "fermo";
-    const az = f.azioni[nome] ?? f.azioni.fermo; if (!az) return;
-    if (f.attiva !== nome) {
-      const prima = f.attiva ? f.azioni[f.attiva as (typeof CLIP)[number]] : undefined;
+    let n: string = nome;
+    while (!f.azioni[n] && RIPIEGO[n]) n = RIPIEGO[n];
+    const az = f.azioni[n] ?? f.azioni.fermo; if (!az) return;
+    if (f.attiva !== n) {
+      const prima = f.attiva ? f.azioni[f.attiva] : undefined;
       az.reset().play();
-      if (!prima) az.time = f.fase * az.getClip().duration;
-      if (prima && prima !== az) prima.crossFadeTo(az, 0.25, false);
-      f.attiva = nome;
+      if (!prima && !UNA_VOLTA.has(n)) az.time = f.fase * az.getClip().duration;
+      if (prima && prima !== az) prima.crossFadeTo(az, UNA_VOLTA.has(n) ? 0.1 : 0.25, false);
+      f.attiva = n;
     }
     // piedi che non scivolano: la clip va alla velocità vera (misurata da Blender, file .json del modello)
-    const v0 = this.modelli.get(f.modello)?.meta.clip[nome]?.velocita_ms;
+    const v0 = this.modelli.get(f.modello)?.meta.clip[n]?.velocita_ms;
     az.timeScale = v0 && a.vel > 0.15 ? THREE.MathUtils.clamp(a.vel / v0, 0.5, 1.8) : 1;
   }
 
@@ -297,6 +418,7 @@ export class AbitantiRenderer {
     const n = mo.sagome[0].instanceMatrix.count * 2;
     mo.sagome = mo.sagome.map((im) => {
       const nuovo = new THREE.InstancedMesh(im.geometry, im.material, n);
+      tinteIstanze(nuovo);
       for (let i = 0; i < im.instanceMatrix.count; i++) { im.getMatrixAt(i, this.m); nuovo.setMatrixAt(i, this.m); }
       nuovo.frustumCulled = false; nuovo.receiveShadow = true;
       this.group.remove(im); im.dispose(); this.group.add(nuovo);
@@ -334,4 +456,16 @@ function leggero(m: THREE.MeshStandardMaterial): THREE.Material {
   let l = leggeri.get(m);
   if (!l) { l = new THREE.MeshLambertMaterial({ map: m.map, color: m.color, side: m.side }); leggeri.set(m, l); }
   return l;
+}
+
+/** attributi per sagoma con le due tinte (uno per istanza), dimensionati sul numero di istanze */
+function tinteIstanze(im: THREE.InstancedMesh) {
+  if (!im.geometry.getAttribute("maschera")) return;
+  const n = im.instanceMatrix.count;
+  for (const nome of ["tintaA", "tintaB"]) {
+    const vecchio = im.geometry.getAttribute(nome) as THREE.InstancedBufferAttribute | undefined;
+    const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
+    if (vecchio) a.array.set((vecchio.array as Float32Array).subarray(0, Math.min(vecchio.array.length, n * 3)));
+    im.geometry.setAttribute(nome, a);
+  }
 }

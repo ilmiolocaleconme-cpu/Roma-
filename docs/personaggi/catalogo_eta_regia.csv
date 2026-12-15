@@ -1,0 +1,80 @@
+id,ruolo,varianti,animazioni,priorita_pacchetto,certezza_ruolo,certezza_aspetto,sistema_di_gioco,ondata,correzione
+CIV_M_ADULT,Uomo adulto,giovane/adulto; corporatura esile/media/robusta; povero/benestante,idle; walk; run; talk; sit; carry,P0,Alta,Media,famiglie (tipo uomo),1,
+CIV_F_ADULT,Donna adulta,giovane/adulta; corporature diverse; abito quotidiano e festivo,idle; walk; run; talk; sit; carry,P0,Alta,Media,famiglie (tipo donna),1,
+CIV_ELDER_M,Uomo anziano,capelli/barba grigi; posture differenziate,idle; walk_limp; sit; talk,P0,Alta,Media,famiglie (tipo anziano),1,
+CIV_ELDER_F,Donna anziana,capelli grigi; abito quotidiano/festivo,idle; walk_slow; sit; talk,P0,Alta,Media,famiglie (tipo anziano),1,
+CHD_0_3,Neonato e bambino piccolo,fasce d'età 0–1 e 2–3; in braccio/in culla,held; sleep; idle,P0,Alta,Media,nessuno ancora,nessun modello,non serve un modello animato: in braccio come oggetto della madre
+CHD_4_7,Bambino,maschio/femmina; abiti semplici; diverse corporature,idle; walk; run; play; sit,P0,Alta,Media,famiglie (tipo bambino),1,
+CHD_8_12,Fanciullo,maschio/femmina; abiti quotidiani e da apprendista,idle; walk; run; play; carry; learn,P0,Alta,Media,famiglie (tipo bambino),1,"stesso corpo bambino di CHD_4_7 in scala, finché la simulazione non distingue le età"
+YTH_13_17,Adolescente,maschio/femmina; apprendista; giovane di famiglia agiata,idle; walk; run; work; train,P0,Alta,Media,nessuno ancora,2+,
+FAM_GROUP,Gruppo famiglia,madre/padre/figli/anziano; combinazioni modulari,walk_group; talk; sit; interact,P0,Alta,Media,nessuno ancora,nessun modello,"non è una figura: comportamento di gruppo nel disegno, non un modello"
+CLI_M,Cliente/dipendente di patrono,abito semplice; variante cittadina e rurale,idle; walk; follow; talk,P0,Media,Media,nessuno ancora,nessun modello,"clientela arcaica nella tradizione; aspetto uguale al civile, nessun modello a parte"
+SERV_M,Servitore domestico,uomo/donna; abiti da lavoro non stereotipati,walk; carry; clean; serve,P0,Alta,Media,nessuno ancora,2+,
+ENS_M,Persona ridotta in schiavitù,uomo/donna; età adulta; abiti da lavoro; dignità visiva,walk; carry; work; rest,P0,Media,Media,nessuno ancora,2+,"schiavitù presente ma su piccola scala in età regia: ruolo plausibile, numeri bassi"
+FARMER_M,Agricoltore,uomo; tunica corta; mantello opzionale,hoe; sow; harvest; carry; walk,P0,Alta,Media,"posti campo (farro, fave)",1,
+FARMER_F,Agricoltrice,donna; abito pratico; copricapo opzionale,sow; harvest; carry; walk,P0,Alta,Media,"posti campo (farro, fave)",1,
+HERDSMAN,Pastore,bastone; mantello; bisaccia,walk; herd; sit; whistle,P1,Alta,Media,"posti pascolo (pastori, greggi)",1,
+PLOUGHMAN,Aratore,con aggiogatore/attrezzo; interazione con buoi,guide_oxen; walk; stop,P0,Alta,Media,nessuno ancora,2+,serve il bue aggiogato (thread animali): dopo il bue nuovo
+MILLER,Mugnaio,abiti da lavoro; sacchi di grano,grind; carry_sack; pour,P1,Alta,Media,nessuno ancora,2+,
+BAKER,Panificatore,forno e pala come props,knead; bake; carry,P1,Alta,Media,nessuno ancora,2+,
+POTTER,Vasaio,grembiule; argilla; tornio,knead_clay; pottery_wheel; lift,P0,Alta,Media,nessuno ancora,2+,
+BLACKSMITH,Fabbro,grembiule/cuoio; martello; incudine,hammer; heat; inspect,P0,Alta,Media,nessuno ancora,2+,
+CARPENTER,Falegname,ascia; sega; legname,saw; chop; hammer; carry,P0,Alta,Media,cantieri (edifici),2+,
+MASON,Muratore,cesta; pietre; cazzuola,lay_stone; lift; mix_mortar,P0,Alta,Media,"cantieri (edifici, opere)",2+,
+THATCHER,Copritetto,fascine; scala,thatch; climb; carry,P0,Alta,Media,cantieri (edifici),2+,
+WEAVER_F,Tessitrice,fuso; telaio; abito da lavoro,spin; weave; carry,P1,Alta,Media,nessuno ancora,2+,
+DYER,Tintore,vasche e tessuti come props,stir; dip; hang_cloth,P1,Alta,Media,nessuno ancora,2+,
+LEATHERWORKER,Conciatore e lavoratore del cuoio,grembiule; pelli,scrape_hide; cut; stitch,P0,Alta,Media,nessuno ancora,2+,
+FISHER,Pescatore,rete; cesta; tunica corta,cast_net; pull_net; carry_fish,P1,Alta,Media,nessuno ancora,2+,
+MERCHANT,Mercante,tunica migliore; borsa; bilancia,trade; pesa_bronzo; inspect_goods,P0,Alta,Media,nessuno ancora,2+,"animazione count_coins sostituita da pesa_bronzo: in età regia baratto e bronzo a peso, monete solo dal ~300 a.C."
+PEDDLER,Venditore ambulante,cesta o vassoio; abiti semplici,walk; call_out; trade,P0,Alta,Media,nessuno ancora,2+,
+CART_DRIVER,Carrettiere,frusta/bastone; abiti da viaggio,lead_donkey; load_cart; walk,P0,Alta,Media,nessuno ancora,2+,
+DOCK_WORKER,Facchino/portatore,corde; anfore; sacchi,lift; carry; load,P0,Alta,Media,trasporto legna (stato 4),2+,
+SCRIBE,Scrivano,tavoletta cerata/stilo; abito agiato,write; read; talk,P1,Alta,Media,nessuno ancora,2+,
+HEALER,Guaritore,borsa strumenti; abito civile,examine; bandage; prepare,P1,Media,Media,nessuno ancora,2+,
+MIDWIFE,Levatrice,donna adulta; borsa/tessuti,assist; carry; talk,P1,Media,Media,nessuno ancora,2+,
+HUNTER,Cacciatore,lancia/arco secondo area; mantello,aim; throw_spear; track; walk,P1,Alta,Media,nessuno ancora,2+,
+WOODCUTTER,Boscaiolo,ascia; fascine,chop_tree; split_wood; carry,P1,Alta,Media,"posti bosco (taglio, disbosco, debbio)",1,
+KING_REX,Rex (re),abito cerimoniale; mantello; insegne sobrie,idle; walk; address_crowd; sit_throne,P0,Media,Bassa,nessuno ancora,2+,
+QUEEN_REGINA,Regina/consorte,abito cerimoniale arcaico; gioielli sobri,idle; walk; sit; talk,P1,Media,Bassa,nessuno ancora,2+,
+HEIR_NOBLE,Giovane aristocratico,abito ricco; armi opzionali,walk; ride; train; talk,P1,Media,Bassa,nessuno ancora,2+,
+SENIOR_ELDER,Anziano del consiglio,abito distinto; bastone opzionale,sit; talk; gesture; walk,P0,Media,Bassa,nessuno ancora,2+,
+CURIA_MEMBER,Membro delle curie,abito civile distinto,assemble; vote_gesture; talk,P1,Media,Bassa,nessuno ancora,2+,
+HERALD,Araldo,bastone/insegna; abito riconoscibile,announce; walk; gesture,P1,Media,Bassa,nessuno ancora,2+,
+LICTOR,Littore/attendente del potere,fasces come prop contestualizzato; abito arcaico,march; stand_guard; escort,P1,Media,Bassa,nessuno ancora,2+,"ruolo dalla tradizione (Livio: littori da Romolo, fasci di origine etrusca); aspetto incerto"
+PONTIFEX,Sacerdote/pontifex,abito rituale sobrio,ritual; walk; gesture; read_signs,P0,Media,Bassa,nessuno ancora,2+,
+AUGUR,Augure,mantello; bastone rituale opzionale,observe_sky; ritual; gesture,P1,Media,Bassa,nessuno ancora,2+,
+VESTAL_EARLY,Addetta al culto del fuoco,abito rituale da verificare per fase,tend_fire; walk; ritual,P2,Bassa,Bassa,nessuno ancora,2+,"collegio attribuito a Numa dalla tradizione: ruolo incerto, abito non documentato per l'età regia"
+FLAMEN,Sacerdote di culto,copricapo e abito rituale da verificare,ritual; walk; gesture,P1,Media,Bassa,nessuno ancora,2+,
+PRIESTESS,Sacerdotessa,abito rituale locale,ritual; procession; gesture,P1,Media,Bassa,nessuno ancora,2+,
+FUNERAL_MOURNER,Partecipante a rito funebre,abiti e gesti contestuali,walk_slow; mourn; carry_offering,P1,Alta,Media,nessuno ancora,2+,
+TRADER_FOREIGN,Mercante straniero,varianti etrusca/greca/fenicia; no costume generico,trade; talk; carry,P1,Media,Media,nessuno ancora,2+,
+ROM_LEVY_SPEAR,Leva cittadina con lancia,scudo rotondo/ovale; tunica; protezioni variabili per ceto,march; spear_thrust; guard; hit; fall,P0,Alta,Media,"soldati (folla, chiamata alle armi)",1,
+ROM_LEVY_JAVELIN,Lanciere/giavellottista,giavellotti; scudo leggero,throw_javelin; march; guard; fall,P0,Alta,Media,nessuno ancora,2+,
+ROM_NOBLE_INF,Guerriero aristocratico,elmo e protezioni migliori; lancia; scudo,march; spear_thrust; duel; guard,P1,Alta,Media,nessuno ancora,2+,
+ROM_EARLY_CAV,Cavaliere aristocratico,cavallo; lancia; scudo; equipaggiamento arcaico,mount; dismount; ride; spear_charge,P0,Alta,Bassa,nessuno ancora,2+,
+ROM_SCOUT,Esploratore,armi leggere; mantello; equipaggiamento da campo,sneak; run; observe; signal,P1,Alta,Media,nessuno ancora,2+,
+ROM_SLINGER,Fromboliere,fionda; munizioni in borsa,sling; reload; run; guard,P1,Alta,Media,nessuno ancora,2+,
+ROM_ARCHER,Arciere (se previsto dal contesto),arco semplice; faretra; abbigliamento locale,draw_bow; release; reload,P1,Bassa,Bassa,nessuno ancora,2+,arcieri romani in età regia poco attestati
+ROM_STANDARD_BEARER,Portatore di insegna,insegna arcaica da definire; arma secondaria,march; hold_standard; rally,P0,Media,Bassa,nessuno ancora,2+,insegna arcaica sconosciuta (la tradizione parla di un fascio di fieno su un'asta)
+ROM_COMMANDER,Comandante/condottiero,armamento e abito di rango; no uniforme imperiale,command; point; mount; fight,P0,Alta,Bassa,nessuno ancora,2+,
+ROM_GUARD,Guardia del re/guardia cittadina,equipaggiamento di qualità superiore,stand_guard; patrol; fight,P1,Alta,Media,nessuno ancora,2+,
+ROM_ENGINEER,Lavoratore militare/geniere,attrezzi; protezione leggera,dig; build_fieldwork; carry,P1,Alta,Media,"cantieri di scavo (fossati, argini)",2+,
+ROM_CAMP_FOLLOWER,Addetto al seguito militare,ceste; utensili; animali da soma,walk; carry; cook; repair,P1,Alta,Media,nessuno ancora,2+,
+ROM_WOUNDED,Ferito,varianti per tipo di ferita non cruenta,limp; crawl; assisted_walk,P1,Alta,Media,nessuno ancora,2+,
+ROM_VETERAN,Veterano,cicatrici leggere; equipaggiamento usurato,walk; guard; train; idle,P1,Alta,Media,nessuno ancora,2+,
+ROM_MILITIA_YOUTH,Giovane in addestramento,equipaggiamento semplice,drill; march; spear_practice,P1,Alta,Media,nessuno ancora,2+,
+ROM_NAVAL_CREW,Rematore/marinaio,tunica da lavoro; cappello opzionale,row; haul_rope; load; climb,P1,Alta,Media,nessuno ancora,era successiva,spostato a era successiva: nessuna flotta romana in età regia; per il Tevere servirà un barcaiolo fluviale
+ROM_SHIP_CAPTAIN,Comandante di nave,abito migliore; arma personale,command; point; inspect,P1,Alta,Media,nessuno ancora,era successiva,spostato a era successiva: nessuna flotta romana in età regia
+ETR_NOBLE_M,Aristocratico etrusco,abito ricco; mantello; copricapo secondo periodo,walk; talk; ride; gesture,P0,Media,Bassa,nessuno ancora,2+,
+ETR_NOBLE_F,Aristocratica etrusca,abito e ornamenti di rango,walk; talk; sit; gesture,P1,Media,Bassa,nessuno ancora,2+,
+ETR_WARRIOR,Guerriero etrusco,"elmo, scudo, lancia; varianti per città e secolo",march; spear; shield_guard; fall,P0,Media,Media,nessuno ancora,2+,
+ETR_CRAFT,Artigiano etrusco,fabbro/ceramista/orafo,hammer; pottery; trade,P1,Media,Media,nessuno ancora,2+,
+LATIN_FARMER,Agricoltore latino,tunica e mantello semplici,sow; harvest; carry; walk,P0,Media,Media,nessuno ancora,2+,
+LATIN_WARRIOR,Guerriero latino,lancia e scudo; equipaggiamento locale,march; spear; guard; fall,P0,Media,Media,nessuno ancora,2+,
+SABINE_CIVIL,Abitante sabino,abito e accessori locali sobri,walk; talk; carry; idle,P1,Media,Media,nessuno ancora,2+,
+SABINE_WARRIOR,Guerriero sabino,lancia; scudo; protezioni variabili,march; spear; guard; fall,P0,Media,Media,nessuno ancora,2+,
+GREEK_TRADER,Mercante greco,chitone/himation da verificare; merci mediterranee,trade; talk; pesa_bronzo; carry,P1,Media,Media,nessuno ancora,2+,count sostituita da pesa_bronzo (niente moneta a Roma)
+GREEK_WARRIOR,Guerriero greco/coloniale,equipaggiamento coerente con area e secolo,march; spear; shield_wall; fall,P1,Media,Media,nessuno ancora,2+,
+PHOENICIAN_TRADER,Mercante fenicio,abito e copricapo contestualizzati; merci,trade; talk; load; sail,P2,Media,Bassa,nessuno ancora,2+,
+UMBRIAN_SAMNITE,Abitante/guerriero italico dell'area appenninica,varianti umbre e di altri gruppi; non uniformare tutti,walk; hunt; spear; shield_guard,P2,Media,Bassa,nessuno ancora,2+,
