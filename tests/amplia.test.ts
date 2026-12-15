@@ -131,3 +131,56 @@ describe("animali sulle opere di terra", () => {
     expect(a.ok).toBe(false);
   });
 });
+
+describe("demolizione (cantiere al contrario)", () => {
+  it("prima la campata, poi l'edificio: smette subito di servire, alla fine terra libera e metà del legno", () => {
+    const { w, E, ed } = legnaiaFinita(31);
+    w.enqueue({ tick: w.tick + 1, kind: "amplia", id: ed.id }); w.step();
+    for (let t = 0; t < DAY * 400 && ed.campataCantiere; t++) w.step();
+    expect(ed.campate).toBe(1);
+    const celle = E.cella.reduce((n, v) => n + (v === ed.id ? 1 : 0), 0);
+    w.enqueue({ tick: w.tick + 1, kind: "demolisci", id: ed.id }); w.step();
+    expect(E.inDemolizione(ed.id)).toBe(true);
+    expect(E.capienze().legnaKg).toBe(0);
+    const pid = E.posto.get(ed.id)!;
+    let info = E.info(w.economia).find((i) => i.id === ed.id)!;
+    expect(info.demolizione).toBe(true);
+    expect(info.cant).toBeNull();
+    expect(info.campataCant!.fase).toBe(E.dati.edifici.legnaia.campata!.fasi.length - 1);
+    expect(info.campataCant!.quota).toBe(1);
+    w.enqueue({ tick: w.tick + 1, kind: "lavoro", op: { op: "lavoratori", id: pid, n: 5 } }); w.step();
+    for (let t = 0; t < DAY * 3; t++) w.step();
+    // salva a metà e ricarica
+    const w2 = loadWorld(JSON.parse(JSON.stringify(saveWorld(w, "palatino_base_v1"))), grid, ETA_REGIA, "palatino_base_v1");
+    expect(w2.stateHash()).toBe(w.stateHash());
+    expect(w2.edifici!.inDemolizione(ed.id)).toBe(true);
+    const legnaPrima = w.economia!.granaio.legna;
+    let campataVia = false;
+    for (let t = 0; t < DAY * 200 && E.lista.length; t++) { w.step(); if ((ed.campate ?? 0) === 0) campataVia = true; }
+    expect(campataVia).toBe(true);
+    expect(E.lista).toHaveLength(0);
+    expect(E.cella.some((v) => v === ed.id)).toBe(false);
+    expect(celle).toBeGreaterThan(0);
+    expect(w.economia!.posti.some((p) => p.id === pid)).toBe(false);
+    const d = E.dati.edifici.legnaia, legno = (m: { legnoDuro?: number; legnoTenero?: number }) => (m.legnoDuro ?? 0) + (m.legnoTenero ?? 0);
+    // la legna cala per i consumi del villaggio: si controlla solo che il recupero sia entrato nel registro
+    const righe = w.registro.filter((r) => /^demolit/.test(r.testo));
+    expect(righe).toHaveLength(2);
+    const kg = righe.map((r) => Number(/(\d+) kg di legno/.exec(r.testo)![1]));
+    expect(kg[0]).toBe(Math.round(legno(d.campata!.materialiKg) * 0.5));
+    expect(kg[1]).toBe(Math.round(legno(d.materialiKg) * 0.5));
+    void legnaPrima;
+  });
+
+  it("chiudere il posto ferma la demolizione: l'edificio resta e torna a servire", () => {
+    const { w, E, ed } = legnaiaFinita(32);
+    const cap = E.capienze().legnaKg;
+    w.enqueue({ tick: w.tick + 1, kind: "demolisci", id: ed.id }); w.step();
+    const pid = E.posto.get(ed.id)!;
+    w.enqueue({ tick: w.tick + 1, kind: "lavoro", op: { op: "chiudi", id: pid } }); w.step();
+    expect(E.inDemolizione(ed.id)).toBe(false);
+    expect(E.lista).toHaveLength(1);
+    expect(E.capienze().legnaKg).toBe(cap);
+    expect(E.provaDemolisci(w.mondoEdifici(), ed.id).ok).toBe(true);
+  });
+});

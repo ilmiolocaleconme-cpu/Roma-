@@ -105,6 +105,8 @@ export interface CantieriDati {
   quotaTrasportoRaccolta?: number; distanzaRaccoltaM?: number;
   /** opere di terra con animali: parte della giornata che è trasporto per tipo d'opera, metri dalla cava di terra/pietre, densità [Ipotesi] */
   quotaTrasportoTerra?: Record<string, number>; distanzaTerraM?: number; kgM3Terra?: number; kgM3Pietra?: number;
+  /** demolizione: giornate rispetto alla costruzione e parte del legno che torna nella scorta [Ipotesi] */
+  demolizioneQuota?: number; recuperoLegno?: number;
 }
 export interface TrasportoDati {
   velocitaMh: number; // passo a piedi (m/ora)

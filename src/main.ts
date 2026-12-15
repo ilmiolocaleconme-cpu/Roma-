@@ -130,6 +130,10 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
       aggiornaEvidenza();
       break;
     }
+    case "demolisciEsito":
+      luogo.esitoDemolisci(m);
+      toast(m.ok ? "Demolizione avviata: le persone del posto smontano dall'alto in basso" : `Demolizione rifiutata: ${m.motivo ?? ""}`);
+      break;
     case "ampliaEsito":
       luogo.esitoAmplia(m);
       if (!m.prova) toast(m.ok ? "Campata in cantiere: le persone del posto la costruiscono un pezzo alla volta" : `Ampliamento rifiutato: ${m.motivo ?? ""}`);

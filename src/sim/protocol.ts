@@ -22,7 +22,9 @@ export type ToWorker =
   /** controllo della posa per l'anteprima (non cambia nulla) */
   | { t: "edificioProva"; tipo: string; x: number; y: number; rot: number }
   /** ampliamento a campate dell'edificio id; prova = solo controllo (per la scheda) */
-  | { t: "amplia"; id: number; prova?: boolean };
+  | { t: "amplia"; id: number; prova?: boolean }
+  /** demolizione (cantiere al contrario) dell'edificio id */
+  | { t: "demolisci"; id: number };
 
 /** Scheda di un abitante (solo lettura). */
 export interface AbitanteInfo {
@@ -67,7 +69,9 @@ export interface EconomiaInfo {
     /** cantiere di un edificio: id dell'edificio (gli animali possono portare i materiali) */
     edificio: number | null;
     /** opera di terra dove gli animali portano terra o pietre (riporto, argine, diga, muro) */
-    portaTerra?: boolean }[];
+    portaTerra?: boolean;
+    /** cantiere di una demolizione (niente animali: il legno recuperato va alla scorta alla fine) */
+    demolizione?: boolean }[];
   /** greggi (per la scheda del pascolo toccato) */
   greggi?: { id: number; specie: string; adulti: number; giovani: number; cani: number; stazzoCapi: number; quotaCibo: number; alPascolo: boolean }[];
   /** animali da lavoro: adulti nelle greggi e quanti sono già su un posto; null = l'era non li ha */
@@ -118,6 +122,7 @@ export type FromWorker =
   /** risposta a edificio (posa accettata o motivo del rifiuto) e a edificioProva */
   | { t: "edificioEsito"; prova: boolean; tipo: string; x: number; y: number; rot: number; ok: boolean; motivo?: string }
   | { t: "ampliaEsito"; id: number; prova: boolean; ok: boolean; motivo?: string }
+  | { t: "demolisciEsito"; id: number; ok: boolean; motivo?: string }
   | { t: "saved"; json: string; bytes: number }
   | { t: "hash"; hash: string; tick: number }
   | { t: "error"; msg: string }

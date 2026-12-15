@@ -13,7 +13,7 @@ const NOMI: Record<string, string> = { farro: "Campo di farro", fave: "Campo di 
 /** buoi sui campi (a coppie, per arare), buoi a strascico e asini col basto sui tagli di legna; niente nei cantieri e nel debbio */
 export function rigaAnimali(p: EconomiaInfo["posti"][number], e: EconomiaInfo): string {
   const A = e.animali;
-  if (!A || (p.tipo === "cantiere" && !p.edificio && !p.portaTerra) || (p.tipo === "bosco" && p.debbio)) return "";
+  if (!A || (p.tipo === "cantiere" && !p.edificio && !p.portaTerra) || p.demolizione || (p.tipo === "bosco" && p.debbio)) return "";
   const liberi = (sp: "bue" | "asino" | "cavallo") => A.adulti[sp] - A.alLavoro[sp];
   const voce = (sp: "bue" | "asino" | "cavallo", passo: number, nome: string) =>
     `<button data-a="animale" data-sp="${sp}" data-d="${-passo}" data-id="${p.id}" aria-label="Meno ${nome}" ${p.animali[sp] <= 0 ? "disabled" : ""}>−${passo}</button><span>${p.animali[sp]} ${nome}</span><button data-a="animale" data-sp="${sp}" data-d="${passo}" data-id="${p.id}" aria-label="Più ${nome}" ${liberi(sp) < passo ? "disabled" : ""}>+${passo}</button>`;
