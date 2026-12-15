@@ -543,6 +543,97 @@
    ],
    "affidabilita": "PROBABILE",
    "nota": "Aia di terra battuta; covoni alti ~1 m"
+  },
+  "stazzo": {
+   "categoria": "edificio",
+   "lunghezza_m": [
+    12.0,
+    17.0
+   ],
+   "altezza_m": [
+    1.2,
+    2.6
+   ],
+   "affidabilita": "IPOTESI",
+   "nota": "Recinto di pali e siepe con riparo del pastore"
+  },
+  "stalla_buoi": {
+   "categoria": "edificio",
+   "lunghezza_m": [
+    8.0,
+    10.0
+   ],
+   "altezza_m": [
+    3.0,
+    4.2
+   ],
+   "affidabilita": "IPOTESI",
+   "nota": "Capanna lunga a pali per i buoi"
+  },
+  "fienile": {
+   "categoria": "edificio",
+   "lunghezza_m": [
+    6.0,
+    8.0
+   ],
+   "altezza_m": [
+    3.5,
+    4.8
+   ],
+   "affidabilita": "IPOTESI",
+   "nota": "Tettoia a due falde per il fieno"
+  },
+  "legnaia_campata": {
+   "categoria": "edificio",
+   "lunghezza_m": [
+    3.5,
+    4.2
+   ],
+   "altezza_m": [
+    2.0,
+    3.0
+   ],
+   "affidabilita": "IPOTESI",
+   "nota": "Campata di ampliamento"
+  },
+  "fienile_campata": {
+   "categoria": "edificio",
+   "lunghezza_m": [
+    4.0,
+    6.0
+   ],
+   "altezza_m": [
+    3.5,
+    4.8
+   ],
+   "affidabilita": "IPOTESI",
+   "nota": "Campata di ampliamento"
+  },
+  "stalla_buoi_campata": {
+   "categoria": "edificio",
+   "lunghezza_m": [
+    4.0,
+    6.0
+   ],
+   "altezza_m": [
+    3.0,
+    4.2
+   ],
+   "affidabilita": "IPOTESI",
+   "nota": "Campata di ampliamento"
+  },
+  "granaio_pali_campata": {
+   "categoria": "edificio",
+   "lunghezza_m": [
+    3.0,
+    4.3
+   ],
+   "altezza_m": [
+    3.0,
+    4.0
+   ],
+   "affidabilita": "IPOTESI",
+   "nota": "Campata di ampliamento"
   }
  }
 }

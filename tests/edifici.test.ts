@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  avanza, capienze, celleImpronta, costoRiparazione, impronta, materialiMancanti, nuovoCantiere, posaNelQuartiere,
+  avanza, capienze, capienzaEdificio, capiStazzo, celleImpronta, improntaCampata, costoRiparazione, impronta, materialiMancanti, nuovoCantiere, posaNelQuartiere,
   preventivo, puoPosare, usura, vicinanzeFuoco, type ContestoPosa, type EdificiDati, type Edificio,
 } from "../src/core/edifici";
 import { Rng } from "../src/core/rng";
@@ -17,7 +17,7 @@ describe("dati degli edifici", () => {
   it("ogni edificio serve a qualcosa nella simulazione e ha fasi coerenti", () => {
     for (const [k, d] of Object.entries(D.edifici)) {
       const f = d.funzione;
-      expect(f.famiglie || f.ciboKg || f.legnaKg || f.trebbiaturaHaStagione, k).toBeTruthy();
+      expect(f.famiglie || f.ciboKg || f.legnaKg || f.trebbiaturaHaStagione || f.recintoM2 || f.capiBovini || f.fienoKg, k).toBeTruthy();
       expect(d.fasi.length, k).toBeGreaterThan(0);
       // ogni materiale dell'edificio è usato da almeno una fase, e viceversa
       const usati = new Set(d.fasi.flatMap((x) => x.materiali));
@@ -131,6 +131,52 @@ describe("vita degli edifici", () => {
     expect(k.ciboKg).toBe(32000);
     expect(k.moltiplicatorePerditeCibo).toBeCloseTo((12000 * 0.7 + 20000) / 32000);
     expect(k.legnaKg).toBe(0);
+  });
+
+  it("allevamento: capi nello stazzo dai m² per capo, fieno al coperto e buoi nelle stalle finite", () => {
+    const st: Edificio = { id: 1, tipo: "stazzo", x: 0, y: 0, rot: 0, cantiere: null, stato: 1 };
+    expect(capiStazzo(D, st, "pecora")).toBe(120); // 180 m² / 1,5
+    expect(capiStazzo(D, st, "bue")).toBe(30);
+    expect(capiStazzo(D, st, "drago")).toBe(0);
+    expect(capiStazzo(D, { ...st, cantiere: nuovoCantiere() }, "pecora")).toBe(0);
+    const fi: Edificio = { id: 2, tipo: "fienile", x: 0, y: 0, rot: 0, cantiere: null, stato: 1 };
+    const sb: Edificio = { id: 3, tipo: "stalla_buoi", x: 0, y: 0, rot: 0, cantiere: null, stato: 1 };
+    const k = capienze(D, [st, fi, sb]);
+    expect(k.fienoKg).toBe(10000);
+    expect(k.capiBovini).toBe(6);
+    expect(k.ciboKg).toBe(0);
+    expect(capienzaEdificio(D, st).capiStazzo).toMatchObject({ pecora: 120, maiale: 90, bue: 30 });
+    expect(capienzaEdificio(D, fi)).toMatchObject({ fienoKg: 10000, ciboKg: 0, capiBovini: 0 });
+    expect(capienzaEdificio(D, { ...fi, stato: 0.1 }).fienoKg).toBe(5000); // danneggiato: metà
+    expect(capienzaEdificio(D, { id: 4, tipo: "granaio_pali", x: 0, y: 0, rot: 0, cantiere: nuovoCantiere(), stato: 1 }).ciboKg).toBe(0);
+  });
+
+  it("campate: l'impronta cresce sul lato lungo, ogni campata ha celle nuove e il suo cantiere, la capienza si somma", () => {
+    for (const tipo of ["legnaia", "fienile", "stalla_buoi", "granaio_pali"]) {
+      const d = D.edifici[tipo], c = d.campata!;
+      expect(c, tipo).toBeTruthy();
+      expect(c.fasi.length, tipo).toBeGreaterThanOrEqual(3);
+      const usati = new Set(c.fasi.flatMap((f) => f.materiali));
+      for (const m of Object.keys(c.materialiKg)) expect(usati.has(m as never), `${tipo}: ${m}`).toBe(true);
+      for (const rot of [0, 1, 2, 3] as const) {
+        const base = new Set(celleImpronta(impronta(d, 30, 30, rot), S));
+        const tutto = celleImpronta(impronta(d, 30, 30, rot, 2), S);
+        expect(tutto.length, `${tipo} rot ${rot}`).toBe(base.size + 2 * c.celle * d.impronta[1]);
+        for (const i of base) expect(tutto.includes(i)).toBe(true); // cresce sul posto: la base non si sposta
+        const k1 = celleImpronta(improntaCampata(d, 30, 30, rot, 1), S), k2 = celleImpronta(improntaCampata(d, 30, 30, rot, 2), S);
+        expect(k1.length).toBe(c.celle * d.impronta[1]);
+        expect(k1.some((i) => base.has(i) || k2.includes(i))).toBe(false);
+        expect(new Set([...base, ...k1, ...k2]).size).toBe(tutto.length);
+      }
+    }
+    const L = D.edifici.legnaia;
+    const pv = preventivo(D, "legnaia", celleImpronta(improntaCampata(L, 30, 30, 0, 1), S), piano(), { campata: true });
+    expect(pv.materialiKg).toEqual(L.campata!.materialiKg);
+    expect(pv.fasi.map((f) => f.nome)).toEqual(L.campata!.fasi.map((f) => f.nome));
+    expect(() => preventivo(D, "aia", [], piano(), { campata: true })).toThrow();
+    const e: Edificio = { id: 1, tipo: "legnaia", x: 30, y: 30, rot: 0, cantiere: null, stato: 1, campate: 2 };
+    expect(capienze(D, [e]).legnaKg).toBe(15000 + 2 * 10000);
+    expect(capienzaEdificio(D, { ...e, tipo: "stalla_buoi", campate: 1 }).capiBovini).toBe(9);
   });
 
   it("segnala le capanne troppo vicine per il fuoco", () => {
