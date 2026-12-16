@@ -12,8 +12,9 @@ import { campiIniziali } from "./campi_iniziali";
 import { EdificiMondo, MondoPerEdifici } from "./edifici_mondo";
 import { Greggi, type EsitoMeseGreggi, type SpecieGregge } from "./greggi";
 import { AnimaliLavoro, SPECIE_LAVORO, type SpecieLavoro } from "./animali_lavoro";
-import { impronta, posaNelQuartiere, type Rotazione } from "./edifici";
-import { assegnaCase } from "./case";
+import { costoRiparazione, impronta, posaNelQuartiere, usura, type Rotazione } from "./edifici";
+import { assegnaCase, daRiparare, incendiFocolari } from "./case";
+import { luce, momento, oraDelGiorno, type Momento } from "./giorno";
 import { CantiereTerra, costoCella, improntaCantiere, NOME_CANTIERE, quotaStrato, quotaTrasportoTerra, restaGiornate, stratiCantiere } from "./cantieri_terra";
 import { cellaAdatta, distanzaCelle, ettariCelle, MAX_LATO_AREA, MIN_CELLE_ZONA, SCAVO_MAX_CAMPO_CM } from "./area";
 import { preparaCelleCampo, statiCelle, type CelleCampo } from "./campo_celle";
@@ -52,7 +53,7 @@ export interface Quartiere { id: number; zona: Poligono }
 
 export type ComandoLavoro =
   /** con `zona` (disegnata a mano sulla mappa, vertici in celle) gli ettari si contano dalla terra adatta e `ettari` è ignorato */
-  | { op: "crea"; tipo: "campo" | "bosco"; coltura?: Alimento; ettari?: number; lavoratori: number; priorita?: number; zona?: Poligono;
+  | { op: "crea"; tipo: "campo" | "bosco" | "fieno"; coltura?: Alimento; ettari?: number; lavoratori: number; priorita?: number; zona?: Poligono;
       /** solo bosco: disboscare la zona (tutto tagliato, ceppi cavati, terra libera per i campi); debbio = la legna si brucia sul posto */
       disbosca?: boolean; debbio?: boolean }
   | { op: "lavoratori"; id: number; n: number }
@@ -235,7 +236,14 @@ export class World {
     // pastori: le persone del posto "pascolo" di ogni gregge nell'ultimo passo dell'economia
     const ec = this.economia;
     const pastori = (g: { id: number }) => ec ? ec.posti.reduce((n, p) => n + (p.tipo === "pascolo" && p.gregge === g.id ? p.pastori ?? 0 : 0), 0) : 0;
-    const e = G.passoMese(mese, t, pastori, undefined, extra);
+    // fieno dalla scorta comune, ai greggi in ordine, finché ce n'è (greggi.ts lo chiede solo d'inverno o senza erba)
+    const fienoDato = (_g: unknown, kg: number) => { if (!ec) return 0; const d = Math.min(Math.floor(kg), ec.fienoKg); ec.fienoKg -= d; return d; };
+    const e = G.passoMese(mese, t, pastori, fienoDato, extra);
+    // il fieno in scorta si guasta: poco nei fienili (fino alla loro capienza), di più all'aperto
+    if (ec && ec.fienoKg > 0) {
+      const cap = this.edifici ? this.edifici.capienze().fienoKg : 0, sotto = Math.min(ec.fienoKg, cap);
+      ec.fienoKg = G.fienoDopoMese(sotto, true) + G.fienoDopoMese(ec.fienoKg - sotto, false);
+    }
     // maiali: crescono di ~3 volte l'anno; a novembre (mese della ghianda finita) si macella quello che il pascolo non regge [Ipotesi]
     if (mese === 10) {
       const erbaMedia = G.dati.pascoloKgHaGiorno.reduce((a, b) => a + b, 0) / 12;
@@ -313,6 +321,52 @@ export class World {
     this.aggiornaCase();
   }
 
+  /** Prima del passo: riparo di ogni famiglia (buono, danneggiato, nessuno) e capanne da riparare (thread casa). */
+  private preparaRipari(): void {
+    const E = this.edifici, e = this.economia, D = this.era.case;
+    if (!e) return;
+    e.ripari.clear(); e.riparazioni.clear();
+    if (!E || !D || !e.caseDati) return;
+    const soglia = E.dati.manutenzione.sogliaDanno;
+    for (const ed of E.lista) {
+      if (ed.famiglia === undefined || ed.cantiere || ed.stato <= 0) continue;
+      e.ripari.set(ed.famiglia, ed.stato < soglia ? "danneggiato" : "buono");
+      if (daRiparare(ed.stato, D)) {
+        const c = costoRiparazione(E.dati, ed);
+        e.riparazioni.set(ed.famiglia, { giornate: c.giornate, legnaKg: Math.ceil((c.materialiKg.legnoDuro ?? 0) + (c.materialiKg.legnoTenero ?? 0)) });
+      }
+    }
+  }
+  /** Dopo il passo: capanne riparate, usura di tutti gli edifici, incendi dei focolari (thread casa). */
+  private dopoPassoCase(giorni: number): void {
+    const E = this.edifici, e = this.economia, D = this.era.case;
+    if (!E || !e) return;
+    const casaDi = new Map(E.lista.filter((ed) => ed.famiglia !== undefined).map((ed) => [ed.famiglia!, ed]));
+    for (const f of e.riparate) { const ed = casaDi.get(f); if (ed) ed.stato = 1; }
+    if (e.riparate.length) this.registro.push({ tick: this.tick, testo: `${e.riparate.length} famiglie hanno riparato la loro capanna` });
+    let crollati = 0;
+    for (const ed of E.lista) if (!E.demol.has(ed.id) && usura(E.dati, ed, giorni).crollato) crollati++;
+    if (crollati) this.registro.push({ tick: this.tick, testo: `${crollati} edifici crollati per l'usura: restano le macerie (demoliscili per ricostruire)` });
+    if (!D || !e.caseDati) return;
+    // focolari: ogni capanna abitata può prendere fuoco, e il fuoco passa alle vicine
+    const abitate = E.lista.filter((ed) => ed.famiglia !== undefined && !ed.cantiere && ed.stato > 0).map((ed) => {
+      const d = E.dati.edifici[ed.tipo];
+      return { id: ed.id, x: ed.x, y: ed.y, rischioAnno: d.rischioFuocoAnno, distanzaFuocoM: d.distanzaFuocoM };
+    });
+    const mese = this.meseAnno(), rng = new Rng((this.seed ^ 0xf0c0 ^ Math.imul(e.passo, 0x9e3779b1)) >>> 0);
+    const bruciate = incendiFocolari(abitate, mese, giorni / 365, this.cellCm / 100, D, rng);
+    for (const id of bruciate) {
+      const ed = E.lista.find((q) => q.id === id)!;
+      ed.stato = 0;
+      const f = e.famiglie.find((q) => q.id === ed.famiglia);
+      if (f) { f.scorte.farro = 0; f.scorte.fave = 0; f.scorte.legna = 0; }
+    }
+    if (bruciate.length) {
+      this.registro.push({ tick: this.tick, testo: `🔥 ${bruciate.length === 1 ? "Una capanna è bruciata" : `${bruciate.length} capanne sono bruciate`} dal focolare: la famiglia ha perso la dispensa e cerca un'altra capanna` });
+      this.aggiornaCase();
+    }
+  }
+
   /** Chi abita dove (case.ts): Edificio.famiglia e, per l'economia, capanna e posti letto di ogni famiglia. */
   private aggiornaCase(): void {
     const E = this.edifici, e = this.economia;
@@ -325,7 +379,7 @@ export class World {
     const perId = new Map(capanne.map((c) => [c.id, c]));
     const abitata = new Map([...a].map(([f, c]) => [c, f]));
     for (const ed of E.lista) {
-      if (!perId.has(ed.id)) continue;
+      if (!perId.has(ed.id)) { delete ed.famiglia; continue; } // crollata, bruciata o in demolizione: non ci abita più nessuno
       const f = abitata.get(ed.id);
       if (f === undefined) delete ed.famiglia; else ed.famiglia = f;
     }
@@ -533,6 +587,22 @@ export class World {
   /** giorni interi passati dall'inizio della partita */
   giorniPassati(): number { return Math.floor(this.tick / this.era.tickPerGiorno); }
 
+  /** Ora (0..24) della giornata simbolica: un passo dell'economia va da mezzanotte a mezzanotte (thread casa, giorno.ts). */
+  oraDelGiorno(): number {
+    const e = this.economia;
+    if (!e) return 12;
+    const P = e.dati.passiPerAnno, k = e.passo % P, anno = Math.floor(e.passo / P), T = this.era.tickPerGiorno;
+    const t0 = (anno * 365 + Math.floor((k * 365) / P)) * T, t1 = (anno * 365 + Math.floor(((k + 1) * 365) / P)) * T;
+    return oraDelGiorno(this.tick - t0, Math.max(1, t1 - t0));
+  }
+  /** cosa fa la gente adesso (notte, alba, giorno, rientro, sera) e luce del cielo 0..1; null se l'era non ha il giorno */
+  momentoDelGiorno(): null | { ora: number; momento: Momento; luce: number } {
+    const G = this.era.case?.giorno;
+    if (!G || !this.economia) return null;
+    const ora = this.oraDelGiorno(), g = this.calendar().giorno;
+    return { ora, momento: momento(ora, g, G), luce: luce(ora, g, G) };
+  }
+
   /** Fa i passi di economia i cui giorni sono finiti (un passo = una giornata simbolica, ~12 giorni del calendario). */
   private avanzaEconomia(): void {
     const e = this.economia;
@@ -547,7 +617,10 @@ export class World {
       this.aggiornaAie();
       this.aggiornaPascoli();
       this.aggiornaCase();
+      e.fienagione = this.greggi ? this.greggi.dati.fienagione : null;
+      this.preparaRipari();
       this.ultimoEsito = e.step();
+      this.dopoPassoCase(this.ultimoEsito.giorni);
       // case: famiglie che si dividono o arrivano, se ci sono capanne libere
       if (e.caseDati) {
         const libere = this.edifici!.capanneAbitabili().length - e.case.size;
@@ -619,8 +692,9 @@ export class World {
     }
     return out.length ? Int32Array.from(out) : null;
   }
-  ettariCelle(tipo: "campo" | "bosco", celle: Int32Array): number {
-    return ettariCelle(tipo, celle, this.cellCm, this.opera, this.veg, this.water, { ora: this.height, base: this.base.height });
+  ettariCelle(tipo: "campo" | "bosco" | "fieno", celle: Int32Array): number {
+    // il prato da fieno sta sulla stessa terra dei campi: prato libero, asciutto, senza opere
+    return ettariCelle(tipo === "fieno" ? "campo" : tipo, celle, this.cellCm, this.opera, this.veg, this.water, { ora: this.height, base: this.base.height });
   }
   /** Prima di ogni passo: gli ettari seguono il terreno (un fossato o l'acqua dentro un campo lo riducono). */
   private aggiornaAree(): void {
@@ -1120,20 +1194,21 @@ export class World {
     try {
       switch (o.op) {
         case "crea": {
-          if (o.tipo !== "campo" && o.tipo !== "bosco") throw new Error("tipo di posto sconosciuto");
+          if (o.tipo !== "campo" && o.tipo !== "bosco" && o.tipo !== "fieno") throw new Error("tipo di posto sconosciuto");
+          if (o.tipo === "fieno" && (!this.greggi || o.zona === undefined)) throw new Error("niente fienagione in quest'era");
           let ettari = Math.max(0, Math.min(1000, Number(o.ettari) || 0)), luogo: { zona: Poligono; distanzaM: number } | undefined, celle: Int32Array | null = null;
           if (o.zona !== undefined) {
             const z = this.controllaZona(o.zona, e.posti);
             celle = z.celle;
             ettari = this.ettariCelle(o.tipo, celle);
-            if (ettari <= 0) throw new Error(o.tipo === "campo" ? "nessuna terra libera e asciutta nella zona" : "nessun bosco nella zona");
+            if (ettari <= 0) throw new Error(o.tipo !== "bosco" ? "nessuna terra libera e asciutta nella zona" : "nessun bosco nella zona");
             luogo = { zona: z.zona, distanzaM: distanzaCelle(celle, this.size, this.cellCm, e.dati.lavoro.trasporto) };
           }
           const p = e.creaPosto(o.tipo, ettari, Math.max(0, Math.min(5000, o.lavoratori | 0)),
             o.tipo === "campo" ? o.coltura : undefined, Number(o.priorita) || 0, luogo, o.tipo === "bosco" && !!o.disbosca && !!luogo ? (o.debbio ? "debbio" : "porta") : false);
           if (celle) this.celleZone.set(p.id, celle);
           const dove = luogo ? `, a ${luogo.distanzaM} m dal villaggio` : "";
-          this.registro.push({ tick: this.tick, testo: p.tipo === "campo" ? `campo di ${p.coltura}, ${Math.round(p.ettari * 100) / 100} ha, ${p.lavoratoriVoluti} persone${dove}` : `${p.disbosca ? (p.debbio ? "debbio" : "disboscamento") : "taglio del bosco"}, ${Math.round(p.ettari * 100) / 100} ha, ${p.lavoratoriVoluti} persone${dove}` });
+          this.registro.push({ tick: this.tick, testo: p.tipo === "fieno" ? `prato da fieno, ${Math.round(p.ettari * 100) / 100} ha, ${p.lavoratoriVoluti} persone${dove}` : p.tipo === "campo" ? `campo di ${p.coltura}, ${Math.round(p.ettari * 100) / 100} ha, ${p.lavoratoriVoluti} persone${dove}` : `${p.disbosca ? (p.debbio ? "debbio" : "disboscamento") : "taglio del bosco"}, ${Math.round(p.ettari * 100) / 100} ha, ${p.lavoratoriVoluti} persone${dove}` });
           break;
         }
         case "lavoratori": e.setLavoratori(o.id | 0, Math.max(0, Math.min(5000, o.n | 0))); break;
