@@ -15,6 +15,8 @@ import type { DatiAnimaliLavoro } from "./animali_lavoro";
 import type { EdificiDati } from "./edifici";
 import coltureEtaRegia from "../../data/colture/eta_regia.json";
 import type { DatiColture } from "./colture";
+import faunaEtaRegia from "../../data/fauna/eta_regia.json";
+import type { DatiFauna } from "./fauna";
 
 export interface EraData {
   id: string;
@@ -33,6 +35,8 @@ export interface EraData {
   greggi?: DatiGreggi;
   /** buoi, asini e cavalli al lavoro nei posti (con le greggi); assente = si lavora solo a braccia */
   animaliLavoro?: DatiAnimaliLavoro;
+  /** fauna selvatica per zone di 500 m e branco di lupi esterno (fauna.ts); assente = niente selvaggina */
+  fauna?: DatiFauna;
   /** vigne e oliveti piantati dal giocatore (colture.ts); assente = niente colture permanenti */
   colture?: DatiColture;
   /** edifici costruibili (capanne, granai…); assente = niente edifici */
@@ -66,6 +70,7 @@ export const ETA_REGIA: EraData = {
   greggi: greggiEtaRegia as unknown as DatiGreggi,
   animaliLavoro: animaliLavoroEtaRegia as unknown as DatiAnimaliLavoro,
   colture: coltureEtaRegia as unknown as DatiColture,
+  fauna: faunaEtaRegia as unknown as DatiFauna,
   acqua: {
     tickPerPasso: 10,
     sottopassi: 8,

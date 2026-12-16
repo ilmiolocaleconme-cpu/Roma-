@@ -7,7 +7,7 @@ import { Erba } from "./render/erba";
 import { CampiRenderer } from "./render/campi";
 import { AlberiRenderer, type StatoBosco } from "./render/alberi";
 import { AbitantiRenderer } from "./render/abitanti";
-import { AnimaliRenderer } from "./render/animali";
+import { AnimaliRenderer, FAUNA_DISEGNO } from "./render/animali";
 import { Scena, telefono } from "./render/scena";
 import { TerrainRenderer } from "./render/terrain";
 import { WorksRenderer } from "./render/works";
@@ -50,6 +50,9 @@ const scena = new Scena(renderer, scene, camera); // cielo, luce, ombre, nebbia 
 let edifici: EdificiRenderer | null = null; // capanne, granai… e loro cantieri (src/render/edifici.ts), stato dal nucleo
 let edificiLista: EdificioInfo[] | null = null;
 let alberi: AlberiRenderer | null = null; // alberi e canneti del bosco (src/render/alberi.ts), stato dal nucleo
+let fauna: AnimaliRenderer | null = null; // selvaggina vicina e lupi (src/sim/fauna_moto.ts), pacco animali/fauna.json
+let ultimaFauna: import("./sim/greggi_moto").StatoMotoGreggi | null = null;
+let vistaMandata = { x: 1e9, y: 1e9 };
 let animali: AnimaliRenderer | null = null; // capi delle greggi animati (src/render/animali.ts), posizioni dal worker
 let ultimiCampi: import("./sim/protocol").CampoCelle[] = []; // campi a celle da 10 m dal nucleo
 let ultimiAlLavoro: import("./sim/animali_lavoro_moto").AnimaleAlLavoro[] = []; // buoi, asini, cavalli al lavoro (arriva prima di "greggi")
@@ -89,6 +92,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     case "animaliLavoro": ultimiAlLavoro = m.lista; animali?.impostaLavoroLista(m.lista); break;
     case "campi": ultimiCampi = m.lista; edifici?.raccolto(m.lista); campi?.imposta(m.lista); break; // biche di covoni (thread edifici); terra per stato e colture (campi.ts)
     case "greggi": ultimiGreggi = m.stato; animali?.imposta(ultimiGreggi); break;
+    case "fauna": ultimaFauna = m.stato; fauna?.imposta(m.stato); break;
     case "edifici": edificiLista = m.lista; edifici?.imposta(m.lista); luogo.edifici(m.lista); break;
     case "edificioEsito": {
       if (m.prova) {
@@ -222,6 +226,11 @@ function start(s: FullState) {
   if (ultimiAlLavoro.length) animali.impostaLavoroLista(ultimiAlLavoro);
   animali.carica(new URL("./animali/animali.json", document.baseURI).href)
     .catch((err) => toast(`Animali non caricati: ${err.message}`, 6000));
+  fauna = new AnimaliRenderer(terrain, FAUNA_DISEGNO);
+  scene.add(fauna.group);
+  if (ultimaFauna) fauna.imposta(ultimaFauna);
+  fauna.carica(new URL("./animali/fauna.json", document.baseURI).href)
+    .catch((err) => toast(`Selvaggina non caricata: ${err.message}`, 6000));
   edifici = new EdificiRenderer(terrain);
   edifici.prepara(renderer);
   scene.add(edifici.group);
@@ -236,7 +245,7 @@ function start(s: FullState) {
   orbit.dist = 1100;
   $("loading").style.display = "none";
   // solo per i controlli automatici: pagina aperta con #debug
-  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, get works() { return works; }, alberi, get abitanti() { return abitanti; }, camera, get animali() { return animali; }, get edifici() { return edifici; }, get edificiLista() { return edificiLista; }, get campi() { return ultimiCampi; }, get campiR() { return campi; }, get evidenza() { return evidenza; }, get economia() { return ultimaEconomia; } };
+  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, get works() { return works; }, alberi, get abitanti() { return abitanti; }, camera, get animali() { return animali; }, get fauna() { return fauna; }, get edifici() { return edifici; }, get edificiLista() { return edificiLista; }, get campi() { return ultimiCampi; }, get campiR() { return campi; }, get evidenza() { return evidenza; }, get economia() { return ultimaEconomia; } };
   requestAnimationFrame(frame);
 }
 
@@ -321,7 +330,14 @@ function frame(now: number) {
   alberi?.update(camera, orbit.target, now / 1000); passo("alberi");
   const dtA = Math.min(0.1, (now - prevFrame) / 1000);
   if (animali) animali.ritmo = speed;
-  animali?.aggiorna(camera, dtA); passo("animali");
+  animali?.aggiorna(camera, dtA);
+  if (fauna) { fauna.ritmo = speed; fauna.aggiorna(camera, dtA); }
+  // la selvaggina si muove intorno al punto guardato: si dice al worker quando ci si sposta di più di 100 m
+  if (terrain && Math.hypot(orbit.target.x - vistaMandata.x, orbit.target.z - vistaMandata.y) > 100) {
+    vistaMandata = { x: orbit.target.x, y: orbit.target.z };
+    const [gx, gy] = terrain.toGrid(orbit.target.x, orbit.target.z); send({ t: "vista", x: gx, y: gy });
+  }
+  passo("animali");
   edifici?.update(camera); passo("edifici");
   works?.update(); passo("opere");
   agents?.update(now); passo("soldati");
