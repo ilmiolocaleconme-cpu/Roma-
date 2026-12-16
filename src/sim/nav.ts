@@ -124,7 +124,9 @@ export class CrowdTest {
 /** Dove deve stare una persona: il nucleo dice il posto, qui si sceglie il punto (celle della zona o intorno al villaggio). */
 export interface MetaPersona { id: number; tipo: number; posto: number; lavora: boolean; celle: Int32Array | null;
   /** taglio con trasporto: dopo un po' di lavoro porta un carico di legna al villaggio e torna (il costo dei viaggi è già nel nucleo) */
-  porta?: boolean }
+  porta?: boolean;
+  /** capanna della famiglia (metri di scena): ci si torna la sera e ci si dorme (thread casa, giorno e notte) */
+  casa?: { x: number; z: number } | null }
 
 const STATO_FERMO = 0, STATO_CAMMINA = 1, STATO_LAVORA = 2, STATO_PORTA = 4;
 /** spostamenti di lavoro nella zona prima di portare un carico */
@@ -140,7 +142,8 @@ function mescola(a: number, b: number): number {
 }
 
 interface Persona { a: CrowdAgent; meta: MetaPersona; conta: number; attesa: number; arrivato: boolean; chiave: string;
-  /** 0 lavora, 1 porta il carico al villaggio, 2 torna alla zona */ carico: number; lavori: number; velocita: number }
+  /** 0 lavora, 1 porta il carico al villaggio, 2 torna alla zona */ carico: number; lavori: number; velocita: number;
+  /** sera/notte: già partito per casa */ casaFatta?: boolean }
 
 /** Folla degli abitanti: ognuno va nel posto che gli dà il nucleo e lì si muove piano tra punti della zona.
  *  Le posizioni non entrano nel salvataggio: al caricamento ognuno riparte dal suo posto. */
@@ -148,6 +151,22 @@ export class Popolo {
   readonly crowd: Crowd;
   private persone = new Map<number, Persona>();
   stepMs = 0;
+  /** sera e notte: chi ha una casa ci torna; di notte chi è arrivato è dentro (non si disegna) */
+  private aCasa = false;
+  private notte = false;
+
+  /** momento della giornata dal nucleo (World.momentoDelGiorno): al cambio tra giorno e sera tutti ripartono */
+  momento(m: "notte" | "alba" | "giorno" | "rientro" | "sera") {
+    const casa = m === "rientro" || m === "sera" || m === "notte";
+    this.notte = m === "notte";
+    if (casa === this.aCasa) return;
+    this.aCasa = casa;
+    for (const p of this.persone.values()) {
+      if (p.carico === 1) p.a.updateParameters({ maxSpeed: p.velocita });
+      p.carico = 0; p.attesa = mescola(p.meta.id, 3) % 120; // non partono tutti nello stesso istante
+      p.arrivato = true; p.casaFatta = false;
+    }
+  }
 
   constructor(navMesh: NavMesh, private size: number, private cellM: number, private villaggio: { x: number; z: number }, readonly max = 800,
     /** posizioni da cui ripartire (navmesh ricostruita): nessuno si teletrasporta */
@@ -165,6 +184,11 @@ export class Popolo {
   /** punto n-esimo per una persona: una cella della zona del posto, oppure vicino al villaggio */
   private punto(m: MetaPersona, n: number): { x: number; z: number } {
     const h = mescola(m.id, n), half = (this.size * this.cellM) / 2;
+    if (this.aCasa && m.casa) {
+      // davanti alla capanna, entro pochi metri
+      const r = 2 + 3 * (((h >>> 8) & 0xff) / 255), ang = ((h & 0xff) / 256) * Math.PI * 2;
+      return { x: m.casa.x + Math.cos(ang) * r, z: m.casa.z + Math.sin(ang) * r };
+    }
     if (m.posto > 0 && m.celle && m.celle.length) {
       const c = m.celle[h % m.celle.length];
       return { x: (c % this.size + 0.5) * this.cellM - half, z: half - (Math.floor(c / this.size) + 0.5) * this.cellM };
@@ -233,12 +257,14 @@ export class Popolo {
       if (!p.arrivato) {
         const q = p.a.position(), t = p.a.target();
         if (Math.hypot(q.x - t.x, q.z - t.z) < 1.2) {
-          p.arrivato = true; p.attesa = 60 + (mescola(p.meta.id, p.conta) % (p.meta.lavora ? 200 : 600));
+          p.arrivato = true; p.attesa = 60 + (mescola(p.meta.id, p.conta) % (p.meta.lavora && !this.aCasa ? 200 : 600));
           if (p.carico === 1) p.attesa = 30; // scarica alla catasta
           else if (p.carico === 2) p.carico = 0;
         }
       } else if (--p.attesa <= 0) {
         if (p.carico === 1) { p.carico = 2; p.a.updateParameters({ maxSpeed: p.velocita }); this.vai(p, false); }
+        else if (this.aCasa && p.meta.casa && p.casaFatta) p.attesa = 300; // già a casa: resta lì
+        else if (this.aCasa && p.meta.casa) { p.casaFatta = true; this.vai(p, false); }
         else if (p.meta.porta && p.meta.lavora && ++p.lavori >= LAVORI_PER_CARICO) { p.lavori = 0; p.carico = 1; p.a.updateParameters({ maxSpeed: Math.min(p.velocita, VELOCITA_CARICO) }); this.allaCatasta(p); }
         else this.vai(p, true);
       }
@@ -248,10 +274,14 @@ export class Popolo {
 
   /** stato per il disegno (thread personaggi): id, posizione, stato, tipo, direzione (NaN = fermo) */
   istantanea() {
-    const n = this.persone.size;
+    // di notte chi è arrivato alla sua capanna è dentro: non si disegna
+    const dentro = (p: Persona) => this.notte && !!p.meta.casa && !!p.casaFatta && p.arrivato;
+    let n = 0;
+    for (const p of this.persone.values()) if (!dentro(p)) n++;
     const id = new Uint32Array(n), xz = new Float32Array(n * 2), y = new Float32Array(n), stato = new Uint8Array(n), tipo = new Uint8Array(n), dir = new Float32Array(n);
     let i = 0;
     for (const p of this.persone.values()) {
+      if (dentro(p)) continue;
       const q = p.a.position(), v = p.a.velocity(), vel = Math.hypot(v.x, v.z);
       id[i] = p.meta.id; xz[i * 2] = q.x; xz[i * 2 + 1] = q.z; y[i] = q.y; tipo[i] = p.meta.tipo;
       stato[i] = vel > 0.15 ? (p.carico === 1 ? STATO_PORTA : STATO_CAMMINA) : p.arrivato && p.meta.lavora && p.carico === 0 ? STATO_LAVORA : STATO_FERMO;

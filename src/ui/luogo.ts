@@ -110,7 +110,7 @@ export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => v
     }
     if (cosa.kind === "posto") {
       const p = e.posti.find((q) => q.id === cosa!.id);
-      titolo.textContent = p?.tipo === "pascolo" ? "Pascolo" : "Posto di lavoro";
+      titolo.textContent = p?.tipo === "pascolo" ? "Pascolo" : p?.tipo === "fieno" ? "Prato da fieno" : "Posto di lavoro";
       body.innerHTML = p ? bloccoPosto(p, e) : "<p>Questo posto è stato chiuso.</p>";
       return;
     }

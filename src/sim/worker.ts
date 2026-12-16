@@ -100,21 +100,23 @@ function costruisciPopolo() {
 function sincronizzaPopolo(forza = false) {
   const w = world, e = w?.economia;
   if (!popolo || !w || !e) return;
-  const firma = `${e.passo}:${e.posti.length}:${[...e.diretti].join(",")}:${e.famiglie.length}`;
+  const firma = `${e.passo}:${e.case.size}:${e.posti.length}:${[...e.diretti].join(",")}:${e.famiglie.length}`;
   if (!forza && firma === popoloFirma) return;
   popoloFirma = firma;
   const posti = new Map(e.posti.map((p) => [p.id, p]));
+  const half = (w.size * w.cellCm) / 200, cm = w.cellCm / 100;
+  const casaDi = (fam: number) => { const c = e.case.get(fam); return c ? { x: (c.x + 0.5) * cm - half, z: half - (c.y + 0.5) * cm } : null; };
   const fronti = new Map<number, Int32Array | null>();
   popolo.sincronizza(elencaAbitanti(e).map((a) => {
     const p = a.posto > 0 ? posti.get(a.posto) : undefined;
     // nei campi si lavora sulla striscia in corso, non a caso nella zona
     const fronte = p?.zona && a.fase ? fronti.get(p.id) ?? (fronti.set(p.id, w.celleFronte(p, a.fase)), fronti.get(p.id)!) : null;
     return { id: a.id, tipo: a.tipo, posto: p?.zona ? a.posto : 0, lavora: !!a.fase && !!p?.zona, celle: p?.zona ? fronte ?? w.celleDelPosto(p) : null,
-      porta: a.fase === "taglio" && !(p?.disbosca && p.debbio) };
+      porta: a.fase === "taglio" && !(p?.disbosca && p.debbio), casa: casaDi(a.famiglia) };
   }));
 }
 
-const NOME_FASE: Record<string, string> = { pulizia: "pulisce il campo", aratura2: "ara di traverso", erpicatura: "rompe le zolle", aratura: "ara", semina: "semina", sarchiatura: "sarchia", mietitura: "miete", trebbiatura: "trebbia", taglio: "taglia legna" };
+const NOME_FASE: Record<string, string> = { pulizia: "pulisce il campo", aratura2: "ara di traverso", erpicatura: "rompe le zolle", aratura: "ara", semina: "semina", sarchiatura: "sarchia", mietitura: "miete", trebbiatura: "trebbia", taglio: "taglia legna", fienagione: "falcia il fieno", pascolo: "bada al gregge" };
 function infoCantiere(w: World, p: import("../core/economy").Posto) {
   const k = w.cantieri.get(p.id), ed = k ? undefined : w.edifici?.edificioDelPosto(p.id);
   const dm = ed && w.edifici ? w.edifici.infoDemol(ed, w.economia) : null;
@@ -137,7 +139,7 @@ function infoCantiere(w: World, p: import("../core/economy").Posto) {
 }
 function nomePosto(p: import("../core/economy").Posto): string {
   if (p.tipo === "cantiere") return `Cantiere: ${infoCantiere(world!, p).nome} (n. ${p.id})`;
-  const n = p.tipo === "campo" ? `Campo di ${p.coltura}` : p.tipo === "pascolo" ? "Pascolo" : p.disbosca ? (p.debbio ? "Debbio" : "Disboscamento") : "Taglio del bosco";
+  const n = p.tipo === "campo" ? `Campo di ${p.coltura}` : p.tipo === "pascolo" ? "Pascolo" : p.tipo === "fieno" ? "Prato da fieno" : p.disbosca ? (p.debbio ? "Debbio" : "Disboscamento") : "Taglio del bosco";
   return `${n} (n. ${p.id})`;
 }
 function infoAbitante(id: number): AbitanteInfo | null {
@@ -442,9 +444,10 @@ function economiaInfo(w: World): EconomiaInfo | null {
         legna: { case: s.legna - e.granaio.legna, coperta: L.coperta, capCoperta: L.capCoperta, aperta: L.aperta, capAperta: Number.isFinite(L.capAperta) ? L.capAperta : -1, oltre: L.oltre },
         paglia: { aie: e.aie.reduce((t, A) => t + A.pagliaKg, 0), sciolta: e.pagliaKg }, pula: e.aie.reduce((t, A) => t + (A.pulaKg ?? 0), 0),
         covoniSulleAie: e.aie.reduce((t, A) => t + A.covoni.farro + A.covoni.fave + (A.aiata?.kg ?? 0), 0),
+        fieno: { kg: e.fienoKg, capFienili: w.edifici ? w.edifici.capienze().fienoKg : 0 },
       };
     })(),
-    posti: e.posti.map((p) => ({ id: p.id, tipo: p.tipo, coltura: p.coltura, ettari: p.ettari, voluti: p.lavoratoriVoluti, priorita: p.priorita,
+    posti: e.posti.map((p) => ({ id: p.id, tipo: p.tipo, ...(p.tipo === "fieno" ? { falciatoHa: Math.round((p.falciatoHa ?? 0) * 10) / 10 } : {}), coltura: p.coltura, ettari: p.ettari, voluti: p.lavoratoriVoluti, priorita: p.priorita,
       pulitoHa: Math.round(p.pulitoHa * 10) / 10, arato2Ha: Math.round(p.arato2Ha * 10) / 10, erpicatoHa: Math.round(p.erpicatoHa * 10) / 10,
       aratoHa: Math.round(p.aratoHa * 10) / 10, seminatoHa: Math.round(p.seminatoHa * 10) / 10, sarchiatoHa: Math.round(p.sarchiatoHa * 10) / 10,
       raccoltoHa: Math.round(p.raccoltoHa * 10) / 10, covoniKg: p.covoniKg, distanzaM: p.distanzaM, zona: p.zona ? p.zona.map(([x, y]) => [x, y] as [number, number]) : undefined,
@@ -493,6 +496,10 @@ function loop() {
       w.step();
       waterMsAvg = waterMsAvg * 0.95 + w.waterSim.tickMs * 0.05;
       if (w.waterSim.tickMs > waterMsMax) waterMsMax = w.waterSim.tickMs;
+      if (w.tick % 10 === 0) {
+        const md = w.momentoDelGiorno();
+        if (md) { popolo?.momento(md.momento); post({ t: "giorno", ora: md.ora, giornoAnno: w.calendar().giorno, momento: md.momento }); }
+      }
       if (popolo) popolo.step(1 / w.era.tickPerSecondo);
       if (w.tick % w.era.tickPerGiorno === 0) sendCampi();
       if (moto) { if (w.tick % w.era.tickPerGiorno === 0) aggiornaGreggi(); moto.tick(); motoLavoro?.tick(); if (++tickGreggi % 10 === 0) { aggiornaGreggi(); sendGreggi(); } }

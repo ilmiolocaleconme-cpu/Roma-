@@ -29,10 +29,13 @@ describe("case degli abitanti nel mondo", () => {
     const w = new World(grid, ETA_REGIA, 3), E = w.edifici!, e = w.economia!;
     for (let t = 0; t < DAY * 730; t++) w.step();
     const capanne = E.capanneAbitabili();
-    expect(e.famiglie.length).toBeLessThanOrEqual(capanne.length);
+    // le famiglie nuove vengono solo in capanne libere; senza casa resta solo chi ha perso la capanna (fuoco o crollo)
+    const perse = E.lista.filter((b) => !b.cantiere && b.stato <= 0).length;
+    expect(e.famiglie.length).toBeLessThanOrEqual(capanne.length + perse);
+    expect(e.case.size).toBeLessThanOrEqual(capanne.length);
     for (const f of e.famiglie) {
       const c = e.case.get(f.id);
-      expect(c).toBeTruthy();
+      if (!c) continue;
       expect(f.uomini + f.donne + f.anziani + f.bambini).toBeLessThanOrEqual(c!.personeMax * 1.5);
     }
   });

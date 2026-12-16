@@ -1,0 +1,29 @@
+{
+  "_nota": "Colture permanenti dell'età regia: vite e ulivo arrivano come progressi (deciso utente 2026-12-11), non dall'inizio. Fonti: Catone, De agri cultura 10-11 (oliveto di 240 iugeri = 13 persone, vigna di 100 iugeri = 16 persone) [Certo che lo scrive; II sec. a.C., per l'età regia è un'ipotesi]; Columella III 3 (vigna: almeno 1 culleo per iugero, ~2100 L/ha; due anni prima del frutto) [Certo che lo scrive; I sec. d.C.]. Rese dell'olivo da oliveti tradizionali asciutti moderni [Probabile]. Tutto il resto [Ipotesi]. Mesi da 0 (gennaio). Giornate per ettaro all'anno senza la raccolta, ripartite sui mesi di lavoro.",
+  "vite": {
+    "piantePerHa": 3000,
+    "anniPrimoFrutto": 3, "anniPieno": 5, "anniVecchia": 40, "anniFine": 60,
+    "fruttoKgHa": 2500,
+    "alternanza": 0,
+    "giornateCuraHa": 150,
+    "mesiCura": { "0": 0.15, "1": 0.15, "2": 0.15, "3": 0.15, "4": 0.15, "5": 0.1, "6": 0.1, "10": 0.05 },
+    "mesiRaccolta": [8, 9],
+    "giornateRaccoltaHa": 25,
+    "prodotto": "vino", "resaProdotto": 0.7, "unita": "L",
+    "_resa": "uva → vino ~0,7 L/kg [Probabile]; 2500 kg/ha di uva ≈ 1750 L/ha, sotto il culleo per iugero di Columella perché siamo nell'VIII-VI secolo [Ipotesi]"
+  },
+  "olivo": {
+    "piantePerHa": 100,
+    "anniPrimoFrutto": 6, "anniPieno": 15, "anniVecchia": 200, "anniFine": 500,
+    "fruttoKgHa": 1500,
+    "alternanza": 0.3,
+    "giornateCuraHa": 40,
+    "mesiCura": { "1": 0.25, "2": 0.25, "3": 0.15, "4": 0.15, "5": 0.1, "8": 0.1 },
+    "mesiRaccolta": [10, 11],
+    "giornateRaccoltaHa": 20,
+    "prodotto": "olio", "resaProdotto": 0.15, "unita": "kg",
+    "_resa": "olive → olio ~15% [Probabile]; alternanza: un anno carico e uno scarico, ±30% [Probabile]"
+  },
+  "senzaCura": 0.4,
+  "abbandonoAnni": 5
+}

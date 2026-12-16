@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { AgentsRenderer } from "./render/agents";
 import { OrbitCam } from "./render/camera";
 import { Erba } from "./render/erba";
+import { CampiRenderer } from "./render/campi";
 import { AlberiRenderer, type StatoBosco } from "./render/alberi";
 import { AbitantiRenderer } from "./render/abitanti";
 import { AnimaliRenderer } from "./render/animali";
@@ -43,6 +44,8 @@ const applicaRes = () => renderer.setPixelRatio(RES[resIdx] * dinScala);
 applicaRes();
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(50, 1, 2, 6000);
+let oraTesto = "";
+const MOMENTO: Record<string, string> = { notte: "notte", alba: "alba", giorno: "", rientro: "si torna a casa", sera: "sera" };
 const scena = new Scena(renderer, scene, camera); // cielo, luce, ombre, nebbia (src/render/scena.ts)
 let edifici: EdificiRenderer | null = null; // capanne, granai… e loro cantieri (src/render/edifici.ts), stato dal nucleo
 let edificiLista: EdificioInfo[] | null = null;
@@ -51,6 +54,8 @@ let animali: AnimaliRenderer | null = null; // capi delle greggi animati (src/re
 let ultimiCampi: import("./sim/protocol").CampoCelle[] = []; // campi a celle da 10 m dal nucleo
 let ultimiAlLavoro: import("./sim/animali_lavoro_moto").AnimaleAlLavoro[] = []; // buoi, asini, cavalli al lavoro (arriva prima di "greggi")
 let ultimiGreggi: import("./sim/greggi_moto").StatoMotoGreggi | null = null; // ultime posizioni dei capi dal worker
+let campi: CampiRenderer | null = null; // terra dei campi per stato e colture che crescono (src/render/campi.ts)
+let ultimoGiorno = -1;
 let erba: Erba | null = null; // erba e canne lette dallo strato vegetazione (src/render/erba.ts)
 
 function resize() {
@@ -81,7 +86,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     case "patch": terrain?.patch(m.x0, m.y0, m.w, m.h, m.height, m.water, m.veg, m.opera); works?.patch(m.x0, m.y0, m.w, m.h); break;
     case "bosco": boscoStato = m.stato; alberi?.imposta(m.stato); break;
     case "animaliLavoro": ultimiAlLavoro = m.lista; animali?.impostaLavoroLista(m.lista); break;
-    case "campi": ultimiCampi = m.lista; edifici?.raccolto(m.lista); break; // biche di covoni (thread edifici); terra per stato: thread grafica (passo 5)
+    case "campi": ultimiCampi = m.lista; edifici?.raccolto(m.lista); campi?.imposta(m.lista); break; // biche di covoni (thread edifici); terra per stato e colture (campi.ts)
     case "greggi": ultimiGreggi = m.stato; animali?.imposta(ultimiGreggi); break;
     case "edifici": edificiLista = m.lista; edifici?.imposta(m.lista); luogo.edifici(m.lista); break;
     case "edificioEsito": {
@@ -100,8 +105,9 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     case "status": {
       coreMem = m.memBytes;
       const anno = m.anno < 0 ? `${-m.anno} a.C.` : `${m.anno} d.C.`;
-      $("date").textContent = `${dataDelGiorno(m.giorno)} ${anno}${m.paused ? " ⏸" : ""}`;
+      $("date").textContent = `${dataDelGiorno(m.giorno)} ${anno}${oraTesto}${m.paused ? " ⏸" : ""}`;
       alberi?.giorno(m.giorno); // stagione delle foglie
+      ultimoGiorno = m.giorno; campi?.giorno(m.giorno); // crescita delle colture
       $("core").textContent = `${mb(coreMem)} · ${m.stepMs.toFixed(2)} ms/tick`;
       $("acqua").textContent = `${m.acquaMs.toFixed(1)} ms/tick (max ${m.acquaMax.toFixed(0)}) · ${m.zone} zone · ${m.tratti} tratti`
         + (m.acquaPersaM3 > 0 ? ` · ⚠ persi ${m.acquaPersaM3} m³ (celle piene oltre 65 m)` : "");
@@ -149,6 +155,14 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
       if (!m.prova) toast(m.ok ? "Campata in cantiere: le persone del posto la costruiscono un pezzo alla volta" : `Ampliamento rifiutato: ${m.motivo ?? ""}`);
       break;
     case "info": toast(m.msg, 3000); break;
+    case "giorno": {
+      // giorno e notte (thread casa): cielo e luce seguono l'ora della giornata simbolica
+      const G = ETA_REGIA.case?.giorno;
+      if (G) scena.cielo(m.ora, m.giornoAnno, G);
+      const h = Math.floor(m.ora), mi = Math.floor((m.ora - h) * 60 / 15) * 15;
+      oraTesto = ` · ${String(h).padStart(2, "0")}:${String(mi).padStart(2, "0")} ${MOMENTO[m.momento] ?? ""}`;
+      break;
+    }
     case "agents":
       if (!agents) { agents = new AgentsRenderer(500); scene.add(agents.group); }
       agents.setSnapshot(m.data, m.count, performance.now());
@@ -189,6 +203,11 @@ function start(s: FullState) {
   scene.add(terrain.group);
   erba = new Erba(terrain);
   scene.add(erba.mesh);
+  campi = new CampiRenderer(terrain);
+  scene.add(campi.group);
+  { const c = campi, e = erba; e.escludi = (ix, iy) => c.stato(ix, iy) >= 2; c.onCambio = () => e.rifai(); }
+  if (ultimiCampi) campi.imposta(ultimiCampi);
+  if (ultimoGiorno >= 0) campi.giorno(ultimoGiorno);
   alberi = new AlberiRenderer(terrain);
   scene.add(alberi.group);
   if (boscoStato) alberi.imposta(boscoStato);
@@ -215,7 +234,7 @@ function start(s: FullState) {
   orbit.dist = 1100;
   $("loading").style.display = "none";
   // solo per i controlli automatici: pagina aperta con #debug
-  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, get works() { return works; }, alberi, get abitanti() { return abitanti; }, camera, get animali() { return animali; }, get edifici() { return edifici; }, get edificiLista() { return edificiLista; }, get campi() { return ultimiCampi; }, get evidenza() { return evidenza; }, get economia() { return ultimaEconomia; } };
+  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, get works() { return works; }, alberi, get abitanti() { return abitanti; }, camera, get animali() { return animali; }, get edifici() { return edifici; }, get edificiLista() { return edificiLista; }, get campi() { return ultimiCampi; }, get campiR() { return campi; }, get evidenza() { return evidenza; }, get economia() { return ultimaEconomia; } };
   requestAnimationFrame(frame);
 }
 
@@ -296,6 +315,7 @@ function frame(now: number) {
   terrain.animate(now / 1000); passo("acqua");
   scena.update(orbit.target, orbit.dist); passo("luce");
   erba?.update(orbit.target, orbit.dist, now / 1000); passo("erba");
+  campi?.update(orbit.target, orbit.dist); passo("campi");
   alberi?.update(camera, orbit.target, now / 1000); passo("alberi");
   const dtA = Math.min(0.1, (now - prevFrame) / 1000);
   if (animali) animali.ritmo = speed;
@@ -668,7 +688,7 @@ function ditchPoint(px: number, py: number, first: boolean) {
 
 // ---------- campi e taglio del bosco: zona disegnata a mano (DECISO utente), poi conferma ----------
 let fuocoVisto = 0;
-let lavTipo: "farro" | "fave" | "bosco" | "disbosca" | "debbio" | "case" = "farro";
+let lavTipo: "farro" | "fave" | "bosco" | "disbosca" | "debbio" | "case" | "fieno" = "farro";
 /** zona per abitazioni: capanne che ci stanno (risposta del nucleo) */
 let caseEntrano = 0;
 /** punti del dito (celle) mentre si disegna; zona chiusa e semplificata dopo */
@@ -677,7 +697,7 @@ let lavZona: Poligono | null = null;
 let lavLine: THREE.Line | null = null;
 let lavN = 10;
 const ettari = (h: number) => h.toLocaleString("it-IT", { maximumFractionDigits: 2 });
-const LAV_NOME = { farro: "Campo di farro", fave: "Campo di fave", bosco: "Taglio del bosco", disbosca: "Disboscamento", debbio: "Debbio", case: "Zona per abitazioni" };
+const LAV_NOME = { farro: "Campo di farro", fave: "Campo di fave", bosco: "Taglio del bosco", disbosca: "Disboscamento", debbio: "Debbio", case: "Zona per abitazioni", fieno: "Prato da fieno" };
 /** linea appoggiata sul terreno lungo i vertici (celle), un punto ogni ~4 m; chiusa = torna al primo */
 function lineaSulTerreno(p: [number, number][], colore: number, chiusa: boolean, alto = 1.2): THREE.Line {
   const t = terrain!, v: number[] = [];
@@ -739,7 +759,7 @@ function chiudiTratto() {
     else if (tipo === "bosco") {
       const k = ETA_REGIA.economia!.lavoro.bosco.legnaKgPerGiornoLavoro, kg = 1 / (1 / k + viaggio / T.caricoLegnaKg);
       costo = ` · ${Math.round(kg)} kg di legna al giorno a persona (vicino ${k})`;
-    } else costo = ` · ${Math.round(Math.min(1, viaggio) * 100)}% della giornata in cammino`;
+    } else costo = ` · ${Math.round(Math.min(1, viaggio) * 100)}% della giornata in cammino${lavTipo === "fieno" ? ` · ~${Math.round(ha * 1500).toLocaleString("it-IT")} kg di fieno a maggio-giugno` : ""}`;
   }
   $("lavinfo").textContent = `${LAV_NOME[lavTipo]}: ${ettari(ha)} ha utili su ${ettari(lordo)} · ${Math.round(d).toLocaleString("it-IT")} m dal villaggio${costo}`;
   $("lavn").textContent = `${lavN} persone`;
@@ -764,6 +784,7 @@ $("lavok").addEventListener("click", () => {
     toast(`${lavN} capanne in cantiere: tocca la zona per costruirne altre, tocca una capanna per persone e animali`, 4000);
     clearLav(); return;
   }
+  if (lavTipo === "fieno") { send({ t: "lavoro", op: { op: "crea", tipo: "fieno", lavoratori: lavN, zona } }); toast("Prato da fieno creato: si falcia a maggio e giugno", 3000); clearLav(); return; }
   send({ t: "lavoro", op: lavTipo === "bosco" || lavTipo === "disbosca" || lavTipo === "debbio" ? { op: "crea", tipo: "bosco", lavoratori: lavN, zona, disbosca: lavTipo !== "bosco", debbio: lavTipo === "debbio" } : { op: "crea", tipo: "campo", coltura: lavTipo, lavoratori: lavN, zona } });
   toast(`${LAV_NOME[lavTipo]} creato: toccalo sulla mappa per persone e animali`, 3000);
   clearLav();
@@ -924,6 +945,8 @@ function setMode(m: Mode) {
       ? "Disegna col dito il contorno della zona: gli alberi si abbattono e si bruciano sul posto. Molto più veloce, ma niente legna, e il fuoco può uscire dalla zona: d'inverno è quasi sicuro, d'estate col vento no"
       : lavTipo === "disbosca"
       ? "Disegna col dito il contorno della zona da disboscare: si taglia tutto, si cavano i ceppi, e a lavoro finito la terra è libera per un campo"
+      : lavTipo === "fieno"
+      ? "Disegna col dito il contorno del prato da falciare (terra libera, come i campi). A maggio e giugno si falcia e il fieno va in scorta per le greggi d'inverno; nei fienili si guasta poco, all'aperto l'8% al mese"
       : lavTipo === "case"
       ? "Disegna col dito il contorno della zona per le abitazioni: si chiude da solo. Poi scegli quante capanne costruire: le famiglie le posano sulla terra più piana, a 6 m l'una dall'altra"
       : lavTipo === "bosco"
