@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { conFuochi } from "./fuochi_shader";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import type { TerrainRenderer } from "./terrain";
@@ -48,6 +49,9 @@ export interface EdificioDisegno {
     aiata?: { kg: number; fase: 1 | 2 | 3 | 4; quota: number } | null;
   };
 }
+
+/** di notte pareti e tetti vicini ai fuochi accesi prendono il bagliore arancio (src/render/fuochi_shader.ts, luci.ts) */
+const acceso = <T extends THREE.Material>(m: T): T => { m.onBeforeCompile = (sh) => conFuochi(sh); return m; };
 
 /** tipi scaricati appena arriva l'indice: le capanne di partenza ci sono già nel mondo (v44: 40 capanne) */
 const PRIMA = ["capanna_ovale", "capanna_rettangolare"];
@@ -294,7 +298,7 @@ export class EdificiRenderer {
         if (im) { this.group.remove(im); im.dispose(); }
         im = this.imBiche[l] = new THREE.InstancedMesh(base.geometry, base.material, Math.ceil(sel[l].length * 1.5) + 8);
         // nastri di steli a due facce: senza DoubleSide metà covone sparisce
-        const mt = (base.material as THREE.Material).clone(); mt.side = THREE.DoubleSide; im.material = mt;
+        const mt = acceso((base.material as THREE.Material).clone()); mt.side = THREE.DoubleSide; im.material = mt;
         im.castShadow = !telefono && l === 0; im.receiveShadow = true; im.frustumCulled = false;
         this.group.add(im);
       }
@@ -315,7 +319,7 @@ export class EdificiRenderer {
     if (l) return l;
     if (!telefono) { const c = m.clone(); if (c.map) c.map.anisotropy = 4; l = c; }
     else l = new THREE.MeshLambertMaterial({ map: m.map, side: m.side, emissiveMap: m.map, emissive: new THREE.Color(1, 1, 1).multiplyScalar(AMBIENTE_LAMBERT) });
-    this.leggeri.set(m, l); return l;
+    acceso(l); this.leggeri.set(m, l); return l;
   }
 
   /** centro dell'impronta in scena, a quota del terreno, ruotato come l'impronta */
@@ -395,7 +399,7 @@ export class EdificiRenderer {
         const aiata = this.scalabile("M_aiata"), pula = this.scalabile("M_pula");
         let matAiata: THREE.MeshLambertMaterial | null = null, colAiata = new THREE.Color(1, 1, 1);
         if (aiata) {
-          const me = aiata.children[0] as THREE.Mesh; matAiata = (me.material as THREE.MeshLambertMaterial).clone(); me.material = matAiata; colAiata = matAiata.color.clone();
+          const me = aiata.children[0] as THREE.Mesh; matAiata = acceso((me.material as THREE.MeshLambertMaterial).clone()); me.material = matAiata; colAiata = matAiata.color.clone();
           aiata.position.set(0, 0.08, 0); gruppo.add(aiata);
         }
         if (pula) { pula.position.set(0.5, 0, 6.2); gruppo.add(pula); }
@@ -452,7 +456,7 @@ export class EdificiRenderer {
   /** copia DoubleSide di un materiale (covoni a nastri di steli) */
   private doppie = new Map<THREE.Material, THREE.Material>();
   private doppia(m: THREE.Material): THREE.Material {
-    let d = this.doppie.get(m); if (!d) { d = m.clone(); d.side = THREE.DoubleSide; this.doppie.set(m, d); } return d;
+    let d = this.doppie.get(m); if (!d) { d = acceso(m.clone()); d.side = THREE.DoubleSide; this.doppie.set(m, d); } return d;
   }
 
   private butta(id: number) {
@@ -475,7 +479,7 @@ export class EdificiRenderer {
       let j = 0;
       for (; this.pezzi.has(`${pref}_F${k}_P${j}`); j++) {
         const base = this.pezzi.get(`${pref}_F${k}_P${j}`)!;
-        const mesh = base.clone(); mesh.material = (base.material as THREE.Material).clone();
+        const mesh = base.clone(); mesh.material = acceso((base.material as THREE.Material).clone()); // clone() non copia onBeforeCompile
         const piano = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
         (mesh.material as THREE.Material).clippingPlanes = [piano]; (mesh.material as THREE.Material).clipShadows = true;
         mesh.visible = false; gruppo.add(mesh);
