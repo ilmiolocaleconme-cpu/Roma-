@@ -27,6 +27,8 @@ export type ToWorker =
   | { t: "amplia"; id: number; prova?: boolean }
   /** demolizione (cantiere al contrario) dell'edificio id */
   | { t: "demolisci"; id: number }
+  /** il giocatore spegne (acceso false) o riaccende un falò o una fiaccola */
+  | { t: "fuoco"; id: number; acceso: boolean }
   /** zona per abitazioni: prova = quante capanne ci stanno (non cambia nulla) */
   | { t: "quartiere"; op: import("../core/world").ComandoQuartiere | { op: "prova"; zona: [number, number][] } };
 

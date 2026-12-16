@@ -743,6 +743,32 @@
    ],
    "affidabilita": "IPOTESI",
    "nota": "Cisterna a campana: si vede la bocca"
+  },
+  "falo": {
+   "categoria": "edificio",
+   "lunghezza_m": [
+    1.2,
+    2.0
+   ],
+   "altezza_m": [
+    0.4,
+    1.0
+   ],
+   "affidabilita": "IPOTESI",
+   "nota": "Falò in anello di pietre"
+  },
+  "fiaccola": {
+   "categoria": "edificio",
+   "lunghezza_m": [
+    0.3,
+    0.8
+   ],
+   "altezza_m": [
+    2.0,
+    2.8
+   ],
+   "affidabilita": "IPOTESI",
+   "nota": "Fiaccola di legno resinoso su palo"
   }
  }
 }

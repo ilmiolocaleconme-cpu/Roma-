@@ -638,6 +638,38 @@ def build_cisterna():
             st = scatola("sponda", (x, y, 0.11), (0.34, 0.14, 0.12), m["pietra"]); bp.jitter(st, 0.02, scale=5, seed=k + int(y * 10)); parti.append(F(st, 2, 2))
     return bp.join(_fissa(parti), "cisterna")
 
+# ---------- luce di notte: falò e fiaccola (richiesta utente 2026-12-16 via thread Palatino) ----------
+# Il punto da cui parte la luce sta nei dati (funzione.luceOrigine): la fiamma la disegna il gioco, solo quando il nucleo
+# dice che brucia (niente fuoco finto nel modello).
+def build_falo():
+    """Fasi: buca 0, anello di pietre 1, prima catasta di legna 2 (a capanna, come si accende)."""
+    m = M(); parti = []; rng = random.Random(221)
+    b = bp.lathe("buca", [(0.55, 0.015), (0.0, 0.015)], segs=14, cap_bottom=False)
+    cen = bp.material("cenere", (0.10, 0.09, 0.08), (0.22, 0.20, 0.18), scale=8, bump_strength=0.3); bp.set_mat(b, cen); parti.append(F(b, 0))
+    for k in range(11):
+        a = 2 * math.pi * k / 11 + rng.uniform(-0.06, 0.06); r = 0.68
+        st = scatola("pietra", (r * math.cos(a), r * math.sin(a), 0.1), (0.3, 0.22, 0.2), m["pietra"])
+        st.rotation_euler = (rng.uniform(-0.2, 0.2), rng.uniform(-0.2, 0.2), a + math.pi / 2)
+        bp.jitter(st, 0.03, scale=5, seed=k); parti.append(F(st, 1))
+    for k in range(6):
+        a = 2 * math.pi * k / 6 + 0.3
+        parti.append(F(cil("legna", (0.42 * math.cos(a), 0.42 * math.sin(a), 0.03), (0.04 * math.cos(a), 0.04 * math.sin(a), 0.62), 0.045, 6, m["corteccia"]), 2))
+    return bp.join(_fissa(parti), "falo")
+
+def build_fiaccola():
+    """Fasi: buca e palo 0, rincalzo di pietre 1, fiaccola di schegge resinose legata in cima 2."""
+    m = M(); parti = []
+    resina = bp.material("resina", (0.16, 0.09, 0.04), (0.35, 0.22, 0.10), scale=12, wave=(30, 'Z', 3), bump_strength=0.8)
+    parti.append(F(cil("palo", (0, 0, 0), (0, 0, 2.05), 0.06, 6, m["palo"]), 0))
+    for k in range(6):
+        a = 2 * math.pi * k / 6
+        st = scatola("rincalzo", (0.17 * math.cos(a), 0.17 * math.sin(a), 0.07), (0.16, 0.13, 0.14), m["pietra"])
+        st.rotation_euler = (0, 0, a); bp.jitter(st, 0.02, scale=5, seed=k); parti.append(F(st, 1))
+    parti.append(F(cil("fiaccola", (0, 0, 1.95), (0, 0, 2.35), 0.085, 7, resina), 2))
+    for z in (2.0, 2.12):
+        parti.append(F(cil("legatura", (0, 0, z), (0, 0, z + 0.03), 0.092, 7, m["palo"]), 2))
+    return bp.join(_fissa(parti), "fiaccola")
+
 OBJECTS = {
     "capanna_ovale": build_capanna_ovale,
     "capanna_rettangolare": build_capanna_rettangolare,
@@ -660,6 +692,8 @@ OBJECTS = {
     "tintoria": build_tintoria,
     "pozzo": build_pozzo,
     "cisterna": build_cisterna,
+    "falo": build_falo,
+    "fiaccola": build_fiaccola,
 }
 
 # controllo in più: la pianta del modello sta nell'impronta di gioco

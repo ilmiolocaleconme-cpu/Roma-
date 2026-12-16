@@ -37,6 +37,7 @@ export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => v
     if (b.dataset.a === "capMeno" || b.dataset.a === "capPiu") { nCapanne = Math.max(1, Math.min(40, nCapanne + (b.dataset.a === "capPiu" ? 1 : -1))); firma = ""; disegna(); return; }
     if (b.dataset.a === "capOk" && cosa?.kind === "quartiere") { send({ t: "quartiere", op: { op: "capanne", id: cosa.id, n: nCapanne } }); b.disabled = true; return; }
     if (b.dataset.a === "quartTogli" && cosa?.kind === "quartiere") { send({ t: "quartiere", op: { op: "togli", id: cosa.id } }); chiudi(); return; }
+    if (b.dataset.a === "fuoco") { send({ t: "fuoco", id: Number(b.dataset.id), acceso: b.dataset.on === "1" }); b.disabled = true; return; }
     if (b.dataset.a === "demolisciNo") { confermaDemol = 0; firma = ""; disegna(); return; }
     if (!eco) return;
     if (azionePosto(b, eco, send)) { if (b.dataset.a === "chiudi") chiudi(); }
@@ -154,10 +155,18 @@ export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => v
         if (h.dispensa) casa += `<p>In dispensa: farro ${kg(h.dispensa.farro)}, fave ${kg(h.dispensa.fave)}, legna ${kg(h.dispensa.legna)} · il cibo basta ${h.giorniCibo} giorni${(h.giorniCibo ?? 0) < 30 ? " (<b>poco</b>)" : ""}, la legna ${(h.giorniLegna ?? 0) >= 999 ? "per ora non serve" : `${h.giorniLegna} giorni`}${(h.giorniLegna ?? 999) < 15 ? " (<b>poca</b>: d'inverno si muore di freddo)" : ""}</p>`;
         if (h.lavoro) casa += h.lavoro.length ? `<p>Al lavoro: ${h.lavoro.map((l) => `${l.n} a ${esc(l.nome)}, ${l.m.toLocaleString("it-IT")} m da casa`).join(" · ")}</p>` : `<p>Nessuno al lavoro adesso.</p>`;
         if (h.crescita) casa += `<p>${h.crescita === "dividersi" ? "Stanno stretti: una coppia può mettere su casa, se c'è una capanna libera." : h.crescita === "piena" ? "<b>Casa piena</b>: nascono meno bambini. Servono capanne nuove." : "C'è posto: la famiglia può crescere."}</p>`;
-        if (h.stato !== undefined) casa += `<p class="pnota">Capanna ${h.stato >= 0.7 ? "in buono stato" : h.stato >= 0.3 ? "da riparare" : "cadente"} (${Math.round(h.stato * 100)}%). L'usura del tempo non è ancora nel gioco.</p>`;
+        if (h.stato !== undefined) casa += `<p class="pnota">Capanna ${h.stato >= 0.7 ? "in buono stato" : h.stato >= 0.3 ? "da riparare" : "cadente"} (${Math.round(h.stato * 100)}%). Con l'usura le famiglie la riparano sotto il 60%.</p>`;
       }
     }
-    body.innerHTML = `${casa}${righe.length ? `<p>Capienza: ${righe.join(" · ")}</p>` : ""}${aia}${bloccoCampate(ed, e)}${!righe.length && !aia && !casa && !d?.campata ? "<p>Finito.</p>" : ""}${demol}`;
+    let fuoco = "";
+    if (ed.fuoco) {
+      const f = ed.fuoco, notti = f.legnaKgNotte > 0 ? Math.floor(e.granaio.legna / f.legnaKgNotte) : 0;
+      fuoco = `<p>${f.spento ? "Spento da te." : f.acceso ? "Acceso: di notte fa luce" : "<b>Spento: manca la legna comune</b>"}${!f.spento && f.acceso ? ` per ${f.luceM} m intorno.` : ""}</p>
+        <p>Brucia ${kg(f.legnaKgNotte)} di legna a notte dalla legna comune (ce n'è per ${notti.toLocaleString("it-IT")} notti di questo fuoco). Vicino allo stazzo tiene lontani i lupi; vicino alle capanne può appiccare il fuoco.</p>
+        <div class="prow"><button data-a="fuoco" data-id="${ed.id}" data-on="${f.spento ? 1 : 0}">${f.spento ? "Accendi" : "Spegni"}</button></div>
+        <p class="pnota">Riacceso, riparte dalla prossima giornata se c'è legna.</p>`;
+    }
+    body.innerHTML = `${casa}${fuoco}${righe.length ? `<p>Capienza: ${righe.join(" · ")}</p>` : ""}${aia}${bloccoCampate(ed, e)}${!righe.length && !aia && !casa && !fuoco && !d?.campata ? "<p>Finito.</p>" : ""}${demol}`;
   }
 
   return {

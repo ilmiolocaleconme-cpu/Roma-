@@ -41,6 +41,8 @@ export interface EdificioInfo {
   aia?: { covoniKg: number; granoKg: number; pagliaKg: number; pulaKg: number;
     /** aiata in lavorazione (kg di grano, esclusi da covoniKg): fase 1 stendere, 2 battere, 3 spagliare, 4 ventilare; quota 0..1 della fase */
     aiata?: { kg: number; fase: 1 | 2 | 3 | 4; quota: number } };
+  /** solo fuochi finiti (falò, fiaccole): brucia adesso, spento dal giocatore, legna a notte, raggio di luce */
+  fuoco?: { acceso: boolean; spento: boolean; legnaKgNotte: number; luceM: number };
   /** solo capanne finite: chi ci abita (famiglia, persone per tipo) e posti letto; null = libera */
   casa?: null | { famiglia: number; uomini: number; donne: number; anziani: number; bambini: number; personeMax: number;
     /** aggiunti dal worker: dispensa in casa (kg), quanti giorni dura, dove lavorano gli adulti, stato della capanna, crescita */
@@ -60,6 +62,9 @@ export class EdificiMondo {
   /** demolizioni in corso (DECISO utente 2026-12-15: cantiere al contrario). campata = si smonta l'ultima campata;
    *  fase = indice della fase che si smonta ora (dall'ultima alla prima), fatto = giornate già spese su quella fase */
   demol = new Map<number, Demolizione>();
+  /** fuochi (gruppo "luce", funzione.luceM): accesi = bruciano davvero (legna presa all'ultimo passo); spenti = il giocatore li ha spenti */
+  accesi = new Set<number>();
+  spenti = new Set<number>();
   cella: Int32Array;
   next = 1;
   constructor(public dati: EdificiDati, size: number) { this.cella = new Int32Array(size * size); }
@@ -178,7 +183,7 @@ export class EdificiMondo {
     if (!es.ok || !ed) { w.registro.push({ tick: w.tick, testo: `demolizione rifiutata: ${es.ok ? "" : es.motivo}` }); return es; }
     const d = this.dati.edifici[ed.tipo], e = w.economia!, D = e.dati.lavoro.cantieri!;
     const campata = (ed.campate ?? 0) > 0, dm: Demolizione = { campata, fase: (campata ? d.campata!.fasi : d.fasi).length - 1, fatto: 0 };
-    this.demol.set(ed.id, dm);
+    this.demol.set(ed.id, dm); this.accesi.delete(ed.id);
     const p = e.creaPosto("cantiere", 0, D.lavoratoriIniziali, undefined, 1);
     const im = impronta(d, ed.x, ed.y, ed.rot, ed.campate ?? 0);
     p.zona = [[im.x0, im.y0], [im.x0 + im.w, im.y0], [im.x0 + im.w, im.y0 + im.h], [im.x0, im.y0 + im.h]];
@@ -282,7 +287,7 @@ export class EdificiMondo {
   }
 
   private togli(ed: Edificio): void {
-    this.lista = this.lista.filter((b) => b !== ed); this.prev.delete(ed.id); this.prevCampata.delete(ed.id); this.fermo.delete(ed.id);
+    this.lista = this.lista.filter((b) => b !== ed); this.prev.delete(ed.id); this.prevCampata.delete(ed.id); this.fermo.delete(ed.id); this.accesi.delete(ed.id); this.spenti.delete(ed.id);
     for (let i = 0; i < this.cella.length; i++) if (this.cella[i] === ed.id) this.cella[i] = 0;
   }
 
@@ -419,7 +424,8 @@ export class EdificiMondo {
         const A = e?.aie.find((a) => a.id === ed.id);
         const fz = this.dati.edifici[ed.tipo]?.funzione, f = ed.famiglia !== undefined ? e?.famiglie.find((q) => q.id === ed.famiglia) : undefined;
         const casa = fz?.famiglie && fz.personeMax ? { casa: f ? { famiglia: f.id, uomini: f.uomini, donne: f.donne, anziani: f.anziani, bambini: f.bambini, personeMax: fz.personeMax } : null } : {};
-        return { id: ed.id, tipo: ed.tipo, x: ed.x, y: ed.y, rot: ed.rot, cant: null, ...camp, ...casa,
+        const fuoco = fz?.luceM ? { fuoco: { acceso: this.accesi.has(ed.id), spento: this.spenti.has(ed.id), legnaKgNotte: fz.legnaKgNotte ?? 0, luceM: fz.luceM } } : {};
+        return { id: ed.id, tipo: ed.tipo, x: ed.x, y: ed.y, rot: ed.rot, cant: null, ...camp, ...casa, ...fuoco,
           ...(A ? { aia: { covoniKg: A.covoni.farro + A.covoni.fave, granoKg: A.grano.farro + A.grano.fave, pagliaKg: A.pagliaKg, pulaKg: A.pulaKg ?? 0,
             ...(A.aiata ? { aiata: { kg: A.aiata.kg, fase: A.aiata.fase,
               quota: Math.min(1, A.aiata.fatto / Math.max(1e-9, e!.giornateFaseAiata(A.aiata))) } } : {}) } } : {}) };
@@ -441,7 +447,49 @@ export class EdificiMondo {
         if (c) { v.push(c.fase, Math.round(c.giornateFase * 1e6), c.asciuga ?? 0); for (const m of MATERIALI) v.push(Math.round((c.arrivati[m] ?? 0) * 1000)); }
       }
     }
+    // fuochi: solo se ce ne sono (salvataggi vecchi: impronta uguale)
+    if (this.accesi.size || this.spenti.size) v.push(-16, ...[...this.accesi].sort((a, b) => a - b), -17, ...[...this.spenti].sort((a, b) => a - b));
     return v;
+  }
+
+  /** fuochi finiti e in piedi (luceM nei dati), in ordine di id */
+  fuochi(): Edificio[] {
+    return this.lista.filter((ed) => !ed.cantiere && ed.stato > 0 && !this.demol.has(ed.id) && (this.dati.edifici[ed.tipo]?.funzione.luceM ?? 0) > 0);
+  }
+
+  /**
+   * Notti di un passo: ogni fuoco non spento dal giocatore brucia legnaKgNotte × notti dalla legna comune (in ordine di id);
+   * se la legna non basta resta spento. Restituisce i kg bruciati e quanti fuochi sono rimasti senza legna.
+   */
+  bruciaNotti(notti: number, legna: { kg: number }): { kg: number; senzaLegna: number } {
+    this.accesi.clear();
+    let kg = 0, senzaLegna = 0;
+    for (const ed of this.fuochi()) {
+      if (this.spenti.has(ed.id)) continue;
+      const serve = Math.ceil((this.dati.edifici[ed.tipo].funzione.legnaKgNotte ?? 0) * notti);
+      if (legna.kg < serve) { senzaLegna++; continue; }
+      legna.kg -= serve; kg += serve; this.accesi.add(ed.id);
+    }
+    return { kg, senzaLegna };
+  }
+
+  /** il giocatore spegne o riaccende un fuoco; riacceso brucia dal passo dopo (se c'è legna), spento smette subito */
+  accendi(id: number, acceso: boolean): { ok: true } | { ok: false; motivo: string } {
+    const ed = this.lista.find((q) => q.id === id);
+    if (!ed || !(this.dati.edifici[ed.tipo]?.funzione.luceM)) return { ok: false, motivo: "non è un fuoco" };
+    if (acceso) this.spenti.delete(id); else { this.spenti.add(id); this.accesi.delete(id); }
+    return { ok: true };
+  }
+
+  /** dove sta la fiamma di ogni fuoco: centro dell'impronta + luceOrigine ruotata (celle), altezza da terra (m) */
+  luci(cellM: number): { id: number; tipo: string; x: number; y: number; zM: number; raggioM: number; acceso: boolean }[] {
+    return this.fuochi().map((ed) => {
+      const d = this.dati.edifici[ed.tipo], p = impronta(d, ed.x, ed.y, ed.rot), o = d.funzione.luceOrigine ?? [0, 0, 0];
+      // il lato +x del modello: rot 0 → +x, 1 → -y, 2 → -x, 3 → +y (come impronta())
+      const c = [1, 0, -1, 0][ed.rot], s = [0, -1, 0, 1][ed.rot];
+      return { id: ed.id, tipo: ed.tipo, x: p.x0 + (p.w - 1) / 2 + (c * o[0] - s * o[1]) / cellM, y: p.y0 + (p.h - 1) / 2 + (s * o[0] + c * o[1]) / cellM,
+        zM: o[2], raggioM: d.funzione.luceM!, acceso: this.accesi.has(ed.id) };
+    });
   }
 
   salva(): EdificiSalvati {
@@ -450,12 +498,13 @@ export class EdificiMondo {
         prevCampata: JSON.parse(JSON.stringify(this.prevCampata.get(ed.id))) } : { campataCantiere: undefined }),
       // il preventivo serve solo finché c'è il cantiere (salvataggi più piccoli: 40 capanne di partenza)
       ...(ed.cantiere ? { prev: JSON.parse(JSON.stringify(this.prev.get(ed.id))) } : { prev: undefined }), posto: this.posto.get(ed.id) ?? null,
-      ...(this.demol.has(ed.id) ? { demol: { ...this.demol.get(ed.id)! } } : {}) })) };
+      ...(this.demol.has(ed.id) ? { demol: { ...this.demol.get(ed.id)! } } : {}) })),
+      ...(this.accesi.size || this.spenti.size ? { fuochi: { accesi: [...this.accesi], spenti: [...this.spenti] } } : {}) };
   }
 
   carica(s: EdificiSalvati, size: number): void {
     if (!s || !Array.isArray(s.lista) || !Number.isInteger(s.next)) throw new Error("Salvataggio danneggiato: edifici non validi");
-    this.next = s.next; this.lista = []; this.prev.clear(); this.prevCampata.clear(); this.posto.clear(); this.fermo.clear(); this.demol.clear(); this.cella.fill(0);
+    this.next = s.next; this.lista = []; this.prev.clear(); this.prevCampata.clear(); this.posto.clear(); this.fermo.clear(); this.demol.clear(); this.accesi.clear(); this.spenti.clear(); this.cella.fill(0);
     for (const r of s.lista) {
       const d = this.dati.edifici[r.tipo];
       if (!d || !Number.isInteger(r.id) || !Number.isInteger(r.x) || !Number.isInteger(r.y) || ![0, 1, 2, 3].includes(r.rot) || (r.cantiere && (!r.prev || !Array.isArray(r.prev.fasi))))
@@ -479,12 +528,19 @@ export class EdificiMondo {
       }
       for (const i of celleImpronta(impronta(d, ed.x, ed.y, ed.rot, campate + (cc ? 1 : 0)), size)) this.cella[i] = ed.id;
     }
+    if (s.fuochi) {
+      const ok = (a: unknown) => Array.isArray(a) && a.every((id) => this.lista.some((q) => q.id === id && (this.dati.edifici[q.tipo]?.funzione.luceM ?? 0) > 0));
+      if (!ok(s.fuochi.accesi) || !ok(s.fuochi.spenti)) throw new Error("Salvataggio danneggiato: fuochi non validi");
+      for (const id of s.fuochi.accesi) this.accesi.add(id);
+      for (const id of s.fuochi.spenti) this.spenti.add(id);
+    }
   }
 }
 
 export interface EdificiSalvati {
   next: number;
   lista: (Edificio & { prev?: Preventivo; posto: number | null; prevCampata?: Preventivo; demol?: Demolizione })[];
+  fuochi?: { accesi: number[]; spenti: number[] };
 }
 
 export interface Demolizione { campata: boolean; fase: number; fatto: number }
