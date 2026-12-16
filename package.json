@@ -11,7 +11,8 @@
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "bilancio": "vite-node tools/bilancio.ts --"
+    "bilancio": "vite-node tools/bilancio.ts --",
+    "collaudo": "vite-node tools/collaudo.ts --"
   },
   "dependencies": {
     "recast-navigation": "0.44.0",

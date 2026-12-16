@@ -2,6 +2,7 @@
 // il punto osservato, nebbia del colore dell'orizzonte, tone mapping. Nessuna regola di gioco qui.
 import * as THREE from "three";
 import { Sky } from "three/examples/jsm/objects/Sky.js";
+import { albaTramonto, luce, type GiornoDati } from "../core/giorno";
 
 /** telefono o tablet: schermo piccolo o puntatore a dito */
 export const telefono = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || Math.min(screen.width, screen.height) < 820;
@@ -66,6 +67,25 @@ export class Scena {
     this.scene.environment = this.env.texture;
     this.scene.environmentIntensity = 0.6;
     s2.geometry.dispose(); s2.material.dispose();
+  }
+
+  private elevFatta = NaN;
+  /**
+   * Giorno e notte (thread casa): il sole sorge a est e tramonta a ovest secondo l'ora della giornata simbolica.
+   * La luce ambiente (costosa) si ricalcola solo quando il sole si sposta di 6 gradi; di notte resta una luce fioca da luna.
+   */
+  cielo(ora: number, giornoAnno: number, D: GiornoDati) {
+    const { alba, tramonto } = albaTramonto(giornoAnno, D), l = luce(ora, giornoAnno, D);
+    const decl = 23.44 * Math.sin((2 * Math.PI * (284 + giornoAnno + 1)) / 365), max = 90 - D.latitudine + decl;
+    const f = (ora - alba) / (tramonto - alba);
+    const elev = f > 0 && f < 1 ? Math.max(2, max * Math.sin(Math.PI * f)) : -8;
+    const azim = f <= 0 ? 90 : f >= 1 ? 270 : 90 + 180 * f;
+    const q = Math.round(elev / 6) * 6;
+    if (q !== this.elevFatta) { this.elevFatta = q; this.setSole(q, Math.round(azim / 10) * 10); }
+    this.sun.intensity = 2.6 * l;
+    this.hemi.intensity = 0.35 * (0.3 + 0.7 * l);
+    this.hemi.color.setRGB(0.55 + 0.32 * l, 0.62 + 0.29 * l, 0.8 + 0.14 * l); // di notte più azzurra
+    this.scene.environmentIntensity = 0.6 * (0.12 + 0.88 * l);
   }
 
   get ombre() { return this._ombre; }

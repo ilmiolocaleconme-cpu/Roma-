@@ -62,8 +62,10 @@ export interface EconomiaInfo {
     cibo: { case: number; capCase: number; comune: number; semente: number; capComune: number; granaiEdifici: number };
     legna: { case: number; coperta: number; capCoperta: number; aperta: number; capAperta: number; oltre: number };
     paglia: { aie: number; sciolta: number }; pula: number; covoniSulleAie: number;
+    /** fieno in scorta e quanto ne tengono i fienili (al coperto si guasta poco) */
+    fieno: { kg: number; capFienili: number };
   };
-  posti: { id: number; tipo: "campo" | "bosco" | "cantiere" | "pascolo"; coltura?: string; ettari: number; voluti: number; priorita: number; pulitoHa: number; aratoHa: number; arato2Ha: number; erpicatoHa: number; seminatoHa: number; sarchiatoHa: number; raccoltoHa: number; covoniKg: number;
+  posti: { id: number; tipo: "campo" | "bosco" | "cantiere" | "pascolo" | "fieno"; /** solo fieno: ettari falciati in questa stagione */ falciatoHa?: number; coltura?: string; ettari: number; voluti: number; priorita: number; pulitoHa: number; aratoHa: number; arato2Ha: number; erpicatoHa: number; seminatoHa: number; sarchiatoHa: number; raccoltoHa: number; covoniKg: number;
     /** metri dal villaggio, zona disegnata sulla mappa (vertici in celle), parte del lavoro che resta dopo il cammino (0..1) */
     distanzaM: number; zona?: [number, number][]; resa: number;
     /** solo bosco: disboscamento, e legna ancora in piedi nella zona (kg; null = bosco infinito) */
@@ -133,6 +135,8 @@ export type FromWorker =
   | { t: "demolisciEsito"; id: number; ok: boolean; motivo?: string }
   /** risposta alla prova della zona per abitazioni: capanne che ci stanno e quante ne servono adesso */
   | { t: "quartiereEsito"; ok: boolean; entrano: number; servono: number; motivo?: string }
+  /** giorno e notte: ora della giornata simbolica (0..24), giorno dell'anno, cosa fa la gente; ogni ~10 tick */
+  | { t: "giorno"; ora: number; giornoAnno: number; momento: string }
   | { t: "saved"; json: string; bytes: number }
   | { t: "hash"; hash: string; tick: number }
   | { t: "error"; msg: string }
