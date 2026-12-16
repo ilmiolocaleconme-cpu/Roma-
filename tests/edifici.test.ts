@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  avanza, capienze, capienzaEdificio, capiStazzo, celleImpronta, contestoPosto, improntaCampata, costoRiparazione, impronta, materialiMancanti, nuovoCantiere, posaNelQuartiere,
+  avanza, capienze, capienzaEdificio, capiStazzo, celleImpronta, contestoPosto, faldaM, improntaCampata, costoRiparazione, impronta, materialiMancanti, nuovoCantiere, posaNelQuartiere,
   preventivo, puoPosare, usura, vicinanzeFuoco, type ContestoPosa, type EdificiDati, type Edificio,
 } from "../src/core/edifici";
 import { Rng } from "../src/core/rng";
@@ -17,7 +17,7 @@ describe("dati degli edifici", () => {
   it("ogni edificio serve a qualcosa nella simulazione e ha fasi coerenti", () => {
     for (const [k, d] of Object.entries(D.edifici)) {
       const f = d.funzione;
-      expect(f.famiglie || f.ciboKg || f.legnaKg || f.trebbiaturaHaStagione || f.recintoM2 || f.capiBovini || f.fienoKg || f.posti, k).toBeTruthy();
+      expect(f.famiglie || f.ciboKg || f.legnaKg || f.trebbiaturaHaStagione || f.recintoM2 || f.capiBovini || f.fienoKg || f.posti || f.acquaLitriGiorno || f.acquaLitri, k).toBeTruthy();
       expect(d.fasi.length, k).toBeGreaterThan(0);
       // ogni materiale dell'edificio è usato da almeno una fase, e viceversa
       const usati = new Set(d.fasi.flatMap((x) => x.materiali));
@@ -287,5 +287,29 @@ describe("botteghe dei mestieri (ondata 3)", () => {
     expect(lontano.distanzaAcquaM).toBe(Infinity);
     expect(lontano.distanzaCaseM).toBe(Infinity);
     expect(lontano.aValleDelleCase).toBe(true);
+  });
+});
+
+describe("acqua: pozzo e cisterna", () => {
+  it("falda dal pelo dell'acqua più vicina; il pozzo non si posa se è troppo profonda", () => {
+    const c = piano(); const water = c.water as Uint16Array, height = c.height as Int32Array;
+    for (let y = 0; y < S; y++) { water[y * S + 4] = 1000; height[y * S + 4] = 1000; } // fiume a quota 10 m (pelo 11 m)
+    const p = impronta(D.edifici.pozzo, 40, 32, 0); // centro a ~36 celle = 72 m dal fiume, terreno a 30 m
+    const f = faldaM(D, p, c);
+    expect(f).toBeGreaterThan(17); expect(f).toBeLessThan(19); // 30 − 11 − 0,72
+    expect(puoPosare(D, "pozzo", p, c).ok).toBe(true);
+    height.fill(4000); for (let y = 0; y < S; y++) height[y * S + 4] = 1000;
+    const no = puoPosare(D, "pozzo", p, c);
+    expect(no.ok).toBe(false);
+    expect(faldaM(D, p, piano())).toBe(Infinity);
+    expect(puoPosare(D, "pozzo", p, piano()).ok).toBe(false);
+  });
+  it("fasi senza materiali (scavo) si possono fare", () => {
+    const prev = preventivo(D, "pozzo", celleImpronta(impronta(D.edifici.pozzo, 20, 20, 0), S), piano());
+    expect(prev.fasi[0].materiali).toEqual({});
+    expect(prev.materialiKg.pietra).toBe(D.edifici.pozzo.materialiKg.pietra);
+    // lo scavo avanza senza materiali portati, poi la camicia aspetta le pietre
+    const r = avanza(prev, nuovoCantiere(), prev.fasi[0].giornate + 1);
+    expect(r.stato.fase).toBe(1);
   });
 });

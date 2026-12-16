@@ -1614,5 +1614,175 @@
   ],
   "stato": "IN_REVISIONE",
   "approvazione": null
+ },
+ {
+  "id": "cisterna",
+  "versione": "0.1.0",
+  "era": "eta_regia",
+  "categoria": "edificio",
+  "dimensioni": {
+   "lunghezza_m": 5.247,
+   "larghezza_m": 5.2,
+   "altezza_m": 0.51
+  },
+  "affidabilita_misure": "IPOTESI",
+  "triangoli_lod": [
+   500,
+   299,
+   110
+  ],
+  "file": {
+   "glb": "props/cisterna.glb",
+   "icona": "icons/cisterna.png"
+  },
+  "qa": [
+   {
+    "controllo": "scala",
+    "esito": "PASS",
+    "motivo": "misure entro lo standard (IPOTESI)"
+   },
+   {
+    "controllo": "origine",
+    "esito": "PASS",
+    "motivo": "base a quota 0.000 m"
+   },
+   {
+    "controllo": "trasformazioni",
+    "esito": "PASS",
+    "motivo": "scala (1.0, 1.0, 1.0), rotazione (0.0, 0.0, 0.0)"
+   },
+   {
+    "controllo": "geometria",
+    "esito": "PASS",
+    "motivo": "0 facce degeneri"
+   },
+   {
+    "controllo": "uv",
+    "esito": "PASS",
+    "motivo": "coordinate UV su tutti i livelli"
+   },
+   {
+    "controllo": "texture",
+    "esito": "PASS",
+    "motivo": "2 texture collegate (colore + rilievo)"
+   },
+   {
+    "controllo": "lod",
+    "esito": "PASS",
+    "motivo": "triangoli per livello [500, 299, 110]"
+   },
+   {
+    "controllo": "budget telefono",
+    "esito": "PASS",
+    "motivo": "LOD0 500 triangoli, limite 2500"
+   },
+   {
+    "controllo": "budget pc",
+    "esito": "PASS",
+    "motivo": "LOD0 500 triangoli, limite 8000"
+   },
+   {
+    "controllo": "reimportazione",
+    "esito": "PASS",
+    "motivo": "altezza dopo la reimportazione 0.510 m (scarto 0.0 cm)"
+   },
+   {
+    "controllo": "peso file",
+    "esito": "PASS",
+    "motivo": "97 KB prima della compressione"
+   },
+   {
+    "controllo": "impronta",
+    "esito": "PASS",
+    "motivo": "pianta 5.25 x 5.20 m, impronta di gioco 6 x 6 m"
+   }
+  ],
+  "stato": "IN_REVISIONE",
+  "approvazione": null
+ },
+ {
+  "id": "pozzo",
+  "versione": "0.1.0",
+  "era": "eta_regia",
+  "categoria": "edificio",
+  "dimensioni": {
+   "lunghezza_m": 3.0,
+   "larghezza_m": 3.0,
+   "altezza_m": 2.38
+  },
+  "affidabilita_misure": "IPOTESI",
+  "triangoli_lod": [
+   740,
+   294,
+   110
+  ],
+  "file": {
+   "glb": "props/pozzo.glb",
+   "icona": "icons/pozzo.png"
+  },
+  "qa": [
+   {
+    "controllo": "scala",
+    "esito": "PASS",
+    "motivo": "misure entro lo standard (IPOTESI)"
+   },
+   {
+    "controllo": "origine",
+    "esito": "PASS",
+    "motivo": "base a quota 0.000 m"
+   },
+   {
+    "controllo": "trasformazioni",
+    "esito": "PASS",
+    "motivo": "scala (1.0, 1.0, 1.0), rotazione (0.0, 0.0, 0.0)"
+   },
+   {
+    "controllo": "geometria",
+    "esito": "PASS",
+    "motivo": "0 facce degeneri"
+   },
+   {
+    "controllo": "uv",
+    "esito": "PASS",
+    "motivo": "coordinate UV su tutti i livelli"
+   },
+   {
+    "controllo": "texture",
+    "esito": "PASS",
+    "motivo": "2 texture collegate (colore + rilievo)"
+   },
+   {
+    "controllo": "lod",
+    "esito": "PASS",
+    "motivo": "triangoli per livello [740, 294, 110]"
+   },
+   {
+    "controllo": "budget telefono",
+    "esito": "PASS",
+    "motivo": "LOD0 740 triangoli, limite 2500"
+   },
+   {
+    "controllo": "budget pc",
+    "esito": "PASS",
+    "motivo": "LOD0 740 triangoli, limite 8000"
+   },
+   {
+    "controllo": "reimportazione",
+    "esito": "PASS",
+    "motivo": "altezza dopo la reimportazione 2.380 m (scarto 0.0 cm)"
+   },
+   {
+    "controllo": "peso file",
+    "esito": "PASS",
+    "motivo": "109 KB prima della compressione"
+   },
+   {
+    "controllo": "impronta",
+    "esito": "PASS",
+    "motivo": "pianta 3.00 x 3.00 m, impronta di gioco 4 x 4 m"
+   }
+  ],
+  "stato": "IN_REVISIONE",
+  "approvazione": null
  }
 ]

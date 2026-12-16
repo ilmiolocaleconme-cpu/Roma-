@@ -31,11 +31,14 @@ export interface FunzioneEdificio {
   fienoKg?: number; fienoCoperto?: boolean;
   /** botteghe (ondata 3, mestieri): persone che ci lavorano insieme al massimo */
   posti?: number;
+  /** acqua: litri al giorno che si possono attingere (pozzo), litri tenuti (cisterna), tetti e cortili che ci scolano (m²),
+   *  profondità massima della falda raggiungibile scavando (m) */
+  acquaLitriGiorno?: number; acquaLitri?: number; raccoltaM2?: number; profonditaMaxM?: number; acquaPulita?: boolean;
 }
 
 export interface EdificioDati {
   nome: string;
-  gruppo: "casa" | "magazzino" | "lavoro" | "allevamento";
+  gruppo: "casa" | "magazzino" | "lavoro" | "allevamento" | "acqua";
   impronta: [number, number]; // celle da 2 m, [larghezza x, profondità y] con rotazione 0
   altezzaM: number;
   funzione: FunzioneEdificio;
@@ -82,7 +85,7 @@ export interface EdificiDati {
   edifici: Record<string, EdificioDati>;
   quartiere: { varianti: string[]; spazioTraCapanneM: number };
   /** misure per i vincoli del posto delle botteghe (vedi contestoPosto) */
-  posto?: { acquaMinMm: number; cercaAcquaM: number; valleRaggioM: number; valleMargineCm: number };
+  posto?: { acquaMinMm: number; cercaAcquaM: number; valleRaggioM: number; valleMargineCm: number; cercaFaldaM?: number; faldaPendenza?: number };
 }
 
 /** rotazione in quarti di giro (0..3): con 1 e 3 larghezza e profondità si scambiano */
@@ -174,6 +177,10 @@ export function puoPosare(dati: EdificiDati, tipo: string, p: Impronta, c: Conte
     hMin = Math.min(hMin, c.height[i]); hMax = Math.max(hMax, c.height[i]);
   }
   if (hMax - hMin > K.dislivelloMaxCm) return { ok: false, motivo: `terreno troppo ripido (${((hMax - hMin) / 100).toFixed(1)} m di dislivello)` };
+  if (d.funzione.profonditaMaxM !== undefined) {
+    const f = faldaM(dati, p, c);
+    if (f > d.funzione.profonditaMaxM) return { ok: false, motivo: isFinite(f) ? `acqua troppo profonda (circa ${Math.round(f)} m, si scava fino a ${d.funzione.profonditaMaxM})` : "nessuna acqua sotto terra qui vicino" };
+  }
   return { ok: true, celle };
 }
 
@@ -481,6 +488,30 @@ export function contestoPosto(dati: EdificiDati, p: Impronta, c: Pick<ContestoPo
     if (m <= P.valleRaggioM && qui > quotaMedia(q, S, c.height) - P.valleMargineCm) valle = false;
   }
   return { distanzaAcquaM: acqua * cellaM, distanzaCaseM: caseM, aValleDelleCase: valle };
+}
+
+/**
+ * Profondità stimata della falda sotto un'impronta, m. [Ipotesi] La falda sta alla quota del pelo dell'acqua più vicina
+ * (fiume, fonte, palude: celle con almeno posto.acquaMinMm) e sale verso l'interno di faldaPendenza m per m di distanza.
+ * Infinity se non c'è acqua entro posto.cercaFaldaM. Si cerca a passi di 4 celle (8 m): basta per una stima.
+ */
+export function faldaM(dati: EdificiDati, p: Impronta, c: Pick<ContestoPosa, "size" | "height" | "water">, cellaM = 2): number {
+  const P = dati.posto, S = c.size;
+  const minMm = P?.acquaMinMm ?? 300, pend = P?.faldaPendenza ?? 0.01, R = Math.ceil((P?.cercaFaldaM ?? 2000) / cellaM), passo = 4;
+  const cx = p.x0 + (p.w - 1) / 2, cy = p.y0 + (p.h - 1) / 2;
+  let migliore = Infinity; // quota della falda sotto il posto (cm), la più alta trovata
+  for (let y = Math.max(0, Math.floor(cy - R)); y < Math.min(S, cy + R); y += passo) for (let x = Math.max(0, Math.floor(cx - R)); x < Math.min(S, cx + R); x += passo) {
+    const i = y * S + x, w = c.water[i];
+    if (w < minMm) continue;
+    const dM = Math.hypot(x - cx, y - cy) * cellaM;
+    if (dM > R * cellaM) continue;
+    const q = c.height[i] + w / 10 + pend * dM * 100;
+    if (migliore === Infinity || q > migliore) migliore = q;
+  }
+  if (migliore === Infinity) return Infinity;
+  let qui = 0, n = 0;
+  for (let y = p.y0; y < p.y0 + p.h; y++) for (let x = p.x0; x < p.x0 + p.w; x++) { qui += c.height[y * S + x]; n++; }
+  return Math.max(0, (qui / n - migliore) / 100);
 }
 
 // ---------------------------------------------------------------- quartiere

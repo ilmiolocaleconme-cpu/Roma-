@@ -18,7 +18,8 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 /** nome corto per le tessere (il nome intero resta nel title e nella riga di posa) */
 const CORTI: Record<string, string> = { capanna_ovale: "Ovale", capanna_rettangolare: "Rettangolare", capanna_grande: "Del capo",
   granaio_pali: "Granaio", fosse_granarie: "Fosse", legnaia: "Legnaia", aia: "Aia", stazzo: "Stazzo", stalla_buoi: "Stalla", fienile: "Fienile",
-  fucina: "Fucina", fornace: "Fornace", conceria: "Conceria", bottega_carpentiere: "Carpentiere", tintoria: "Tintoria" };
+  fucina: "Fucina", fornace: "Fornace", conceria: "Conceria", bottega_carpentiere: "Carpentiere", tintoria: "Tintoria",
+  pozzo: "Pozzo", cisterna: "Cisterna" };
 
 export interface PannelloEdifici {
   apri(): void;
