@@ -3,6 +3,8 @@ export type ToWorker =
   | { t: "init"; base: ArrayBuffer; seed: number }
   | { t: "cmd"; kind: "scava" | "alza"; x: number; y: number; raggio: number; cm: number }
   | { t: "pause"; paused: boolean }
+  /** punto guardato dalla telecamera, in celle: il worker muove la selvaggina lì intorno */
+  | { t: "vista"; x: number; y: number }
   | { t: "save" }
   | { t: "load"; json: string }
   | { t: "hash" }
@@ -129,6 +131,8 @@ export type FromWorker =
   /** edifici (finiti e in cantiere); si manda quando cambia qualcosa */
   /** capi delle greggi da disegnare (posizioni in celle), ogni 10 tick */
   | { t: "greggi"; stato: import("./greggi_moto").StatoMotoGreggi }
+  /** selvaggina vicina al punto guardato (src/sim/fauna_moto.ts), ogni 10 tick: specie = indice di FAUNA_DISEGNO */
+  | { t: "fauna"; stato: import("./greggi_moto").StatoMotoGreggi }
   /** buoi, asini e cavalli al lavoro (posizioni in celle; stato: 0 va al posto, 1 ara, 2 traina, 3 basto carico, 4 basto vuoto, 5 riposo), ogni 10 tick */
   | { t: "campi"; lista: CampoCelle[] }
   | { t: "animaliLavoro"; lista: import("./animali_lavoro_moto").AnimaleAlLavoro[] }

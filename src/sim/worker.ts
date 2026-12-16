@@ -16,6 +16,7 @@ import acqueJson from "../../data/terrain/palatino_acque.json";
 import type { AbitanteInfo, EconomiaInfo, FromWorker, StatoBosco, ToWorker } from "./protocol";
 import type * as Nav from "./nav";
 import { capanneServono, fattoreNascite, puoDividersi } from "../core/case";
+import { MotoFauna } from "./fauna_moto";
 
 export const BASE_ID = "palatino_base_v2";
 const ACQUE = acqueJson as AcqueData;
@@ -257,6 +258,46 @@ function sendCampi(forza = false) {
   }
   post({ t: "campi", lista }, buf);
 }
+
+// fauna selvatica: il nucleo tiene i conteggi per zona; qui si muove un campione vicino a dove si guarda (solo disegno)
+const FAUNA_CAMPIONE = 80, FAUNA_RAGGIO_M = 450;
+let motoFauna: MotoFauna | null = null, firmaFauna = "", tickFauna = 0;
+let vista: { x: number; y: number } | null = null; // celle: punto guardato dalla telecamera
+function aggiornaFauna(forza = false) {
+  const w = world, F = w?.fauna;
+  if (!w || !F) { motoFauna = null; return; }
+  if (!motoFauna || forza) { motoFauna = new MotoFauna(w.size, w.cellCm / 100, F.dati); firmaFauna = ""; }
+  const m = w.cellCm / 100, c = vista ?? { x: w.size / 2, y: w.size / 2 };
+  const firma = `${w.faunaMese}:${Math.round(c.x / 50)}:${Math.round(c.y / 50)}`;
+  if (firma === firmaFauna) return;
+  firmaFauna = firma;
+  const r = FAUNA_RAGGIO_M / m, camp = F.campione(c.x, c.y, r, FAUNA_CAMPIONE, w.terrenoFauna());
+  // il branco di lupi (quando passa) sul bordo della mappa più vicino al punto guardato, se è nel raggio
+  let lupi: { x: number; y: number; n: number } | null = null;
+  if (F.lupiPresenti) {
+    const S = w.size, d = [c.x, S - 1 - c.x, c.y, S - 1 - c.y], k = d.indexOf(Math.min(...d)), bordo = 20;
+    const p = k === 0 ? { x: bordo, y: c.y } : k === 1 ? { x: S - 1 - bordo, y: c.y } : k === 2 ? { x: c.x, y: bordo } : { x: c.x, y: S - 1 - bordo };
+    if (Math.hypot(p.x - c.x, p.y - c.y) < r) lupi = { ...p, n: F.dati.lupi.branco };
+  }
+  const prima = !motoFauna.stato().n;
+  motoFauna.imposta(camp, lupi);
+  if (prima) for (let t = 0; t < 200; t++) motoFauna.tick({ n: 0, x: new Float32Array(0), y: new Float32Array(0) });
+}
+function tickFaunaMoto() {
+  const w = world;
+  if (!w || !motoFauna) return;
+  // chi cammina nel mondo fa scappare la selvaggina: posizioni degli abitanti in celle
+  let persone = { n: 0, x: new Float32Array(0), y: new Float32Array(0) };
+  if (popolo && tickFauna % 5 === 0) {
+    const s = popolo.istantanea(), m = w.cellCm / 100, half = (w.size * m) / 2;
+    persone = { n: s.n, x: new Float32Array(s.n), y: new Float32Array(s.n) };
+    for (let i = 0; i < s.n; i++) { persone.x[i] = (s.xz[i * 2] + half) / m; persone.y[i] = (half - s.xz[i * 2 + 1]) / m; }
+    ultimePersone = persone;
+  } else persone = ultimePersone;
+  motoFauna.tick(persone);
+  if (++tickFauna % 10 === 0) { aggiornaFauna(); const stato = motoFauna.stato(); post({ t: "fauna", stato }, [stato.specie.buffer, stato.x.buffer, stato.y.buffer, stato.dir.buffer, stato.azione.buffer]); }
+}
+let ultimePersone = { n: 0, x: new Float32Array(0), y: new Float32Array(0) };
 
 function sendGreggi() {
   sendLavoro();
@@ -513,6 +554,7 @@ function loop() {
       }
       if (popolo) popolo.step(1 / w.era.tickPerSecondo);
       if (w.tick % w.era.tickPerGiorno === 0) sendCampi();
+      if (w.fauna) { if (!motoFauna) aggiornaFauna(); tickFaunaMoto(); }
       if (moto) { if (w.tick % w.era.tickPerGiorno === 0) aggiornaGreggi(); moto.tick(); motoLavoro?.tick(); if (++tickGreggi % 10 === 0) { aggiornaGreggi(); sendGreggi(); } }
       if (crowd) {
         crowd.step(1 / w.era.tickPerSecondo);
@@ -556,7 +598,7 @@ ctx.onmessage = (e) => {
         world.waterSim.takeChangedTiles();
         sendFull("ready");
         sendBosco(true);
-        aggiornaGreggi(true); sendGreggi();
+        aggiornaGreggi(true); sendGreggi(); aggiornaFauna(true);
         sendCampi(true);
         sendEdifici(true);
         avviaPopolo().catch((err) => post({ t: "error", msg: `Abitanti: ${err instanceof Error ? err.message : String(err)}` }));
@@ -597,6 +639,7 @@ ctx.onmessage = (e) => {
         world.enqueue({ tick: world.tick + 1, kind: "paratoia", x: m.x | 0, y: m.y | 0 });
         if (paused) { world.step(); flushDirty(); }
         break;
+      case "vista": vista = { x: m.x, y: m.y }; break;
       case "lavoro":
         if (!world || !m.op || typeof m.op !== "object") return;
         world.enqueue({ tick: world.tick + 1, kind: "lavoro", op: m.op });
@@ -631,7 +674,7 @@ ctx.onmessage = (e) => {
         navDirty = true;
         sendFull("loaded");
         sendBosco(true);
-        aggiornaGreggi(true); sendGreggi();
+        aggiornaGreggi(true); sendGreggi(); aggiornaFauna(true);
         sendCampi(true);
         sendEdifici(true);
         popolo?.destroy(); popolo = null; navMappa?.destroy(); navMappa = null;

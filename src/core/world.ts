@@ -13,6 +13,7 @@ import { EdificiMondo, MondoPerEdifici } from "./edifici_mondo";
 import { Greggi, type EsitoMeseGreggi, type SpecieGregge } from "./greggi";
 import { AnimaliLavoro, SPECIE_LAVORO, type SpecieLavoro } from "./animali_lavoro";
 import { Colture, TIPI_COLTURA, type TipoColtura } from "./colture";
+import { Fauna, type EsitoMeseFauna } from "./fauna";
 import { costoRiparazione, impronta, posaNelQuartiere, usura, type Rotazione } from "./edifici";
 import { assegnaCase, daRiparare, incendiFocolari } from "./case";
 import { luce, momento, oraDelGiorno, type Momento } from "./giorno";
@@ -129,6 +130,10 @@ export class World {
   greggi: Greggi | null = null;
   /** mese assoluto dell'ultimo passo delle greggi */
   greggiMese = 0;
+  /** fauna selvatica (fauna.ts): passo mensile, prima delle greggi (i lupi del mese valgono anche per loro) */
+  fauna: Fauna | null = null;
+  faunaMese = 0;
+  ultimoMeseFauna: EsitoMeseFauna | null = null;
   /** vigne e oliveti (colture.ts): il passo è mensile, come le greggi */
   colture: Colture | null = null;
   coltureMese = 0;
@@ -174,6 +179,7 @@ export class World {
     this.greggiIniziali();
     if (era.animaliLavoro && this.greggi && this.economia) { this.animali = new AnimaliLavoro(era.animaliLavoro); this.economia.animali = this.animali; }
     if (era.colture && this.economia) { this.colture = new Colture(era.colture); this.coltureMese = this.meseAssoluto(0); }
+    if (era.fauna) { this.fauna = Fauna.iniziale(era.fauna, this.terrenoFauna(), seed); this.faunaMese = this.meseAssoluto(0); }
     this.collegaColture();
   }
 
@@ -191,6 +197,55 @@ export class World {
         return v.cura > 0 ? { fase: "cura", voluto: v.cura } : null;
       },
     };
+  }
+
+  terrenoFauna() { return { n: this.size, cellCm: this.cellCm, veg: this.veg }; }
+
+  /**
+   * Fine mese: la selvaggina nasce, muore, si sposta; il villaggio la disturba; i lupi passano (e valgono per le greggi);
+   * caprioli, cinghiali e cervi mangiano i campi seminati delle loro zone.
+   */
+  private avanzaFauna(): void {
+    const F = this.fauna;
+    if (!F || this.meseAssoluto(this.tick) <= this.faunaMese) return;
+    const mese = this.faunaMese % 12, t = this.terrenoFauna();
+    this.faunaMese++;
+    F.aggiornaHabitat(t); // disboscamenti e campi cambiano il bosco
+    const Z = F.nz * F.nz, L = F.celleZona, nz = F.nz, haCella = (this.cellCm / 100) ** 2 / 10000;
+    const zonaCella = (c: number) => ((((c / this.size) | 0) / L) | 0) * nz + (((c % this.size) / L) | 0);
+    const occupato = new Float32Array(Z), campiHa = new Float32Array(Z), campiZona = new Map<number, Float32Array>();
+    const e = this.economia;
+    // disturbo [Ipotesi]: quota della zona occupata da campi, cantieri, vigne, ×3; ogni edificio +0,03
+    for (const p of e?.posti ?? []) {
+      if (!p.zona || p.tipo === "pascolo") continue;
+      const celle = this.celleDelPosto(p), perZona = new Float32Array(Z);
+      for (const c of celle) perZona[zonaCella(c)] += haCella;
+      for (let z = 0; z < Z; z++) occupato[z] += perZona[z];
+      if (p.tipo === "campo" && p.seminatoHa > p.raccoltoHa) {
+        const q = (p.seminatoHa - p.raccoltoHa) / Math.max(1e-9, celle.length * haCella);
+        for (let z = 0; z < Z; z++) campiHa[z] += perZona[z] * q;
+        campiZona.set(p.id, perZona);
+      }
+    }
+    const disturbo = new Float32Array(Z);
+    for (let z = 0; z < Z; z++) disturbo[z] = F.haZona[z] > 0 ? Math.min(1, (3 * occupato[z]) / F.haZona[z]) : 0;
+    for (const b of this.edifici?.lista ?? []) { const z = zonaCella(b.y * this.size + b.x); disturbo[z] = Math.min(1, disturbo[z] + 0.03); }
+    const r = F.passoMese(mese, t, { disturbo, campiHa });
+    this.ultimoMeseFauna = r;
+    // danni: grano mangiato in piedi, tolto dagli ettari seminati in proporzione (resa del campo)
+    if (e && r.dannoTotaleKg > 0) {
+      let persoHa = 0;
+      for (const p of e.posti) {
+        const pz = campiZona.get(p.id); if (!pz) continue;
+        const resa = e.dati.lavoro.colture[p.coltura!].resaKgHa;
+        let kg = 0;
+        for (let z = 0; z < Z; z++) if (pz[z] > 0 && campiHa[z] > 0) kg += r.dannoCampiKg[z] * Math.min(1, (pz[z] * (p.seminatoHa - p.raccoltoHa) / Math.max(1e-9, p.ettari)) / campiHa[z]);
+        const ha = Math.min(p.seminatoHa - p.raccoltoHa, kg / resa);
+        if (ha > 0) { p.seminatoHa -= ha; p.sarchiatoHa = Math.min(p.sarchiatoHa, p.seminatoHa); persoHa += ha; }
+      }
+      if (persoHa > 0.01) this.registro.push({ tick: this.tick, testo: `selvaggina nei campi: ${Math.round(r.dannoTotaleKg)} kg di grano mangiati in piedi (${Math.round(persoHa * 100) / 100} ha)` });
+    }
+    if (r.lupiPresenti) this.registro.push({ tick: this.tick, testo: `lupi nei dintorni questo mese${r.predeDeiLupi ? ` (${r.predeDeiLupi} capi di selvaggina presi)` : ""}: greggi fuori dallo stazzo in pericolo` });
   }
 
   /** Fine mese: le giornate date a vigne e oliveti passano alle colture; frutto raccolto → vino e olio in scorta. */
@@ -280,7 +335,9 @@ export class World {
     const pastori = (g: { id: number }) => ec ? ec.posti.reduce((n, p) => n + (p.tipo === "pascolo" && p.gregge === g.id ? p.pastori ?? 0 : 0), 0) : 0;
     // fieno dalla scorta comune, ai greggi in ordine, finché ce n'è (greggi.ts lo chiede solo d'inverno o senza erba)
     const fienoDato = (_g: unknown, kg: number) => { if (!ec) return 0; const d = Math.min(Math.floor(kg), ec.fienoKg); ec.fienoKg -= d; return d; };
-    const e = G.passoMese(mese, t, pastori, fienoDato, extra);
+    // lupi: con la fauna vera passano solo in certi mesi (fattore 0 o più di 1, media 1); senza, media fissa 1
+    const F = this.fauna, lupi = F ? () => F.fattoreLupi : undefined;
+    const e = G.passoMese(mese, t, pastori, fienoDato, extra, lupi);
     // il fieno in scorta si guasta: poco nei fienili (fino alla loro capienza), di più all'aperto
     if (ec && ec.fienoKg > 0) {
       const cap = this.edifici ? this.edifici.capienze().fienoKg : 0, sotto = Math.min(ec.fienoKg, cap);
@@ -781,7 +838,7 @@ export class World {
       this.pending = later;
       for (const c of now) this.apply(c);
     }
-    if (this.tick % this.era.tickPerGiorno === 0) { this.waterSim.onNewDay(this.calendar().giorno); this.avanzaEconomia(); this.avanzaCantieri(); this.avanzaGreggi(); this.avanzaColture(); this.edifici?.giorno(this.mondoEdifici(), (Math.floor(this.tick / this.era.tickPerGiorno) + this.era.giornoInizio) % 365); }
+    if (this.tick % this.era.tickPerGiorno === 0) { this.waterSim.onNewDay(this.calendar().giorno); this.avanzaEconomia(); this.avanzaCantieri(); this.avanzaFauna(); this.avanzaGreggi(); this.avanzaColture(); this.edifici?.giorno(this.mondoEdifici(), (Math.floor(this.tick / this.era.tickPerGiorno) + this.era.giornoInizio) % 365); }
     this.avanzaBosco();
     this.avanzaFuoco();
     this.waterSim.tickStep(this.tick % this.era.acqua.tickPerPasso);
@@ -1309,7 +1366,7 @@ export class World {
 
   /** Impronta dell'intero stato: uguale se e solo se (salvo collisioni) lo stato è uguale. */
   /** conGreggi = false: impronta dei salvataggi fino alla versione 7 (le greggi non c'erano) */
-  stateHash(conGreggi = true): string {
+  stateHash(conGreggi = true, conFauna = true): string {
     const w = this.worldHash();
     const parti = [parseInt(w, 16) >>> 0];
     if (this.economia) parti.push(this.economia.stateHash() >>> 0);
@@ -1324,6 +1381,7 @@ export class World {
     if (this.animali && (this.animali.assegnati.size || this.animali.cavalliDaSoma)) parti.push(0xa1a7, parseInt(hex(fnv1a([new TextEncoder().encode(this.animali.impronta())])), 16) >>> 0);
     if (this.greggi && conGreggi) { const P = this.prodottiGreggi; parti.push(0x6e66, parseInt(this.greggi.impronta(), 16) >>> 0, this.greggiMese, P.latte, P.lana, P.letame, P.carne); }
     // colture: nell'impronta solo quando ce n'è una (salvataggi senza vigne restano uguali)
+    if (this.fauna && conFauna) parti.push(0xfa07, parseInt(this.fauna.impronta(), 16) >>> 0, this.faunaMese);
     if (this.colture?.colture.length) { const P = this.prodottiColture; parti.push(0xc017, parseInt(this.colture.impronta(), 16) >>> 0, this.coltureMese, P.uvaKg, P.oliveKg, P.persoKg); }
     return parti.length === 1 ? w : hex(fnv1a([new Uint32Array(parti.map((v) => v >>> 0))]));
   }
