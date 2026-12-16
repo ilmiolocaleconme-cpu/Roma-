@@ -2,6 +2,7 @@
 // crescono solo dove la simulazione dice prato, macchia o canneto, mai sull'acqua o sulle opere,
 // e spariscono da sole dove si scava o si allaga. Solo aspetto: nessuna regola qui.
 import * as THREE from "three";
+import { conFuochi } from "./fuochi_shader";
 import { telefono } from "./scena";
 import type { TerrainRenderer } from "./terrain";
 
@@ -63,6 +64,7 @@ export class Erba {
       transformed.x += sway; transformed.z += sway * 0.5;`);
       // normale verso l'alto anche sul retro: i ciuffi visti da dietro non diventano neri
       sh.fragmentShader = sh.fragmentShader.replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\n  normal = normalize(vNormal);");
+      conFuochi(sh); // di notte l'erba vicino ai fuochi si accende di arancio
     };
     this.mesh = new THREE.InstancedMesh(ciuffo(), mat, this.N);
     this.mesh.count = 0;

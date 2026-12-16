@@ -2,6 +2,7 @@
 // bordi abbassati per nascondere le fessure tra livelli diversi, acqua statica a parte.
 // Legge una copia della griglia; non contiene regole di simulazione.
 import * as THREE from "three";
+import { conFuochi } from "./fuochi_shader";
 import { telefono } from "./scena";
 import type { FullState } from "../sim/protocol";
 import { onde, suolo } from "./texture";
@@ -121,6 +122,7 @@ if (uContour > 0.5) {
   float major = abs(mod(floor(f + 0.5), 5.0)) < 0.5 ? 1.0 : 0.0;
   gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.12, 0.08, 0.04), line * (0.3 + 0.45 * major));
 }`);
+      conFuochi(sh); // luce dei falò e delle fiaccole di notte (src/render/luci.ts)
     };
     // acqua: superficie liscia che riflette il cielo, increspature che scorrono; il colore dice la profondità reale
     const wn = onde();

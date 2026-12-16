@@ -133,6 +133,8 @@ export type FromWorker =
   | { t: "greggi"; stato: import("./greggi_moto").StatoMotoGreggi }
   /** selvaggina vicina al punto guardato (src/sim/fauna_moto.ts), ogni 10 tick: specie = indice di FAUNA_DISEGNO */
   | { t: "fauna"; stato: import("./greggi_moto").StatoMotoGreggi }
+  /** fuochi all'aperto (falò, fiaccole): x, y in celle, zM altezza della fiamma, raggioM della luce; quando cambiano (thread villaggio) */
+  | { t: "fuochi"; lista: import("../render/luci").FuocoDisegno[] }
   /** buoi, asini e cavalli al lavoro (posizioni in celle; stato: 0 va al posto, 1 ara, 2 traina, 3 basto carico, 4 basto vuoto, 5 riposo), ogni 10 tick */
   | { t: "campi"; lista: CampoCelle[] }
   | { t: "animaliLavoro"; lista: import("./animali_lavoro_moto").AnimaleAlLavoro[] }

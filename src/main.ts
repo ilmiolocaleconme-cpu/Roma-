@@ -5,6 +5,7 @@ import { AgentsRenderer } from "./render/agents";
 import { OrbitCam } from "./render/camera";
 import { Erba } from "./render/erba";
 import { CampiRenderer } from "./render/campi";
+import { LuciRenderer, type FuocoDisegno } from "./render/luci";
 import { AlberiRenderer, type StatoBosco } from "./render/alberi";
 import { AbitantiRenderer } from "./render/abitanti";
 import { AnimaliRenderer, FAUNA_DISEGNO } from "./render/animali";
@@ -59,6 +60,8 @@ let ultimiAlLavoro: import("./sim/animali_lavoro_moto").AnimaleAlLavoro[] = []; 
 let ultimiGreggi: import("./sim/greggi_moto").StatoMotoGreggi | null = null; // ultime posizioni dei capi dal worker
 let campi: CampiRenderer | null = null; // terra dei campi per stato e colture che crescono (src/render/campi.ts)
 let ultimoGiorno = -1;
+let luci: LuciRenderer | null = null; // fiamme e bagliore dei fuochi di notte (src/render/luci.ts)
+let ultimiFuochi: FuocoDisegno[] = [];
 let ultimoAnno = -753; // anno del calendario (negativo = a.C.), dal messaggio di stato
 let erba: Erba | null = null; // erba e canne lette dallo strato vegetazione (src/render/erba.ts)
 
@@ -93,6 +96,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     case "campi": ultimiCampi = m.lista; edifici?.raccolto(m.lista); campi?.imposta(m.lista); break; // biche di covoni (thread edifici); terra per stato e colture (campi.ts)
     case "greggi": ultimiGreggi = m.stato; animali?.imposta(ultimiGreggi); break;
     case "fauna": ultimaFauna = m.stato; fauna?.imposta(m.stato); break;
+    case "fuochi": ultimiFuochi = m.lista; luci?.imposta(m.lista); break;
     case "edifici": edificiLista = m.lista; edifici?.imposta(m.lista); luogo.edifici(m.lista); break;
     case "edificioEsito": {
       if (m.prova) {
@@ -209,6 +213,9 @@ function start(s: FullState) {
   scene.add(terrain.group);
   erba = new Erba(terrain);
   scene.add(erba.mesh);
+  luci = new LuciRenderer(terrain);
+  scene.add(luci.mesh);
+  if (ultimiFuochi.length) luci.imposta(ultimiFuochi);
   campi = new CampiRenderer(terrain);
   scene.add(campi.group);
   { const c = campi, e = erba; e.escludi = (ix, iy) => c.stato(ix, iy) >= 2; c.onCambio = () => e.rifai(); }
@@ -245,7 +252,7 @@ function start(s: FullState) {
   orbit.dist = 1100;
   $("loading").style.display = "none";
   // solo per i controlli automatici: pagina aperta con #debug
-  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, get works() { return works; }, alberi, get abitanti() { return abitanti; }, camera, get animali() { return animali; }, get fauna() { return fauna; }, get edifici() { return edifici; }, get edificiLista() { return edificiLista; }, get campi() { return ultimiCampi; }, get campiR() { return campi; }, get evidenza() { return evidenza; }, get economia() { return ultimaEconomia; } };
+  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, get works() { return works; }, alberi, get abitanti() { return abitanti; }, camera, get animali() { return animali; }, get fauna() { return fauna; }, get edifici() { return edifici; }, get edificiLista() { return edificiLista; }, get campi() { return ultimiCampi; }, get campiR() { return campi; }, get luci() { return luci; }, get evidenza() { return evidenza; }, get economia() { return ultimaEconomia; } };
   requestAnimationFrame(frame);
 }
 
@@ -327,6 +334,7 @@ function frame(now: number) {
   scena.update(orbit.target, orbit.dist); passo("luce");
   erba?.update(orbit.target, orbit.dist, now / 1000); passo("erba");
   campi?.update(orbit.target, orbit.dist); passo("campi");
+  luci?.update(orbit.target, now / 1000, scena.luceGiorno); passo("luci");
   alberi?.update(camera, orbit.target, now / 1000); passo("alberi");
   const dtA = Math.min(0.1, (now - prevFrame) / 1000);
   if (animali) animali.ritmo = speed;
