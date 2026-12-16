@@ -10,6 +10,7 @@
 // finestre di semina e mietitura dei dati dell'economia), verdi e poi dorati (farro) o bruni (fave).
 // Limite: la crescita è uguale per tutto il campo (non si sa in che giorno è stata seminata ogni cella).
 import * as THREE from "three";
+import { conFuochi } from "./fuochi_shader";
 import { telefono } from "./scena";
 import type { TerrainRenderer } from "./terrain";
 import type { CampoCelle } from "../sim/protocol";
@@ -64,6 +65,7 @@ export class CampiRenderer {
       mat.onBeforeCompile = (sh) => {
         // normale verso l'alto: le piante prendono la luce come il terreno (niente retro nero)
         sh.fragmentShader = sh.fragmentShader.replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\n  normal = normalize(vNormal);");
+        conFuochi(sh);
       };
       const m = new THREE.InstancedMesh(ciuffo(), mat, MAX);
       m.count = 0; m.frustumCulled = false; m.receiveShadow = !telefono;

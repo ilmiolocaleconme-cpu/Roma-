@@ -74,6 +74,8 @@ export class Scena {
    * Giorno e notte (thread casa): il sole sorge a est e tramonta a ovest secondo l'ora della giornata simbolica.
    * La luce ambiente (costosa) si ricalcola solo quando il sole si sposta di 6 gradi; di notte resta una luce fioca da luna.
    */
+  /** luce del giorno 0 (notte fonda) .. 1 (pieno giorno): la usano i fuochi per sapere quanto si vedono */
+  luceGiorno = 1;
   cielo(ora: number, giornoAnno: number, D: GiornoDati) {
     const { alba, tramonto } = albaTramonto(giornoAnno, D), l = luce(ora, giornoAnno, D);
     const decl = 23.44 * Math.sin((2 * Math.PI * (284 + giornoAnno + 1)) / 365), max = 90 - D.latitudine + decl;
@@ -82,6 +84,7 @@ export class Scena {
     const azim = f <= 0 ? 90 : f >= 1 ? 270 : 90 + 180 * f;
     const q = Math.round(elev / 6) * 6;
     if (q !== this.elevFatta) { this.elevFatta = q; this.setSole(q, Math.round(azim / 10) * 10); }
+    this.luceGiorno = l;
     this.sun.intensity = 2.6 * l;
     this.hemi.intensity = 0.35 * (0.3 + 0.7 * l);
     this.hemi.color.setRGB(0.55 + 0.32 * l, 0.62 + 0.29 * l, 0.8 + 0.14 * l); // di notte più azzurra
