@@ -34,11 +34,14 @@ export interface FunzioneEdificio {
   /** acqua: litri al giorno che si possono attingere (pozzo), litri tenuti (cisterna), tetti e cortili che ci scolano (m²),
    *  profondità massima della falda raggiungibile scavando (m) */
   acquaLitriGiorno?: number; acquaLitri?: number; raccoltaM2?: number; profonditaMaxM?: number; acquaPulita?: boolean;
+  /** luce di notte (falò, fiaccole): raggio illuminato (m), legna bruciata a notte (kg), fuoco vivo all'aperto,
+   *  punto da cui parte la luce [x, y, z] in m nel modello (z in alto, centro dell'impronta = 0,0) */
+  luceM?: number; legnaKgNotte?: number; fuoco?: boolean; luceOrigine?: [number, number, number];
 }
 
 export interface EdificioDati {
   nome: string;
-  gruppo: "casa" | "magazzino" | "lavoro" | "allevamento" | "acqua";
+  gruppo: "casa" | "magazzino" | "lavoro" | "allevamento" | "acqua" | "luce";
   impronta: [number, number]; // celle da 2 m, [larghezza x, profondità y] con rotazione 0
   altezzaM: number;
   funzione: FunzioneEdificio;

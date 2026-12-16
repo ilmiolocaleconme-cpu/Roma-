@@ -315,6 +315,18 @@ function sendEdifici(forza = false) {
   if (!forza && f === firmaEdifici) return;
   firmaEdifici = f;
   post({ t: "edifici", lista });
+  sendFuochi();
+}
+
+/** falò e fiaccole per il disegno della luce di notte (thread animali): solo quando cambiano */
+let firmaFuochi = "";
+function sendFuochi() {
+  if (!world?.edifici) return;
+  const lista = world.edifici.luci(world.cellCm / 100);
+  const f = JSON.stringify(lista);
+  if (f === firmaFuochi) return;
+  firmaFuochi = f;
+  post({ t: "fuochi", lista });
 }
 
 /** scheda della capanna (richiesta utente 2026-12-15 "le case devono dare informazioni se cliccate") */
@@ -710,6 +722,14 @@ ctx.onmessage = (e) => {
           if (paused) { world.step(); flushDirty(); }
           sincronizzaPopolo(); sendEdifici();
         }
+        break;
+      }
+      case "fuoco": {
+        // passa dalla coda dei comandi (determinismo): il nucleo controlla che sia un fuoco
+        if (!world?.edifici) break;
+        world.enqueue({ tick: world.tick + 1, kind: "fuoco", id: m.id | 0, acceso: !!m.acceso });
+        if (paused) { world.step(); flushDirty(); }
+        sendEdifici();
         break;
       }
       case "demolisci": {

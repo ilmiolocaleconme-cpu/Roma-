@@ -10,7 +10,7 @@ import { Adatta, Bosco, creaAdatta, daVegetazione } from "./bosco";
 import { Fuoco } from "./fuoco";
 import { campiIniziali } from "./campi_iniziali";
 import { EdificiMondo, MondoPerEdifici } from "./edifici_mondo";
-import { Greggi, type EsitoMeseGreggi, type SpecieGregge } from "./greggi";
+import { Greggi, type EsitoMeseGreggi, type SpecieGregge, type Gregge } from "./greggi";
 import { AnimaliLavoro, SPECIE_LAVORO, type SpecieLavoro } from "./animali_lavoro";
 import { Colture, TIPI_COLTURA, type TipoColtura } from "./colture";
 import { Fauna, type EsitoMeseFauna } from "./fauna";
@@ -43,6 +43,7 @@ export type Command =
   | { tick: number; kind: "edificio"; tipo: string; x: number; y: number; rot: number }
   | { tick: number; kind: "amplia"; id: number }
   | { tick: number; kind: "demolisci"; id: number }
+  | { tick: number; kind: "fuoco"; id: number; acceso: boolean }
   /** zona per abitazioni (richiesta utente 2026-12-15): disegnata come i campi; dentro le capanne le posa posaNelQuartiere, ognuna è un cantiere */
   | { tick: number; kind: "quartiere"; op: ComandoQuartiere };
 
@@ -336,7 +337,8 @@ export class World {
     // fieno dalla scorta comune, ai greggi in ordine, finché ce n'è (greggi.ts lo chiede solo d'inverno o senza erba)
     const fienoDato = (_g: unknown, kg: number) => { if (!ec) return 0; const d = Math.min(Math.floor(kg), ec.fienoKg); ec.fienoKg -= d; return d; };
     // lupi: con la fauna vera passano solo in certi mesi (fattore 0 o più di 1, media 1); senza, media fissa 1
-    const F = this.fauna, lupi = F ? () => F.fattoreLupi : undefined;
+    // fuochi accesi vicino allo stazzo: i lupi stanno alla larga (fuochiAccesi.lupiVicinoAlFuoco)
+    const F = this.fauna, lupi = F || this.edifici?.accesi.size ? (g: Gregge) => (F ? F.fattoreLupi : 1) * this.lupiFuoco(g) : undefined;
     const e = G.passoMese(mese, t, pastori, fienoDato, extra, lupi);
     // il fieno in scorta si guasta: poco nei fienili (fino alla loro capienza), di più all'aperto
     if (ec && ec.fienoKg > 0) {
@@ -436,6 +438,29 @@ export class World {
       }
     }
   }
+  /** Falò e fiaccole: ogni notte del passo bruciano la legna comune; senza legna restano spenti (niente fuoco finto). */
+  private bruciaFuochi(notti: number): void {
+    const E = this.edifici, e = this.economia;
+    if (!E || !e) return;
+    const prima = E.accesi.size, legna = { kg: e.granaio.legna };
+    const r = E.bruciaNotti(notti, legna);
+    e.granaio.legna = legna.kg; this.legnaFuochiKg = r.kg;
+    if (r.senzaLegna && (prima > E.accesi.size || !this.avvisoFuochi)) this.registro.push({ tick: this.tick, testo: `${r.senzaLegna === 1 ? "Un fuoco è rimasto spento" : `${r.senzaLegna} fuochi sono rimasti spenti`}: non c'è legna comune per la notte` });
+    this.avvisoFuochi = r.senzaLegna > 0;
+  }
+  /** legna bruciata dai fuochi nell'ultimo passo (kg), per i pannelli */
+  legnaFuochiKg = 0;
+  private avvisoFuochi = false;
+
+  /** Moltiplicatore dei lupi per un gregge: più basso se un fuoco acceso illumina il suo stazzo. */
+  private lupiFuoco(g: { recinto: [number, number] }): number {
+    const E = this.edifici, k = this.era.fuoco?.fuochiAccesi?.lupiVicinoAlFuoco;
+    if (!E || k === undefined || !E.accesi.size) return 1;
+    const m = this.cellCm / 100;
+    for (const l of E.luci(m)) if (l.acceso && Math.hypot(l.x - g.recinto[0], l.y - g.recinto[1]) * m <= l.raggioM) return k;
+    return 1;
+  }
+
   /** Dopo il passo: capanne riparate, usura di tutti gli edifici, incendi dei focolari (thread casa). */
   private dopoPassoCase(giorni: number): void {
     const E = this.edifici, e = this.economia, D = this.era.case;
@@ -448,12 +473,13 @@ export class World {
     if (crollati) this.registro.push({ tick: this.tick, testo: `${crollati} edifici crollati per l'usura: restano le macerie (demoliscili per ricostruire)` });
     if (!D || !e.caseDati) return;
     // focolari: ogni capanna abitata può prendere fuoco, e il fuoco passa alle vicine
-    const abitate = E.lista.filter((ed) => ed.famiglia !== undefined && !ed.cantiere && ed.stato > 0).map((ed) => {
+    // i fuochi accesi all'aperto (falò, fiaccole) sono focolari anche loro: non bruciano, ma passano il fuoco alle capanne vicine
+    const abitate = E.lista.filter((ed) => (ed.famiglia !== undefined || E.accesi.has(ed.id)) && !ed.cantiere && ed.stato > 0).map((ed) => {
       const d = E.dati.edifici[ed.tipo];
       return { id: ed.id, x: ed.x, y: ed.y, rischioAnno: d.rischioFuocoAnno, distanzaFuocoM: d.distanzaFuocoM };
     });
     const mese = this.meseAnno(), rng = new Rng((this.seed ^ 0xf0c0 ^ Math.imul(e.passo, 0x9e3779b1)) >>> 0);
-    const bruciate = incendiFocolari(abitate, mese, giorni / 365, this.cellCm / 100, D, rng);
+    const bruciate = incendiFocolari(abitate, mese, giorni / 365, this.cellCm / 100, D, rng).filter((id) => !E.accesi.has(id));
     for (const id of bruciate) {
       const ed = E.lista.find((q) => q.id === id)!;
       ed.stato = 0;
@@ -719,6 +745,7 @@ export class World {
       e.fienagione = this.greggi ? this.greggi.dati.fienagione : null;
       this.preparaRipari();
       this.ultimoEsito = e.step();
+      this.bruciaFuochi(this.ultimoEsito.giorni);
       this.dopoPassoCase(this.ultimoEsito.giorni);
       // case: famiglie che si dividono o arrivano, se ci sono capanne libere
       if (e.caseDati) {
@@ -849,6 +876,7 @@ export class World {
   private apply(c: Command): void {
     if (c.kind === "amplia") { this.edifici?.amplia(this.mondoEdifici(), c.id | 0); return; }
     if (c.kind === "demolisci") { this.edifici?.demolisci(this.mondoEdifici(), c.id | 0); return; }
+    if (c.kind === "fuoco") { this.edifici?.accendi(c.id | 0, !!c.acceso); return; }
     if (c.kind === "quartiere") { this.applyQuartiere(c.op); return; }
     if (c.kind === "edificio") { this.edifici?.posa(this.mondoEdifici(), String(c.tipo), c.x | 0, c.y | 0, ((c.rot | 0) & 3) as Rotazione); return; }
     if ((c.kind === "scava" || c.kind === "alza" || c.kind === "fossato" || c.kind === "opera") && this.cantieriAttivi && this.economia?.dati.lavoro.cantieri) { this.creaCantiere(c); return; }
@@ -1000,7 +1028,7 @@ export class World {
     if (c.kind === "opera") { this.applyWork(c); return; }
     if (c.kind === "paratoia") { this.toggleGate(c.x | 0, c.y | 0); return; }
     if (c.kind === "lavoro") { this.applyLavoro(c.op); return; }
-    if (c.kind === "edificio" || c.kind === "amplia" || c.kind === "demolisci" || c.kind === "quartiere") return;
+    if (c.kind === "edificio" || c.kind === "amplia" || c.kind === "demolisci" || c.kind === "fuoco" || c.kind === "quartiere") return;
     const r = Math.max(1, Math.min(40, c.raggio | 0));
     const amount = Math.max(1, Math.min(500, c.cm | 0)) * (c.kind === "scava" ? -1 : 1);
     const r2 = r * r;

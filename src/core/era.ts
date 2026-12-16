@@ -44,7 +44,9 @@ export interface EraData {
   /** casa degli abitanti (thread casa): capanne per famiglia, nascite col tetto, divisioni, immigrati; assente = niente case */
   case?: CaseDati;
   /** fuoco che si propaga (con il bosco); assente = niente incendi */
-  fuoco?: DatiFuoco & { combustibile: { kgPieno: number; sottobosco: number; prato: number; macchia: number; canneto: number } };
+  fuoco?: DatiFuoco & { combustibile: { kgPieno: number; sottobosco: number; prato: number; macchia: number; canneto: number };
+    /** falò e fiaccole accesi: moltiplicatore dei capi presi dai lupi vicino a un fuoco acceso */
+    fuochiAccesi?: { lupiVicinoAlFuoco: number } };
   acqua: {
     tickPerPasso: number; // durata di un passo di scorrimento in tick: un giro per tick (lavoro spalmato)
     sottopassi: number; // giri di livellamento per passo: più giri, acqua più veloce, più calcolo

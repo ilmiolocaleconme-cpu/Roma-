@@ -1784,5 +1784,175 @@
   ],
   "stato": "IN_REVISIONE",
   "approvazione": null
+ },
+ {
+  "id": "falo",
+  "versione": "0.1.0",
+  "era": "eta_regia",
+  "categoria": "edificio",
+  "dimensioni": {
+   "lunghezza_m": 1.639,
+   "larghezza_m": 1.61,
+   "altezza_m": 0.681
+  },
+  "affidabilita_misure": "IPOTESI",
+  "triangoli_lod": [
+   266,
+   266,
+   110
+  ],
+  "file": {
+   "glb": "props/falo.glb",
+   "icona": "icons/falo.png"
+  },
+  "qa": [
+   {
+    "controllo": "scala",
+    "esito": "PASS",
+    "motivo": "misure entro lo standard (IPOTESI)"
+   },
+   {
+    "controllo": "origine",
+    "esito": "PASS",
+    "motivo": "base a quota 0.000 m"
+   },
+   {
+    "controllo": "trasformazioni",
+    "esito": "PASS",
+    "motivo": "scala (1.0, 1.0, 1.0), rotazione (0.0, 0.0, 0.0)"
+   },
+   {
+    "controllo": "geometria",
+    "esito": "PASS",
+    "motivo": "0 facce degeneri"
+   },
+   {
+    "controllo": "uv",
+    "esito": "PASS",
+    "motivo": "coordinate UV su tutti i livelli"
+   },
+   {
+    "controllo": "texture",
+    "esito": "PASS",
+    "motivo": "2 texture collegate (colore + rilievo)"
+   },
+   {
+    "controllo": "lod",
+    "esito": "PASS",
+    "motivo": "triangoli per livello [266, 266, 110]"
+   },
+   {
+    "controllo": "budget telefono",
+    "esito": "PASS",
+    "motivo": "LOD0 266 triangoli, limite 2500"
+   },
+   {
+    "controllo": "budget pc",
+    "esito": "PASS",
+    "motivo": "LOD0 266 triangoli, limite 8000"
+   },
+   {
+    "controllo": "reimportazione",
+    "esito": "PASS",
+    "motivo": "altezza dopo la reimportazione 0.681 m (scarto 0.0 cm)"
+   },
+   {
+    "controllo": "peso file",
+    "esito": "PASS",
+    "motivo": "101 KB prima della compressione"
+   },
+   {
+    "controllo": "impronta",
+    "esito": "PASS",
+    "motivo": "pianta 1.64 x 1.61 m, impronta di gioco 2 x 2 m"
+   }
+  ],
+  "stato": "IN_REVISIONE",
+  "approvazione": null
+ },
+ {
+  "id": "fiaccola",
+  "versione": "0.1.0",
+  "era": "eta_regia",
+  "categoria": "edificio",
+  "dimensioni": {
+   "lunghezza_m": 0.517,
+   "larghezza_m": 0.514,
+   "altezza_m": 2.361
+  },
+  "affidabilita_misure": "IPOTESI",
+  "triangoli_lod": [
+   164,
+   44,
+   20
+  ],
+  "file": {
+   "glb": "props/fiaccola.glb",
+   "icona": "icons/fiaccola.png"
+  },
+  "qa": [
+   {
+    "controllo": "scala",
+    "esito": "PASS",
+    "motivo": "misure entro lo standard (IPOTESI)"
+   },
+   {
+    "controllo": "origine",
+    "esito": "PASS",
+    "motivo": "base a quota 0.000 m"
+   },
+   {
+    "controllo": "trasformazioni",
+    "esito": "PASS",
+    "motivo": "scala (1.0, 1.0, 1.0), rotazione (0.0, 0.0, 0.0)"
+   },
+   {
+    "controllo": "geometria",
+    "esito": "PASS",
+    "motivo": "0 facce degeneri"
+   },
+   {
+    "controllo": "uv",
+    "esito": "PASS",
+    "motivo": "coordinate UV su tutti i livelli"
+   },
+   {
+    "controllo": "texture",
+    "esito": "PASS",
+    "motivo": "2 texture collegate (colore + rilievo)"
+   },
+   {
+    "controllo": "lod",
+    "esito": "PASS",
+    "motivo": "triangoli per livello [164, 44, 20]"
+   },
+   {
+    "controllo": "budget telefono",
+    "esito": "PASS",
+    "motivo": "LOD0 164 triangoli, limite 2500"
+   },
+   {
+    "controllo": "budget pc",
+    "esito": "PASS",
+    "motivo": "LOD0 164 triangoli, limite 8000"
+   },
+   {
+    "controllo": "reimportazione",
+    "esito": "PASS",
+    "motivo": "altezza dopo la reimportazione 2.361 m (scarto 0.0 cm)"
+   },
+   {
+    "controllo": "peso file",
+    "esito": "PASS",
+    "motivo": "73 KB prima della compressione"
+   },
+   {
+    "controllo": "impronta",
+    "esito": "PASS",
+    "motivo": "pianta 0.52 x 0.51 m, impronta di gioco 2 x 2 m"
+   }
+  ],
+  "stato": "IN_REVISIONE",
+  "approvazione": null
  }
 ]

@@ -12,5 +12,9 @@
   "combustibile": {
     "_nota": "[Ipotesi] combustibile 0..1000 di una cella da 10 m: alberi in kg di legna (40 t = pieno), sottobosco minimo dove ci sono alberi, erba e macchia dove non ci sono.",
     "kgPieno": 40000, "sottobosco": 400, "prato": 300, "macchia": 600, "canneto": 700
+  },
+  "fuochiAccesi": {
+    "_nota": "[Ipotesi] falò e fiaccole accesi di notte (thread Palatino, richiesta utente 2026-12-16): i lupi stanno lontani dal fuoco, quindi i capi che dormono fuori dallo stazzo entro il raggio di luce di un fuoco acceso ne perdono la metà. Da verificare con il ricercatore storico.",
+    "lupiVicinoAlFuoco": 0.5
   }
 }
