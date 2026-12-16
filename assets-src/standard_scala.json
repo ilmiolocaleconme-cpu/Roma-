@@ -699,6 +699,32 @@
    ],
    "affidabilita": "IPOTESI",
    "nota": "Tintoria: focolari, caldaie, stenditoi"
+  },
+  "pozzo": {
+   "categoria": "edificio",
+   "lunghezza_m": [
+    1.5,
+    3.5
+   ],
+   "altezza_m": [
+    1.8,
+    2.8
+   ],
+   "affidabilita": "IPOTESI",
+   "nota": "Pozzo con bocca di pietre e forcella"
+  },
+  "cisterna": {
+   "categoria": "edificio",
+   "lunghezza_m": [
+    4.0,
+    6.0
+   ],
+   "altezza_m": [
+    0.3,
+    1.0
+   ],
+   "affidabilita": "IPOTESI",
+   "nota": "Cisterna a campana: si vede la bocca"
   }
  }
 }

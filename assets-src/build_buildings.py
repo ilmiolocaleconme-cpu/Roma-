@@ -592,6 +592,52 @@ def build_tintoria():
         parti.append(F(cil("pertica", (1.3, y, 1.95), (4.5, y, 1.95), 0.035, 5, m["palo"]), 3, 1))
     return bp.join(_fissa(parti), "tintoria")
 
+# ---------- acqua: pozzo e cisterna (richiesta utente 2026-12-15) ----------
+def build_pozzo():
+    """Pozzo a canna circolare. Fasi: scavo 0 (bocca buia P0, terra smossa attorno P1), camicia di pietre e argilla 1,
+    bocca e forcella 2 (anello di pietre P0, pali a forcella P1, traversa P2, fune e secchio P3)."""
+    m = M(); parti = []; rng = random.Random(201)
+    buca = bp.lathe("canna", [(0.55, 0.02), (0.0, 0.02)], segs=16, cap_bottom=False); bp.set_mat(buca, m["buio"]); parti.append(F(buca, 0, 0))
+    ts = bp.lathe("terra", [(1.5, 0.0), (1.3, 0.06), (0.7, 0.06), (0.62, 0.0)], segs=20, cap_bottom=False)
+    bp.jitter(ts, 0.03, scale=2, seed=202, axis_mask=(0, 0, 1)); bp.set_mat(ts, m["terra"]); parti.append(F(ts, 0, 1))
+    cm = bp.lathe("camicia", [(0.68, 0.0), (0.68, 0.1), (0.55, 0.1), (0.55, 0.0)], segs=16, cap_bottom=False); bp.set_mat(cm, m["pietra"]); parti.append(F(cm, 1))
+    for k in range(12):
+        a = 2 * math.pi * k / 12 + rng.uniform(-0.05, 0.05)
+        for z in (0.2, 0.45):
+            r = 0.72
+            s_ = scatola("pietra_bocca", (r * math.cos(a + (0.26 if z > 0.3 else 0)), r * math.sin(a + (0.26 if z > 0.3 else 0)), z + 0.02),
+                         (0.4, 0.26, 0.24), m["pietra"])
+            s_.rotation_euler = (0, 0, a + (0.26 if z > 0.3 else 0) + math.pi / 2)
+            bp.jitter(s_, 0.025, scale=5, seed=k * 3 + int(z * 10)); parti.append(F(s_, 2, 0))
+    for y in (-1.25, 1.25):
+        parti.append(F(cil("forcella", (0, y, 0), (0, y, 2.1), 0.08, 6, m["palo"]), 2, 1))
+        for dx in (-0.12, 0.12):
+            parti.append(F(cil("rebbio", (0, y, 2.05), (dx, y, 2.35), 0.045, 5, m["palo"]), 2, 1))
+    parti.append(F(cil("traversa", (0, -1.4, 2.2), (0, 1.4, 2.2), 0.07, 6, m["palo"]), 2, 2))
+    parti.append(F(cil("fune", (0, 0.25, 2.18), (0, 0.25, 0.95), 0.012, 4, m["palo"]), 2, 3))
+    sec = bp.lathe("secchio", [(0.12, 0.0), (0.17, 0.12), (0.16, 0.3), (0.14, 0.34)], segs=12, cap_bottom=True)
+    sec.location = (0, 0.25, 0.62); bp.set_mat(sec, m["argilla"]); parti.append(F(sec, 2, 3))
+    return bp.join(_fissa(parti), "pozzo")
+
+def build_cisterna():
+    """Cisterna a campana nel tufo: la campana è sotto terra, si vede la bocca. Fasi: scavo 0 (piano di tufo P0, bocca buia P1),
+    intonaco d'argilla 1 (orlo d'argilla nella bocca), bocca e canaletta 2 (anello P0, coperchio P1, canaletta P2)."""
+    m = M(); parti = []; rng = random.Random(211)
+    pt = bp.lathe("piano", [(2.6, 0.0), (2.5, 0.05), (0.0, 0.05)], segs=28, cap_bottom=False)
+    bp.jitter(pt, 0.02, scale=2, seed=212, axis_mask=(0, 0, 1)); bp.set_mat(pt, m["tufo"]); parti.append(F(pt, 0, 0))
+    bocca = bp.lathe("bocca", [(0.45, 0.07), (0.0, 0.07)], segs=16, cap_bottom=False); bp.set_mat(bocca, m["buio"]); parti.append(F(bocca, 0, 1))
+    orlo = bp.lathe("intonaco", [(0.47, 0.06), (0.47, 0.1), (0.42, 0.1), (0.42, 0.06)], segs=16, cap_bottom=False); bp.set_mat(orlo, m["argilla"]); parti.append(F(orlo, 1))
+    an = bp.lathe("anello", [(0.78, 0.05), (0.76, 0.42), (0.5, 0.42), (0.48, 0.05)], segs=18, cap_bottom=False)
+    bp.jitter(an, 0.03, scale=4, seed=213); bp.set_mat(an, m["pietra"]); parti.append(F(an, 2, 0))
+    cp = bp.lathe("coperchio", [(0.6, 0.42), (0.6, 0.48), (0.0, 0.5)], segs=16, cap_bottom=True); bp.set_mat(cp, m["palo"]); parti.append(F(cp, 2, 1))
+    # canaletta dell'acqua piovana: arriva da +X, due sponde di pietre e il fondo d'argilla
+    parti.append(F(scatola("fondo_canale", (1.7, 0, 0.06), (1.8, 0.3, 0.04), m["argilla"]), 2, 2))
+    for y in (-0.22, 0.22):
+        for k in range(5):
+            x = 0.95 + k * 0.38
+            st = scatola("sponda", (x, y, 0.11), (0.34, 0.14, 0.12), m["pietra"]); bp.jitter(st, 0.02, scale=5, seed=k + int(y * 10)); parti.append(F(st, 2, 2))
+    return bp.join(_fissa(parti), "cisterna")
+
 OBJECTS = {
     "capanna_ovale": build_capanna_ovale,
     "capanna_rettangolare": build_capanna_rettangolare,
@@ -612,6 +658,8 @@ OBJECTS = {
     "conceria": build_conceria,
     "bottega_carpentiere": build_bottega_carpentiere,
     "tintoria": build_tintoria,
+    "pozzo": build_pozzo,
+    "cisterna": build_cisterna,
 }
 
 # controllo in più: la pianta del modello sta nell'impronta di gioco
