@@ -272,7 +272,7 @@ def icon(lods, ident):
     o = lods[0]
     s = bpy.context.scene
     s.cycles.samples = 64
-    s.render.resolution_x = s.render.resolution_y = 256
+    s.render.resolution_x = s.render.resolution_y = int(os.environ.get("ICONA_PX", "256"))  # anteprime più grandi solo a richiesta
     s.render.film_transparent = True
     s.view_settings.view_transform = 'Standard'
     s.world.node_tree.nodes["Background"].inputs[1].default_value = 0.45

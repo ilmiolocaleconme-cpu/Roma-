@@ -45,6 +45,13 @@ export class TerrainRenderer {
   private half: number;
   geometryBytes = 0;
   readonly contour = { value: 0 };
+  /** campi visibili (src/render/campi.ts): un texel per cella da 10 m con lo stato del lavoro */
+  private campiU = {
+    uCampi: { value: new THREE.DataTexture(new Uint8Array(4), 1, 1) as THREE.Texture },
+    uCampiInfo: { value: new THREE.Vector4(1, 1, 0, 0) }, // T, k, half, cellM
+    uCampiOn: { value: 0 },
+    uCampiCresce: { value: new THREE.Vector2(0, 0) }, // crescita 0..1 di farro e fave nel giorno corrente
+  };
 
   constructor(private s: FullState) {
     this.cellM = s.cellCm / 100;
@@ -57,19 +64,55 @@ export class TerrainRenderer {
     const contour = this.contour;
     this.mat.onBeforeCompile = (sh) => {
       sh.uniforms.uContour = contour;
+      Object.assign(sh.uniforms, this.campiU);
       // la grana si legge a due scale (6 m e ~35 m) per non far vedere la ripetizione
       // e svanisce con la distanza (oltre ~200 m conta solo il colore della griglia)
       sh.fragmentShader = sh.fragmentShader.replace("#include <map_fragment>", `
 float gFade = smoothstep(60.0, 220.0, length(vViewPosition));
 vec4 gA = texture2D(map, vMapUv);
 vec4 gB = texture2D(map, vMapUv * 0.171 + vec2(0.37, 0.61));
-diffuseColor.rgb *= mix(gA.rgb * (0.72 + 0.4 * gB.r), vec3(0.8), gFade);`).replace("#include <normal_fragment_maps>",
+diffuseColor.rgb *= mix(gA.rgb * (0.72 + 0.4 * gB.r), vec3(0.8), gFade);
+if (uCampiOn > 0.5) {
+  vec2 gm = vec2(vCampoXZ.x + uCampiInfo.z, uCampiInfo.z - vCampoXZ.y);   // metri dall'angolo nord-ovest
+  vec2 tc = floor(gm / (uCampiInfo.w * uCampiInfo.y));
+  vec4 cc = texture2D(uCampi, (tc + 0.5) / uCampiInfo.x);
+  float st = floor(cc.r * 255.0 + 0.5);
+  if (st >= 2.0) {
+    float grana = mix(0.72 + 0.4 * gB.r, 0.92, gFade) * (0.85 + 0.3 * gA.g);
+    float tra = cc.b > 0.5 ? gm.y : gm.x;      // di traverso alle strisce del lavoro
+    float lungo = cc.b > 0.5 ? gm.x : gm.y;
+    // solchi: spariscono da lontano invece di sfarfallare
+    float fw = max(fwidth(tra), 1e-4), vis = 1.0 - smoothstep(0.12, 0.35, fw);
+    float solco = (0.5 + 0.5 * sin(tra * 6.2832 / 0.6)) * vis;
+    float solco2 = (0.5 + 0.5 * sin(lungo * 6.2832 / 0.6)) * vis;
+    vec3 terra = vec3(0.4, 0.31, 0.21), col = terra;
+    float cop = 1.0;
+    if (st < 2.5) { col = mix(diffuseColor.rgb, vec3(0.47, 0.4, 0.29) * grana, 0.7); cop = 0.0; }   // pulito: erba tolta, terra chiara
+    else if (st < 3.5) col = terra * (0.78 + 0.32 * solco);                                         // arato
+    else if (st < 4.5) col = terra * (0.74 + 0.18 * solco + 0.18 * solco2);                          // arato due volte, incrociato
+    else if (st < 5.5) col = terra * 1.06;                                                            // erpicato: terra fine
+    else if (st < 7.5) {                                                                              // seminato, sarchiato
+      float g = cc.g > 0.5 / 255.0 ? uCampiCresce.y : uCampiCresce.x;
+      float matura = smoothstep(0.72, 1.0, g);
+      vec3 verde = cc.g > 0.5 / 255.0 ? mix(vec3(0.24, 0.36, 0.15), vec3(0.36, 0.28, 0.16), matura)
+                                         : mix(vec3(0.3, 0.42, 0.17), vec3(0.78, 0.66, 0.36), matura);
+      float fila = 0.5 + 0.5 * cos(tra * 6.2832 / 1.2);
+      float copre = smoothstep(0.03, 0.55, g);                     // file di piantine che si chiudono in un campo
+      float f = mix(smoothstep(1.0 - copre, 1.0, fila) * vis, copre, smoothstep(0.35, 0.8, g));
+      col = mix(terra * 1.04, verde, clamp(f + (1.0 - vis) * copre, 0.0, 1.0));
+      if (st < 6.5) col *= 0.96;                                    // non sarchiato: un po' più spento
+    }
+    else if (st < 8.5) col = vec3(0.66, 0.56, 0.33) * (0.9 + 0.1 * solco);                           // covoni: paglia mietuta
+    else col = mix(vec3(0.58, 0.5, 0.32), terra, 0.25) * (0.88 + 0.14 * solco);                       // stoppie
+    if (cop > 0.5) diffuseColor.rgb = col * grana; else diffuseColor.rgb = col;
+  }
+}`).replace("#include <normal_fragment_maps>",
         THREE.ShaderChunk.normal_fragment_maps.replace("mapN.xy *= normalScale;", "mapN.xy *= normalScale * (1.0 - gFade);"));
       sh.vertexShader = sh.vertexShader
-        .replace("#include <common>", "#include <common>\nvarying float vQuota;")
-        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvQuota = (modelMatrix * vec4(transformed, 1.0)).y;");
+        .replace("#include <common>", "#include <common>\nvarying float vQuota;\nvarying vec2 vCampoXZ;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvQuota = (modelMatrix * vec4(transformed, 1.0)).y;\nvCampoXZ = (modelMatrix * vec4(transformed, 1.0)).xz;");
       sh.fragmentShader = sh.fragmentShader
-        .replace("#include <common>", "#include <common>\nvarying float vQuota;\nuniform float uContour;")
+        .replace("#include <common>", "#include <common>\nvarying float vQuota;\nuniform float uContour;\nvarying vec2 vCampoXZ;\nuniform sampler2D uCampi;\nuniform vec4 uCampiInfo;\nuniform float uCampiOn;\nuniform vec2 uCampiCresce;")
         .replace("#include <dithering_fragment>", `#include <dithering_fragment>
 if (uContour > 0.5) {
   float f = vQuota;
@@ -155,6 +198,14 @@ if (uContour > 0.5) {
 
   /** Coordinate di scena del vertice di griglia (gx, gy). y cresce verso nord, z verso sud. */
   get state(): FullState { return this.s; }
+  /** collega la texture dei campi (un texel per cella da k celle fini, T per lato) */
+  usaCampi(tex: THREE.Texture, T: number, k: number) {
+    this.campiU.uCampi.value = tex;
+    this.campiU.uCampiInfo.value.set(T, k, this.half, this.cellM);
+    this.campiU.uCampiOn.value = 1;
+  }
+  /** crescita 0..1 di farro e fave nel giorno corrente (calcolata da campi.ts) */
+  campiCrescita(farro: number, fave: number) { this.campiU.uCampiCresce.value.set(farro, fave); }
   get cellMeters(): number { return this.cellM; }
   toScene(gx: number, gy: number): [number, number] { return [gx * this.cellM - this.half, this.half - gy * this.cellM]; }
   toGrid(x: number, z: number): [number, number] { return [Math.round((x + this.half) / this.cellM), Math.round((this.half - z) / this.cellM)]; }

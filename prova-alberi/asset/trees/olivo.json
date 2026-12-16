@@ -1,0 +1,85 @@
+{
+ "id": "olivo",
+ "nome": "Olivo coltivato",
+ "tipo": "albero",
+ "sempreverde": true,
+ "legname": "duro",
+ "eta_fasi_anni": {
+  "piantina": 1,
+  "giovane": 6,
+  "adulto": 15,
+  "vecchio": 200
+ },
+ "fasi": [
+  {
+   "fase": "piantina",
+   "altezza_m": 0.45,
+   "triangoli_lod": [
+    96,
+    40,
+    32
+   ],
+   "carte_foglie": 5
+  },
+  {
+   "fase": "giovane",
+   "altezza_m": 2.27,
+   "triangoli_lod": [
+    880,
+    272,
+    118
+   ],
+   "carte_foglie": 70
+  },
+  {
+   "fase": "adulto",
+   "altezza_m": 6.5,
+   "triangoli_lod": [
+    2232,
+    696,
+    160
+   ],
+   "carte_foglie": 208
+  },
+  {
+   "fase": "vecchio",
+   "altezza_m": 7.28,
+   "triangoli_lod": [
+    2972,
+    934,
+    160
+   ],
+   "carte_foglie": 318
+  },
+  {
+   "fase": "ceppo",
+   "altezza_m": 0.5,
+   "triangoli_lod": [
+    84,
+    24,
+    24
+   ],
+   "carte_foglie": 0
+  }
+ ],
+ "qa": [
+  {
+   "controllo": "scala",
+   "esito": "PASS",
+   "motivo": "altezza adulta 6.5 m; atteso [4, 10] (PROBABILE)"
+  },
+  {
+   "controllo": "budget_telefono",
+   "esito": "PASS",
+   "motivo": "LOD0 più pesante 2972 triangoli, massimo 6000 (albero vicino)"
+  },
+  {
+   "controllo": "budget_lontano",
+   "esito": "WARNING",
+   "motivo": "LOD2 più pesante 160 triangoli (boschi interi: obiettivo 150)"
+  }
+ ],
+ "stato": "IN_REVISIONE",
+ "versione": "0.1.0",
+ "approvazione": null
+}

@@ -21,6 +21,8 @@ export interface StatoBosco {
   conta: Uint8Array[];           // piantine, giovani, adulti, vecchi
   ceppi: Uint8Array;
   piantati: { xCm: number; yCm: number; specie: number; fase: string }[];
+  /** vigne e oliveti (src/core/colture.ts, perDisegno): modello "<tipo>_<fase>" nel punto esatto, in filari */
+  colture?: { tipo: string; fase: string; xCm: number; yCm: number }[];
 }
 
 type Mat = THREE.MeshStandardMaterial | THREE.MeshLambertMaterial;
@@ -281,6 +283,12 @@ export class AlberiRenderer {
     for (const a of s.piantati) {
       const id = s.specieIds[a.specie];
       metti(`${id}_${a.fase}`, (a.xCm / st.cellCm), (a.yCm / st.cellCm), hash(a.xCm, a.yCm) * 6.283, 1);
+    }
+    // vigne e oliveti nel punto esatto. Le viti stanno lungo il filare (asse x della griglia): il giogo di canne di
+    // ogni vite tocca quello della vicina, quindi si girano solo di mezzo giro (e senza cambiare grandezza)
+    if (s.colture) for (const a of s.colture) {
+      const h = hash(a.xCm, a.yCm), vite = a.tipo === "vite";
+      metti(`${a.tipo}_${a.fase}`, a.xCm / st.cellCm, a.yCm / st.cellCm, vite ? (h < 0.5 ? 0 : Math.PI) : h * 6.283, vite ? 1 : 0.92 + hash(a.yCm, a.xCm) * 0.16);
     }
     // matrici composte una volta sola: disponi() le copia e basta
     yield;

@@ -1,0 +1,85 @@
+{
+ "id": "vite",
+ "nome": "Vite legata al palo",
+ "tipo": "albero",
+ "sempreverde": false,
+ "legname": "tenero",
+ "eta_fasi_anni": {
+  "piantina": 1,
+  "giovane": 2,
+  "adulto": 5,
+  "vecchio": 40
+ },
+ "fasi": [
+  {
+   "fase": "piantina",
+   "altezza_m": 0.45,
+   "triangoli_lod": [
+    96,
+    40,
+    32
+   ],
+   "carte_foglie": 5
+  },
+  {
+   "fase": "giovane",
+   "altezza_m": 0.59,
+   "triangoli_lod": [
+    1164,
+    226,
+    142
+   ],
+   "carte_foglie": 27
+  },
+  {
+   "fase": "adulto",
+   "altezza_m": 1.7,
+   "triangoli_lod": [
+    2144,
+    346,
+    160
+   ],
+   "carte_foglie": 77
+  },
+  {
+   "fase": "vecchio",
+   "altezza_m": 1.9,
+   "triangoli_lod": [
+    2152,
+    350,
+    160
+   ],
+   "carte_foglie": 79
+  },
+  {
+   "fase": "ceppo",
+   "altezza_m": 0.5,
+   "triangoli_lod": [
+    84,
+    24,
+    24
+   ],
+   "carte_foglie": 0
+  }
+ ],
+ "qa": [
+  {
+   "controllo": "scala",
+   "esito": "PASS",
+   "motivo": "altezza adulta 1.7 m; atteso [1.2, 2.5] (IPOTESI)"
+  },
+  {
+   "controllo": "budget_telefono",
+   "esito": "PASS",
+   "motivo": "LOD0 più pesante 2152 triangoli, massimo 6000 (albero vicino)"
+  },
+  {
+   "controllo": "budget_lontano",
+   "esito": "WARNING",
+   "motivo": "LOD2 più pesante 160 triangoli (boschi interi: obiettivo 150)"
+  }
+ ],
+ "stato": "IN_REVISIONE",
+ "versione": "0.1.0",
+ "approvazione": null
+}
