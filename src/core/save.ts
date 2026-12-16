@@ -1,6 +1,7 @@
 // Salvataggio a delta: il terreno di base è un file fisso, il salvataggio contiene
 // solo le celle diverse dalla base più lo stato del nucleo. Ogni file ha un numero di versione.
 import { Greggi } from "./greggi";
+import { Colture } from "./colture";
 import { controllaPoligono } from "./poligono";
 import { AnimaliLavoro } from "./animali_lavoro";
 import { Grid } from "./base";
@@ -46,6 +47,7 @@ export interface SaveFile {
   quartieri?: { id: number; zona: [number, number][] }[]; nextQuartiere?: number;
   animali?: ReturnType<import("./animali_lavoro").AnimaliLavoro["serializza"]>;
   greggi?: { stato: object; mese: number; prodotti: { latte: number; lana: number; letame: number; carne: number } };
+  colture?: { stato: object; mese: number; prodotti: { uvaKg: number; oliveKg: number; persoKg: number } };
   /** bosco vero e a che punto è il suo mese (dalla versione 6) */
   bosco?: { stato: object; mese: number; parte: number };
   /** incendi in corso e cenere (dalla versione 6) */
@@ -112,6 +114,7 @@ export function saveWorld(w: World, baseId: string): SaveFile {
     ...(w.fuoco ? { fuoco: w.fuoco.serializza() } : {}),
     ...(w.cantieriAttivi || w.cantieri.size ? { cantieriAttivi: w.cantieriAttivi, cantieri: [...w.cantieri.values()].map(salvaCantiere) } : {}),
     ...(w.greggi ? { greggi: { stato: w.greggi.serializza(), mese: w.greggiMese, prodotti: { ...w.prodottiGreggi } } } : {}),
+    ...(w.colture?.colture.length ? { colture: { stato: w.colture.serializza(), mese: w.coltureMese, prodotti: { ...w.prodottiColture } } } : {}),
     ...(w.animali && (w.animali.assegnati.size || w.animali.cavalliDaSoma) ? { animali: w.animali.serializza() } : {}),
     ...(w.edifici && (w.edifici.lista.length || w.edifici.next > 1) ? { edifici: w.edifici.salva() } : {}),
     ...(w.quartieri.length || w.nextQuartiere > 1 ? { quartieri: w.quartieri.map((q) => ({ id: q.id, zona: q.zona.map(([x, y]) => [x, y] as [number, number]) })), nextQuartiere: w.nextQuartiere } : {}),
@@ -181,6 +184,17 @@ export function loadWorld(raw: unknown, base: Grid, era: EraData, baseId: string
     const P = s.greggi.prodotti ?? {};
     w.prodottiGreggi = { latte: Number(P.latte) || 0, lana: Number(P.lana) || 0, letame: Number(P.letame) || 0, carne: Number(P.carne) || 0 };
   } else if (w.greggi) w.greggiMese = w.meseAssoluto(w.tick); // salvataggi senza greggi: le greggi di partenza ripartono da adesso
+  if (s.colture) {
+    if (!era.colture || !w.economia) throw new Error("Salvataggio con vigne e oliveti non valido");
+    w.colture = Colture.deserializza(s.colture.stato, era.colture);
+    w.coltureMese = s.colture.mese | 0;
+    const P = s.colture.prodotti ?? {};
+    w.prodottiColture = { uvaKg: Number(P.uvaKg) || 0, oliveKg: Number(P.oliveKg) || 0, persoKg: Number(P.persoKg) || 0 };
+    for (const p of w.economia.posti) if (p.tipo === "coltura" && !w.colture.coltura(p.colturaId!)) throw new Error("Salvataggio danneggiato: vigna o oliveto senza piante");
+  } else if (w.colture) {
+    w.coltureMese = w.meseAssoluto(w.tick);
+    if (w.economia?.posti.some((p) => p.tipo === "coltura")) throw new Error("Salvataggio danneggiato: vigna o oliveto senza piante");
+  }
   if (s.animali) {
     if (!w.animali || !era.animaliLavoro || s.animali.v !== 1 || !Array.isArray(s.animali.posti)) throw new Error("Salvataggio con animali da lavoro non valido");
     const a = AnimaliLavoro.deserializza(era.animaliLavoro, s.animali);
@@ -218,6 +232,7 @@ export function loadWorld(raw: unknown, base: Grid, era: EraData, baseId: string
     }
     w.collegaBosco();
   }
+  w.collegaColture(); // l'economia caricata è nuova: va ricollegata alle vigne e agli oliveti
   w.afterLoad(s.acquaAttiva, s.acquaGiro);
   // fino alla versione 4 l'impronta copriva solo il mondo fisico, la 5 anche l'economia
   const got = s.versione < 5 ? w.worldHash() : s.versione < 6 ? w.stateHashV5() : w.stateHash(s.versione >= 8);

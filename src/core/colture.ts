@@ -22,6 +22,10 @@ export interface DatiTipoColtura {
   mesiRaccolta: number[];
   giornateRaccoltaHa: number;         // a raccolto pieno; scala con il raccolto
   prodotto: string; resaProdotto: number; unita: string;
+  /** piantagione: giornate per ettaro (scasso, buche, talee o polloni) e mesi in cui si pianta */
+  giornatePiantaHa?: number; mesiPianta?: number[];
+  /** primo anno (negativo = a.C.) in cui la coltura si può piantare nel Lazio */
+  daAnno?: number;
 }
 export interface DatiColture { vite: DatiTipoColtura; olivo: DatiTipoColtura; senzaCura: number; abbandonoAnni: number }
 
@@ -35,8 +39,10 @@ export interface Coltura {
   curaVoluta: number;        // giornate di cura chieste negli ultimi 12 mesi
   anniSenzaCura: number;     // anni consecutivi con meno di un quarto della cura
   fruttoAppeso: number;      // kg ancora da raccogliere nei mesi di raccolta
+  /** giornate di piantagione che mancano (solo se piantata dal giocatore: finché non è 0 le piante non crescono) */
+  daPiantare?: number;
 }
-export interface EsitoMeseColture { fruttoKg: Record<TipoColtura, number>; persoKg: number; giornateCura: number; giornateRaccolta: number }
+export interface EsitoMeseColture { fruttoKg: Record<TipoColtura, number>; persoKg: number; giornateCura: number; giornateRaccolta: number; giornatePianta: number; piantate: number[] }
 
 const HA_CELLA_2M = 0.0004;
 
@@ -46,13 +52,20 @@ export class Colture {
 
   constructor(readonly dati: DatiColture) {}
 
-  /** pianta una vigna o un oliveto nella zona disegnata (celle 2 m); n = lato della griglia */
-  pianta(tipo: TipoColtura, zona: Poligono, n: number): Coltura {
-    const ha = poligonoInCelle(zona, n).length * HA_CELLA_2M;
+  /** pianta una vigna o un oliveto nella zona disegnata (celle 2 m); n = lato della griglia.
+   *  opz.ha = ettari utili (la terra adatta della zona, se il mondo la conosce); opz.conLavoro = la piantagione
+   *  costa giornate (giornatePiantaHa) prima che le piante comincino a crescere. */
+  pianta(tipo: TipoColtura, zona: Poligono, n: number, opz: { ha?: number; conLavoro?: boolean } = {}): Coltura {
+    const ha = opz.ha ?? poligonoInCelle(zona, n).length * HA_CELLA_2M;
     const c: Coltura = { id: this.prossimoId++, tipo, zona: zona.map((p) => [p[0], p[1]] as [number, number]), ha, piante: Math.round(ha * this.dati[tipo].piantePerHa), mesi: 0, curaFatta: 0, curaVoluta: 0, anniSenzaCura: 0, fruttoAppeso: 0 };
+    const g = this.dati[tipo].giornatePiantaHa ?? 0;
+    if (opz.conLavoro && g > 0) c.daPiantare = Math.round(ha * g * 100) / 100;
     this.colture.push(c);
     return c;
   }
+  coltura(id: number): Coltura | undefined { return this.colture.find((c) => c.id === id); }
+  /** si può piantare nell'anno dato (negativo = a.C.)? */
+  disponibile(tipo: TipoColtura, anno: number): boolean { const d = this.dati[tipo].daAnno; return d === undefined || anno >= d; }
   togli(id: number) { const i = this.colture.findIndex((c) => c.id === id); if (i >= 0) this.colture.splice(i, 1); }
 
   /** quota del raccolto pieno per l'età (0 prima del primo frutto, sale fino al pieno, cala da vecchia) */
@@ -68,11 +81,12 @@ export class Colture {
   quotaCura(c: Coltura): number { return c.curaVoluta > 0 ? Math.min(1, c.curaFatta / c.curaVoluta) : 1; }
 
   /** giornate che la coltura chiede questo mese (cura, più raccolta del frutto ancora appeso) */
-  giornateVolute(c: Coltura, mese: number): { cura: number; raccolta: number } {
+  giornateVolute(c: Coltura, mese: number): { cura: number; raccolta: number; pianta: number } {
     const D = this.dati[c.tipo];
+    if (c.daPiantare) return { cura: 0, raccolta: 0, pianta: (D.mesiPianta ?? []).includes(mese) ? c.daPiantare : 0 };
     const cura = c.ha * D.giornateCuraHa * (D.mesiCura[String(mese)] ?? 0);
     const raccolta = D.mesiRaccolta.includes(mese) && c.fruttoAppeso > 0 ? this.giornatePerKg(c) * c.fruttoAppeso / this.rimastiMesiRaccolta(c, mese) : 0;
-    return { cura, raccolta };
+    return { cura, raccolta, pianta: 0 };
   }
 
   private giornatePerKg(c: Coltura): number { const D = this.dati[c.tipo]; return D.giornateRaccoltaHa / D.fruttoKgHa; }
@@ -84,9 +98,18 @@ export class Colture {
    * anno = anni dall'inizio della partita (per l'alternanza degli olivi: anni pari carichi).
    */
   passoMese(mese: number, anno: number, giornate: (c: Coltura, voluto: number) => number = (_c, v) => v): EsitoMeseColture {
-    const e: EsitoMeseColture = { fruttoKg: { vite: 0, olivo: 0 }, persoKg: 0, giornateCura: 0, giornateRaccolta: 0 };
+    const e: EsitoMeseColture = { fruttoKg: { vite: 0, olivo: 0 }, persoKg: 0, giornateCura: 0, giornateRaccolta: 0, giornatePianta: 0, piantate: [] };
     for (const c of this.colture) {
       const D = this.dati[c.tipo];
+      if (c.daPiantare) {
+        // ancora da piantare: le giornate del mese vanno nello scasso e nella messa a dimora, le piante non invecchiano
+        const v = this.giornateVolute(c, mese).pianta;
+        const date = v > 0 ? Math.max(0, Math.min(v, giornate(c, v))) : 0;
+        c.daPiantare = Math.max(0, Math.round((c.daPiantare - date) * 100) / 100);
+        e.giornatePianta += date;
+        if (c.daPiantare <= 1e-6) { delete c.daPiantare; e.piantate.push(c.id); }
+        continue;
+      }
       if (mese === D.mesiRaccolta[0]) {
         // matura il raccolto dell'anno: età × cura dell'ultimo anno × alternanza
         const cura = this.dati.senzaCura + (1 - this.dati.senzaCura) * this.quotaCura(c);
@@ -120,6 +143,7 @@ export class Colture {
   /** fase del modello da disegnare (stessi nomi delle fasi degli alberi: piantina, giovane, adulto, vecchio) */
   fase(c: Coltura): string {
     const D = this.dati[c.tipo], a = c.mesi / 12;
+    if (c.daPiantare !== undefined) return "piantina";
     return a < 1 ? "piantina" : a < D.anniPrimoFrutto ? "giovane" : a < D.anniVecchia ? "adulto" : "vecchio";
   }
 
@@ -137,11 +161,20 @@ export class Colture {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const k of celle) { const x = k % n, y = (k / n) | 0; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
     const vive = Math.min(1, c.piante / Math.max(1, c.ha * this.dati[c.tipo].piantePerHa));
-    let i = 0;
+    // durante la piantagione si vedono solo i filari già messi a dimora, uno dopo l'altro
+    const tot = c.ha * (this.dati[c.tipo].giornatePiantaHa ?? 0);
+    const fatti = c.daPiantare && tot > 0 ? Math.max(0, 1 - c.daPiantare / tot) : 1;
+    let i = 0, posti = 0;
+    for (let ym = y0 * cellaM + filareM / 2; ym <= (y1 + 1) * cellaM; ym += filareM)
+      for (let xm = x0 * cellaM + passoM / 2; xm <= (x1 + 1) * cellaM; xm += passoM)
+        if (dentro.has(Math.floor(ym / cellaM) * n + Math.floor(xm / cellaM))) posti++;
+    const limite = Math.floor(posti * fatti);
+    let k = 0;
     for (let ym = y0 * cellaM + filareM / 2; ym <= (y1 + 1) * cellaM; ym += filareM)
       for (let xm = x0 * cellaM + passoM / 2; xm <= (x1 + 1) * cellaM; xm += passoM) {
         const gx = Math.floor(xm / cellaM), gy = Math.floor(ym / cellaM);
         if (!dentro.has(gy * n + gx)) continue;
+        if (k++ >= limite) return out;
         // piante morte per abbandono: si salta un posto ogni tanto, sempre lo stesso
         if (((Math.imul(i++ + c.id * 7919, 0x9e3779b1) >>> 8) & 0xffff) / 65536 >= vive) continue;
         out.push({ xCm: Math.round(xm * 100), yCm: Math.round(ym * 100) });
@@ -165,6 +198,7 @@ export class Colture {
     const v: number[] = [this.prossimoId];
     for (const c of this.colture) {
       v.push(c.id, TIPI_COLTURA.indexOf(c.tipo), c.piante, c.mesi, Math.round(c.curaFatta * 100), Math.round(c.curaVoluta * 100), c.anniSenzaCura, c.fruttoAppeso, Math.round(c.ha * 10000));
+      if (c.daPiantare) v.push(-1, Math.round(c.daPiantare * 100));
       for (const p of c.zona) v.push(p[0], p[1]);
     }
     return hex(fnv1a([new Int32Array(v)]));

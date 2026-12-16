@@ -13,7 +13,7 @@ const NOMI: Record<string, string> = { farro: "Campo di farro", fave: "Campo di 
 /** buoi sui campi (a coppie, per arare), buoi a strascico e asini col basto sui tagli di legna; niente nei cantieri e nel debbio */
 export function rigaAnimali(p: EconomiaInfo["posti"][number], e: EconomiaInfo): string {
   const A = e.animali;
-  if (!A || (p.tipo === "cantiere" && !p.edificio && !p.portaTerra) || p.demolizione || p.tipo === "pascolo" || p.tipo === "fieno" || (p.tipo === "bosco" && p.debbio)) return "";
+  if (!A || (p.tipo === "cantiere" && !p.edificio && !p.portaTerra) || p.demolizione || p.tipo === "pascolo" || p.tipo === "fieno" || p.tipo === "coltura" || (p.tipo === "bosco" && p.debbio)) return "";
   const liberi = (sp: "bue" | "asino" | "cavallo") => A.adulti[sp] - A.alLavoro[sp];
   const voce = (sp: "bue" | "asino" | "cavallo", passo: number, nome: string) =>
     `<button data-a="animale" data-sp="${sp}" data-d="${-passo}" data-id="${p.id}" aria-label="Meno ${nome}" ${p.animali[sp] <= 0 ? "disabled" : ""}>−${passo}</button><span>${p.animali[sp]} ${nome}</span><button data-a="animale" data-sp="${sp}" data-d="${passo}" data-id="${p.id}" aria-label="Più ${nome}" ${liberi(sp) < passo ? "disabled" : ""}>+${passo}</button>`;
@@ -36,12 +36,26 @@ function rigaPascolo(p: EconomiaInfo["posti"][number]): string {
   return `<b>Pascolo</b> · ${g.adulti} ${SPECIE_PL[g.specie] ?? g.specie} adulti e ${g.giovani} giovani${g.cani ? ` · ${g.cani} cani` : ""} · ${ha(p.ettari)} di erba buona · pastori al lavoro ${g.pastori}, ne servono ${g.consigliati}${g.cani ? " (ogni cane vale mezzo pastore)" : ""} · cibo dell'ultimo mese ${Math.round(g.quotaCibo * 100)}%${g.stazzoCapi >= 0 ? ` · lo stazzo ne tiene ${g.stazzoCapi}` : ""} · priorità ${p.priorita}`;
 }
 
+const MESI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
+const LAVORO_VIGNA: Record<string, string> = { piantagione: "si pianta", cura: "potatura, legatura e zappatura", raccoltaFrutti: "raccolta" };
+/** riga di una vigna o di un oliveto: piantagione, età, cura dell'anno, lavoro del mese */
+function rigaVigna(p: EconomiaInfo["posti"][number]): string {
+  const v = p.vigna, nome = p.tipo === "coltura" && v?.pianta === "olivo" ? "Oliveto" : "Vigna";
+  if (!v) return `<b>${nome}</b>`;
+  const pl = v.pianta === "vite" ? "viti" : "olivi";
+  const stato = v.daPiantare > 0
+    ? `da piantare: mancano ${v.daPiantare.toLocaleString("it-IT")} giornate su ${v.piantaTot.toLocaleString("it-IT")} (si pianta solo a ${v.mesiPianta.map((m) => MESI[m]).join(", ")})`
+    : `${v.piante.toLocaleString("it-IT")} ${pl} di ${v.anni} anni${v.anni < v.primoFruttoAnni ? ` · frutto dal ${v.primoFruttoAnni}° anno` : ""} · cura dell'anno ${Math.round(v.cura * 100)}%${v.fruttoAppeso ? ` · ${kg(v.fruttoAppeso)} di ${v.pianta === "vite" ? "uva" : "olive"} ancora sulle piante` : ""}`;
+  const mese = v.lavoroMese ? ` · questo mese: ${LAVORO_VIGNA[v.lavoroMese] ?? v.lavoroMese}, ${v.fatteMese.toLocaleString("it-IT")} giornate fatte su ${v.giornateMese.toLocaleString("it-IT")}` : " · questo mese niente da fare";
+  return `<b>${nome}</b> · ${ha(p.ettari)} · ${stato}${mese} · raccolta a ${v.mesiRaccolta.map((m) => MESI[m]).join(" e ")}: quel che resta sulla pianta si perde · ${dove(p)} · priorità ${p.priorita}`;
+}
+
 export function bloccoPosto(p: EconomiaInfo["posti"][number], e: EconomiaInfo): string {
   return `<div class="pposto">
-        <div>${p.tipo === "pascolo" ? rigaPascolo(p) : p.tipo === "fieno" ? `<b>Prato da fieno</b> · ${ha(p.ettari)} di prato · falciati quest'anno ${ha(p.falciatoHa ?? 0)} (si falcia a maggio e giugno, ~1500 kg di fieno secco per ettaro [Ipotesi]) · ${dove(p)} · priorità ${p.priorita}` : p.cantiere ? `<b>Cantiere: ${esc(p.cantiere.nome)}</b> · fatto ${Math.round(p.cantiere.fatto * 100)}%${p.cantiere.strati > 1 ? ` · strato ${p.cantiere.strato} di ${p.cantiere.strati}` : ""} · mancano ${p.cantiere.restaGiornate.toLocaleString("it-IT")} giornate-uomo · ${dove(p)} · priorità ${p.priorita}</div>` : `<b>${p.tipo === "bosco" ? (p.disbosca ? (p.debbio ? "Debbio" : "Disboscamento") : "Taglio del bosco") : esc(NOMI[p.coltura ?? ""] ?? "Campo")}</b>${p.tipo === "campo" ? ` · ${ha(p.ettari)} · puliti ${ha(p.pulitoHa)}, arati ${ha(p.aratoHa)}${p.coltura === "farro" ? `, arati di traverso ${ha(p.arato2Ha)}` : ""}, erpicati ${ha(p.erpicatoHa)}, seminati ${ha(p.seminatoHa)}, sarchiati ${ha(p.sarchiatoHa)}${p.raccoltoHa ? `, mietuti ${ha(p.raccoltoHa)}` : ""}${p.covoniKg ? `, covoni ${kg(p.covoniKg)}` : ""}` : ` · ${ha(p.ettari)} di bosco${p.legnaRestaKg !== null ? ` · legna in piedi ${kg(p.legnaRestaKg)}` : ""}`} · ${dove(p)} · priorità ${p.priorita}</div>`}
+        <div>${p.tipo === "coltura" ? rigaVigna(p) : p.tipo === "pascolo" ? rigaPascolo(p) : p.tipo === "fieno" ? `<b>Prato da fieno</b> · ${ha(p.ettari)} di prato · falciati quest'anno ${ha(p.falciatoHa ?? 0)} (si falcia a maggio e giugno, ~1500 kg di fieno secco per ettaro [Ipotesi]) · ${dove(p)} · priorità ${p.priorita}` : p.cantiere ? `<b>Cantiere: ${esc(p.cantiere.nome)}</b> · fatto ${Math.round(p.cantiere.fatto * 100)}%${p.cantiere.strati > 1 ? ` · strato ${p.cantiere.strato} di ${p.cantiere.strati}` : ""} · mancano ${p.cantiere.restaGiornate.toLocaleString("it-IT")} giornate-uomo · ${dove(p)} · priorità ${p.priorita}</div>` : `<b>${p.tipo === "bosco" ? (p.disbosca ? (p.debbio ? "Debbio" : "Disboscamento") : "Taglio del bosco") : esc(NOMI[p.coltura ?? ""] ?? "Campo")}</b>${p.tipo === "campo" ? ` · ${ha(p.ettari)} · puliti ${ha(p.pulitoHa)}, arati ${ha(p.aratoHa)}${p.coltura === "farro" ? `, arati di traverso ${ha(p.arato2Ha)}` : ""}, erpicati ${ha(p.erpicatoHa)}, seminati ${ha(p.seminatoHa)}, sarchiati ${ha(p.sarchiatoHa)}${p.raccoltoHa ? `, mietuti ${ha(p.raccoltoHa)}` : ""}${p.covoniKg ? `, covoni ${kg(p.covoniKg)}` : ""}` : ` · ${ha(p.ettari)} di bosco${p.legnaRestaKg !== null ? ` · legna in piedi ${kg(p.legnaRestaKg)}` : ""}`} · ${dove(p)} · priorità ${p.priorita}</div>`}
         <div class="prow"><button data-a="meno" data-id="${p.id}" data-passo="${passoPersone(p)}" aria-label="Meno persone">−${passoPersone(p)}</button><span>${p.voluti} ${p.tipo === "pascolo" ? "pastori" : "persone"}</span><button data-a="piu" data-id="${p.id}" data-passo="${passoPersone(p)}" aria-label="Più persone">+${passoPersone(p)}</button>
         <button data-a="su" data-id="${p.id}" aria-label="Priorità più alta">▲</button><button data-a="giu" data-id="${p.id}" aria-label="Priorità più bassa">▼</button>
-        ${p.tipo === "pascolo" ? "" : `<button data-a="chiudi" data-id="${p.id}">Chiudi</button>`}</div>${rigaAnimali(p, e)}</div>`;
+        ${p.tipo === "pascolo" ? "" : `<button data-a="chiudi" data-id="${p.id}">${p.tipo === "coltura" ? "Estirpa" : "Chiudi"}</button>`}</div>${p.tipo === "coltura" ? `<p class="pnota">Con 0 persone resta senza cura: rende meno e dopo 5 anni le piante cominciano a morire. Estirpa toglie le piante.</p>` : ""}${rigaAnimali(p, e)}</div>`;
 }
 
 /** comandi dei pulsanti di bloccoPosto e degli animali dell'aia (data-ed) */
@@ -109,7 +123,7 @@ export function creaPannelloPersone(send: (m: ToWorker) => void, mostra: (id: nu
     if (u && u.fuoriCapienzaKg > 0) avvisi.push(`⚠ Granaio pieno: buttati ${kg(u.fuoriCapienzaKg)}`);
     const M = e.magazzini, cap = (n: number) => (n < 0 ? "senza limite" : kg(n));
     const nomePosto = (p: EconomiaInfo["posti"][number]) => p.cantiere ? `Cantiere: ${esc(p.cantiere.nome)}`
-      : p.tipo === "pascolo" ? "Pascolo" : p.tipo === "fieno" ? "Prato da fieno"
+      : p.tipo === "pascolo" ? "Pascolo" : p.tipo === "fieno" ? "Prato da fieno" : p.tipo === "coltura" ? (p.vigna?.pianta === "olivo" ? "Oliveto" : "Vigna")
       : p.tipo === "bosco" ? (p.disbosca ? (p.debbio ? "Debbio" : "Disboscamento") : "Taglio del bosco") : esc(NOMI[p.coltura ?? ""] ?? "Campo");
     body.innerHTML = `
       <p><b>${e.popolazione}</b> persone in ${e.famiglie} famiglie: ${e.uomini} uomini, ${e.donne} donne, ${e.anziani} anziani, ${e.bambini} bambini. Adulti al lavoro nell'ultima giornata: <b>${e.occupati}</b> su ${e.adulti}.</p>
@@ -123,6 +137,7 @@ export function creaPannelloPersone(send: (m: ToWorker) => void, mostra: (id: nu
         <tr><td>Legna nelle legnaie</td><td>${kg(M.legna.coperta)}</td><td>${kg(M.legna.capCoperta)}</td></tr>
         <tr><td>Legna in catasta all'aperto</td><td>${kg(M.legna.aperta)}${M.legna.oltre > 0 ? ` <b>+ ${kg(M.legna.oltre)} ammucchiata male</b>` : ""}</td><td>${cap(M.legna.capAperta)}</td></tr>
         <tr><td>Fieno (per le greggi d'inverno)</td><td>${kg(M.fieno.kg)}</td><td>${M.fieno.capFienili ? `${kg(M.fieno.capFienili)} al coperto` : "nessun fienile"}</td></tr>
+        ${M.vino || M.olio || e.posti.some((p) => p.tipo === "coltura") ? `<tr><td>Vino e olio (dalle vigne e dagli oliveti)</td><td>${Math.round(M.vino).toLocaleString("it-IT")} L · ${kg(M.olio)}</td><td>—</td></tr>` : ""}
         <tr><td>Paglia (aie e sciolta)</td><td>${kg(M.paglia.aie + M.paglia.sciolta)}</td><td>—</td></tr>
         ${M.covoniSulleAie || M.pula ? `<tr><td>Sulle aie: covoni, grano, pula</td><td>${kg(M.covoniSulleAie)} · ${kg(e.granoSulleAie)} · ${kg(M.pula)}</td><td>—</td></tr>` : ""}
       </table>

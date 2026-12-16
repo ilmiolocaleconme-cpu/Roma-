@@ -64,8 +64,12 @@ export interface EconomiaInfo {
     paglia: { aie: number; sciolta: number }; pula: number; covoniSulleAie: number;
     /** fieno in scorta e quanto ne tengono i fienili (al coperto si guasta poco) */
     fieno: { kg: number; capFienili: number };
+    /** vino (L) e olio (kg) dalle vigne e dagli oliveti */
+    vino: number; olio: number;
   };
-  posti: { id: number; tipo: "campo" | "bosco" | "cantiere" | "pascolo" | "fieno"; /** solo fieno: ettari falciati in questa stagione */ falciatoHa?: number; coltura?: string; ettari: number; voluti: number; priorita: number; pulitoHa: number; aratoHa: number; arato2Ha: number; erpicatoHa: number; seminatoHa: number; sarchiatoHa: number; raccoltoHa: number; covoniKg: number;
+  posti: { id: number; tipo: "campo" | "bosco" | "cantiere" | "pascolo" | "fieno" | "coltura"; /** solo fieno: ettari falciati in questa stagione */ falciatoHa?: number;
+    /** solo vigna/oliveto: stato delle piante e del lavoro */
+    vigna?: { pianta: "vite" | "olivo"; piante: number; anni: number; fase: string; daPiantare: number; piantaTot: number; cura: number; fruttoAppeso: number; lavoroMese: string | null; giornateMese: number; fatteMese: number; primoFruttoAnni: number; mesiPianta: number[]; mesiRaccolta: number[] }; coltura?: string; ettari: number; voluti: number; priorita: number; pulitoHa: number; aratoHa: number; arato2Ha: number; erpicatoHa: number; seminatoHa: number; sarchiatoHa: number; raccoltoHa: number; covoniKg: number;
     /** metri dal villaggio, zona disegnata sulla mappa (vertici in celle), parte del lavoro che resta dopo il cammino (0..1) */
     distanzaM: number; zona?: [number, number][]; resa: number;
     /** solo bosco: disboscamento, e legna ancora in piedi nella zona (kg; null = bosco infinito) */

@@ -12,6 +12,7 @@ import { campiIniziali } from "./campi_iniziali";
 import { EdificiMondo, MondoPerEdifici } from "./edifici_mondo";
 import { Greggi, type EsitoMeseGreggi, type SpecieGregge } from "./greggi";
 import { AnimaliLavoro, SPECIE_LAVORO, type SpecieLavoro } from "./animali_lavoro";
+import { Colture, TIPI_COLTURA, type TipoColtura } from "./colture";
 import { costoRiparazione, impronta, posaNelQuartiere, usura, type Rotazione } from "./edifici";
 import { assegnaCase, daRiparare, incendiFocolari } from "./case";
 import { luce, momento, oraDelGiorno, type Momento } from "./giorno";
@@ -53,7 +54,7 @@ export interface Quartiere { id: number; zona: Poligono }
 
 export type ComandoLavoro =
   /** con `zona` (disegnata a mano sulla mappa, vertici in celle) gli ettari si contano dalla terra adatta e `ettari` è ignorato */
-  | { op: "crea"; tipo: "campo" | "bosco" | "fieno"; coltura?: Alimento; ettari?: number; lavoratori: number; priorita?: number; zona?: Poligono;
+  | { op: "crea"; tipo: "campo" | "bosco" | "fieno" | "coltura"; pianta?: TipoColtura; coltura?: Alimento; ettari?: number; lavoratori: number; priorita?: number; zona?: Poligono;
       /** solo bosco: disboscare la zona (tutto tagliato, ceppi cavati, terra libera per i campi); debbio = la legna si brucia sul posto */
       disbosca?: boolean; debbio?: boolean }
   | { op: "lavoratori"; id: number; n: number }
@@ -128,6 +129,11 @@ export class World {
   greggi: Greggi | null = null;
   /** mese assoluto dell'ultimo passo delle greggi */
   greggiMese = 0;
+  /** vigne e oliveti (colture.ts): il passo è mensile, come le greggi */
+  colture: Colture | null = null;
+  coltureMese = 0;
+  /** frutto e prodotti delle colture dall'inizio (uva e olive raccolte, kg persi sulla pianta) */
+  prodottiColture = { uvaKg: 0, oliveKg: 0, persoKg: 0 };
   /** prodotti delle greggi accumulati dall'inizio (kg; latte in litri). Per ora solo contati: entrano nella dieta in un passo successivo */
   prodottiGreggi = { latte: 0, lana: 0, letame: 0, carne: 0 };
   /** esito dell'ultimo mese delle greggi (per l'interfaccia; non è stato) */
@@ -167,6 +173,42 @@ export class World {
     this.zoneCampiIniziali();
     this.greggiIniziali();
     if (era.animaliLavoro && this.greggi && this.economia) { this.animali = new AnimaliLavoro(era.animaliLavoro); this.economia.animali = this.animali; }
+    if (era.colture && this.economia) { this.colture = new Colture(era.colture); this.coltureMese = this.meseAssoluto(0); }
+    this.collegaColture();
+  }
+
+  /** L'economia manda le persone nelle vigne e negli oliveti: il lavoro del mese lo chiede la coltura. */
+  collegaColture(): void {
+    const e = this.economia;
+    if (!e) return;
+    e.colturePermanenti = {
+      lavoroMese: (p) => {
+        const c = p.colturaId !== undefined ? this.colture?.coltura(p.colturaId) : undefined;
+        if (!c) return null;
+        const v = this.colture!.giornateVolute(c, this.meseAnno());
+        if (v.pianta > 0) return { fase: "piantagione", voluto: v.pianta };
+        if (v.raccolta > 0) return { fase: "raccoltaFrutti", voluto: v.raccolta + v.cura };
+        return v.cura > 0 ? { fase: "cura", voluto: v.cura } : null;
+      },
+    };
+  }
+
+  /** Fine mese: le giornate date a vigne e oliveti passano alle colture; frutto raccolto → vino e olio in scorta. */
+  private avanzaColture(): void {
+    const C = this.colture, e = this.economia;
+    if (!C || !e || this.meseAssoluto(this.tick) <= this.coltureMese) return;
+    const mese = this.coltureMese % 12, anno = Math.floor(this.coltureMese / 12);
+    this.coltureMese++;
+    const posto = new Map<number, Posto>();
+    for (const p of e.posti) if (p.tipo === "coltura" && p.colturaId !== undefined) posto.set(p.colturaId, p);
+    const r = C.passoMese(mese, anno, (c) => posto.get(c.id)?.fattoMese ?? 0);
+    for (const p of posto.values()) p.fattoMese = 0;
+    // il torchio è implicito: il frutto diventa subito vino e olio [semplificazione]
+    if (r.fruttoKg.vite) { e.vinoL += C.vinoDaUva(r.fruttoKg.vite); this.prodottiColture.uvaKg += r.fruttoKg.vite; }
+    if (r.fruttoKg.olivo) { e.olioKg += C.olioDaOlive(r.fruttoKg.olivo); this.prodottiColture.oliveKg += r.fruttoKg.olivo; }
+    this.prodottiColture.persoKg += r.persoKg;
+    for (const id of r.piantate) { const c = C.coltura(id)!; this.registro.push({ tick: this.tick, testo: `${c.tipo === "vite" ? "vigna" : "oliveto"} piantato: ${c.piante} piante` }); }
+    if (r.persoKg > 0) this.registro.push({ tick: this.tick, testo: `colture: ${r.persoKg} kg di frutto rimasti sulla pianta (raccolta non finita)` });
   }
 
   /**
@@ -692,15 +734,15 @@ export class World {
     }
     return out.length ? Int32Array.from(out) : null;
   }
-  ettariCelle(tipo: "campo" | "bosco" | "fieno", celle: Int32Array): number {
-    // il prato da fieno sta sulla stessa terra dei campi: prato libero, asciutto, senza opere
-    return ettariCelle(tipo === "fieno" ? "campo" : tipo, celle, this.cellCm, this.opera, this.veg, this.water, { ora: this.height, base: this.base.height });
+  ettariCelle(tipo: "campo" | "bosco" | "fieno" | "coltura", celle: Int32Array): number {
+    // il prato da fieno, le vigne e gli oliveti stanno sulla stessa terra dei campi: prato libero, asciutto, senza opere
+    return ettariCelle(tipo === "fieno" || tipo === "coltura" ? "campo" : tipo, celle, this.cellCm, this.opera, this.veg, this.water, { ora: this.height, base: this.base.height });
   }
   /** Prima di ogni passo: gli ettari seguono il terreno (un fossato o l'acqua dentro un campo lo riducono). */
   private aggiornaAree(): void {
     const e = this.economia!;
     for (const p of e.posti) {
-      if (!p.zona || p.tipo === "cantiere" || p.tipo === "pascolo") continue;
+      if (!p.zona || p.tipo === "cantiere" || p.tipo === "pascolo" || p.tipo === "coltura") continue; // le piante non si spostano
       const ha = this.ettariCelle(p.tipo, this.celleDelPosto(p));
       if (ha === p.ettari) continue;
       if (p.tipo === "campo") e.setEttari(p.id, ha); else p.ettari = ha;
@@ -739,7 +781,7 @@ export class World {
       this.pending = later;
       for (const c of now) this.apply(c);
     }
-    if (this.tick % this.era.tickPerGiorno === 0) { this.waterSim.onNewDay(this.calendar().giorno); this.avanzaEconomia(); this.avanzaCantieri(); this.avanzaGreggi(); this.edifici?.giorno(this.mondoEdifici(), (Math.floor(this.tick / this.era.tickPerGiorno) + this.era.giornoInizio) % 365); }
+    if (this.tick % this.era.tickPerGiorno === 0) { this.waterSim.onNewDay(this.calendar().giorno); this.avanzaEconomia(); this.avanzaCantieri(); this.avanzaGreggi(); this.avanzaColture(); this.edifici?.giorno(this.mondoEdifici(), (Math.floor(this.tick / this.era.tickPerGiorno) + this.era.giornoInizio) % 365); }
     this.avanzaBosco();
     this.avanzaFuoco();
     this.waterSim.tickStep(this.tick % this.era.acqua.tickPerPasso);
@@ -1194,7 +1236,14 @@ export class World {
     try {
       switch (o.op) {
         case "crea": {
-          if (o.tipo !== "campo" && o.tipo !== "bosco" && o.tipo !== "fieno") throw new Error("tipo di posto sconosciuto");
+          if (o.tipo !== "campo" && o.tipo !== "bosco" && o.tipo !== "fieno" && o.tipo !== "coltura") throw new Error("tipo di posto sconosciuto");
+          if (o.tipo === "coltura") {
+            const C = this.colture, tipo = o.pianta;
+            if (!C || o.zona === undefined) throw new Error("niente vigne e oliveti in quest'era");
+            if (!tipo || !TIPI_COLTURA.includes(tipo)) throw new Error("pianta sconosciuta");
+            const anno = this.calendar().anno;
+            if (!C.disponibile(tipo, anno)) throw new Error(`l'olivo non è ancora arrivato nel Lazio (dal ${-C.dati[tipo].daAnno!} a.C.)`);
+          }
           if (o.tipo === "fieno" && (!this.greggi || o.zona === undefined)) throw new Error("niente fienagione in quest'era");
           let ettari = Math.max(0, Math.min(1000, Number(o.ettari) || 0)), luogo: { zona: Poligono; distanzaM: number } | undefined, celle: Int32Array | null = null;
           if (o.zona !== undefined) {
@@ -1207,14 +1256,23 @@ export class World {
           const p = e.creaPosto(o.tipo, ettari, Math.max(0, Math.min(5000, o.lavoratori | 0)),
             o.tipo === "campo" ? o.coltura : undefined, Number(o.priorita) || 0, luogo, o.tipo === "bosco" && !!o.disbosca && !!luogo ? (o.debbio ? "debbio" : "porta") : false);
           if (celle) this.celleZone.set(p.id, celle);
+          if (o.tipo === "coltura") {
+            const c = this.colture!.pianta(o.pianta!, luogo!.zona, this.size, { ha: ettari, conLavoro: true });
+            p.pianta = o.pianta; p.colturaId = c.id;
+          }
           const dove = luogo ? `, a ${luogo.distanzaM} m dal villaggio` : "";
-          this.registro.push({ tick: this.tick, testo: p.tipo === "fieno" ? `prato da fieno, ${Math.round(p.ettari * 100) / 100} ha, ${p.lavoratoriVoluti} persone${dove}` : p.tipo === "campo" ? `campo di ${p.coltura}, ${Math.round(p.ettari * 100) / 100} ha, ${p.lavoratoriVoluti} persone${dove}` : `${p.disbosca ? (p.debbio ? "debbio" : "disboscamento") : "taglio del bosco"}, ${Math.round(p.ettari * 100) / 100} ha, ${p.lavoratoriVoluti} persone${dove}` });
+          this.registro.push({ tick: this.tick, testo: p.tipo === "coltura" ? `${p.pianta === "vite" ? "vigna" : "oliveto"} da piantare, ${Math.round(p.ettari * 100) / 100} ha, ${p.lavoratoriVoluti} persone${dove}` : p.tipo === "fieno" ? `prato da fieno, ${Math.round(p.ettari * 100) / 100} ha, ${p.lavoratoriVoluti} persone${dove}` : p.tipo === "campo" ? `campo di ${p.coltura}, ${Math.round(p.ettari * 100) / 100} ha, ${p.lavoratoriVoluti} persone${dove}` : `${p.disbosca ? (p.debbio ? "debbio" : "disboscamento") : "taglio del bosco"}, ${Math.round(p.ettari * 100) / 100} ha, ${p.lavoratoriVoluti} persone${dove}` });
           break;
         }
         case "lavoratori": e.setLavoratori(o.id | 0, Math.max(0, Math.min(5000, o.n | 0))); break;
         case "priorita": e.setPriorita(o.id | 0, Number(o.p) || 0); break;
         case "fissa": e.fissaFamiglia(o.id | 0, o.famiglia | 0, !!o.fissa); break;
-        case "chiudi": e.chiudiPosto(o.id | 0); e.pulisciDiretti(); this.cantieri.delete(o.id | 0); this.edifici?.chiudiPosto(o.id | 0); this.animali?.togliPosto(o.id | 0); this.registro.push({ tick: this.tick, testo: `posto ${o.id | 0} chiuso` }); break;
+        case "chiudi": {
+          // chiudere una vigna o un oliveto vuol dire estirparlo (per lasciarlo senza cura basta 0 persone)
+          const pc = e.posti.find((q) => q.id === (o.id | 0));
+          if (pc?.tipo === "coltura" && pc.colturaId !== undefined) this.colture?.togli(pc.colturaId);
+        }
+          e.chiudiPosto(o.id | 0); e.pulisciDiretti(); this.cantieri.delete(o.id | 0); this.edifici?.chiudiPosto(o.id | 0); this.animali?.togliPosto(o.id | 0); this.registro.push({ tick: this.tick, testo: `posto ${o.id | 0} chiuso` }); break;
         case "dirigi": e.dirigi(o.persona | 0, o.posto === null ? null : Math.max(0, o.posto | 0)); break;
         case "animali": {
           const A = this.animali, sp = o.specie, p = e.posti.find((q) => q.id === (o.id | 0));
@@ -1265,6 +1323,8 @@ export class World {
     if (this.quartieri.length || this.nextQuartiere > 1) { parti.push(0x7175, this.nextQuartiere, this.quartieri.length); for (const q of this.quartieri) { parti.push(q.id, q.zona.length); for (const [x, y] of q.zona) parti.push(x, y); } }
     if (this.animali && (this.animali.assegnati.size || this.animali.cavalliDaSoma)) parti.push(0xa1a7, parseInt(hex(fnv1a([new TextEncoder().encode(this.animali.impronta())])), 16) >>> 0);
     if (this.greggi && conGreggi) { const P = this.prodottiGreggi; parti.push(0x6e66, parseInt(this.greggi.impronta(), 16) >>> 0, this.greggiMese, P.latte, P.lana, P.letame, P.carne); }
+    // colture: nell'impronta solo quando ce n'è una (salvataggi senza vigne restano uguali)
+    if (this.colture?.colture.length) { const P = this.prodottiColture; parti.push(0xc017, parseInt(this.colture.impronta(), 16) >>> 0, this.coltureMese, P.uvaKg, P.oliveKg, P.persoKg); }
     return parti.length === 1 ? w : hex(fnv1a([new Uint32Array(parti.map((v) => v >>> 0))]));
   }
   /** impronta dei salvataggi di versione 5 (mondo + economia, senza bosco) */
