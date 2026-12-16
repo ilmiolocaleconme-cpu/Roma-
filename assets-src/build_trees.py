@@ -52,6 +52,13 @@ SPECIE = {
     "corniolo": dict(nome="Corniolo", H=5, tronco=0.12, largh=0.95, forma="tonda", rami=6, ang=45, foglia="ovale",
                      fs=0.7, dens=2.8, verde=((0.17, 0.27, 0.08), (0.3, 0.42, 0.13)), cort=((0.28, 0.2, 0.14), (0.45, 0.33, 0.24)),
                      legno="duro", eta=(2, 8, 25, 100), d_tronco=0.2, fusti=3),
+    # colture permanenti (src/core/colture.ts): arrivano come progressi durante l'età regia
+    "olivo": dict(nome="Olivo coltivato", H=6.5, tronco=0.3, largh=1.15, forma="tonda", rami=5, ang=55, foglia="olivo",
+                  fs=0.9, dens=3.0, verde=((0.24, 0.29, 0.2), (0.48, 0.52, 0.42)), cort=((0.28, 0.27, 0.24), (0.5, 0.48, 0.43)),
+                  legno="duro", eta=(1, 6, 15, 200), d_tronco=0.55, sempre=True, contorto=True),
+    "vite": dict(nome="Vite legata al palo", H=1.7, tronco=0.3, largh=0.45, forma="ovale", rami=7, ang=40, foglia="vite",
+                 fs=0.24, dens=2.6, verde=((0.2, 0.32, 0.08), (0.36, 0.48, 0.14)), cort=((0.22, 0.16, 0.11), (0.4, 0.31, 0.22)),
+                 legno="tenero", eta=(1, 2, 5, 40), d_tronco=0.055, filare=dict(giogo=1.15, meta=1.25, tutore=1.7, nodo=0.22)),
 }
 # piante d'acqua: cespo di steli e lame, una sola fase
 CANNE = {
@@ -69,7 +76,15 @@ FASI = ("piantina", "giovane", "adulto", "vecchio")
 def _foglia_mask(xx, yy, forma):
     """maschera di una foglia lunga 1 sull'asse x, da 0 (attacco) a 1 (punta)"""
     t = np.clip(xx, 0, 1)
-    if forma == "lanceolata": w = 0.13 * np.sin(np.pi * t) ** 0.8
+    if forma == "vite":
+        # foglia palmata a 5 lobi con il margine dentato e l'insenatura del picciolo
+        du, dv = xx - 0.5, yy
+        r, th = np.hypot(du, dv), np.arctan2(dv, du)
+        rmax = 0.47 * (0.74 + 0.26 * np.cos(5 * th)) * (1 + 0.035 * np.cos(44 * th))
+        rmax = np.where(np.abs(np.abs(th) - np.pi) < 0.32, rmax * 0.35, rmax)
+        return r < rmax
+    if forma == "olivo": w = 0.085 * np.sin(np.pi * t) ** 0.7
+    elif forma == "lanceolata": w = 0.13 * np.sin(np.pi * t) ** 0.8
     elif forma == "tonda": w = 0.42 * np.sin(np.pi * t) ** 0.6
     elif forma == "piccola": w = 0.3 * np.sin(np.pi * t) ** 0.7
     elif forma == "lobata": w = 0.3 * np.sin(np.pi * t) ** 0.7 * (0.78 + 0.22 * np.cos(t * 2 * np.pi * 3.5))
@@ -77,15 +92,21 @@ def _foglia_mask(xx, yy, forma):
     else: w = 0.3 * np.sin(np.pi * t) ** 0.75
     return (xx > 0) & (xx < 1) & (np.abs(yy) < w)
 
+# le foglie si disegnano 4 volte più grandi e si riducono alla fine: bordi puliti e nervature visibili,
+# stessa texture (FOGLIA_TEX) e quindi stesso peso nel gioco
+FOGLIA_SS = 4
+
 def texture_foglie(ident, sp):
     """rametto con foglie su sfondo trasparente: una sola texture per specie"""
-    n = FOGLIA_TEX
+    n = FOGLIA_TEX * FOGLIA_SS
     rng = np.random.default_rng(zlib.crc32(ident.encode()))
     img = np.zeros((n, n, 4), np.float32)
     Y, X = np.mgrid[0:n, 0:n].astype(np.float32) / n
     c1, c2 = np.array(sp["verde"][0]) * 1.35, np.array(sp["verde"][1]) * 1.35
-    num = {"fico": 9, "tonda": 26, "lanceolata": 60, "piccola": 70}.get(sp["foglia"], 34)
-    lung = {"fico": 0.36, "tonda": 0.17, "lanceolata": 0.22, "piccola": 0.1}.get(sp["foglia"], 0.16)
+    forma = sp["foglia"]
+    num = {"fico": 9, "vite": 11, "tonda": 26, "lanceolata": 60, "olivo": 90, "piccola": 70}.get(forma, 34)
+    lung = {"fico": 0.36, "vite": 0.3, "tonda": 0.17, "lanceolata": 0.22, "olivo": 0.17, "piccola": 0.1}.get(forma, 0.16)
+    argento = np.array((0.62, 0.66, 0.6))  # rovescio delle foglie d'olivo
     for k in range(num):
         r = math.sqrt(rng.uniform(0.0, 1.0)) * 0.36
         a = rng.uniform(0, 2 * math.pi)
@@ -95,23 +116,53 @@ def texture_foglie(ident, sp):
         dx, dy = X - cx, Y - cy
         u = (dx * math.cos(ang) + dy * math.sin(ang)) / L + 0.15
         v = (-dx * math.sin(ang) + dy * math.cos(ang)) / L
-        m = _foglia_mask(u, v, sp["foglia"])
+        m = _foglia_mask(u, v, forma)
         mix = rng.uniform(0, 1)
         col = c1 * (1 - mix) + c2 * mix
-        luce = 0.75 + 0.35 * (v / 0.5) + 0.15 * u  # nervatura e lato in luce
-        nerv = np.abs(v) < 0.012
+        if forma == "olivo" and rng.random() < 0.4: col = argento * rng.uniform(0.85, 1.05)
+        if forma == "vite":
+            th = np.arctan2(v, u - 0.5); rr = np.hypot(u - 0.5, v)
+            nerv = np.zeros_like(m)
+            for a0 in (0.0, 1.25, -1.25, 2.4, -2.4):  # 5 nervature dal picciolo
+                nerv |= (np.abs(np.sin(th - a0)) * rr < 0.008) & (np.cos(th - a0) > 0)
+            luce = 0.8 + 0.3 * (1 - rr / 0.47)
+        else:
+            luce = 0.75 + 0.35 * (v / 0.5) + 0.15 * u  # nervatura e lato in luce
+            nerv = np.abs(v) < (0.006 if forma == "olivo" else 0.012)
         for ch in range(3):
-            val = col[ch] * np.clip(luce, 0.55, 1.25) * np.where(nerv, 0.8, 1.0)
+            val = col[ch] * np.clip(luce, 0.55, 1.25) * np.where(nerv, 0.78, 1.0)
             img[..., ch] = np.where(m, val, img[..., ch])
         img[..., 3] = np.where(m, 1.0, img[..., 3])
+    # frutti dipinti nella texture (nessun triangolo in più): grappoli sulla vite, olive sull'olivo
+    frutti = {"vite": (3, 26, 0.022, (0.2, 0.12, 0.22)), "olivo": (9, 1, 0.016, (0.16, 0.18, 0.1))}.get(forma)
+    if frutti:
+        gruppi, chicchi, rag, colf = frutti
+        for g in range(gruppi):
+            a = rng.uniform(0, 2 * math.pi); r = rng.uniform(0.1, 0.3)
+            gx, gy = 0.5 + r * math.cos(a), 0.5 + r * math.sin(a)
+            for c in range(chicchi):
+                t = c / max(1, chicchi - 1)
+                px = gx + rng.normal(0, 0.03 * (1 - 0.7 * t)); py = gy - 0.09 * t  # grappolo a cono che pende
+                d = np.hypot(X - px, (Y - py) * (1.0 if forma == "vite" else 0.7))
+                mm = d < rag
+                ombra = np.clip(1.15 - d / rag * 0.5, 0.6, 1.2)
+                for ch in range(3): img[..., ch] = np.where(mm, colf[ch] * ombra, img[..., ch])
+                img[..., 3] = np.where(mm, 1.0, img[..., 3])
     # rametti al centro
     for k in range(5):
         a = rng.uniform(0, 2 * math.pi)
-        for s in np.linspace(0, 0.38, 60):
+        for s in np.linspace(0, 0.38, 60 * FOGLIA_SS):
             px, py = int((0.5 + s * math.cos(a)) * n), int((0.5 + s * math.sin(a)) * n)
-            if 0 <= px < n and 0 <= py < n and img[py, px, 3] < 1:
-                img[py, px] = (0.22, 0.17, 0.12, 1)
-    return _immagine(f"{ident}_foglie", img)
+            for w in range(FOGLIA_SS):
+                q = min(n - 1, px + w)
+                if 0 <= q < n and 0 <= py < n and img[py, q, 3] < 1: img[py, q] = (0.22, 0.17, 0.12, 1)
+    # riduzione: media pesata dall'opacità (niente aloni scuri sui bordi)
+    f, N = FOGLIA_SS, FOGLIA_TEX
+    blocchi = img.reshape(N, f, N, f, 4)
+    a = blocchi[..., 3].sum(axis=(1, 3))
+    rgb = (blocchi[..., :3] * blocchi[..., 3:4]).sum(axis=(1, 3)) / np.maximum(a, 1e-6)[..., None]
+    piccola = np.concatenate([rgb, (a / (f * f))[..., None]], axis=-1).astype(np.float32)
+    return _immagine(f"{ident}_foglie", piccola)
 
 def texture_canne(ident, sp):
     """metà sinistra: lama (verde in basso, paglia in alto); metà destra in alto: pennacchio; in basso: spiga di tifa;
@@ -207,6 +258,7 @@ class Albero:
 
     def cresci(self):
         sp, rng = self.sp, self.rng
+        if sp.get("filare") and self.fase != "piantina": return self.cresci_filare()
         if self.fase == "piantina":
             pts = self.piega(Vector((0, 0, 0)), Vector((0, 0, 1)), self.H, 4, 0)
             self.rami.append((pts, 0.012, 0.004, 0))
@@ -224,9 +276,42 @@ class Albero:
             d0 = Vector((math.cos(a0) * incl, math.sin(a0) * incl, 1)).normalized()
             alto = H * (0.92 if sp.get("dominante") else sp["tronco"] + 0.12)
             tronco = self.piega(base, d0, alto, 6, 0)
+            if sp.get("contorto"):  # olivo: tronco che gira e si allarga
+                tronco = [q + Vector((math.sin(q.z * 2.3 + f) * 0.12, math.cos(q.z * 1.9 + f) * 0.12, 0)) * (1 if q.z > 0.05 else 0) for q in tronco]
             rt = r0 / math.sqrt(nf)
             self.rami.append((tronco, rt, rt * (0.35 if sp.get("dominante") else 0.6), 0))
             self.rami_principali(tronco, rt, nf)
+
+    def cresci_filare(self):
+        """vite legata al giogo di canne (Varrone I 8): tronco fino al giogo, due braccia lungo il filare (asse x),
+        tralci che salgono e ricadono con le foglie"""
+        sp, rng, F = self.sp, self.rng, self.sp["filare"]
+        giovane = self.fase == "giovane"
+        z = F["giogo"] * (0.6 if giovane else 1.0)
+        r0 = sp["d_tronco"] * 0.5 * (1.4 if self.fase == "vecchio" else 1.0)
+        tronco = [Vector((0, 0, 0))]
+        for i in range(1, 6):
+            t = i / 5
+            tronco.append(Vector((math.sin(t * 5.1) * 0.03 + 0.035 * t, math.cos(t * 4.3) * 0.025, z * t)))  # si torce e si accosta al tutore
+        self.rami.append((tronco, r0, r0 * 0.75, 0))
+        self.centro = Vector((0, 0, z + 0.2))
+        braccio = F["meta"] * (0.35 if giovane else 0.8)
+        for lato in (-1, 1):
+            # il braccio si avvolge attorno alla canna del giogo (un giro ogni 0,6 m), non le sta sopra
+            pts = [tronco[-1].copy()]
+            avv = 0.022 if not giovane else 0.0
+            for i in range(1, 9):
+                x = lato * braccio * i / 8; fi = abs(x) / 0.6 * 2 * math.pi
+                pts.append(Vector((x, avv * math.sin(fi), z + avv * math.cos(fi))))
+            self.rami.append((pts, r0 * 0.6, r0 * 0.35, 1))
+            n = 2 if giovane else 4
+            for k in range(n):
+                p = pts[1 + k * (len(pts) - 2) // max(1, n - 1)] if n > 1 else pts[-1]
+                d = Vector((lato * rng.uniform(0.1, 0.4), rng.uniform(-0.5, 0.5), 1.0)).normalized()
+                L = rng.uniform(0.45, 0.7) * (0.6 if giovane else 1.0)
+                q = self.piega(p, d, L, 4, 0.35)  # il tralcio sale e poi ricade
+                self.rami.append((q, r0 * 0.25, r0 * 0.1, 2))
+                self.metti_foglie(q)
 
     def rami_principali(self, tronco, rt, nf):
         sp, rng, H = self.sp, self.rng, self.H
@@ -318,6 +403,72 @@ def mesh_rami(rami, nome, lati_tronco=8, res_grossi=2):
             k = 1 + 0.6 * max(0.0, 1 - v.co.z / 0.5) ** 2
             v.co.x *= k; v.co.y *= k
     bp.smooth(o, 60)
+    return o
+
+def canne_filare(sp, fase, nodi=True):
+    """canne di fiume del filare: tutore = fascio di 3 canne legate (cuspides di Varrone I 8), giogo = una canna
+    orizzontale lunga quanto il passo fra due viti, così i giochi vicini fanno un filare continuo. Con nodi=True
+    ogni canna ha i suoi nodi (le "falangi") ogni F['nodo'] m: un piccolo rigonfiamento, pochi triangoli in più."""
+    F = sp["filare"]; r = 0.011
+    def canna(a, b):
+        L = (b - a).length; n = max(1, int(L / F["nodo"]))
+        pts, rad = [a.copy()], [r]
+        for i in range(1, n + 1):
+            t = i / (n + 1) if i <= n else 1
+            c = a.lerp(b, i * F["nodo"] / L) if i * F["nodo"] < L else None
+            if c is None: break
+            if nodi:
+                d = (b - a).normalized() * 0.012
+                pts += [c - d, c, c + d]; rad += [r, r * 1.45, r]
+        pts.append(b.copy()); rad.append(r * 0.8)
+        return pts, rad
+    canne = []
+    alto = F["tutore"] * (0.7 if fase == "giovane" else 1.0)
+    for k in range(3):  # fascio di tre canne appena divaricate alla base
+        a = Vector((0.07 + 0.018 * math.cos(k * 2.1), 0.018 * math.sin(k * 2.1), -0.15))
+        canne.append(canna(a, Vector((0.075, 0.0, alto))))
+    if fase != "giovane":
+        z = F["giogo"]
+        canne.append(canna(Vector((-F["meta"], 0.0, z)), Vector((F["meta"], 0.0, z))))
+    if nodi:  # legature di vimini (il "salictarius" di Catone 11): solo da vicino
+        def legaccio(c, asse):
+            q = []
+            for k in range(5):
+                a = k * math.pi / 2
+                d = Vector((0, math.cos(a), math.sin(a))) if asse == "x" else Vector((math.cos(a), math.sin(a), 0))
+                q.append(c + d * 0.03)
+            return q, [0.005] * 5
+        for zt in (0.45, alto * 0.8):
+            canne.append(legaccio(Vector((0.06, 0.0, zt)), "z"))  # ceppo legato al tutore
+        if fase != "giovane":
+            for x in (-0.9, -0.5, -0.15, 0.15, 0.5, 0.9):
+                canne.append(legaccio(Vector((x, 0.0, F["giogo"])), "x"))  # braccio legato al giogo
+    return canne
+
+def mesh_canne(canne, nome):
+    """curve a sezione di 5 lati, raggio per punto (i nodi), senza l'allargamento delle radici degli alberi"""
+    cu = bpy.data.curves.new(nome, 'CURVE'); cu.dimensions = '3D'
+    cu.bevel_depth = 1.0; cu.bevel_resolution = 0; cu.resolution_u = 1; cu.use_fill_caps = True
+    for pts, rad in canne:
+        spl = cu.splines.new('POLY'); spl.points.add(len(pts) - 1)
+        for i, p in enumerate(pts): spl.points[i].co = (*p, 1); spl.points[i].radius = rad[i]
+    ob = link(bpy.data.objects.new(nome + "_c", cu))
+    bpy.context.view_layer.update()
+    me = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    bpy.data.objects.remove(ob)
+    o = link(bpy.data.objects.new(nome, me))
+    for p_ in o.data.polygons: p_.use_smooth = True
+    return o
+
+def con_canne(legno, sp, fase, nome, canna_mat, nodi):
+    """aggiunge le canne del filare al legno della vite, con il loro materiale (secondo slot)"""
+    if not sp.get("filare") or fase in ("piantina", "ceppo"): return legno
+    c = mesh_canne(canne_filare(sp, fase, nodi), nome + "_canne")
+    c.data.materials.clear(); c.data.materials.append(legno.data.materials[0]); c.data.materials.append(canna_mat)
+    for p_ in c.data.polygons: p_.material_index = 1
+    for u in c.data.uv_layers: pass
+    if not c.data.uv_layers: c.data.uv_layers.new()
+    o = join([legno, c], legno.name)
     return o
 
 def mesh_carte(foglie, nome, rng, croce=True):
@@ -443,7 +594,7 @@ def costruisci_fase(ident, fase, mats):
     """una fase (piantina, giovane, adulto, vecchio, ceppo) nella scena già pronta; restituisce i LOD"""
     sp = SPECIE[ident]; nome = f"{ident}_{fase}"
     rng = random.Random(zlib.crc32(nome.encode()))
-    cort, taglio, mf = mats
+    cort, taglio, mf = mats[:3]
     if fase == "ceppo":
         legno = ceppo(sp, nome + "_LOD0_legno"); uv_ceppo(legno)
         legno.data.materials.clear(); legno.data.materials.append(cort); legno.data.materials.append(taglio)
@@ -456,10 +607,13 @@ def costruisci_fase(ident, fase, mats):
         foglie = al.foglie; H = al.H
     decima(legno, {"piantina": 100, "giovane": 600, "adulto": 1400, "vecchio": 1700, "ceppo": 200}[fase])
     legno.name = nome + "_LOD0_legno"
-    lods = [[legno]]
     c = legno.copy(); c.data = legno.data.copy(); link(c); c.name = f"{nome}_LOD1_legno"
     decima(c, max(24, int(tri_count(legno) * 0.3)))
-    lods.append([c])
+    canna_mat = mats[3] if len(mats) > 3 else None
+    if canna_mat:  # canne dopo la riduzione: i nodi restano interi vicino, da lontano canne lisce
+        legno = con_canne(legno, sp, fase, nome + "_LOD0_legno", canna_mat, True); legno.name = nome + "_LOD0_legno"
+        c = con_canne(c, sp, fase, nome + "_LOD1_legno", canna_mat, False); c.name = nome + "_LOD1_legno"
+    lods = [[legno], [c]]
     # da lontano: solo tronco e i rami principali più lunghi, con metà dei punti e quattro lati (boschi interi)
     if fase == "ceppo":
         c2 = legno.copy(); c2.data = legno.data.copy(); link(c2); decima(c2, 24)
@@ -467,6 +621,7 @@ def costruisci_fase(ident, fase, mats):
         grossi = [r for r in al.rami if r[3] == 0] + sorted([r for r in al.rami if r[3] == 1], key=lambda r: -len(r[0]))[:5]
         semplici = [(r[0][::2] + ([r[0][-1]] if len(r[0]) % 2 == 0 else []), r[1], r[2], 0) for r in grossi]
         c2 = mesh_rami(semplici, f"{nome}_LOD2_legno", res_grossi=0); uv_tubi(c2); bp.set_mat(c2, cort)
+        if canna_mat: c2 = con_canne(c2, sp, fase, f"{nome}_LOD2_legno", canna_mat, False)
     c2.name = f"{nome}_LOD2_legno"
     lods.append([c2])
     if foglie:
@@ -483,6 +638,7 @@ def costruisci_albero(ident):
     sp = SPECIE[ident]
     bp.reset()
     mats = (materiale_corteccia(ident, sp), materiale_tinta("taglio", (0.62, 0.48, 0.3)), materiale_carte(ident + "_foglie", texture_foglie(ident, sp)))
+    if sp.get("filare"): mats = mats + (materiale_tinta("canna", (0.6, 0.53, 0.34)),)  # canna di fiume secca
     tutte, fasi = [], []
     for fase in FASI + ("ceppo",):
         lods, info = costruisci_fase(ident, fase, mats)

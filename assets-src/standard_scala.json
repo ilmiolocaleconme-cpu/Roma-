@@ -699,6 +699,24 @@
    ],
    "affidabilita": "IPOTESI",
    "nota": "Tintoria: focolari, caldaie, stenditoi"
+  },
+  "olivo": {
+   "categoria": "albero",
+   "altezza_m": [
+    4,
+    10
+   ],
+   "affidabilita": "PROBABILE",
+   "nota": "Olivo coltivato adulto, chioma larga e tronco contorto"
+  },
+  "vite": {
+   "categoria": "albero",
+   "altezza_m": [
+    1.2,
+    2.5
+   ],
+   "affidabilita": "IPOTESI",
+   "nota": "Vite bassa legata a un palo; nell'Etruria arcaica anche maritata agli alberi"
   }
  }
 }

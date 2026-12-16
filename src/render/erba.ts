@@ -46,6 +46,8 @@ export class Erba {
   private lastScatter = -1e9;
   private N = telefono ? 4500 : 9000;
   attiva = true;
+  /** celle fini dove non cresce l'erba alta (campi lavorati, da campi.ts) */
+  escludi: ((ix: number, iy: number) => boolean) | null = null;
 
   constructor(private terrain: TerrainRenderer) {
     // telefono: luce semplice (Lambert) e niente ombre ricevute; l'erba copre mezzo schermo e il costo è tutto per pixel
@@ -91,6 +93,9 @@ export class Erba {
     this.scatter();
   }
 
+  /** risemina subito (per esempio quando cambiano i campi) */
+  rifai() { this.lastScatter = -1e9; }
+
   private scatter() {
     const s = this.terrain.state;
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
@@ -111,6 +116,7 @@ export class Erba {
         const i = iy * s.size + ix;
         const v = s.veg[i];
         if (v === 0 || s.water[i] >= 50 || s.opera[i] !== 0) continue;
+        if (this.escludi?.(ix, iy)) continue;
         // ciuffi a macchie: densità che cambia ogni ~8 m
         const fx = x / 8, fz = z / 8, ix0 = Math.floor(fx), iz0 = Math.floor(fz), tx = fx - ix0, tz = fz - iz0;
         const n00 = hash(ix0, iz0 + 500), n10 = hash(ix0 + 1, iz0 + 500), n01 = hash(ix0, iz0 + 501), n11 = hash(ix0 + 1, iz0 + 501);
