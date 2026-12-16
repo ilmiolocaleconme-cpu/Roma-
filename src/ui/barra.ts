@@ -20,7 +20,7 @@ const ICONE = {
 export type Attrezzo =
   | { mode: "guarda" | "scava" | "alza" | "fossato" | "botola" | "edifici" }
   | { mode: "opere"; tipo: "argine" | "palizzata" | "muro" | "paratoia" | "diga" }
-  | { mode: "lavoro"; tipo: "farro" | "fave" | "bosco" | "disbosca" | "debbio" | "case" | "fieno" };
+  | { mode: "lavoro"; tipo: "farro" | "fave" | "bosco" | "disbosca" | "debbio" | "case" | "fieno" | "vite" | "olivo" };
 
 const GRUPPI: Record<"acqua" | "terra" | "lavoro" | "edifici" | "strade", { nome: string; voci: { nome: string; a: Attrezzo | null }[] }> = {
   acqua: { nome: "Acqua", voci: [
@@ -35,6 +35,7 @@ const GRUPPI: Record<"acqua" | "terra" | "lavoro" | "edifici" | "strade", { nome
     { nome: "Taglio del bosco", a: { mode: "lavoro", tipo: "bosco" } }, { nome: "Disbosca, porta la legna", a: { mode: "lavoro", tipo: "disbosca" } },
     { nome: "Debbio, brucia sul posto", a: { mode: "lavoro", tipo: "debbio" } },
     { nome: "Prato da fieno", a: { mode: "lavoro", tipo: "fieno" } },
+    { nome: "Vigna", a: { mode: "lavoro", tipo: "vite" } }, { nome: "Oliveto", a: { mode: "lavoro", tipo: "olivo" } },
   ] },
   edifici: { nome: "Edifici", voci: [{ nome: "Zona per abitazioni", a: { mode: "lavoro", tipo: "case" } }, { nome: "Capanne, granai, legnaia, aia", a: { mode: "edifici" } }] },
   strade: { nome: "Strade", voci: [{ nome: "Strada", a: null }, { nome: "Ponte", a: null }] },

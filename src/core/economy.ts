@@ -126,9 +126,9 @@ export const FASI_PREPARAZIONE: FasePreparazione[] = ["pulizia", "aratura", "ara
 /** contatore in ettari di ogni lavoro di preparazione */
 export const ETTARI_FASE = { pulizia: "pulitoHa", aratura: "aratoHa", aratura2: "arato2Ha", erpicatura: "erpicatoHa" } as const;
 
-export type Fase = "pulizia" | "aratura2" | "erpicatura" | "aratura" | "semina" | "sarchiatura" | "mietitura" | "trebbiatura" | "taglio" | "cantiere" | "pascolo" | "fienagione";
+export type Fase = "pulizia" | "aratura2" | "erpicatura" | "aratura" | "semina" | "sarchiatura" | "mietitura" | "trebbiatura" | "taglio" | "cantiere" | "pascolo" | "fienagione" | "piantagione" | "cura" | "raccoltaFrutti";
 
-export type TipoPosto = "campo" | "bosco" | "cantiere" | "pascolo" | "fieno";
+export type TipoPosto = "campo" | "bosco" | "cantiere" | "pascolo" | "fieno" | "coltura";
 /** Cantiere di un'opera di terra (scavo, riporto, fossato, argine, muro…): il lavoro che manca lo tiene il mondo. */
 export interface StatoCantiere {
   /** giornate-uomo che mancano per finire */
@@ -176,6 +176,17 @@ export interface Posto {
   falciatoHa?: number;
   /** solo campo: ciclo finito, la terra non ancora riarata ha le stoppie (per il disegno del campo a celle) */
   stoppie?: boolean;
+  /** solo coltura permanente (vigna, oliveto: src/core/colture.ts): pianta, id della coltura nel mondo,
+   *  giornate date nel mese in corso (il mondo le passa alla coltura a fine mese) */
+  pianta?: "vite" | "olivo";
+  colturaId?: number;
+  fattoMese?: number;
+}
+
+/** Vigne e oliveti: le tiene il mondo (colture.ts). L'economia chiede il lavoro del mese e manda le persone. */
+export interface ColturePermanenti {
+  /** fase del mese e giornate volute in tutto il mese (0 = niente da fare) */
+  lavoroMese(p: Posto): { fase: "piantagione" | "cura" | "raccoltaFrutti"; voluto: number } | null;
 }
 
 /** Il bosco vero (alberi che finiscono e ricrescono) lo tiene il mondo; senza, il bosco è infinito (simulatore, vecchi test). */
@@ -256,6 +267,10 @@ export class Economia {
   fasi: { posto: number; fase: Fase }[] = [];
   /** bosco vero, messo dal mondo (non fa parte dello stato dell'economia) */
   boscoReale: BoscoReale | null = null;
+  colturePermanenti: ColturePermanenti | null = null;
+  /** vino (L) e olio (kg) in scorta: dal frutto delle vigne e degli oliveti (non ancora nella dieta) */
+  vinoL = 0;
+  olioKg = 0;
   /** animali da lavoro assegnati ai posti, messi dal mondo (non fanno parte dello stato dell'economia) */
   animali: AnimaliDelPosto | null = null;
   /** aie finite (stato): le aggiunge il mondo quando un'aia è costruita */
@@ -360,6 +375,7 @@ export class Economia {
     if (tipo === "cantiere") p.cantiere = { restaGiornate: 0, credito: 0, perGiorno: 0 };
     if (tipo === "pascolo") p.pastori = 0;
     if (tipo === "fieno") p.falciatoHa = 0;
+    if (tipo === "coltura") p.fattoMese = 0;
     this.posti.push(p);
     return p;
   }
@@ -440,7 +456,7 @@ export class Economia {
   mestiereDi(p: Posto): string {
     if (p.tipo === "cantiere") return this.dati.lavoro.cantieri?.mestiere ?? "costruttore";
     if (p.tipo === "pascolo") return "pastore";
-    if (p.tipo === "fieno") return this.dati.lavoro.colture.farro.mestiere; // falciare è lavoro di contadini
+    if (p.tipo === "fieno" || p.tipo === "coltura") return this.dati.lavoro.colture.farro.mestiere; // falciare, potare, vendemmiare: contadini
     return p.tipo === "bosco" ? this.dati.lavoro.bosco.mestiere : this.dati.lavoro.colture[p.coltura!].mestiere;
   }
   efficienza(f: Famiglia, mestiere: string): number {
@@ -534,6 +550,10 @@ export class Economia {
       return u > 0 && r > 1e-9 ? { fase: "fienagione", utili: u, resta: r } : { fase: null, utili: 0, resta: 0 };
     }
     if (p.tipo === "bosco") return p.finito ? { fase: null, utili: 0, resta: 0 } : { fase: "taglio", utili: giorni, resta: Infinity };
+    if (p.tipo === "coltura") {
+      const m = this.colturePermanenti?.lavoroMese(p), r = m ? m.voluto - (p.fattoMese ?? 0) : 0;
+      return m && r > 1e-9 ? { fase: m.fase, utili: giorni, resta: r } : { fase: null, utili: 0, resta: 0 };
+    }
     const C = this.dati.lavoro.colture[p.coltura!];
     const fin = (w: [number, number]) => giorniInFinestra(giorno, giorni, w);
     let u = fin(C.mietitura);
@@ -666,6 +686,8 @@ export class Economia {
           p[ETTARI_FASE[fase]] = prep.resta - ha < 1e-9 ? prep.lim : p[ETTARI_FASE[fase]] + ha;
           if (fase === "aratura") es.aratoHa += ha;
         }
+      } else if (fase === "piantagione" || fase === "cura" || fase === "raccoltaFrutti") {
+        p.fattoMese = (p.fattoMese ?? 0) + lavoro; // il mondo le dà alla coltura a fine mese
       } else if (fase === "fienagione") {
         const F = this.fienagione!, ha = Math.min(p.ettari - (p.falciatoHa ?? 0), lavoro / F.giornateHa);
         p.falciatoHa = (p.falciatoHa ?? 0) + ha;
@@ -950,7 +972,7 @@ export class Economia {
     }
     v.push(this.nextPosto);
     for (const p of this.posti) {
-      v.push(p.id, p.tipo === "campo" ? 1 : p.tipo === "bosco" ? 2 : p.tipo === "cantiere" ? 3 : p.tipo === "fieno" ? 5 : 4, p.coltura ? ALIMENTI.indexOf(p.coltura) : -1, Math.round(p.ettari * 1e4), p.lavoratoriVoluti,
+      v.push(p.id, p.tipo === "campo" ? 1 : p.tipo === "bosco" ? 2 : p.tipo === "cantiere" ? 3 : p.tipo === "fieno" ? 5 : p.tipo === "coltura" ? 6 : 4, p.coltura ? ALIMENTI.indexOf(p.coltura) : -1, Math.round(p.ettari * 1e4), p.lavoratoriVoluti,
         p.priorita, Math.round(p.aratoHa * 1e6), Math.round(p.seminatoHa * 1e6), Math.round(p.sarchiatoHa * 1e6), Math.round(p.raccoltoHa * 1e6), p.covoniKg, p.fissate.length, ...p.fissate);
       if (p.zona) { v.push(-7, Math.round(p.distanzaM * 100), p.zona.length); for (const [x, y] of p.zona) v.push(x, y); }
       if (p.disbosca) v.push(-8, Math.round((p.avanzoGiorni ?? 0) * 1e6), p.finito ? 1 : 0, p.debbio ? 1 : 0);
@@ -960,6 +982,7 @@ export class Economia {
         v.push(-12, Math.round(p.pulitoHa * 1e6), Math.round(p.arato2Ha * 1e6), Math.round(p.erpicatoHa * 1e6));
       if (p.tipo === "pascolo") v.push(-16, p.gregge ?? -1, p.pastori ?? 0);
       if (p.tipo === "fieno") v.push(-17, Math.round((p.falciatoHa ?? 0) * 1e6));
+      if (p.tipo === "coltura") v.push(-19, p.pianta === "olivo" ? 1 : 0, p.colturaId ?? -1, Math.round((p.fattoMese ?? 0) * 1e6));
       if (p.cantiere) v.push(-10, Math.round(p.cantiere.restaGiornate * 1e6), Math.round(p.cantiere.credito * 1e6), Math.round(p.cantiere.perGiorno * 1e6));
     }
     if (this.aie.length || this.pagliaKg) {
@@ -970,6 +993,7 @@ export class Economia {
       }
     }
     if (this.fienoKg) v.push(-18, this.fienoKg);
+    if (this.vinoL || this.olioKg) v.push(-20, this.vinoL, this.olioKg);
     if (this.diretti.size) { v.push(-9); for (const [pid, posto] of [...this.diretti].sort((a, b) => a[0] - b[0])) v.push(pid, posto); }
     return fnv1a([new Float64Array(v)]);
   }
@@ -982,6 +1006,7 @@ export class Economia {
         ...(A.pulaKg ? { pulaKg: A.pulaKg } : {}), ...(A.aiata ? { aiata: { ...A.aiata } } : {}) })) } : {}),
       ...(this.pagliaKg ? { pagliaKg: this.pagliaKg } : {}),
       ...(this.fienoKg ? { fienoKg: this.fienoKg } : {}),
+      ...(this.vinoL ? { vinoL: this.vinoL } : {}), ...(this.olioKg ? { olioKg: this.olioKg } : {}),
       ...(this.diretti.size ? { diretti: [...this.diretti].sort((a, b) => a[0] - b[0]) } : {}),
       assegnati: this.assegnati.map((a) => ({ ...a })), fasi: this.fasi.map((a) => ({ ...a })) };
   }
@@ -1001,7 +1026,7 @@ export class Economia {
     const num = (x: unknown) => { if (typeof x !== "number" || !Number.isFinite(x) || x < 0) throw new Error("Salvataggio economia non valido"); return x; };
     e.nextPosto = s.nextPosto === undefined ? 1 : intero(s.nextPosto);
     e.posti = (s.posti ?? []).map((p) => {
-      if ((p.tipo !== "campo" && p.tipo !== "bosco" && p.tipo !== "cantiere" && p.tipo !== "pascolo" && p.tipo !== "fieno") || (p.tipo === "campo" && !ALIMENTI.includes(p.coltura!))) throw new Error("Salvataggio economia non valido");
+      if ((p.tipo !== "campo" && p.tipo !== "bosco" && p.tipo !== "cantiere" && p.tipo !== "pascolo" && p.tipo !== "fieno" && p.tipo !== "coltura") || (p.tipo === "campo" && !ALIMENTI.includes(p.coltura!))) throw new Error("Salvataggio economia non valido");
       return { id: intero(p.id), tipo: p.tipo, coltura: p.tipo === "campo" ? p.coltura : undefined, ettari: num(p.ettari),
         lavoratoriVoluti: intero(p.lavoratoriVoluti), priorita: Number.isFinite(p.priorita) ? p.priorita : 0,
         fissate: (p.fissate ?? []).map(intero),
@@ -1019,7 +1044,8 @@ export class Economia {
         ...(p.tipo === "campo" && p.stoppie ? { stoppie: true } : {}),
         ...(p.tipo === "cantiere" ? { cantiere: { restaGiornate: num(p.cantiere?.restaGiornate), credito: num(p.cantiere?.credito), perGiorno: num(p.cantiere?.perGiorno) } } : {}),
         ...(p.tipo === "pascolo" ? { pastori: intero(p.pastori ?? 0), gregge: intero(p.gregge) } : {}),
-        ...(p.tipo === "fieno" ? { falciatoHa: num(p.falciatoHa ?? 0) } : {}) };
+        ...(p.tipo === "fieno" ? { falciatoHa: num(p.falciatoHa ?? 0) } : {}),
+        ...(p.tipo === "coltura" ? { pianta: p.pianta === "olivo" ? "olivo" as const : "vite" as const, colturaId: intero(p.colturaId), fattoMese: num(p.fattoMese ?? 0) } : {}) };
     });
     e.aie = (s.aie ?? []).map((A) => ({ id: intero(A.id), covoni: { farro: intero(A.covoni?.farro), fave: intero(A.covoni?.fave) },
       grano: { farro: intero(A.grano?.farro), fave: intero(A.grano?.fave) }, pagliaKg: intero(A.pagliaKg),
@@ -1028,6 +1054,7 @@ export class Economia {
         kg: intero(A.aiata.kg), fase: ([1, 2, 3, 4].includes(A.aiata.fase) ? A.aiata.fase : 1) as Aiata["fase"], fatto: num(A.aiata.fatto) } } : {}) }));
     e.pagliaKg = s.pagliaKg === undefined ? 0 : intero(s.pagliaKg);
     e.fienoKg = s.fienoKg === undefined ? 0 : intero(s.fienoKg);
+    e.vinoL = s.vinoL === undefined ? 0 : intero(s.vinoL); e.olioKg = s.olioKg === undefined ? 0 : intero(s.olioKg);
     for (const d of s.diretti ?? []) { if (!Array.isArray(d)) throw new Error("Salvataggio economia non valido"); e.diretti.set(intero(d[0]), intero(d[1])); }
     e.assegnati = (s.assegnati ?? []).map((a) => ({ posto: intero(a.posto), famiglia: intero(a.famiglia), n: intero(a.n) }));
     e.fasi = (s.fasi ?? []).map((a) => ({ posto: intero(a.posto), fase: a.fase }));
@@ -1062,6 +1089,6 @@ export const partiPersona = (id: number) => ({ tipo: Math.floor((id % 256) / 64)
 export interface EconomiaSalvata {
   passo: number; rng: number; nextId: number; granaio: Scorte; semente?: Record<Alimento, number>; famiglie: Famiglia[];
   nextPosto?: number; posti?: Posto[];
-  aie?: Aia[]; pagliaKg?: number; fienoKg?: number;
+  aie?: Aia[]; pagliaKg?: number; fienoKg?: number; vinoL?: number; olioKg?: number;
   diretti?: [number, number][]; assegnati?: { posto: number; famiglia: number; n: number }[]; fasi?: { posto: number; fase: Fase }[];
 }

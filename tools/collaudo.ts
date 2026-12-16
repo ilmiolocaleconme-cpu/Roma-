@@ -7,7 +7,7 @@ import { expandBase, parseBase } from "../src/core/base";
 import { ETA_REGIA } from "../src/core/era";
 import { loadWorld, saveWorld } from "../src/core/save";
 import { World } from "../src/core/world";
-import type { Poligono } from "../src/core/poligono";
+import { poligonoInCelle, type Poligono } from "../src/core/poligono";
 
 const arg = (k: string, d: string) => { const i = process.argv.indexOf(`--${k}`); return i >= 0 ? process.argv[i + 1] : d; };
 const anni = Number(arg("anni", "3")), seme = Number(arg("seme", "1")), md = arg("md", "");
@@ -62,6 +62,12 @@ for (const t of ["aia", "granaio_pali", "legnaia", "fienile"]) posaVicino(t);
   const n = nPosti();
   if (g?.zona) fai({ tick: w.tick + 1, kind: "lavoro", op: { op: "crea", tipo: "fieno", lavoratori: 20, zona: g.zona } });
   azioni.push(nPosti() > n ? `prato da fieno sul pascolo delle pecore (${e.posti[e.posti.length - 1].ettari.toFixed(1)} ha)` : "prato da fieno: rifiutato");
+}
+// 3b una vigna piccola sulla terra libera accanto alla radura (40×40 m, 10 persone; l'olivo nel 753 a.C. non c'è)
+{
+  const n = nPosti();
+  zonaVicino((i) => w.veg[i] === 1, 10, (z) => { if (w.ettariCelle("coltura", poligonoInCelle(z, S)) < 0.12) return false; fai({ tick: w.tick + 1, kind: "lavoro", op: { op: "crea", tipo: "coltura", pianta: "vite", lavoratori: 10, zona: z } }); return nPosti() > n; });
+  azioni.push(nPosti() > n ? `vigna di ${e.posti[e.posti.length - 1].ettari.toFixed(2)} ha, 10 persone` : "vigna: nessuna terra libera trovata");
 }
 // 4 quartiere nuovo accanto alla radura con 6 capanne
 {
@@ -137,7 +143,8 @@ const st = E.lista.filter((b) => !b.cantiere && b.famiglia !== undefined).map((b
 const statoMedio = st.length ? st.reduce((a, b) => a + b, 0) / st.length : 1;
 senzaEffetto.push("usura: solo le capanne si riparano; granai, legnaie, aie e fienili invecchiano senza che nessuno li ripari (manca un lavoro di manutenzione)");
 senzaEffetto.push("botteghe dei mestieri: si possono costruire, ma l'economia non ha posti di mestiere (non producono)");
-senzaEffetto.push("fauna selvatica (caccia, danni ai campi, lupi veri) e vigne/oliveti: nel codice ma non agganciati al mondo");
+senzaEffetto.push("fauna selvatica (caccia, danni ai campi, lupi veri): nel codice ma non agganciata al mondo");
+senzaEffetto.push(`vigne: uva raccolta ${w.prodottiColture.uvaKg} kg, persa ${w.prodottiColture.persoKg} kg, vino in scorta ${e.vinoL} L: il vino non è ancora nella dieta né si scambia`);
 senzaEffetto.push("prodotti delle greggi (latte, lana, carne): contati, ma non entrano nella dieta né nei magazzini");
 if (tot("fame") > 0) problemi.push(`${tot("fame")} morti di fame in ${annate.length} anni`);
 if (tot("freddo") > 0) problemi.push(`${tot("freddo")} morti di freddo in ${annate.length} anni`);

@@ -56,6 +56,7 @@ let ultimiAlLavoro: import("./sim/animali_lavoro_moto").AnimaleAlLavoro[] = []; 
 let ultimiGreggi: import("./sim/greggi_moto").StatoMotoGreggi | null = null; // ultime posizioni dei capi dal worker
 let campi: CampiRenderer | null = null; // terra dei campi per stato e colture che crescono (src/render/campi.ts)
 let ultimoGiorno = -1;
+let ultimoAnno = -753; // anno del calendario (negativo = a.C.), dal messaggio di stato
 let erba: Erba | null = null; // erba e canne lette dallo strato vegetazione (src/render/erba.ts)
 
 function resize() {
@@ -104,6 +105,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     case "water": terrain?.waterPatch(m.x0, m.y0, m.w, m.h, m.water); break;
     case "status": {
       coreMem = m.memBytes;
+      ultimoAnno = m.anno;
       const anno = m.anno < 0 ? `${-m.anno} a.C.` : `${m.anno} d.C.`;
       $("date").textContent = `${dataDelGiorno(m.giorno)} ${anno}${oraTesto}${m.paused ? " ⏸" : ""}`;
       alberi?.giorno(m.giorno); // stagione delle foglie
@@ -688,7 +690,7 @@ function ditchPoint(px: number, py: number, first: boolean) {
 
 // ---------- campi e taglio del bosco: zona disegnata a mano (DECISO utente), poi conferma ----------
 let fuocoVisto = 0;
-let lavTipo: "farro" | "fave" | "bosco" | "disbosca" | "debbio" | "case" | "fieno" = "farro";
+let lavTipo: "farro" | "fave" | "bosco" | "disbosca" | "debbio" | "case" | "fieno" | "vite" | "olivo" = "farro";
 /** zona per abitazioni: capanne che ci stanno (risposta del nucleo) */
 let caseEntrano = 0;
 /** punti del dito (celle) mentre si disegna; zona chiusa e semplificata dopo */
@@ -697,7 +699,7 @@ let lavZona: Poligono | null = null;
 let lavLine: THREE.Line | null = null;
 let lavN = 10;
 const ettari = (h: number) => h.toLocaleString("it-IT", { maximumFractionDigits: 2 });
-const LAV_NOME = { farro: "Campo di farro", fave: "Campo di fave", bosco: "Taglio del bosco", disbosca: "Disboscamento", debbio: "Debbio", case: "Zona per abitazioni", fieno: "Prato da fieno" };
+const LAV_NOME = { farro: "Campo di farro", fave: "Campo di fave", bosco: "Taglio del bosco", disbosca: "Disboscamento", debbio: "Debbio", case: "Zona per abitazioni", fieno: "Prato da fieno", vite: "Vigna", olivo: "Oliveto" };
 /** linea appoggiata sul terreno lungo i vertici (celle), un punto ogni ~4 m; chiusa = torna al primo */
 function lineaSulTerreno(p: [number, number][], colore: number, chiusa: boolean, alto = 1.2): THREE.Line {
   const t = terrain!, v: number[] = [];
@@ -759,6 +761,9 @@ function chiudiTratto() {
     else if (tipo === "bosco") {
       const k = ETA_REGIA.economia!.lavoro.bosco.legnaKgPerGiornoLavoro, kg = 1 / (1 / k + viaggio / T.caricoLegnaKg);
       costo = ` · ${Math.round(kg)} kg di legna al giorno a persona (vicino ${k})`;
+    } else if (lavTipo === "vite" || lavTipo === "olivo") {
+      const C = ETA_REGIA.colture![lavTipo];
+      costo = ` · ${Math.round(ha * C.piantePerHa).toLocaleString("it-IT")} ${lavTipo === "vite" ? "viti" : "olivi"} · piantarle ~${Math.round(ha * (C.giornatePiantaHa ?? 0)).toLocaleString("it-IT")} giornate · primo frutto dopo ${C.anniPrimoFrutto} anni`;
     } else costo = ` · ${Math.round(Math.min(1, viaggio) * 100)}% della giornata in cammino${lavTipo === "fieno" ? ` · ~${Math.round(ha * 1500).toLocaleString("it-IT")} kg di fieno a maggio-giugno` : ""}`;
   }
   $("lavinfo").textContent = `${LAV_NOME[lavTipo]}: ${ettari(ha)} ha utili su ${ettari(lordo)} · ${Math.round(d).toLocaleString("it-IT")} m dal villaggio${costo}`;
@@ -785,6 +790,11 @@ $("lavok").addEventListener("click", () => {
     clearLav(); return;
   }
   if (lavTipo === "fieno") { send({ t: "lavoro", op: { op: "crea", tipo: "fieno", lavoratori: lavN, zona } }); toast("Prato da fieno creato: si falcia a maggio e giugno", 3000); clearLav(); return; }
+  if (lavTipo === "vite" || lavTipo === "olivo") {
+    send({ t: "lavoro", op: { op: "crea", tipo: "coltura", pianta: lavTipo, lavoratori: lavN, zona } });
+    toast(lavTipo === "vite" ? "Vigna da piantare: le talee si mettono a dimora a novembre, febbraio o marzo; uva dal terzo anno" : "Oliveto da piantare: si pianta in autunno o a inizio primavera; olive dal sesto anno", 5000);
+    clearLav(); return;
+  }
   send({ t: "lavoro", op: lavTipo === "bosco" || lavTipo === "disbosca" || lavTipo === "debbio" ? { op: "crea", tipo: "bosco", lavoratori: lavN, zona, disbosca: lavTipo !== "bosco", debbio: lavTipo === "debbio" } : { op: "crea", tipo: "campo", coltura: lavTipo, lavoratori: lavN, zona } });
   toast(`${LAV_NOME[lavTipo]} creato: toccalo sulla mappa per persone e animali`, 3000);
   clearLav();
@@ -947,6 +957,8 @@ function setMode(m: Mode) {
       ? "Disegna col dito il contorno della zona da disboscare: si taglia tutto, si cavano i ceppi, e a lavoro finito la terra è libera per un campo"
       : lavTipo === "fieno"
       ? "Disegna col dito il contorno del prato da falciare (terra libera, come i campi). A maggio e giugno si falcia e il fieno va in scorta per le greggi d'inverno; nei fienili si guasta poco, all'aperto l'8% al mese"
+      : lavTipo === "vite" || lavTipo === "olivo"
+      ? `Disegna col dito il contorno ${lavTipo === "vite" ? "della vigna" : "dell'oliveto"} sulla terra libera, come un campo. Prima si pianta (serve lavoro nei mesi giusti), poi si cura ogni anno e si raccoglie: ${lavTipo === "vite" ? "vendemmia a settembre-ottobre" : "olive a novembre-dicembre"}. Il frutto diventa ${lavTipo === "vite" ? "vino" : "olio"} in scorta`
       : lavTipo === "case"
       ? "Disegna col dito il contorno della zona per le abitazioni: si chiude da solo. Poi scegli quante capanne costruire: le famiglie le posano sulla terra più piana, a 6 m l'una dall'altra"
       : lavTipo === "bosco"
@@ -969,6 +981,13 @@ const pannelloEdifici = creaPannelloEdifici((tipo, rot) => {
 // pulsanti laterali: Costruisci → Acqua / Terra / Strade (DECISO utente 2026-12-13)
 const barra = creaBarra((a) => {
   if (a.mode === "opere") { const k = WORK_T.findIndex((t) => t.tipo === a.tipo); if (k >= 0) workT = k; }
+  if (a.mode === "lavoro" && (a.tipo === "vite" || a.tipo === "olivo")) {
+    const da = ETA_REGIA.colture?.[a.tipo].daAnno;
+    if (da !== undefined && ultimoAnno < da) {
+      toast(`L'olivo non c'è ancora nel Lazio: arriva dagli Etruschi intorno al ${-da} a.C. (olio e anfore in Etruria nel VII secolo). Si potrà piantare da allora`, 7000);
+      barra.attivo({ mode: "guarda" }); setMode("guarda"); return;
+    }
+  }
   if (a.mode === "lavoro") { if ((a.tipo === "case") !== (lavTipo === "case")) lavN = 10; lavTipo = a.tipo; }
   setMode(a.mode);
 }, () => $("personeBtn").click());
