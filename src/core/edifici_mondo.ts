@@ -51,7 +51,9 @@ export interface EdificioInfo {
   casa?: null | { famiglia: number; uomini: number; donne: number; anziani: number; bambini: number; personeMax: number;
     /** aggiunti dal worker: dispensa in casa (kg), quanti giorni dura, dove lavorano gli adulti, stato della capanna, crescita */
     dispensa?: { farro: number; fave: number; legna: number }; giorniCibo?: number; giorniLegna?: number;
-    lavoro?: { nome: string; n: number; m: number }[]; stato?: number; crescita?: "dividersi" | "piena" | "spazio" };
+    lavoro?: { nome: string; n: number; m: number }[]; stato?: number; crescita?: "dividersi" | "piena" | "spazio";
+    /** terra di famiglia (ha), malcontento 0..100 con la causa, giornate date alla comunità quest'anno e dovute */
+    terraHa?: number; malcontento?: number; causa?: string | null; giornate?: number; dovute?: number };
 }
 
 export class EdificiMondo {
