@@ -1,0 +1,1060 @@
+{
+ "_nota": "Banco di prova strategico, Italia centrale dal 753 a.C. Posizioni = siti archeologici moderni [Probabile]. Abitanti, territori, rese, prezzi e comportamenti sono TUTTI [Ipotesi] salvo dove indicato. Civiltà = dati: nessuna regola speciale per Roma nel codice.",
+ "popoli": [
+  {
+   "id": "roma",
+   "nome": "Romani",
+   "capitale": "Roma",
+   "nota": "Comunità dei colli sul Tevere; il villaggio del Palatino del gioco ne è una parte. Parametri uguali agli altri popoli: nessun vantaggio scritto."
+  },
+  {
+   "id": "latini",
+   "nome": "Latini",
+   "capitale": "Alba Longa",
+   "nota": "Trattati come una lega unica guidata da Alba Longa [Ipotesi]: in realtà comunità indipendenti con santuari comuni (Monte Albano) [Probabile]. Rutuli di Ardea inclusi.",
+   "coesione": 0.4
+  },
+  {
+   "id": "sabini",
+   "nome": "Sabini",
+   "capitale": "Cures",
+   "pastori": true
+  },
+  {
+   "id": "veio",
+   "nome": "Veienti (Etruschi di Veio)",
+   "capitale": "Veio"
+  },
+  {
+   "id": "etruschi",
+   "nome": "Etruschi del sud",
+   "capitale": "Tarquinia",
+   "nota": "Città indipendenti trattate come una lega unica [Ipotesi].",
+   "commercio": 1.5,
+   "coesione": 0.4
+  },
+  {
+   "id": "falisci",
+   "nome": "Falisci e Capenati",
+   "capitale": "Falerii"
+  },
+  {
+   "id": "volsci",
+   "nome": "Volsci",
+   "capitale": "Sora",
+   "nota": "Nel 753 a.C. nella valle del Liri; scendono nel Lazio solo verso la fine del VI secolo [Probabile].",
+   "pastori": true
+  },
+  {
+   "id": "equi",
+   "nome": "Equi",
+   "capitale": "Carsioli",
+   "pastori": true
+  },
+  {
+   "id": "ernici",
+   "nome": "Ernici",
+   "capitale": "Anagnia"
+  },
+  {
+   "id": "sanniti",
+   "nome": "Sanniti",
+   "capitale": "Bovianum",
+   "pastori": true,
+   "nota": "Il nome e l'organizzazione sannitica sono attestati più tardi; qui indicano i popoli dell'Appennino sannita [Probabile]."
+  },
+  {
+   "id": "greci",
+   "nome": "Greci d'Eubea",
+   "capitale": "Pithekoussai",
+   "nota": "Emporio di Pithekoussai (Ischia) già attivo verso il 770 a.C.; Cuma fondata verso il 740-725 a.C. [Probabile].",
+   "commercio": 2.0,
+   "aggressivita": 0.5
+  },
+  {
+   "id": "opici",
+   "nome": "Opici e Ausoni",
+   "capitale": "Capua",
+   "nota": "Capua è un centro villanoviano già nel IX-VIII secolo [Probabile]; l'influenza etrusca cresce dopo."
+  },
+  {
+   "id": "umbri",
+   "nome": "Umbri",
+   "capitale": "Nequinum"
+  }
+ ],
+ "insediamenti": [
+  {
+   "nome": "Roma",
+   "popolo": "roma",
+   "lat": 41.889,
+   "lon": 12.487,
+   "abitanti": 800,
+   "terreno": "collina",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Alba Longa",
+   "popolo": "latini",
+   "lat": 41.75,
+   "lon": 12.65,
+   "abitanti": 1500,
+   "terreno": "collina",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Lavinium",
+   "popolo": "latini",
+   "lat": 41.66,
+   "lon": 12.48,
+   "abitanti": 1000,
+   "terreno": "collina",
+   "costa": true,
+   "produce": []
+  },
+  {
+   "nome": "Ardea",
+   "popolo": "latini",
+   "lat": 41.61,
+   "lon": 12.54,
+   "abitanti": 1000,
+   "terreno": "collina",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Tusculum",
+   "popolo": "latini",
+   "lat": 41.8,
+   "lon": 12.71,
+   "abitanti": 800,
+   "terreno": "collina",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Praeneste",
+   "popolo": "latini",
+   "lat": 41.84,
+   "lon": 12.89,
+   "abitanti": 1200,
+   "terreno": "collina",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Tibur",
+   "popolo": "latini",
+   "lat": 41.96,
+   "lon": 12.8,
+   "abitanti": 1000,
+   "terreno": "collina",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Gabii",
+   "popolo": "latini",
+   "lat": 41.89,
+   "lon": 12.72,
+   "abitanti": 1200,
+   "terreno": "collina",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Aricia",
+   "popolo": "latini",
+   "lat": 41.72,
+   "lon": 12.67,
+   "abitanti": 700,
+   "terreno": "collina",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Lanuvium",
+   "popolo": "latini",
+   "lat": 41.67,
+   "lon": 12.7,
+   "abitanti": 700,
+   "terreno": "collina",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Laurentum",
+   "popolo": "latini",
+   "lat": 41.67,
+   "lon": 12.4,
+   "abitanti": 400,
+   "terreno": "pianura",
+   "costa": true,
+   "produce": []
+  },
+  {
+   "nome": "Ficana",
+   "popolo": "latini",
+   "lat": 41.76,
+   "lon": 12.36,
+   "abitanti": 400,
+   "terreno": "pianura",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Politorium",
+   "popolo": "latini",
+   "lat": 41.73,
+   "lon": 12.44,
+   "abitanti": 400,
+   "terreno": "collina",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Tellenae",
+   "popolo": "latini",
+   "lat": 41.79,
+   "lon": 12.55,
+   "abitanti": 300,
+   "terreno": "collina",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Crustumerium",
+   "popolo": "latini",
+   "lat": 42.02,
+   "lon": 12.53,
+   "abitanti": 800,
+   "terreno": "collina",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Fidenae",
+   "popolo": "latini",
+   "lat": 41.97,
+   "lon": 12.51,
+   "abitanti": 700,
+   "terreno": "collina",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Antemnae",
+   "popolo": "latini",
+   "lat": 41.94,
+   "lon": 12.5,
+   "abitanti": 400,
+   "terreno": "collina",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Caenina",
+   "popolo": "latini",
+   "lat": 41.96,
+   "lon": 12.62,
+   "abitanti": 400,
+   "terreno": "collina",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Collatia",
+   "popolo": "latini",
+   "lat": 41.92,
+   "lon": 12.63,
+   "abitanti": 500,
+   "terreno": "collina",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Nomentum",
+   "popolo": "latini",
+   "lat": 42.03,
+   "lon": 12.65,
+   "abitanti": 500,
+   "terreno": "collina",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Ficulea",
+   "popolo": "latini",
+   "lat": 42.0,
+   "lon": 12.6,
+   "abitanti": 300,
+   "terreno": "collina",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Corniculum",
+   "popolo": "latini",
+   "lat": 42.03,
+   "lon": 12.73,
+   "abitanti": 300,
+   "terreno": "collina",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Labici",
+   "popolo": "latini",
+   "lat": 41.8,
+   "lon": 12.8,
+   "abitanti": 400,
+   "terreno": "collina",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Pedum",
+   "popolo": "latini",
+   "lat": 41.85,
+   "lon": 12.85,
+   "abitanti": 300,
+   "terreno": "collina",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Bovillae",
+   "popolo": "latini",
+   "lat": 41.76,
+   "lon": 12.61,
+   "abitanti": 300,
+   "terreno": "collina",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Satricum",
+   "popolo": "latini",
+   "lat": 41.52,
+   "lon": 12.77,
+   "abitanti": 700,
+   "terreno": "pianura",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Velitrae",
+   "popolo": "latini",
+   "lat": 41.69,
+   "lon": 12.78,
+   "abitanti": 600,
+   "terreno": "collina",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Antium",
+   "popolo": "latini",
+   "lat": 41.45,
+   "lon": 12.62,
+   "abitanti": 600,
+   "terreno": "pianura",
+   "costa": true,
+   "produce": []
+  },
+  {
+   "nome": "Circeii",
+   "popolo": "latini",
+   "lat": 41.23,
+   "lon": 13.08,
+   "abitanti": 300,
+   "terreno": "collina",
+   "costa": true,
+   "produce": []
+  },
+  {
+   "nome": "Saline della foce (riva sinistra)",
+   "popolo": "latini",
+   "lat": 41.77,
+   "lon": 12.32,
+   "abitanti": 150,
+   "terreno": "pianura",
+   "costa": true,
+   "produce": [
+    "sale"
+   ]
+  },
+  {
+   "nome": "Cures",
+   "popolo": "sabini",
+   "lat": 42.24,
+   "lon": 12.7,
+   "abitanti": 1200,
+   "terreno": "collina",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Eretum",
+   "popolo": "sabini",
+   "lat": 42.09,
+   "lon": 12.66,
+   "abitanti": 600,
+   "terreno": "collina",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Reate",
+   "popolo": "sabini",
+   "lat": 42.4,
+   "lon": 12.86,
+   "abitanti": 1000,
+   "terreno": "montagna",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Trebula Mutuesca",
+   "popolo": "sabini",
+   "lat": 42.27,
+   "lon": 12.86,
+   "abitanti": 500,
+   "terreno": "montagna",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Amiternum",
+   "popolo": "sabini",
+   "lat": 42.4,
+   "lon": 13.31,
+   "abitanti": 700,
+   "terreno": "montagna",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Nursia",
+   "popolo": "sabini",
+   "lat": 42.79,
+   "lon": 13.09,
+   "abitanti": 600,
+   "terreno": "montagna",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Veio",
+   "popolo": "veio",
+   "lat": 42.02,
+   "lon": 12.4,
+   "abitanti": 4000,
+   "terreno": "collina",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Saline della foce (riva destra)",
+   "popolo": "veio",
+   "lat": 41.78,
+   "lon": 12.29,
+   "abitanti": 150,
+   "terreno": "pianura",
+   "costa": true,
+   "produce": [
+    "sale"
+   ]
+  },
+  {
+   "nome": "Tarquinia",
+   "popolo": "etruschi",
+   "lat": 42.25,
+   "lon": 11.76,
+   "abitanti": 3500,
+   "terreno": "collina",
+   "costa": true,
+   "produce": [
+    "sale"
+   ]
+  },
+  {
+   "nome": "Caere",
+   "popolo": "etruschi",
+   "lat": 42.0,
+   "lon": 12.1,
+   "abitanti": 3000,
+   "terreno": "collina",
+   "costa": true,
+   "produce": [
+    "metallo"
+   ]
+  },
+  {
+   "nome": "Vulci",
+   "popolo": "etruschi",
+   "lat": 42.42,
+   "lon": 11.63,
+   "abitanti": 3000,
+   "terreno": "pianura",
+   "costa": true,
+   "produce": []
+  },
+  {
+   "nome": "Volsinii",
+   "popolo": "etruschi",
+   "lat": 42.72,
+   "lon": 12.11,
+   "abitanti": 2500,
+   "terreno": "collina",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Vetulonia",
+   "popolo": "etruschi",
+   "lat": 42.86,
+   "lon": 10.97,
+   "abitanti": 2000,
+   "terreno": "collina",
+   "costa": true,
+   "produce": [
+    "metallo"
+   ]
+  },
+  {
+   "nome": "Populonia",
+   "popolo": "etruschi",
+   "lat": 42.99,
+   "lon": 10.49,
+   "abitanti": 1200,
+   "terreno": "collina",
+   "costa": true,
+   "produce": [
+    "metallo"
+   ]
+  },
+  {
+   "nome": "Clusium",
+   "popolo": "etruschi",
+   "lat": 43.02,
+   "lon": 11.95,
+   "abitanti": 2500,
+   "terreno": "collina",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Tuscania",
+   "popolo": "etruschi",
+   "lat": 42.42,
+   "lon": 11.87,
+   "abitanti": 800,
+   "terreno": "collina",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Rusellae",
+   "popolo": "etruschi",
+   "lat": 42.83,
+   "lon": 11.16,
+   "abitanti": 1500,
+   "terreno": "collina",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Volaterrae",
+   "popolo": "etruschi",
+   "lat": 43.4,
+   "lon": 10.86,
+   "abitanti": 2000,
+   "terreno": "montagna",
+   "costa": false,
+   "produce": [
+    "metallo"
+   ]
+  },
+  {
+   "nome": "Falerii",
+   "popolo": "falisci",
+   "lat": 42.3,
+   "lon": 12.39,
+   "abitanti": 1500,
+   "terreno": "collina",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Capena",
+   "popolo": "falisci",
+   "lat": 42.14,
+   "lon": 12.54,
+   "abitanti": 700,
+   "terreno": "collina",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Narce",
+   "popolo": "falisci",
+   "lat": 42.21,
+   "lon": 12.43,
+   "abitanti": 500,
+   "terreno": "collina",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Nepet",
+   "popolo": "falisci",
+   "lat": 42.23,
+   "lon": 12.35,
+   "abitanti": 400,
+   "terreno": "collina",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Sora",
+   "popolo": "volsci",
+   "lat": 41.72,
+   "lon": 13.61,
+   "abitanti": 800,
+   "terreno": "montagna",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Arpinum",
+   "popolo": "volsci",
+   "lat": 41.65,
+   "lon": 13.61,
+   "abitanti": 600,
+   "terreno": "montagna",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Atina",
+   "popolo": "volsci",
+   "lat": 41.62,
+   "lon": 13.8,
+   "abitanti": 600,
+   "terreno": "montagna",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Carsioli",
+   "popolo": "equi",
+   "lat": 42.1,
+   "lon": 13.09,
+   "abitanti": 500,
+   "terreno": "montagna",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Varia",
+   "popolo": "equi",
+   "lat": 42.02,
+   "lon": 12.9,
+   "abitanti": 400,
+   "terreno": "montagna",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Alba (Fucens)",
+   "popolo": "equi",
+   "lat": 42.08,
+   "lon": 13.41,
+   "abitanti": 700,
+   "terreno": "montagna",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Anagnia",
+   "popolo": "ernici",
+   "lat": 41.74,
+   "lon": 13.16,
+   "abitanti": 1200,
+   "terreno": "collina",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Ferentinum",
+   "popolo": "ernici",
+   "lat": 41.69,
+   "lon": 13.25,
+   "abitanti": 800,
+   "terreno": "collina",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Aletrium",
+   "popolo": "ernici",
+   "lat": 41.73,
+   "lon": 13.35,
+   "abitanti": 800,
+   "terreno": "collina",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Verulae",
+   "popolo": "ernici",
+   "lat": 41.69,
+   "lon": 13.42,
+   "abitanti": 500,
+   "terreno": "montagna",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Bovianum",
+   "popolo": "sanniti",
+   "lat": 41.49,
+   "lon": 14.47,
+   "abitanti": 1500,
+   "terreno": "montagna",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Aesernia",
+   "popolo": "sanniti",
+   "lat": 41.59,
+   "lon": 14.23,
+   "abitanti": 800,
+   "terreno": "montagna",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Saepinum",
+   "popolo": "sanniti",
+   "lat": 41.43,
+   "lon": 14.62,
+   "abitanti": 600,
+   "terreno": "montagna",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Aufidena",
+   "popolo": "sanniti",
+   "lat": 41.73,
+   "lon": 14.2,
+   "abitanti": 600,
+   "terreno": "montagna",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Caudium",
+   "popolo": "sanniti",
+   "lat": 41.05,
+   "lon": 14.64,
+   "abitanti": 700,
+   "terreno": "montagna",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Pithekoussai",
+   "popolo": "greci",
+   "lat": 40.75,
+   "lon": 13.9,
+   "abitanti": 600,
+   "terreno": "collina",
+   "costa": true,
+   "produce": [
+    "sale"
+   ],
+   "isola": true
+  },
+  {
+   "nome": "Capua",
+   "popolo": "opici",
+   "lat": 41.08,
+   "lon": 14.25,
+   "abitanti": 2500,
+   "terreno": "pianura",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Cales",
+   "popolo": "opici",
+   "lat": 41.21,
+   "lon": 14.13,
+   "abitanti": 800,
+   "terreno": "pianura",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Suessa",
+   "popolo": "opici",
+   "lat": 41.24,
+   "lon": 13.93,
+   "abitanti": 600,
+   "terreno": "collina",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Nola",
+   "popolo": "opici",
+   "lat": 40.93,
+   "lon": 14.53,
+   "abitanti": 800,
+   "terreno": "pianura",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Tuder",
+   "popolo": "umbri",
+   "lat": 42.78,
+   "lon": 12.41,
+   "abitanti": 800,
+   "terreno": "collina",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Nequinum",
+   "popolo": "umbri",
+   "lat": 42.52,
+   "lon": 12.52,
+   "abitanti": 600,
+   "terreno": "collina",
+   "costa": false,
+   "produce": []
+  },
+  {
+   "nome": "Interamna Nahars",
+   "popolo": "umbri",
+   "lat": 42.56,
+   "lon": 12.65,
+   "abitanti": 600,
+   "terreno": "pianura",
+   "costa": false,
+   "produce": []
+  }
+ ],
+ "sitiLiberi": [
+  {
+   "nome": "Ostia",
+   "lat": 41.755,
+   "lon": 12.3,
+   "terreno": "pianura",
+   "costa": true,
+   "nota": "Fondazione attribuita ad Anco Marzio (VII sec.) dalla tradizione [Probabile]; resti più antichi del IV sec. [Probabile]"
+  },
+  {
+   "nome": "Signia",
+   "lat": 41.73,
+   "lon": 13.03,
+   "terreno": "montagna",
+   "costa": false,
+   "nota": ""
+  },
+  {
+   "nome": "Norba",
+   "lat": 41.58,
+   "lon": 12.97,
+   "terreno": "collina",
+   "costa": false,
+   "nota": ""
+  },
+  {
+   "nome": "Cora",
+   "lat": 41.64,
+   "lon": 12.9,
+   "terreno": "collina",
+   "costa": false,
+   "nota": ""
+  },
+  {
+   "nome": "Setia",
+   "lat": 41.54,
+   "lon": 13.06,
+   "terreno": "collina",
+   "costa": false,
+   "nota": ""
+  },
+  {
+   "nome": "Anxur",
+   "lat": 41.29,
+   "lon": 13.25,
+   "terreno": "collina",
+   "costa": true,
+   "nota": ""
+  },
+  {
+   "nome": "Fregellae",
+   "lat": 41.55,
+   "lon": 13.53,
+   "terreno": "pianura",
+   "costa": false,
+   "nota": ""
+  },
+  {
+   "nome": "Sutrium",
+   "lat": 42.24,
+   "lon": 12.23,
+   "terreno": "collina",
+   "costa": false,
+   "nota": ""
+  },
+  {
+   "nome": "Ocriculum",
+   "lat": 42.41,
+   "lon": 12.47,
+   "terreno": "collina",
+   "costa": false,
+   "nota": ""
+  },
+  {
+   "nome": "Formiae",
+   "lat": 41.26,
+   "lon": 13.61,
+   "terreno": "collina",
+   "costa": true,
+   "nota": ""
+  },
+  {
+   "nome": "Cuma",
+   "lat": 40.85,
+   "lon": 14.05,
+   "terreno": "collina",
+   "costa": true,
+   "nota": "Colonia euboica (Calcide), tradizione verso il 740 a.C. [Probabile]"
+  }
+ ],
+ "affinita": [
+  {
+   "a": "roma",
+   "b": "latini",
+   "valore": 30
+  },
+  {
+   "a": "roma",
+   "b": "sabini",
+   "valore": -10
+  },
+  {
+   "a": "roma",
+   "b": "veio",
+   "valore": -20
+  },
+  {
+   "a": "latini",
+   "b": "sabini",
+   "valore": -10
+  },
+  {
+   "a": "latini",
+   "b": "veio",
+   "valore": -15
+  },
+  {
+   "a": "veio",
+   "b": "etruschi",
+   "valore": 30
+  },
+  {
+   "a": "veio",
+   "b": "falisci",
+   "valore": 30
+  },
+  {
+   "a": "etruschi",
+   "b": "falisci",
+   "valore": 20
+  },
+  {
+   "a": "sabini",
+   "b": "falisci",
+   "valore": 10
+  },
+  {
+   "a": "sabini",
+   "b": "equi",
+   "valore": 10
+  },
+  {
+   "a": "equi",
+   "b": "volsci",
+   "valore": 20
+  },
+  {
+   "a": "volsci",
+   "b": "ernici",
+   "valore": -10
+  },
+  {
+   "a": "ernici",
+   "b": "latini",
+   "valore": 10
+  },
+  {
+   "a": "sanniti",
+   "b": "opici",
+   "valore": -20
+  },
+  {
+   "a": "greci",
+   "b": "opici",
+   "valore": 0
+  },
+  {
+   "a": "greci",
+   "b": "etruschi",
+   "valore": -10
+  },
+  {
+   "a": "umbri",
+   "b": "sabini",
+   "valore": 10
+  },
+  {
+   "a": "umbri",
+   "b": "etruschi",
+   "valore": -10
+  },
+  {
+   "a": "latini",
+   "b": "volsci",
+   "valore": -15
+  },
+  {
+   "a": "latini",
+   "b": "equi",
+   "valore": -15
+  }
+ ],
+ "eventiStorici": [
+  {
+   "anno": -740,
+   "tipo": "fondazione",
+   "sito": "Cuma",
+   "popolo": "greci",
+   "da": "Pithekoussai",
+   "coloniDaInsediamento": 100,
+   "coloniDaFuori": 200,
+   "nota": "Data tradizionale 740 a.C. circa; molte fonti moderne preferiscono il 725 circa [Probabile]. Coloni da Pithekoussai e dall'Eubea (fuori mappa) [Ipotesi sui numeri]."
+  }
+ ],
+ "_coesione": "coesione = parte dei guerrieri delle città non capitali che segue una campagna offensiva della lega [Ipotesi]; 1 se assente."
+}

@@ -211,3 +211,15 @@ Versione 12 (stesso giorno): su indicazione del proprietario la botola sta sull'
 - `src/core/fuoco.ts`: celle da 10 m, passo ogni 37 tick, combustibile dagli alberi/erba/macchia/canneto, secchezza per mese e vento del giorno (dati [Ipotesi] in data/fuoco/eta_regia.json). Le celle bruciate perdono alberi e piantine, restano i ceppi.
 - Il debbio accende davvero il fuoco: d'inverno resta nella zona, ad agosto si allarga (mediana 4×, punte 10× la zona accesa). Tagliafuoco (strisce senza combustibile) lo fermano. Avvisi nel pannello e un avviso a schermo quando esce dalla zona.
 - 79/79 test.
+
+## Banco di prova strategico, 100 anni (2026-12-16, approvato dall'utente)
+
+| Elemento | Stato | Verifica |
+| --- | --- | --- |
+| Dati: 13 popoli, 75 insediamenti, 11 siti liberi, regole dell'età regia | Fatto | `data/strategia/` — posizioni [Probabile], numeri [Ipotesi] |
+| Simulazione aggregata a coda di eventi (`src/strategia/`), separata dal gioco del Palatino | Fatto | Riusa Rng, fnv1a e i dati dell'economia del nucleo |
+| Coerenza: merci, persone e soldati in pari a ogni stagione | Fatto | `tests/strategia.test.ts`, 3 semi × 400 stagioni |
+| Determinismo e ripresa da salvataggio a metà | Fatto | Stesse impronte |
+| Cronologia leggibile | Fatto | `npm run strategia -- --md docs/strategia/cronologia_753_seme1.md` |
+
+Misure (server, Node): 100 anni con 86 luoghi in ~0,2 s; ×5 (430 luoghi) 2,2 s; ×10 (860 luoghi) 11,5 s. Il costo cresce col quadrato del numero di luoghi (commercio e vicinanze confrontano tutte le coppie): prima di allargare a tutta l'Italia serve un indice per vicinanza.
