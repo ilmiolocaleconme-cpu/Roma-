@@ -18,6 +18,7 @@ import { creaSchedaLuogo } from "./ui/luogo";
 import { EvidenziaZona } from "./render/evidenzia";
 import { creaBarra } from "./ui/barra";
 import { EdificiRenderer } from "./render/edifici";
+import { BasamentiRenderer } from "./render/basamenti";
 import { creaPannelloEdifici } from "./ui/edifici";
 import type { EdificioInfo } from "./core/edifici_mondo";
 import type { EconomiaInfo, FromWorker, FullState, ToWorker } from "./sim/protocol";
@@ -50,6 +51,7 @@ const MOMENTO: Record<string, string> = { notte: "notte", alba: "alba", giorno: 
 const scena = new Scena(renderer, scene, camera); // cielo, luce, ombre, nebbia (src/render/scena.ts)
 let edifici: EdificiRenderer | null = null; // capanne, granai… e loro cantieri (src/render/edifici.ts), stato dal nucleo
 let edificiLista: EdificioInfo[] | null = null;
+let basamenti: BasamentiRenderer | null = null; // pietre a secco ai bordi degli edifici spianati sui pendii
 let alberi: AlberiRenderer | null = null; // alberi e canneti del bosco (src/render/alberi.ts), stato dal nucleo
 let fauna: AnimaliRenderer | null = null; // selvaggina vicina e lupi (src/sim/fauna_moto.ts), pacco animali/fauna.json
 let ultimaFauna: import("./sim/greggi_moto").StatoMotoGreggi | null = null;
@@ -97,7 +99,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     case "greggi": ultimiGreggi = m.stato; animali?.imposta(ultimiGreggi); break;
     case "fauna": ultimaFauna = m.stato; fauna?.imposta(m.stato); break;
     case "fuochi": ultimiFuochi = m.lista; luci?.imposta(m.lista); break;
-    case "edifici": edificiLista = m.lista; edifici?.imposta(m.lista); luogo.edifici(m.lista); break;
+    case "edifici": edificiLista = m.lista; edifici?.imposta(m.lista); basamenti?.imposta(m.lista); luogo.edifici(m.lista); break;
     case "edificioEsito": {
       if (m.prova) {
         if (mode !== "edifici" || !posaEdificio || posaEdificio.x !== m.x || posaEdificio.y !== m.y || pannelloEdifici.scelta().tipo !== m.tipo || pannelloEdifici.scelta().rot !== m.rot) break;
@@ -242,6 +244,9 @@ function start(s: FullState) {
   edifici.prepara(renderer);
   scene.add(edifici.group);
   if (edificiLista) edifici.imposta(edificiLista);
+  basamenti = new BasamentiRenderer(terrain, new URL("./", document.baseURI).href);
+  scene.add(basamenti.group);
+  if (edificiLista) basamenti.imposta(edificiLista);
   edifici.carica(new URL("./edifici/edifici.json", document.baseURI).href).then(() => { pannelloEdifici.impostaIcone(edifici!.icone()); edifici!.raccolto(ultimiCampi); }).catch((err) => toast(`Edifici non caricati: ${err.message}`, 6000));
   works = new WorksRenderer(s, (x, y) => terrain!.toScene(x, y), terrain.cellMeters);
   scene.add(works.group);
@@ -252,7 +257,7 @@ function start(s: FullState) {
   orbit.dist = 1100;
   $("loading").style.display = "none";
   // solo per i controlli automatici: pagina aperta con #debug
-  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, get works() { return works; }, alberi, get abitanti() { return abitanti; }, camera, get animali() { return animali; }, get fauna() { return fauna; }, get edifici() { return edifici; }, get edificiLista() { return edificiLista; }, get campi() { return ultimiCampi; }, get campiR() { return campi; }, get luci() { return luci; }, get evidenza() { return evidenza; }, get economia() { return ultimaEconomia; } };
+  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, get works() { return works; }, alberi, get abitanti() { return abitanti; }, camera, get animali() { return animali; }, get fauna() { return fauna; }, get edifici() { return edifici; }, get basamenti() { return basamenti; }, get edificiLista() { return edificiLista; }, get campi() { return ultimiCampi; }, get campiR() { return campi; }, get luci() { return luci; }, get evidenza() { return evidenza; }, get economia() { return ultimaEconomia; } };
   requestAnimationFrame(frame);
 }
 
@@ -346,7 +351,7 @@ function frame(now: number) {
     const [gx, gy] = terrain.toGrid(orbit.target.x, orbit.target.z); send({ t: "vista", x: gx, y: gy });
   }
   passo("animali");
-  edifici?.update(camera); passo("edifici");
+  edifici?.update(camera); basamenti?.update(camera.position); passo("edifici");
   works?.update(); passo("opere");
   agents?.update(now); passo("soldati");
   abitanti.aggiorna(Math.min(0.1, (now - tAbitanti) / 1000), camera); tAbitanti = now; passo("abitanti");
