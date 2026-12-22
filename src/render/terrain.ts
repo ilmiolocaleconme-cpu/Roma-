@@ -6,6 +6,7 @@ import { conFuochi } from "./fuochi_shader";
 import { telefono } from "./scena";
 import type { FullState } from "../sim/protocol";
 import { onde, suolo } from "./texture";
+import { seccoVerde, tintaPrato, tintaStagione } from "./vegetazione_colore";
 
 export const CHUNK = 100;
 const LOD_STEPS = [1, 2, 4, 10, 20];
@@ -21,7 +22,7 @@ const SOIL_RGB: [number, number, number][] = [
 ];
 const VEG_RGB: ([number, number, number] | null)[] = [
   null,
-  [0.52, 0.55, 0.31], // prato (erba mediterranea, non da giardino)
+  [0.47, 0.51, 0.28], // prato (erba mediterranea, non da giardino)
   [0.38, 0.43, 0.26], // macchia
   [0.25, 0.33, 0.19], // bosco
   [0.56, 0.56, 0.36], // canneto
@@ -37,6 +38,10 @@ interface Chunk {
 
 export class TerrainRenderer {
   readonly group = new THREE.Group();
+  /** tinta di stagione del prato (vegetazione_colore.ts), aggiornata da giorno() */
+  private stagioneU = { value: new THREE.Vector3(1, 1, 1) };
+  /** foto d'erba del prato: grigio medio finché non è caricata */
+  private pratoU: { value: THREE.Texture } = { value: (() => { const t = new THREE.DataTexture(new Uint8Array([219, 219, 219, 255]), 1, 1); t.needsUpdate = true; return t; })() };
   private chunks: Chunk[] = [];
   private n: number; // blocchi per lato
   private indexCache = new Map<number, THREE.BufferAttribute>();
@@ -60,11 +65,18 @@ export class TerrainRenderer {
     this.n = Math.ceil(s.size / CHUNK);
     // colori dalla griglia (suolo, vegetazione, opere) moltiplicati per una grana di dettaglio ripetuta ogni 6 m
     const det = suolo();
+    if (typeof document !== "undefined")
+      new THREE.TextureLoader().load(new URL("./terreno/prato.jpg", document.baseURI).href, (t) => {
+        t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+        this.pratoU.value = t;
+      });
     this.mat = new THREE.MeshStandardMaterial({ vertexColors: true, map: det.map, normalMap: det.normal, normalScale: new THREE.Vector2(0.45, 0.45), roughness: 0.95, metalness: 0 });
     // curve di livello: una linea ogni metro, più marcata ogni 5 m (si accendono e spengono)
     const contour = this.contour;
     this.mat.onBeforeCompile = (sh) => {
       sh.uniforms.uContour = contour;
+      sh.uniforms.uStagione = this.stagioneU;
+      sh.uniforms.uPrato = this.pratoU;
       Object.assign(sh.uniforms, this.campiU);
       // la grana si legge a due scale (6 m e ~35 m) per non far vedere la ripetizione
       // e svanisce con la distanza (oltre ~200 m conta solo il colore della griglia)
@@ -72,6 +84,18 @@ export class TerrainRenderer {
 float gFade = smoothstep(60.0, 220.0, length(vViewPosition));
 vec4 gA = texture2D(map, vMapUv);
 vec4 gB = texture2D(map, vMapUv * 0.171 + vec2(0.37, 0.61));
+diffuseColor.rgb *= mix(vec3(1.0), uStagione, vPrato);   // prato verde in primavera, paglia d'estate
+// prato: foto di erba vera (CC0, public/terreno/prato.jpg) letta a due scale e girata, al posto della grana generica
+vec3 pA = texture2D(uPrato, vMapUv * 3.1).rgb;
+vec3 pB = texture2D(uPrato, mat2(0.8, -0.6, 0.6, 0.8) * vMapUv * 1.27 + vec2(0.21, 0.73)).rgb;
+gA.rgb = mix(gA.rgb, (pA * 0.6 + pB * 0.4) * 0.93, vPrato * (1.0 - smoothstep(40.0, 160.0, length(vViewPosition))));
+// prato a chiazze di pochi metri: ciuffi più fitti e scuri, radure più secche e chiare (si vede anche da lontano)
+{
+  float m1 = texture2D(map, vMapUv * 0.63 + vec2(0.13, 0.41)).r, m2 = texture2D(map, vMapUv * 2.3 + vec2(0.57, 0.09)).r;
+  float ch = smoothstep(0.62, 0.95, m1 * 0.65 + m2 * 0.35);        // 0 fitto, 1 secco
+  vec3 chiazza = mix(vec3(0.8, 0.86, 0.74), vec3(1.2, 1.1, 0.92), ch);
+  diffuseColor.rgb *= mix(vec3(1.0), chiazza, vPrato);
+}
 diffuseColor.rgb *= mix(gA.rgb * (0.72 + 0.4 * gB.r), vec3(0.8), gFade);
 if (uCampiOn > 0.5) {
   vec2 gm = vec2(vCampoXZ.x + uCampiInfo.z, uCampiInfo.z - vCampoXZ.y);   // metri dall'angolo nord-ovest
@@ -110,10 +134,10 @@ if (uCampiOn > 0.5) {
 }`).replace("#include <normal_fragment_maps>",
         THREE.ShaderChunk.normal_fragment_maps.replace("mapN.xy *= normalScale;", "mapN.xy *= normalScale * (1.0 - gFade);"));
       sh.vertexShader = sh.vertexShader
-        .replace("#include <common>", "#include <common>\nvarying float vQuota;\nvarying vec2 vCampoXZ;")
-        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvQuota = (modelMatrix * vec4(transformed, 1.0)).y;\nvCampoXZ = (modelMatrix * vec4(transformed, 1.0)).xz;");
+        .replace("#include <common>", "#include <common>\nvarying float vQuota;\nvarying vec2 vCampoXZ;\nattribute float aPrato;\nvarying float vPrato;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvQuota = (modelMatrix * vec4(transformed, 1.0)).y;\nvCampoXZ = (modelMatrix * vec4(transformed, 1.0)).xz;\nvPrato = aPrato;");
       sh.fragmentShader = sh.fragmentShader
-        .replace("#include <common>", "#include <common>\nvarying float vQuota;\nuniform float uContour;\nvarying vec2 vCampoXZ;\nuniform sampler2D uCampi;\nuniform vec4 uCampiInfo;\nuniform float uCampiOn;\nuniform vec2 uCampiCresce;")
+        .replace("#include <common>", "#include <common>\nvarying float vQuota;\nvarying float vPrato;\nuniform vec3 uStagione;\nuniform sampler2D uPrato;\nuniform float uContour;\nvarying vec2 vCampoXZ;\nuniform sampler2D uCampi;\nuniform vec4 uCampiInfo;\nuniform float uCampiOn;\nuniform vec2 uCampiCresce;")
         .replace("#include <dithering_fragment>", `#include <dithering_fragment>
 if (uContour > 0.5) {
   float f = vQuota;
@@ -265,6 +289,9 @@ if (uContour > 0.5) {
     }
   }
 
+  /** giorno dell'anno (0 = 1 gennaio): il prato cambia colore con le stagioni */
+  giorno(g: number) { const t = tintaStagione(g); this.stagioneU.value.set(t[0], t[1], t[2]); }
+
   meshes(): THREE.Object3D[] { return this.chunks.map((c) => c.mesh); }
 
   private build(c: Chunk, step: number): THREE.BufferGeometry {
@@ -272,6 +299,8 @@ if (uContour > 0.5) {
     const g = CHUNK / step + 1;
     const vcount = g * g + 4 * g;
     const pos = new Float32Array(vcount * 3), nor = new Float32Array(vcount * 3), col = new Float32Array(vcount * 3), uv = new Float32Array(vcount * 2);
+    const prato = new Float32Array(vcount); // quanto il vertice è erba: riceve la tinta di stagione nello shader
+    const tp: [number, number, number] = [1, 1, 1];
     const gx0 = c.cx * CHUNK, gy0 = c.cy * CHUNK;
     const cl = (v: number) => (v < 0 ? 0 : v > S - 1 ? S - 1 : v);
     const hAt = (x: number, y: number) => H[cl(y) * S + cl(x)] / 100;
@@ -292,7 +321,14 @@ if (uContour > 0.5) {
         let [r, gg, b] = SOIL_RGB[So[idx]] ?? SOIL_RGB[0];
         const v = VEG_RGB[V[idx]];
         if (v) { r = r * 0.3 + v[0] * 0.7; gg = gg * 0.3 + v[1] * 0.7; b = b * 0.3 + v[2] * 0.7; }
-        if (W[idx] >= 50) { r *= 0.7; gg *= 0.75; b *= 0.7; }
+        const vv = V[idx];
+        if (vv === 1 || vv === 2 || vv === 4) {
+          // macchie di prato più secco o più verde, uguali a quelle dell'erba sopra (vegetazione_colore.ts)
+          tintaPrato(seccoVerde((gx0 + i * step) * this.cellM, (gy0 + j * step) * this.cellM), tp);
+          r *= tp[0]; gg *= tp[1]; b *= tp[2];
+          prato[k] = vv === 1 ? 1 : 0.6;
+        }
+        if (W[idx] >= 50) { r *= 0.7; gg *= 0.75; b *= 0.7; prato[k] = 0; }
         const op = this.s.opera[idx];
         if (op === 1) { r = 0.62; gg = 0.5; b = 0.33; } // argine: terra battuta
         else if (op === 6) { r = 0.55; gg = 0.46; b = 0.3; } // diga: terra compattata
@@ -300,6 +336,7 @@ if (uContour > 0.5) {
         else if (op === 3 || op === 9 || op === 10) { r = 0.55; gg = 0.53; b = 0.49; } // pietra
         else if (op === 15) { r = 0.33; gg = 0.27; b = 0.2; } // canaletto: fondo scavato, terra bagnata
         else if (op === 13 || op === 14) { r = 0.62; gg = 0.5; b = 0.33; } // uscita della bocca: terra dell'argine
+        if (op !== 0) prato[k] = 0;
         const t = Math.min(1, Math.max(0, (y - 10) / 60)) * 0.12; // le alture un po' più chiare
         // i colori sono scritti in sRGB: il materiale li vuole lineari
         col[k * 3] = lin(r + t); col[k * 3 + 1] = lin(gg + t); col[k * 3 + 2] = lin(b + t * 0.7);
@@ -312,7 +349,7 @@ if (uContour > 0.5) {
     for (let j = g - 2; j >= 1; j--) border.push(j * g); // ovest
     for (const src of border) {
       pos[k * 3] = pos[src * 3]; pos[k * 3 + 1] = pos[src * 3 + 1] - SKIRT_M; pos[k * 3 + 2] = pos[src * 3 + 2];
-      nor.set(nor.subarray(src * 3, src * 3 + 3), k * 3); col.set(col.subarray(src * 3, src * 3 + 3), k * 3);
+      nor.set(nor.subarray(src * 3, src * 3 + 3), k * 3); col.set(col.subarray(src * 3, src * 3 + 3), k * 3); prato[k] = prato[src];
       uv.set(uv.subarray(src * 2, src * 2 + 2), k * 2);
       k++;
     }
@@ -321,6 +358,7 @@ if (uContour > 0.5) {
     geo.setAttribute("normal", new THREE.BufferAttribute(nor.subarray(0, k * 3), 3));
     geo.setAttribute("color", new THREE.BufferAttribute(col.subarray(0, k * 3), 3));
     geo.setAttribute("uv", new THREE.BufferAttribute(uv.subarray(0, k * 2), 2));
+    geo.setAttribute("aPrato", new THREE.BufferAttribute(prato.subarray(0, k), 1));
     geo.setIndex(this.indexFor(g, border.length));
     this.setBounds(geo, c);
     this.geometryBytes += bytesOf(geo);

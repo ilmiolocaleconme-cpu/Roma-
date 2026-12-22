@@ -119,6 +119,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
       const anno = m.anno < 0 ? `${-m.anno} a.C.` : `${m.anno} d.C.`;
       $("date").textContent = `${dataDelGiorno(m.giorno)} ${anno}${oraTesto}${m.paused ? " ⏸" : ""}`;
       alberi?.giorno(m.giorno); // stagione delle foglie
+      terrain?.giorno(m.giorno); erba?.giorno(m.giorno); // prato verde in primavera, paglia d'estate
       ultimoGiorno = m.giorno; campi?.giorno(m.giorno); // crescita delle colture
       $("core").textContent = `${mb(coreMem)} · ${m.stepMs.toFixed(2)} ms/tick`;
       $("acqua").textContent = `${m.acquaMs.toFixed(1)} ms/tick (max ${m.acquaMax.toFixed(0)}) · ${m.zone} zone · ${m.tratti} tratti`
@@ -258,7 +259,7 @@ function start(s: FullState) {
   orbit.dist = 1100;
   $("loading").style.display = "none";
   // solo per i controlli automatici: pagina aperta con #debug
-  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, get works() { return works; }, alberi, get abitanti() { return abitanti; }, camera, get animali() { return animali; }, get fauna() { return fauna; }, get edifici() { return edifici; }, get basamenti() { return basamenti; }, get edificiLista() { return edificiLista; }, get campi() { return ultimiCampi; }, get campiR() { return campi; }, get luci() { return luci; }, get evidenza() { return evidenza; }, get economia() { return ultimaEconomia; } };
+  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, get works() { return works; }, alberi, get abitanti() { return abitanti; }, camera, get animali() { return animali; }, get fauna() { return fauna; }, get edifici() { return edifici; }, get basamenti() { return basamenti; }, get erba() { return erba; }, get edificiLista() { return edificiLista; }, get campi() { return ultimiCampi; }, get campiR() { return campi; }, get luci() { return luci; }, get evidenza() { return evidenza; }, get economia() { return ultimaEconomia; } };
   requestAnimationFrame(frame);
 }
 
