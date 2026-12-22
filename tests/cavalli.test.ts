@@ -1,5 +1,10 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { Greggi, type DatiGreggi, type TerrenoPascolo } from "../src/core/greggi";
+import { campiIniziali } from "../src/core/campi_iniziali";
+import { expandBase, parseBase } from "../src/core/base";
+import { ETA_REGIA } from "../src/core/era";
+import { World } from "../src/core/world";
 import datiJson from "../data/greggi/eta_regia.json";
 
 const dati = datiJson as unknown as DatiGreggi;
@@ -23,5 +28,34 @@ describe("allevamento dei cavalli (DECISO utente 2026-12-22)", () => {
     expect(dati_[c.id]).toBeGreaterThan(0);
     expect(dati_[p.id]).toBeUndefined();
     expect(c.quotaCibo).toBe(1);
+  });
+  it("d'estate le greggi chiedono al pascolo meno che negli altri mesi, e bastano pochi ettari senza fieno", () => {
+    const L = dati.estateLibera!, G = new Greggi(dati, 3), c = G.aggiungi("cavallo", 6, 0, [5, 5]);
+    expect(G.fabbisognoKg(c, 6)).toBeCloseTo(G.fabbisognoKg(c, 3) * L.quotaPascolo);
+    G.impostaZona(c.id, [[0, 0], [80, 0], [80, 80], [0, 80]]); // 2,56 ha
+    for (const mese of L.mesi) {
+      const e = G.passoMese(mese, t, () => 1, (_g, kg) => kg);
+      expect(c.quotaCibo).toBe(1); expect(e.fienoUsatoKg).toBe(0);
+    }
+  });
+  it("con il prato diviso in pezzi, la zona unica va nel pezzo che basta e non in quello più vicino", () => {
+    const n = 400, veg = new Uint8Array(n * n).fill(3), z = new Uint8Array(n * n), acqua = new Uint16Array(n * n);
+    const prato = (x0: number, x1: number, y1: number) => { for (let y = 0; y < y1; y++) for (let x = x0; x < x1; x++) veg[y * n + x] = 1; };
+    prato(0, 80, 80); prato(200, 360, 160); // 2,56 ha vicino, 10,24 ha lontano
+    const cerca = (unita: boolean) => campiIniziali(n, 200, z, veg, acqua, { gx: 0, gy: 0 }, [{ coltura: "x", ettari: 4.5, unita }]);
+    expect(cerca(false).length).toBe(2);
+    const una = cerca(true);
+    expect(una.length).toBe(1); expect(una[0].ettariLiberi).toBeGreaterThanOrEqual(4.5);
+  });
+  it("d'inverno il fieno va prima ai cavalli, e a gennaio resta anche quello di febbraio", () => {
+    const raw = readFileSync(new URL("../data/terrain/palatino_base.bin", import.meta.url));
+    const w = new World(expandBase(parseBase(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength)), 200), ETA_REGIA, 1);
+    const G = w.greggi!, c = G.greggi.find((g) => g.specie === "cavallo")!, b = G.greggi.find((g) => g.specie === "bue")!;
+    const interno = w as unknown as { greggiMese: number; avanzaGreggi(): void };
+    interno.greggiMese = -1; w.economia!.fienoKg = 3000; // il prossimo mese è gennaio; il fieno non basta per tutti
+    interno.avanzaGreggi();
+    expect(c.quotaCibo).toBeCloseTo(1); expect(b.quotaCibo).toBeLessThan(1);
+    interno.avanzaGreggi(); // febbraio
+    expect(c.quotaCibo).toBeGreaterThan(0.85);
   });
 });

@@ -22,6 +22,8 @@ export interface DatiSpecieGregge {
 }
 export interface DatiGreggi {
   pascoloKgHaGiorno: number[];                            // 12 mesi
+  /** mesi in cui le greggi mangiano anche fuori dal pascolo assegnato, e parte del bisogno che chiedono al pascolo (0..1) */
+  estateLibera?: { mesi: number[]; quotaPascolo: number };
   mesiFieno: number[];                                    // mesi in cui l'erba non basta e si chiede fieno (si pascola lo stesso)
   specie: Record<SpecieGregge, DatiSpecieGregge>;
   fameMortiMese: number;
@@ -67,7 +69,7 @@ const KG_CARNE: Record<SpecieGregge, number> = { pecora: 18, capra: 16, maiale: 
 const KG_PELLE: Record<SpecieGregge, number> = { pecora: 3, capra: 3, maiale: 4, bue: 30, asino: 12, cavallo: 18 };
 const PELLE_GRANDE: SpecieGregge[] = ["bue", "asino", "cavallo"];
 
-/** capi grandi tenuti anche in stalla: hanno fieno ogni volta che l'erba non basta, anche d'estate (allevamento, utente 2026-12-22) [Ipotesi] */
+/** capi grandi tenuti anche in stalla: hanno fieno ogni volta che l'erba non basta, in ogni mese (allevamento, utente 2026-12-22) [Ipotesi] */
 export const FIENO_TUTTO_ANNO: string[] = ["cavallo", "bue", "asino"];
 
 export class Greggi {
@@ -146,6 +148,12 @@ export class Greggi {
     return n * HA_CELLA;
   }
 
+  /** kg che il gregge chiede al suo pascolo (e poi al fieno) nel mese; d'estate meno, perché mangia anche altrove. extraKg: capi al lavoro */
+  fabbisognoKg(g: Gregge, mese: number, extraKg = 0): number {
+    const L = this.dati.estateLibera, quota = L?.mesi.includes(mese) ? L.quotaPascolo : 1;
+    return ((g.adulti + g.giovani * 0.5) * this.dati.specie[g.specie].pascoloKgGiorno * 30 + Math.max(0, extraKg)) * quota;
+  }
+
   /**
    * una parte del mese (parte 0..parti-1): ogni parte fa i greggi con indice ≡ parte (mod parti).
    * L'esito si accumula; lo restituisce (e azzera) passoMeseFine. fienoKg: fieno dato a ciascun gregge al recinto
@@ -157,7 +165,7 @@ export class Greggi {
       const g = this.greggi[i], s = D.specie[g.specie];
       const capi = g.adulti + g.giovani;
       if (!capi) { g.quotaCibo = 1; continue; }
-      const fabbisogno = (g.adulti + g.giovani * 0.5) * s.pascoloKgGiorno * 30 + Math.max(0, extraKg(g)); // extraKg: cibo in più dei capi al lavoro
+      const fabbisogno = this.fabbisognoKg(g, mese, extraKg(g));
       // d'inverno nel Lazio si pascola: l'erba cresce poco (pascoloKgHaGiorno basso), il fieno integra se c'è
       const inverno = D.mesiFieno.includes(mese);
       const ha = this.ettariPascolo(g, t);

@@ -11,7 +11,7 @@ export interface CampoIniziale { coltura: string; zona: Poligono; ettariLiberi: 
 
 export function campiIniziali(
   size: number, cellCm: number, opera: ArrayLike<number>, veg: ArrayLike<number>, water: ArrayLike<number>,
-  villaggio: { gx: number; gy: number }, richiesti: { coltura: string; ettari: number }[],
+  villaggio: { gx: number; gy: number }, /** unita: una zona sola, nel gruppo più vicino che la contiene tutta (se nessuno basta, nel più grande) */ richiesti: { coltura: string; ettari: number; unita?: boolean }[],
   /** niente campi a meno di tante celle dal villaggio (radura delle capanne) */ escludiCelle = 0,
 ): CampoIniziale[] {
   const nb = Math.floor(size / BLOCCO), haCella = (cellCm / 100) ** 2 / 10000;
@@ -50,7 +50,7 @@ export function campiIniziali(
   for (const r of richiesti) {
     let manca = r.ettari;
     while (manca > 0.01) {
-      const g = gruppi()[0];
+      const gg = gruppi(), g = r.unita ? gg.find((q) => q.ha >= manca) ?? gg.reduce<(typeof gg)[number] | undefined>((a, q) => (!a || q.ha > a.ha ? q : a), undefined) : gg[0];
       if (!g) break;
       // dal blocco più vicino al villaggio si allarga il campo, sempre dal blocco libero più vicino che tocca quelli presi
       const dentro = new Set(g.blocchi), presi = new Set<number>();
@@ -65,9 +65,10 @@ export function campiIniziali(
       }
       // quello che resta del gruppo, se è troppo piccolo, non serve più a nessuno
       const zona = contorno(presi, nb);
-      if (!zona) continue;
+      if (!zona) { if (r.unita) break; continue; }
       out.push({ coltura: r.coltura, zona, ettariLiberi: ha });
       manca -= ha;
+      if (r.unita) break;
     }
   }
   return out;

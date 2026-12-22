@@ -162,12 +162,13 @@ function riparoGregge(w: World, g: { recinto: [number, number]; zona: [number, n
 const MESI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
 /** una riga per la scheda: nascite, età adulta, fieno (dati di data/greggi; regole di greggi.ts) */
 function allevamentoGregge(w: World, g: { specie: SpecieGregge; adulti: number }): string {
-  const s = w.greggi!.dati.specie[g.specie], m = s.nascite.mesi;
+  const s = w.greggi!.dati.specie[g.specie], m = s.nascite.mesi, L = w.greggi!.dati.estateLibera;
   const quando = m.length ? `nascono tra ${MESI[m[0]]} e ${MESI[m[m.length - 1]]}` : "non nascono";
   const anni = s.mesiDaGiovane % 12 === 0 ? `${s.mesiDaGiovane / 12} anni` : `${s.mesiDaGiovane} mesi`;
   const piccoli = g.specie === "cavallo" ? "puledri" : g.specie === "bue" ? "vitelli" : g.specie === "asino" ? "asinelli" : "piccoli";
   return `I ${piccoli} ${quando} e diventano adulti a ${anni}.` + (g.adulti < 2 ? " Con meno di 2 adulti non ne nasce nessuno." : "") +
-    (FIENO_TUTTO_ANNO.includes(g.specie) ? " Hanno il fieno prima degli altri, anche d'estate se l'erba non basta." : " Il fieno lo hanno d'inverno, dopo cavalli, buoi e asini.");
+    (g.specie === "cavallo" ? " Hanno il fieno prima di tutti, e se ne tiene da parte per loro fino a febbraio." : FIENO_TUTTO_ANNO.includes(g.specie) ? " Hanno il fieno dopo i cavalli e prima degli altri, se l'erba non basta." : " Il fieno lo hanno d'inverno, dopo cavalli, buoi e asini.") +
+    (L?.mesi.length ? ` Da ${MESI[L.mesi[0]]} a ${MESI[L.mesi[L.mesi.length - 1]]} mangiano e bevono liberamente anche fuori: al pascolo chiedono solo il ${Math.round(L.quotaPascolo * 100)}% del bisogno.` : "");
 }
 /** dalla sera all'alba le greggi stanno nel recinto (rientro compreso: i pastori le riportano prima del buio) */
 function notteGreggi(w: World): boolean { const m = w.momentoDelGiorno(); return !!m && m.momento !== "giorno" && m.momento !== "alba"; }
