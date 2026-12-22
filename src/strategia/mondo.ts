@@ -12,8 +12,8 @@ import { Coda, type Evento } from "./coda";
 
 // ---------------------------------------------------------------- dati
 export type Terreno = "pianura" | "collina" | "montagna";
-export type Merce = "cibo" | "sale" | "metallo" | "bestiame";
-export const MERCI: Merce[] = ["cibo", "sale", "metallo", "bestiame"];
+export type Merce = "cibo" | "sale" | "metallo" | "bestiame" | "legna";
+export const MERCI: Merce[] = ["cibo", "sale", "metallo", "bestiame", "legna"];
 
 export interface DatiMondo {
   popoli: { id: string; nome: string; capitale: string; pastori?: boolean; commercio?: number; aggressivita?: number; coesione?: number; nota?: string }[];
@@ -29,7 +29,11 @@ export interface Gruppi { u: number; d: number; a: number; b: number }
 export type Scorte = Record<Merce, number>;
 export interface Insediamento {
   id: number; nome: string; popolo: number; x: number; y: number; terreno: Terreno; costa: boolean;
-  sale: boolean; metallo: boolean; arabileHa: number; pascoloHa: number;
+  sale: boolean; metallo: boolean; arabileHa: number; pascoloHa: number; boscoHa: number;
+  /** fortificazioni: stato 0..1 di ciascuna opera (0 = assente) */
+  difese: Record<Difesa, number>;
+  /** anno dell'ultimo attacco subito (minaccia recente) */
+  ultimoAttacco: number;
   attivo: boolean; distrutto: boolean; fondatoAnno?: number; isola: boolean;
   /** vittorie consecutive di un assediante (anno dell'ultima): servono più anni per prendere una città */
   assedio?: { popolo: number; vittorie: number; anno: number };
@@ -37,6 +41,11 @@ export interface Insediamento {
   /** cibo mangiato / bisogno nell'ultimo anno (media delle stagioni) */
   copertura: number; coperturaStagioni: number[]; saleOk: number;
 }
+export type Difesa = "palizzata" | "fossato" | "terrapieno";
+export const DIFESE: Difesa[] = ["palizzata", "fossato", "terrapieno"];
+/** Opera in costruzione: lavoro in giornate-uomo, legna riservata all'avvio (non più disponibile per altro). */
+export interface Cantiere { id: number; tipo: Difesa | "strada"; popolo: number; ins: number; b?: number; giornate: number; fatte: number; legna: number; quota: number }
+export interface Strada { a: number; b: number; km: number; anno: number; popolo: number }
 export interface Popolo { id: number; chiave: string; nome: string; capitale: number; estinto: boolean; pastori: boolean; commercio: number; aggressivita: number; campagnaAnno: number; coesione: number }
 export interface Guerra { a: number; b: number; inizio: number; perdite: [number, number]; uominiInizio: [number, number] }
 export interface Contingente { ins: number; uomini: number }
@@ -53,7 +62,7 @@ export interface Conti { prodotto: Scorte; consumato: Scorte; perso: Scorte; est
 export interface AnnoStat { anno: number; pop: number[]; insediamenti: number[]; guerre: number; scambiValore: number; mortiFame: number; mortiGuerra: number }
 
 export interface Stato {
-  versione: 1; seme: number; rng: number; t: number;
+  versione: 2; seme: number; rng: number; t: number;
   ins: Insediamento[]; popoli: Popolo[];
   /** relazioni: base (affinità) + memoria accumulata che si attenua ogni anno; matrice piatta n×n */
   base: number[]; memoria: number[];
@@ -64,6 +73,9 @@ export interface Stato {
   prossimoOggetto: number;
   conti: Conti; cronaca: Voce[]; anni: AnnoStat[];
   scambiAnno: number[]; rottePrime: string[]; sitiUsati: number[]; storiciFatti: number[];
+  cantieri: Cantiere[]; strade: Strada[];
+  /** valore scambiato tra coppie di insediamenti ("a-b", a<b), attenuato ogni anno: dove serve una strada */
+  traffico: Record<string, number>;
 }
 
 /** Contesto fisso (dati e regole): non va nel salvataggio. */
@@ -71,7 +83,7 @@ export interface Contesto { dati: DatiMondo; R: Regole; E: EconomiaDati; bisogno
 
 const GIORNI_STAGIONE = [59, 151, 243, 334]; // 1 mar, 1 giu (mietitura), 1 set (mercati, migrazioni), 1 dic (consiglio)
 export const NOMI_STAGIONE = ["primavera", "estate", "autunno", "inverno"];
-const vuote = (): Scorte => ({ cibo: 0, sale: 0, metallo: 0, bestiame: 0 });
+const vuote = (): Scorte => ({ cibo: 0, sale: 0, metallo: 0, bestiame: 0, legna: 0 });
 const zeroG = (): Gruppi => ({ u: 0, d: 0, a: 0, b: 0 });
 export const totG = (g: Gruppi) => g.u + g.d + g.a + g.b;
 
@@ -108,13 +120,23 @@ function nota(S: Stato, C: Contesto, tipo: string, peso: number, testo: string) 
 
 export function distanzaKm(a: { x: number; y: number }, b: { x: number; y: number }) { const dx = a.x - b.x, dy = a.y - b.y; return Math.sqrt(dx * dx + dy * dy); }
 /** giorni di viaggio di merci e persone (terra, o mare se entrambi sulla costa) */
-export function giorni(C: Contesto, a: Insediamento | { x: number; y: number; costa: boolean }, b: Insediamento | { x: number; y: number; costa: boolean }, kmGiornoTerra = C.R.viaggio.terraKmGiorno) {
-  const V = C.R.viaggio, d = distanzaKm(a, b);
-  const terra = Math.max(1, Math.ceil((d * V.fattoreTerra) / kmGiornoTerra));
+type Luogo = Insediamento | { x: number; y: number; costa: boolean };
+/** giorni di viaggio; con S, una strada battuta tra i due insediamenti rende il cammino più veloce e più diritto */
+export function giorni(C: Contesto, a: Luogo, b: Luogo, kmGiornoTerra = C.R.viaggio.terraKmGiorno, S?: Stato) {
+  const V = C.R.viaggio, d = distanzaKm(a, b), St = C.R.opere.strade;
+  const strada = S && "id" in a && "id" in b && haStrada(S, a.id, b.id);
+  const terra = strada ? Math.max(1, Math.ceil((d * St.fattore) / (kmGiornoTerra * St.velocita))) : Math.max(1, Math.ceil((d * V.fattoreTerra) / kmGiornoTerra));
   if (!(a.costa && b.costa)) return terra;
   return Math.min(terra, Math.ceil((d * V.fattoreMare) / V.mareKmGiorno) + V.giorniImbarco);
 }
 
+const chiave = (a: number, b: number) => (a < b ? `${a}-${b}` : `${b}-${a}`);
+const indiceStrade = new WeakMap<Strada[], Set<string>>();
+export function haStrada(S: Stato, a: number, b: number) {
+  let ix = indiceStrade.get(S.strade);
+  if (!ix || ix.size !== S.strade.length) { ix = new Set(S.strade.map((x) => chiave(x.a, x.b))); indiceStrade.set(S.strade, ix); }
+  return ix.has(chiave(a, b));
+}
 const xy = (C: Contesto, lat: number, lon: number) => ({ x: (lon - 12.5) * C.R.kmPerGrado.lon, y: (lat - 42) * C.R.kmPerGrado.lat });
 
 function territorio(C: Contesto, ins: Insediamento, vicini: Insediamento[]) {
@@ -124,6 +146,7 @@ function territorio(C: Contesto, ins: Insediamento, vicini: Insediamento[]) {
   const ha = Math.PI * r * r * 100, T = C.R.terreni[ins.terreno];
   ins.arabileHa = Math.round(ha * T.quotaArabile);
   ins.pascoloHa = Math.round(ha * T.quotaPascolo);
+  ins.boscoHa = Math.round(ha * C.R.legna.quotaBosco[ins.terreno]);
 }
 
 // ---------------------------------------------------------------- creazione
@@ -133,16 +156,17 @@ export function crea(C: Contesto, seme: number): Stato {
   const pid = (k: string) => { const i = popoli.findIndex((p) => p.chiave === k); if (i < 0) throw new Error(`popolo ${k}`); return i; };
   const n = popoli.length;
   const S: Stato = {
-    versione: 1, seme, rng: (seme * 2654435761) >>> 0, t: 0, ins: [], popoli,
+    versione: 2, seme, rng: (seme * 2654435761) >>> 0, t: 0, ins: [], popoli,
     base: new Array(n * n).fill(0), memoria: new Array(n * n).fill(0), rapporti: new Array(n * n).fill(0), treguaFino: new Array(n * n).fill(0),
     guerre: [], eserciti: [], viaggi: [], coda: { heap: [], prossimoId: 1 }, prossimoOggetto: 1,
     conti: { prodotto: vuote(), consumato: vuote(), perso: vuote(), esterno: vuote(), nati: 0, morti: 0, mortiFame: 0, mortiGuerra: 0, arrivatiDaFuori: 0 },
     cronaca: [], anni: [], scambiAnno: new Array(n * n).fill(0), rottePrime: [], sitiUsati: [], storiciFatti: [],
+    cantieri: [], strade: [], traffico: {},
   };
   for (const a of dati.affinita) { const i = pid(a.a), j = pid(a.b); S.base[idx(S, i, j)] = a.valore; S.base[idx(S, j, i)] = a.valore; }
   const nuovoIns = (nome: string, popolo: number, lat: number, lon: number, terreno: Terreno, costa: boolean, produce: string[], isola = false): Insediamento => ({
     id: S.ins.length, nome, popolo, isola, ...xy(C, lat, lon), terreno, costa, sale: produce.includes("sale"), metallo: produce.includes("metallo"),
-    arabileHa: 0, pascoloHa: 0, attivo: true, distrutto: false, pop: zeroG(), scorte: vuote(), inArrivo: vuote(), copertura: 1, coperturaStagioni: [1, 1, 1, 1], saleOk: 1,
+    arabileHa: 0, pascoloHa: 0, boscoHa: 0, difese: { palizzata: 0, fossato: 0, terrapieno: 0 }, ultimoAttacco: -99999, attivo: true, distrutto: false, pop: zeroG(), scorte: vuote(), inArrivo: vuote(), copertura: 1, coperturaStagioni: [1, 1, 1, 1], saleOk: 1,
   });
   const rng = new Rng(seme ^ 0x9e3779b9);
   for (const d of dati.insediamenti) {
@@ -162,6 +186,7 @@ export function crea(C: Contesto, seme: number): Stato {
     const capi = Math.round(N * (p.pastori ? R.bestiame.capiPerAbitantePastori : R.bestiame.capiPerAbitante));
     ins.scorte.bestiame = Math.min(capi, Math.round(ins.pascoloHa * R.bestiame.capiPerHaPascolo));
     ins.scorte.sale = Math.round(bisognoSale(C, ins) * R.sale.scortaInizialeAnni);
+    ins.scorte.legna = Math.round(produzioneLegna(C, ins) * R.legna.scortaInizialeAnni);
     ins.scorte.metallo = Math.round(N * (ins.metallo ? R.metallo.kgPerAbitanteInizialeMinerari : R.metallo.kgPerAbitanteIniziale) * (0.8 + 0.4 * rng.int(1000) / 1000));
   }
   for (const p of popoli) p.capitale = S.ins.findIndex((i) => i.nome === dati.popoli[p.id].capitale);
@@ -201,6 +226,7 @@ export function merciTotali(S: Stato): Scorte {
   for (const i of S.ins) for (const m of MERCI) t[m] += i.scorte[m];
   for (const v of S.viaggi) for (const m of MERCI) t[m] += v.merci[m];
   for (const e of S.eserciti) for (const m of MERCI) t[m] += e.bottino[m];
+  for (const c of S.cantieri) t.legna += c.legna;
   return t;
 }
 const popDi = (S: Stato, p: number) => S.ins.filter((i) => i.attivo && i.popolo === p);
@@ -238,7 +264,8 @@ function stagione(S: Stato, C: Contesto, coda: Coda<DatiEvento>, s: number) {
   if (s === 1) for (const i of S.ins) if (i.attivo) raccolto(S, C, i);
   for (const i of S.ins) if (i.attivo) { consumo(S, C, i, s); demografia(S, C, i); deperimento(S, C, i); }
   if (s === 2) { commercio(S, C, coda); migrazioni(S, C, coda); }
-  if (s === 3) { consiglio(S, C); statisticheAnno(S, C); }
+  if (s === 2 || s === 3) avanzaCantieri(S, C); // lavori fuori dalla stagione dei campi
+  if (s === 3) { consiglio(S, C); usuraDifese(S, C); pianificaOpere(S, C); statisticheAnno(S, C); }
 }
 
 // ---- produzione e consumo
@@ -269,9 +296,15 @@ function raccolto(S: Stato, C: Contesto, i: Insediamento) {
   const latte = arr(S, i.scorte.bestiame * C.R.bestiame.ciboKgPerCapoAnno);
   const sale = arr(S, i.sale ? Math.min(ad.sale * C.R.sale.kgAddettoSaline, 60000) : ad.sale * C.R.sale.kgAddettoCosta);
   const met = arr(S, ad.metallo * C.R.metallo.kgAddettoAnno);
+  const legna = arr(S, produzioneLegna(C, i));
+  i.scorte.legna += legna; S.conti.prodotto.legna += legna;
   i.scorte.cibo += grano + latte; S.conti.prodotto.cibo += grano + latte;
   i.scorte.sale += sale; S.conti.prodotto.sale += sale;
   i.scorte.metallo += met; S.conti.prodotto.metallo += met;
+}
+function produzioneLegna(C: Contesto, i: Insediamento) {
+  const L = C.R.legna;
+  return Math.min((i.pop.u + i.pop.d) * L.quotaAddetti * L.kgAddettoAnno, i.boscoHa * L.kgHaAnno);
 }
 function consumo(S: Stato, C: Contesto, i: Insediamento, s: number) {
   const bis = Math.round(bisognoAnno(C, i.pop) / 4);
@@ -319,13 +352,14 @@ function deperimento(S: Stato, C: Contesto, i: Insediamento) {
 function abbandona(S: Stato, C: Contesto, i: Insediamento, perche: string) {
   // le scorte rimaste vanno alla capitale (viaggio istantaneo non ammesso: diventano un carico in viaggio)
   const p = S.popoli[i.popolo];
+  annullaCantieri(S, i.id);
   i.attivo = false;
   if (perche === "spopolato") nota(S, C, "abbandono", 2, `${i.nome} (${p.nome}) resta senza abitanti ed è abbandonata.`);
   const dest = S.ins[p.capitale];
   if (dest && dest.attivo && dest !== i && MERCI.some((m) => i.scorte[m] > 0)) {
     const v: Viaggio = { id: S.prossimoOggetto++, tipo: "carovana", da: i.id, a: dest.id, merci: { ...i.scorte }, persone: zeroG(), popolo: i.popolo };
     i.scorte = vuote(); S.viaggi.push(v);
-    apriEMetti(S, S.t + giorni(C, i, dest), { k: "arrivo", viaggio: v.id });
+    apriEMetti(S, S.t + giorni(C, i, dest, undefined, S), { k: "arrivo", viaggio: v.id });
   } else { for (const m of MERCI) S.conti.perso[m] += i.scorte[m]; i.scorte = vuote(); }
   aggiornaPopolo(S, C, i.popolo);
 }
@@ -375,7 +409,7 @@ function commercio(S: Stato, C: Contesto, coda: Coda<DatiEvento>) {
         if (v === comp || surplus(C, v, m) <= 0) continue;
         const pa = comp.popolo, pb = v.popolo;
         if (inGuerra(S, pa, pb) || (pa !== pb && relazione(S, pa, pb) < K.relazioneMinima)) continue;
-        const g = giorni(C, comp, v), lim = K.maxGiorni * Math.max(S.popoli[pa].commercio, S.popoli[pb].commercio);
+        const g = giorni(C, comp, v, undefined, S), lim = K.maxGiorni * Math.max(S.popoli[pa].commercio, S.popoli[pb].commercio);
         if (g <= lim && g < bg) { bg = g; best = v; }
       }
       if (!best) continue;
@@ -400,6 +434,7 @@ function commercio(S: Stato, C: Contesto, coda: Coda<DatiEvento>) {
       coda.metti(S.t + bg, { k: "arrivo", viaggio: ritorno.id });
       const pa = comp.popolo, pb = best.popolo;
       S.scambiAnno[idx(S, Math.min(pa, pb), Math.max(pa, pb))] += valore;
+      const kt = chiave(comp.id, best.id); S.traffico[kt] = (S.traffico[kt] ?? 0) + valore;
       if (pa !== pb) {
         ricorda(S, pa, pb, C.R.diplomazia.pesi.commercio);
         const chiave = `${Math.min(pa, pb)}-${Math.max(pa, pb)}`;
@@ -434,7 +469,7 @@ function arrivo(S: Stato, C: Contesto, id: number) {
     const cap = S.ins[S.popoli[v.popolo].capitale];
     if (cap && cap.attivo && cap !== dest) {
       const nv: Viaggio = { ...v, id: S.prossimoOggetto++, da: dest.id, a: cap.id, tipo: v.tipo === "coloni" ? "migranti" : v.tipo };
-      S.viaggi.push(nv); apriEMetti(S, S.t + giorni(C, dest, cap), { k: "arrivo", viaggio: nv.id });
+      S.viaggi.push(nv); apriEMetti(S, S.t + giorni(C, dest, cap, undefined, S), { k: "arrivo", viaggio: nv.id });
     } else { for (const m of MERCI) S.conti.perso[m] += v.merci[m]; S.conti.morti += totG(v.persone); }
     return;
   }
@@ -458,7 +493,7 @@ function migrazioni(S: Stato, C: Contesto, coda: Coda<DatiEvento>) {
     const N = totG(i.pop), cap = capacita(C, i);
     if (i.copertura >= M.sogliaCopertura || N <= cap || N < 50) continue;
     const quanti = Math.max(1, Math.floor(N * M.quotaEmigranti));
-    const vicini = S.ins.filter((x) => x.attivo && x !== i && giorni(C, i, x) <= M.maxGiorni);
+    const vicini = S.ins.filter((x) => x.attivo && x !== i && giorni(C, i, x, undefined, S) <= M.maxGiorni);
     // 1) insediamento dello stesso popolo con terra libera
     let dest: Insediamento | undefined, sito: Insediamento | undefined;
     let migliore = 0;
@@ -468,7 +503,7 @@ function migrazioni(S: Stato, C: Contesto, coda: Coda<DatiEvento>) {
       let bd = Infinity;
       for (const s of S.ins) {
         if (s.attivo || s.distrutto || S.sitiUsati.includes(s.id)) continue;
-        const g = giorni(C, i, s); if (g > M.maxGiorni) continue;
+        const g = giorni(C, i, s, undefined, S); if (g > M.maxGiorni) continue;
         if (S.ins.some((o) => o.attivo && distanzaKm(o, s) < M.distanzaMinSitoKm)) continue;
         if (g < bd) { bd = g; sito = s; }
       }
@@ -491,7 +526,7 @@ function migrazioni(S: Stato, C: Contesto, coda: Coda<DatiEvento>) {
     const v: Viaggio = { id: S.prossimoOggetto++, tipo: sito ? "coloni" : "migranti", da: i.id, a: arrivoIn.id, merci, persone, popolo: i.popolo, sito: sito?.id };
     if (sito) S.sitiUsati.push(sito.id);
     S.viaggi.push(v);
-    coda.metti(S.t + giorni(C, i, arrivoIn), { k: "arrivo", viaggio: v.id });
+    coda.metti(S.t + giorni(C, i, arrivoIn, undefined, S), { k: "arrivo", viaggio: v.id });
     if (!sito && dest && dest.popolo === i.popolo && totG(persone) >= 50)
       nota(S, C, "migrazione", 1, `${totG(persone)} abitanti lasciano ${i.nome} (terra insufficiente) per ${dest.nome}.`);
   }
@@ -515,7 +550,7 @@ function storico(S: Stato, C: Contesto, coda: Coda<DatiEvento>, k: number) {
   const merci = vuote(); merci.cibo = Math.min(da.scorte.cibo, Math.round(bisognoAnno(C, persone) * 0.5)); da.scorte.cibo -= merci.cibo;
   const v: Viaggio = { id: S.prossimoOggetto++, tipo: "coloni", da: da.id, a: sito.id, merci, persone, popolo: p, sito: sito.id };
   S.viaggi.push(v); S.sitiUsati.push(sito.id);
-  coda.metti(S.t + giorni(C, da, sito), { k: "arrivo", viaggio: v.id });
+  coda.metti(S.t + giorni(C, da, sito, undefined, S), { k: "arrivo", viaggio: v.id });
   nota(S, C, "storico", 3, `Partono da ${da.nome} i coloni per ${sito.nome}: ${totG(persone)} persone, di cui ${fuori} venute dall'Eubea. [Probabile per l'evento, Ipotesi per i numeri]`);
 }
 
@@ -620,7 +655,7 @@ function campagne(S: Stato, C: Contesto, coda: Coda<DatiEvento>) {
     const kmG = G.vicinanzaKm, contingenti: Contingente[] = [];
     let forza = 0, giorniMarcia = 0;
     for (const x of miei) {
-      const gg = giorni(C, x, bers, C.R.viaggio.esercitoKmGiorno);
+      const gg = giorni(C, x, bers, C.R.viaggio.esercitoKmGiorno, S);
       if (gg > G.giorniRaccolta && distanzaKm(x, bers) > kmG) continue;
       const u = quota(S, x.pop.u, G.mobilitazioneAttacco * (x.id === P.capitale ? 1 : P.coesione));
       if (u <= 0) continue;
@@ -652,25 +687,27 @@ function scorrerie(S: Stato, C: Contesto, coda: Coda<DatiEvento>, anno: number) 
     const u = quota(S, da.pop.u, Z.mobilitazione); if (u < 10) continue;
     // stessa regola delle campagne: si parte solo se si spera di battere i difensori del villaggio
     const G = C.R.guerra, difensori = Math.floor(bers.pop.u * G.mobilitazioneDifesa * 0.5);
-    if (forzaUomini(C, da, u) < forzaUomini(C, bers, difensori) * G.difesaCitta * C.R.ia.attaccoMinimo) continue;
+    if (forzaUomini(C, da, u) < forzaUomini(C, bers, difensori) * G.difesaCitta * bonusDifese(C, bers) * C.R.ia.attaccoMinimo) continue;
     da.pop.u -= u;
     const e: Esercito = { id: S.prossimoOggetto++, popolo: a.id, contro: b.id, bersaglio: bers.id, contingenti: [{ ins: da.id, uomini: u }], bottino: vuote(), forza: forzaUomini(C, da, u), razzia: true };
     S.eserciti.push(e);
-    coda.metti(S.t + giorni(C, da, bers, C.R.viaggio.esercitoKmGiorno), { k: "battaglia", esercito: e.id });
+    coda.metti(S.t + giorni(C, da, bers, C.R.viaggio.esercitoKmGiorno, S), { k: "battaglia", esercito: e.id });
   }
 }
 
+/** moltiplicatore delle fortificazioni: ogni opera aggiunge il suo bonus in proporzione al suo stato */
+export function bonusDifese(C: Contesto, i: Insediamento) { let b = 1; for (const d of DIFESE) b += C.R.opere.difese[d].bonus * i.difese[d]; return b; }
 function forzaDifesa(S: Stato, C: Contesto, bers: Insediamento, nemico: number) {
   const G = C.R.guerra, partecipanti: Contingente[] = [];
   let forza = 0;
   const amici = [bers.popolo, ...alleati(S, bers.popolo).filter((x) => x !== nemico)];
   for (const x of S.ins) {
     if (!x.attivo || !amici.includes(x.popolo)) continue;
-    const q = x === bers ? G.mobilitazioneDifesa : giorni(C, x, bers) <= G.giorniAiuto ? G.quotaAiutoVicini * (x.popolo === bers.popolo ? 1 : 0.5) : 0;
+    const q = x === bers ? G.mobilitazioneDifesa : giorni(C, x, bers, undefined, S) <= G.giorniAiuto ? G.quotaAiutoVicini * (x.popolo === bers.popolo ? 1 : 0.5) : 0;
     if (q <= 0) continue;
     const u = Math.floor(x.pop.u * q); if (u <= 0) continue;
     partecipanti.push({ ins: x.id, uomini: u });
-    forza += forzaUomini(C, x, u) * (x === bers ? G.difesaCitta : 1);
+    forza += forzaUomini(C, x, u) * (x === bers ? G.difesaCitta * bonusDifese(C, bers) : 1);
   }
   return { forza, partecipanti };
 }
@@ -678,10 +715,11 @@ function forzaDifesa(S: Stato, C: Contesto, bers: Insediamento, nemico: number) 
 function battaglia(S: Stato, C: Contesto, coda: Coda<DatiEvento>, id: number) {
   const e = S.eserciti.find((x) => x.id === id); if (!e) throw new Error(`esercito ${id}`);
   const bers = S.ins[e.bersaglio], G = C.R.guerra;
-  const rientro = () => coda.metti(S.t + Math.max(...e.contingenti.map((c) => giorni(C, S.ins[c.ins], bers, C.R.viaggio.esercitoKmGiorno))), { k: "ritorno", esercito: e.id });
+  const rientro = () => coda.metti(S.t + Math.max(...e.contingenti.map((c) => giorni(C, S.ins[c.ins], bers, C.R.viaggio.esercitoKmGiorno, S))), { k: "ritorno", esercito: e.id });
   if (!bers.attivo || (e.razzia ? bers.popolo === e.popolo || rapporto(S, e.popolo, bers.popolo) === 2 : !inGuerra(S, e.popolo, bers.popolo))) { rientro(); return; }
   // una scorreria trova solo i difensori del villaggio colpito
-  const dif = e.razzia ? { forza: forzaUomini(C, bers, Math.floor(bers.pop.u * G.mobilitazioneDifesa * 0.5)) * G.difesaCitta, partecipanti: [{ ins: bers.id, uomini: Math.floor(bers.pop.u * G.mobilitazioneDifesa * 0.5) }] } : forzaDifesa(S, C, bers, e.popolo);
+  bers.ultimoAttacco = annoDi(C, S.t);
+  const dif = e.razzia ? { forza: forzaUomini(C, bers, Math.floor(bers.pop.u * G.mobilitazioneDifesa * 0.5)) * G.difesaCitta * bonusDifese(C, bers), partecipanti: [{ ins: bers.id, uomini: Math.floor(bers.pop.u * G.mobilitazioneDifesa * 0.5) }] } : forzaDifesa(S, C, bers, e.popolo);
   const fa = e.forza, fd = Math.max(1, dif.forza), r = fa / fd;
   const pVince = (r * r) / (1 + r * r);
   const vince = rnd(S) < pVince;
@@ -713,13 +751,15 @@ function battaglia(S: Stato, C: Contesto, coda: Coda<DatiEvento>, id: number) {
   if (conquista) bers.assedio = undefined;
   if (conquista) {
     const vecchio = bers.popolo, capA = S.ins[A.capitale];
-    const distrugge = capA && capA.attivo && totG(bers.pop) <= G.distruzioneMaxAbitanti && giorni(C, bers, capA) <= G.distruzioneMaxGiorni && rnd(S) < G.distruzione;
+    const distrugge = capA && capA.attivo && totG(bers.pop) <= G.distruzioneMaxAbitanti && giorni(C, bers, capA, undefined, S) <= G.distruzioneMaxGiorni && rnd(S) < G.distruzione;
     ricorda(S, e.popolo, vecchio, C.R.diplomazia.pesi.conquista);
+    annullaCantieri(S, bers.id);
     if (distrugge) {
+      bers.difese = { palizzata: 0, fossato: 0, terrapieno: 0 };
       // gli abitanti vinti sono portati nella città dei vincitori (viaggio), con le loro scorte
       const v: Viaggio = { id: S.prossimoOggetto++, tipo: "migranti", da: bers.id, a: capA.id, merci: { ...bers.scorte }, persone: { ...bers.pop }, popolo: e.popolo };
       bers.scorte = vuote(); bers.pop = zeroG(); bers.attivo = false; bers.distrutto = true;
-      S.viaggi.push(v); coda.metti(S.t + giorni(C, bers, capA), { k: "arrivo", viaggio: v.id });
+      S.viaggi.push(v); coda.metti(S.t + giorni(C, bers, capA, undefined, S), { k: "arrivo", viaggio: v.id });
       nota(S, C, "distruzione", 3, `${gli(A, true)} (${nA} uomini) vincono presso ${bers.nome}, la distruggono e trasferiscono ${totG(v.persone)} abitanti a ${capA.nome}; caduti ${mortiA} e ${mortiD}.`);
     } else {
       bers.popolo = e.popolo;
@@ -740,6 +780,14 @@ function battaglia(S: Stato, C: Contesto, coda: Coda<DatiEvento>, id: number) {
   rientro();
 }
 
+/** Cantieri sull'insediamento (o strade che lo toccano) fermati: la legna riservata torna nelle sue scorte. */
+function annullaCantieri(S: Stato, ins: number) {
+  for (const c of S.cantieri.filter((x) => x.ins === ins || x.b === ins)) {
+    const dove = S.ins[c.ins].attivo ? S.ins[c.ins] : S.ins[ins];
+    dove.scorte.legna += c.legna;
+    S.cantieri.splice(S.cantieri.indexOf(c), 1);
+  }
+}
 function ritorno(S: Stato, _C: Contesto, id: number) {
   const k = S.eserciti.findIndex((x) => x.id === id); if (k < 0) throw new Error(`esercito ${id} già rientrato`);
   const e = S.eserciti[k]; S.eserciti.splice(k, 1);
@@ -774,7 +822,7 @@ function somma(S: Stato, k: "mortiFame" | "mortiGuerra") { return S.anni.reduce(
 export function salva(S: Stato): string { return JSON.stringify(S); }
 export function carica(testo: string): Stato {
   const S = JSON.parse(testo) as Stato;
-  if (S.versione !== 1) throw new Error("versione del salvataggio non riconosciuta");
+  if (S.versione !== 2) throw new Error("versione del salvataggio non riconosciuta");
   return S;
 }
 export function impronta(S: Stato): string { return hex(fnv1a([new TextEncoder().encode(salva(S))])); }
@@ -797,4 +845,83 @@ export function verificaConti(S: Stato, inizio: Fotografia, contiInizio: Conti):
     for (const m of MERCI) if (i.scorte[m] < 0) err.push(`${i.nome}: ${m} negativo (${i.scorte[m]})`);
   }
   return err;
+}
+
+// ---------------------------------------------------------------- opere: fortificazioni e strade
+/** perimetro dell'abitato (m): area = abitanti × m² per abitante, come un cerchio */
+export function perimetroM(C: Contesto, i: Insediamento) {
+  const area = Math.max(1, totG(i.pop)) * C.R.opere.m2PerAbitante;
+  return 2 * Math.PI * Math.sqrt(area / Math.PI);
+}
+
+function avanzaCantieri(S: Stato, C: Contesto) {
+  const O = C.R.opere;
+  for (const c of [...S.cantieri]) {
+    const costruttori = [S.ins[c.ins], ...(c.b !== undefined ? [S.ins[c.b]] : [])].filter((x) => x.attivo && x.popolo === c.popolo);
+    if (!costruttori.length) { annullaCantieri(S, c.ins); continue; }
+    for (const x of costruttori) c.fatte += Math.floor(x.pop.u * O.quotaUomini) * O.giornatePerStagione;
+    if (c.fatte < c.giornate) continue;
+    // finito: la legna riservata è consumata dall'opera
+    S.conti.consumato.legna += c.legna; c.legna = 0;
+    S.cantieri.splice(S.cantieri.indexOf(c), 1);
+    const P = S.popoli[c.popolo], a = S.ins[c.ins];
+    if (c.tipo === "strada" && c.b !== undefined) {
+      const b = S.ins[c.b], prima = giorni(C, a, b, undefined, S);
+      S.strade.push({ a: Math.min(a.id, b.id), b: Math.max(a.id, b.id), km: Math.round(distanzaKm(a, b)), anno: annoDi(C, S.t), popolo: c.popolo });
+      nota(S, C, "strada", 2, `${gli(P, true)} aprono una strada battuta tra ${a.nome} e ${b.nome} (${Math.round(distanzaKm(a, b))} km): il viaggio passa da ${anniGiorni(prima)} a ${anniGiorni(giorni(C, a, b, undefined, S))}.`);
+    } else {
+      const d = c.tipo as Difesa, prima = a.difese[d];
+      a.difese[d] = Math.min(1, a.difese[d] + c.quota);
+      const nome = { palizzata: "la palizzata", fossato: "il fossato", terrapieno: "il terrapieno" }[d];
+      nota(S, C, "difesa", totG(a.pop) >= 1000 ? 2 : 1, prima > 0 ? `${a.nome} (${P.nome}) ripara ${nome}.` : `${a.nome} (${P.nome}) completa ${nome} (${Math.round(perimetroM(C, a))} m di cinta, ${c.giornate} giornate di lavoro).`);
+    }
+  }
+}
+const anniGiorni = (g: number) => `${g} ${g === 1 ? "giorno" : "giorni"}`;
+
+function usuraDifese(S: Stato, C: Contesto) {
+  for (const i of S.ins) if (i.attivo) for (const d of DIFESE) if (i.difese[d] > 0) i.difese[d] = Math.max(0, i.difese[d] - C.R.opere.difese[d].usuraAnnua);
+}
+
+/** Ogni inverno: chi si sente minacciato fortifica, chi commercia molto apre strade. Stesse regole per tutti. */
+function pianificaOpere(S: Stato, C: Contesto) {
+  const O = C.R.opere, anno = annoDi(C, S.t);
+  const ostile = S.popoli.map((a) => !a.estinto && (S.guerre.some((g) => g.a === a.id || g.b === a.id) ||
+    S.popoli.some((b) => b.id !== a.id && !b.estinto && relazione(S, a.id, b.id) < C.R.guerra.razzie.sogliaRelazione && vicini(S, C, a.id, b.id))));
+  for (const i of S.ins) {
+    if (!i.attivo || totG(i.pop) < O.minimoAbitanti || S.cantieri.some((c) => c.ins === i.id && c.tipo !== "strada")) continue;
+    if (!(anno - i.ultimoAttacco <= O.anniMinaccia || ostile[i.popolo])) continue;
+    // prima si ripara ciò che c'è, poi si aggiunge l'opera successiva
+    const d = O.ordine.find((x) => i.difese[x as Difesa] > 0 && i.difese[x as Difesa] < O.rifareSotto) ?? O.ordine.find((x) => i.difese[x as Difesa] === 0);
+    if (!d) continue;
+    const D = O.difese[d as Difesa], quota = 1 - i.difese[d as Difesa], m = perimetroM(C, i);
+    const legna = Math.round(m * D.legnaKgM * quota);
+    if (i.scorte.legna < legna) continue; // riserva all'avvio: senza tutta la legna non si comincia
+    i.scorte.legna -= legna;
+    S.cantieri.push({ id: S.prossimoOggetto++, tipo: d as Difesa, popolo: i.popolo, ins: i.id, giornate: Math.max(1, Math.round(m * D.giornateM * quota)), fatte: 0, legna, quota });
+  }
+  // strade: una per popolo all'anno, sulla coppia più trafficata non ancora collegata
+  const St = O.strade;
+  for (const k of Object.keys(S.traffico)) { S.traffico[k] *= St.decadimentoTraffico; if (S.traffico[k] < 1) delete S.traffico[k]; }
+  const coppie = Object.entries(S.traffico).filter(([, v]) => v >= St.sogliaTraffico).sort((x, y) => y[1] - x[1] || (x[0] < y[0] ? -1 : 1));
+  const fatto = new Set<number>(S.cantieri.filter((c) => c.tipo === "strada").map((c) => c.popolo));
+  for (const [k] of coppie) {
+    const [ia, ib] = k.split("-").map(Number), a = S.ins[ia], b = S.ins[ib];
+    if (!a.attivo || !b.attivo || haStrada(S, ia, ib) || distanzaKm(a, b) > St.maxKm) continue;
+    // solo se fa risparmiare almeno un giorno di cammino
+    if (Math.max(1, Math.ceil((distanzaKm(a, b) * St.fattore) / (C.R.viaggio.terraKmGiorno * St.velocita))) >= giorni(C, a, b, undefined, S)) continue;
+    if (S.cantieri.some((c) => c.tipo === "strada" && ((c.ins === ia && c.b === ib) || (c.ins === ib && c.b === ia)))) continue;
+    // la costruisce il popolo di un capo; se l'altro capo è straniero servono buoni rapporti e pace
+    for (const p of [a.popolo, b.popolo]) {
+      if (fatto.has(p)) continue;
+      const altro = p === a.popolo ? b.popolo : a.popolo;
+      if (altro !== p && (inGuerra(S, p, altro) || relazione(S, p, altro) < St.relazioneMinima)) continue;
+      const mio = a.popolo === p ? a : b, suo = mio === a ? b : a;
+      const giornate = Math.round(distanzaKm(a, b) * St.giornateKm);
+      // lavorano gli uomini dei capi che sono di quel popolo (b = l'altro capo, che aiuta solo se è dello stesso popolo)
+      S.cantieri.push({ id: S.prossimoOggetto++, tipo: "strada", popolo: p, ins: mio.id, b: suo.id, giornate, fatte: 0, legna: 0, quota: 1 });
+      fatto.add(p);
+      break;
+    }
+  }
 }

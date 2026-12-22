@@ -75,7 +75,8 @@
       "cibo": 1,
       "sale": 8,
       "metallo": 40,
-      "bestiame": 60
+      "bestiame": 60,
+      "legna": 0.3
     },
     "obiettivoAnni": {
       "cibo": 1.0,
@@ -163,5 +164,61 @@
     "pesoRisorse": 0.4,
     "forzaMinima": 1.2,
     "attaccoMinimo": 0.9
+  },
+  "legna": {
+    "_nota": "legna per le opere; la legna di casa (focolari) è data per raccolta a parte [Ipotesi, semplificazione]",
+    "quotaBosco": {
+      "pianura": 0.2,
+      "collina": 0.3,
+      "montagna": 0.45
+    },
+    "kgHaAnno": 1500,
+    "quotaAddetti": 0.03,
+    "kgAddettoAnno": 4000,
+    "scortaInizialeAnni": 0.5
+  },
+  "opere": {
+    "_nota": "Fortificazioni dell'età regia: palizzata, fossato, terrapieno (agger); mura in pietra solo dal VI-IV secolo [Probabile]. Costi e bonus [Ipotesi].",
+    "difese": {
+      "palizzata": {
+        "giornateM": 1.0,
+        "legnaKgM": 60,
+        "bonus": 0.3,
+        "usuraAnnua": 0.05
+      },
+      "fossato": {
+        "giornateM": 2.5,
+        "legnaKgM": 0,
+        "bonus": 0.2,
+        "usuraAnnua": 0.01
+      },
+      "terrapieno": {
+        "giornateM": 4.0,
+        "legnaKgM": 10,
+        "bonus": 0.3,
+        "usuraAnnua": 0.01
+      }
+    },
+    "ordine": [
+      "palizzata",
+      "fossato",
+      "terrapieno"
+    ],
+    "m2PerAbitante": 150,
+    "minimoAbitanti": 150,
+    "anniMinaccia": 5,
+    "quotaUomini": 0.2,
+    "giornatePerStagione": 50,
+    "rifareSotto": 0.6,
+    "strade": {
+      "_nota": "strade battute in terra (non lastricate: le vie consolari sono del IV-III secolo) [Probabile]; numeri [Ipotesi]",
+      "giornateKm": 40,
+      "sogliaTraffico": 4000,
+      "maxKm": 40,
+      "velocita": 1.5,
+      "fattore": 1.1,
+      "relazioneMinima": 20,
+      "decadimentoTraffico": 0.7
+    }
   }
 }

@@ -77,3 +77,27 @@ describe("il controllo dei conti se ne accorge", () => {
     expect(verificaConti(S, f0, c0).join(" ")).toMatch(/sale.*persone/);
   });
 });
+
+describe("opere: fortificazioni e strade", () => {
+  it("le fortificazioni alzano la difesa in proporzione al loro stato", async () => {
+    const { bonusDifese } = await import("../src/strategia/mondo");
+    const S = crea(C, 1), roma = S.ins.find((i) => i.nome === "Roma")!;
+    expect(bonusDifese(C, roma)).toBe(1);
+    roma.difese.palizzata = 1; roma.difese.fossato = 0.5;
+    expect(bonusDifese(C, roma)).toBeCloseTo(1 + regole.opere.difese.palizzata.bonus + 0.5 * regole.opere.difese.fossato.bonus);
+  });
+  it("una strada accorcia il viaggio tra i due capi e solo tra loro", async () => {
+    const { giorni } = await import("../src/strategia/mondo");
+    const S = crea(C, 1), a = S.ins.find((i) => i.nome === "Gabii")!, b = S.ins.find((i) => i.nome === "Saline della foce (riva sinistra)")!, c = S.ins.find((i) => i.nome === "Tibur")!;
+    const prima = giorni(C, a, b, undefined, S), altra = giorni(C, a, c, undefined, S);
+    S.strade.push({ a: Math.min(a.id, b.id), b: Math.max(a.id, b.id), km: 36, anno: -750, popolo: a.popolo });
+    expect(giorni(C, a, b, undefined, S)).toBeLessThan(prima);
+    expect(giorni(C, a, c, undefined, S)).toBe(altra);
+  });
+  it("in 100 anni si fortifica e si aprono strade; la legna riservata è nei conti", () => {
+    const r = esegui({ anni: 100, seme: 1 });
+    expect(r.S.strade.length).toBeGreaterThan(0);
+    expect(r.S.ins.some((i) => i.attivo && i.difese.palizzata > 0)).toBe(true);
+    expect(r.S.conti.consumato.legna).toBeGreaterThan(0);
+  });
+});

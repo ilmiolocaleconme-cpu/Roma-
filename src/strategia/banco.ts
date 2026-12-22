@@ -4,7 +4,7 @@ import datiItalia from "../../data/strategia/italia_753.json";
 import regole from "../../data/strategia/regole_eta_regia.json";
 import economia from "../../data/economia/eta_regia.json";
 import type { EconomiaDati } from "../core/economy";
-import { avanza, carica, contesto, crea, fmtAnno, fotografa, impronta, salva, verificaConti, totG, type Contesto, type DatiMondo, type Stato, NOMI_STAGIONE } from "./mondo";
+import { avanza, carica, contesto, crea, fmtAnno, fotografa, impronta, salva, verificaConti, totG, type Contesto, type DatiMondo, type Difesa, type Stato, NOMI_STAGIONE } from "./mondo";
 
 export interface Opzioni { anni: number; seme: number; scala?: number; controlli?: boolean }
 export interface Risultato {
@@ -101,8 +101,18 @@ export function cronologiaMd(r: Risultato): string {
   out.push(`| Popolo | ${passi.map((a) => fmtAnno(a.anno)).join(" | ")} |`, `| --- | ${passi.map(() => "---").join(" | ")} |`);
   for (const p of S.popoli) out.push(`| ${p.nome} | ${passi.map((a) => `${a.pop[p.id]} (${a.insediamenti[p.id]})`).join(" | ")} |`);
   out.push("", "Tra parentesi il numero di insediamenti. Comprende i soldati in campagna.", "");
+  out.push("## Opere alla fine dei 100 anni", "");
+  out.push("Fortificazioni dell'età regia: palizzata, fossato, terrapieno (le mura in pietra vengono più tardi). Numero di insediamenti con l'opera in buono stato (oltre metà).", "");
+  out.push("| Popolo | Insediamenti | Palizzata | Fossato | Terrapieno | Strade aperte |", "| --- | --- | --- | --- | --- | --- |");
+  for (const p of S.popoli) {
+    const ins = S.ins.filter((i) => i.attivo && i.popolo === p.id), n = (d: Difesa) => ins.filter((i) => i.difese[d] > 0.5).length;
+    out.push(`| ${p.nome} | ${ins.length} | ${n("palizzata")} | ${n("fossato")} | ${n("terrapieno")} | ${S.strade.filter((x) => x.popolo === p.id).length} |`);
+  }
+  out.push("", `Strade battute aperte: ${S.strade.length}, in tutto ${S.strade.reduce((a, x) => a + x.km, 0)} km.`, "");
+  for (const x of S.strade) out.push(`- ${fmtAnno(x.anno)}: ${S.ins[x.a].nome} – ${S.ins[x.b].nome}, ${x.km} km (${S.popoli[x.popolo].nome})`);
+  out.push("");
   out.push("## Eventi, decennio per decennio", "");
-  out.push("Sono riportati gli eventi principali (guerre, conquiste, alleanze, tregue, colonie, prime rotte commerciali, carestie gravi). Le battaglie minori e le razzie sono contate a fine decennio.", "");
+  out.push("Sono riportati gli eventi principali (guerre, conquiste, alleanze, tregue, colonie, prime rotte commerciali, strade, fortificazioni delle città maggiori, carestie gravi). Le battaglie minori e le razzie sono contate a fine decennio.", "");
   for (let d = a0; d < a1; d += 10) {
     const dec = S.cronaca.filter((v) => v.anno >= d && v.anno < d + 10);
     if (!dec.length) continue;
@@ -128,6 +138,8 @@ export function cronologiaMd(r: Risultato): string {
     out.push("");
   }
   out.push("## Limiti noti di questa versione", "");
+  out.push("- Le strade valgono solo tra i due insediamenti che collegano: non c'è ancora una rete con percorsi a più tappe, né ponti o guadi sul Tevere.");
+  out.push("- La legna serve solo alle opere; quella dei focolari è data per raccolta a parte. Il bosco non si consuma.");
   out.push("- Territori fissi: ogni insediamento ha la terra di un cerchio grande metà della distanza dal vicino più vicino; non si disbosca e i confini non si spostano.");
   out.push("- Le leghe (Latini, Etruschi del sud) sono trattate come un solo popolo; in realtà erano città indipendenti [Probabile].");
   out.push("- Niente rivolte interne, personaggi, religione, malattie; il commercio non rivende merci comprate altrove.");
@@ -135,5 +147,5 @@ export function cronologiaMd(r: Risultato): string {
   out.push("");
   return out.join("\n");
 }
-const nomeTipo = (k: string, n: number) => ({ battaglia: n > 1 ? "battaglie respinte" : "battaglia respinta", razzia: n > 1 ? "razzie" : "razzia", carestia: n > 1 ? "carestie locali" : "carestia locale", sequestro: n > 1 ? "carovane sequestrate" : "carovana sequestrata", migrazione: n > 1 ? "migrazioni interne" : "migrazione interna", capitale: "cambi di capitale", abbandono: "abbandoni" } as Record<string, string>)[k] ?? k;
+const nomeTipo = (k: string, n: number) => ({ battaglia: n > 1 ? "battaglie respinte" : "battaglia respinta", razzia: n > 1 ? "razzie" : "razzia", carestia: n > 1 ? "carestie locali" : "carestia locale", difesa: n > 1 ? "fortificazioni di villaggi minori completate o riparate" : "fortificazione di un villaggio minore", sequestro: n > 1 ? "carovane sequestrate" : "carovana sequestrata", migrazione: n > 1 ? "migrazioni interne" : "migrazione interna", capitale: "cambi di capitale", abbandono: "abbandoni" } as Record<string, string>)[k] ?? k;
 export { totG };
