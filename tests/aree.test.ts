@@ -46,7 +46,7 @@ describe("posti di lavoro sulla mappa", () => {
     expect(p.ettari).toBeLessThan(0.55);
   });
 
-  it("rifiuta aree che si toccano, senza terra adatta o troppo grandi", () => {
+  it("rifiuta aree che si toccano o troppo grandi; il campo nel bosco si disbosca prima", () => {
     const w = mondo(1);
     const n0 = w.economia!.posti.length;
     w.enqueue({ tick: 1, kind: "lavoro", op: { op: "crea", tipo: "campo", coltura: "farro", lavoratori: 5, zona: PRATO } });
@@ -54,12 +54,13 @@ describe("posti di lavoro sulla mappa", () => {
     w.enqueue({ tick: 1, kind: "lavoro", op: { op: "crea", tipo: "campo", coltura: "fave", lavoratori: 5, zona: BOSCO } });
     w.enqueue({ tick: 1, kind: "lavoro", op: { op: "crea", tipo: "bosco", lavoratori: 5, zona: [[0, 0], [900, 0], [900, 10], [0, 10]] } });
     w.step();
-    expect(w.economia!.posti.length).toBe(n0 + 1);
+    // il campo nel bosco non è rifiutato: diventa prima un disboscamento (DECISO utente 2026-12-17)
+    expect(w.economia!.posti.length).toBe(n0 + 3); // campo sul prato + campo nel bosco col suo disboscamento
+    expect(w.economia!.posti.at(-1)!.perCampo).toBe(w.economia!.posti.at(-2)!.id);
     const rif = w.registro.filter((r) => r.testo.startsWith("comando lavoro rifiutato")).map((r) => r.testo);
-    expect(rif.length).toBe(3);
+    expect(rif.length).toBe(2);
     expect(rif[0]).toContain("tocca il posto");
-    expect(rif[1]).toContain("nessuna terra libera");
-    expect(rif[2]).toContain("troppo grande");
+    expect(rif[1]).toContain("troppo grande");
   });
 
   it("la distanza toglie lavoro: più lontano, meno arato e meno legna portata a casa", () => {

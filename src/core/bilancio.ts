@@ -47,10 +47,10 @@ export function gioca(e: Economia, s: Strategia, distanzaM = 0): void {
   for (const a of ALIMENTI) {
     const C = L.colture[a];
     const voluti = (F.cibo[a] * margineCibo) / (C.resaKgHa - C.sementeKgHa);
-    // una volta l'anno, prima della semina, quando i campi di quella coltura sono vuoti: un solo campo della misura voluta
+    // quando i campi di quella coltura sono vuoti (dopo il raccolto), nella finestra dell'aratura: un solo campo della misura voluta
     const campi = e.posti.filter((p) => p.tipo === "campo" && p.coltura === a);
     const { giorno, giorni } = e.giorniPasso();
-    if (giorniInFinestra(giorno, giorni, [C.aratura[0], C.aratura[0] + 20]) > 0 && campi.every((p) => p.seminatoHa === 0 && p.pulitoHa === 0 && p.aratoHa === 0)) {
+    if (giorniInFinestra(giorno, giorni, C.aratura) > 0 && campi.every((p) => p.seminatoHa === 0 && p.pulitoHa === 0 && p.aratoHa === 0)) {
       if (campi.length === 0) e.creaPosto("campo", voluti, 0, a, 1, luogo);
       else { e.setEttari(campi[0].id, voluti); for (const p of campi.slice(1)) e.chiudiPosto(p.id); }
     }

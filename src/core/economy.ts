@@ -165,6 +165,8 @@ export interface Posto {
   debbio?: boolean;
   /** disboscamento: giornate già lavorate sui ceppi della cella in corso */
   avanzoGiorni?: number;
+  /** disboscamento fatto per il campo con questo id, sulla stessa zona: il campo ara il prato appena viene liberato (DECISO utente 2026-12-17/22) */
+  perCampo?: number;
   /** disboscamento finito: niente più da fare */
   finito?: boolean;
   /** solo cantiere */
@@ -976,6 +978,7 @@ export class Economia {
         p.priorita, Math.round(p.aratoHa * 1e6), Math.round(p.seminatoHa * 1e6), Math.round(p.sarchiatoHa * 1e6), Math.round(p.raccoltoHa * 1e6), p.covoniKg, p.fissate.length, ...p.fissate);
       if (p.zona) { v.push(-7, Math.round(p.distanzaM * 100), p.zona.length); for (const [x, y] of p.zona) v.push(x, y); }
       if (p.disbosca) v.push(-8, Math.round((p.avanzoGiorni ?? 0) * 1e6), p.finito ? 1 : 0, p.debbio ? 1 : 0);
+      if (p.perCampo !== undefined) v.push(-21, p.perCampo);
       if (p.stoppie) v.push(-11);
       // preparazione a più lavori: entra nell'impronta solo se diversa dall'aratura (salvataggi fino alla 8 non l'avevano)
       if (p.tipo === "campo" && (p.pulitoHa !== p.aratoHa || p.arato2Ha !== p.aratoHa || p.erpicatoHa !== p.aratoHa))
@@ -1041,6 +1044,7 @@ export class Economia {
         covoniKg: p.covoniKg === undefined ? 0 : intero(p.covoniKg), distanzaM: p.distanzaM === undefined ? 0 : num(p.distanzaM),
         ...(p.zona ? { zona: p.zona.map((q) => { if (!Array.isArray(q)) throw new Error("Salvataggio economia non valido"); return [intero(q[0]), intero(q[1])] as [number, number]; }) } : {}),
         ...(p.tipo === "bosco" && p.disbosca ? { disbosca: true, debbio: !!p.debbio, avanzoGiorni: num(p.avanzoGiorni ?? 0), finito: !!p.finito } : {}),
+        ...(p.tipo === "bosco" && p.disbosca && p.perCampo !== undefined ? { perCampo: intero(p.perCampo) } : {}),
         ...(p.tipo === "campo" && p.stoppie ? { stoppie: true } : {}),
         ...(p.tipo === "cantiere" ? { cantiere: { restaGiornate: num(p.cantiere?.restaGiornate), credito: num(p.cantiere?.credito), perGiorno: num(p.cantiere?.perGiorno) } } : {}),
         ...(p.tipo === "pascolo" ? { pastori: intero(p.pastori ?? 0), gregge: intero(p.gregge) } : {}),
