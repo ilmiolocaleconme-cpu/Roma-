@@ -78,6 +78,8 @@ export interface EconomiaInfo {
     distanzaM: number; zona?: [number, number][]; resa: number;
     /** solo bosco: disboscamento, e legna ancora in piedi nella zona (kg; null = bosco infinito) */
     disbosca: boolean; debbio: boolean; legnaRestaKg: number | null;
+    /** disboscamento fatto per questo campo (stessa zona) */
+    perCampo?: number;
     /** solo cantiere: che opera è, quanto è fatto (0..1), giornate-uomo che mancano, linea tracciata (celle) */
     cantiere?: { nome: string; fatto: number; strato: number; strati: number; restaGiornate: number; traccia: [number, number][]; chiusa: boolean };
     /** animali da lavoro sul posto */
@@ -157,6 +159,8 @@ export type FromWorker =
   /** risposta a edificio (posa accettata o motivo del rifiuto) e a edificioProva */
   | { t: "edificioEsito"; prova: boolean; tipo: string; x: number; y: number; rot: number; ok: boolean; motivo?: string }
   | { t: "ampliaEsito"; id: number; prova: boolean; ok: boolean; motivo?: string }
+  /** un comando che il nucleo ha rifiutato, col motivo (dal registro) */
+  | { t: "avviso"; testo: string }
   | { t: "demolisciEsito"; id: number; ok: boolean; motivo?: string }
   /** risposta alla prova della zona per abitazioni: capanne che ci stanno e quante ne servono adesso */
   | { t: "quartiereEsito"; ok: boolean; entrano: number; servono: number; motivo?: string }

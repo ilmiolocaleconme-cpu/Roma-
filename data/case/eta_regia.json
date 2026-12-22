@@ -42,6 +42,8 @@
     "latitudine": 41.89,
     "rientroOreFisse": 1,
     "crepuscoloOre": 0.75,
+    "notteVeloce": 3,
+    "_notteVeloce": "Utente 2026-12-22: notte più corta e giorno più lungo. Le ore di notte passano 3 volte più in fretta nella giornata simbolica (~3 min): a giugno la notte dura ~30 s, a dicembre ~1 min; alba e tramonto restano alle ore vere di Roma. Cambia solo orologio, cielo e rientro della folla, non i conti del lavoro.",
     "lavoro": {
       "pauseOre": 2,
       "minOre": 6,

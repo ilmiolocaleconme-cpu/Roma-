@@ -11,7 +11,7 @@ import { MotoLavoro, type PostoConAnimali } from "./animali_lavoro_moto";
 import { SPECIE_LAVORO, type SpecieLavoro } from "../core/animali_lavoro";
 import { poligonoInCelle } from "../core/poligono";
 import { quotaTrasportoTerra } from "../core/cantieri_terra";
-import { celleImpronta, impronta } from "../core/edifici";
+import { capienzaEdificio, celleImpronta, impronta } from "../core/edifici";
 import acqueJson from "../../data/terrain/palatino_acque.json";
 import type { AbitanteInfo, EconomiaInfo, FromWorker, StatoBosco, ToWorker } from "./protocol";
 import type * as Nav from "./nav";
@@ -312,11 +312,49 @@ function sendEdifici(forza = false) {
   if (!world?.edifici) return;
   const lista = world.edifici.info(world.economia);
   dettagliCase(world, lista);
+  dettagliMagazzini(world, lista);
   const f = JSON.stringify(lista);
   if (!forza && f === firmaEdifici) return;
   firmaEdifici = f;
   post({ t: "edifici", lista });
   sendFuochi();
+}
+
+/**
+ * Cosa c'è dentro ogni magazzino (richiesta utente 2026-12-22). Le scorte comuni sono un monte unico nel nucleo:
+ * si riempiono prima gli edifici, poi il granaio di partenza o la catasta all'aperto, e ogni edificio ne tiene
+ * la parte della sua capienza (granai: cibo comune e semente; legnaie: legna al coperto; fienili: fieno; stalle: buoi).
+ */
+function dettagliMagazzini(w: World, lista: import("../core/edifici_mondo").EdificioInfo[]) {
+  const e = w.economia, E = w.edifici;
+  if (!e || !E) return;
+  const cap = new Map(E.lista.map((ed) => [ed.id, capienzaEdificio(E.dati, ed)]));
+  const tot = { cibo: 0, legna: 0, fieno: 0, buoi: 0 };
+  for (const c of cap.values()) { tot.cibo += c.ciboKg; tot.legna += c.legnaKg; tot.fieno += c.fienoKg; tot.buoi += c.capiBovini; }
+  let buoi = 0; for (const g of w.greggi?.greggi ?? []) if (g.specie === "bue") buoi += g.adulti;
+  const dentro = {
+    cibo: Math.min(tot.cibo, e.granaio.farro + e.granaio.fave + e.semente.farro + e.semente.fave),
+    legna: e.legnaComune().coperta, fieno: Math.min(tot.fieno, e.fienoKg), buoi: Math.min(tot.buoi, buoi),
+  };
+  const parte = (q: number, c: number, t: number) => (t > 0 ? Math.round((q * c) / t) : 0);
+  for (const ed of lista) {
+    const c = cap.get(ed.id);
+    if (!c || ed.cant || ed.demolizione) continue;
+    const r: { voce: string; qta: number; cap: number; unita: "kg" | "capi" }[] = [];
+    if (c.ciboKg) r.push({ voce: "cibo (farro e fave, semente compresa)", qta: parte(dentro.cibo, c.ciboKg, tot.cibo), cap: c.ciboKg, unita: "kg" });
+    if (c.legnaKg) r.push({ voce: "legna", qta: parte(dentro.legna, c.legnaKg, tot.legna), cap: c.legnaKg, unita: "kg" });
+    if (c.fienoKg) r.push({ voce: "fieno", qta: parte(dentro.fieno, c.fienoKg, tot.fieno), cap: c.fienoKg, unita: "kg" });
+    if (c.capiBovini) r.push({ voce: "buoi al riparo", qta: Math.floor((dentro.buoi * c.capiBovini) / Math.max(1, tot.buoi)), cap: c.capiBovini, unita: "capi" });
+    if (r.length) ed.contenuto = r;
+  }
+}
+
+/** comandi rifiutati dal nucleo (registro): al giocatore come avviso, così sa perché non è successo niente */
+let registroVisto = 0;
+function sendAvvisi() {
+  const R = world?.registro;
+  if (!R) return;
+  for (; registroVisto < R.length; registroVisto++) if (/rifiutat|nel bosco:|disboscamento finito|zona ridisegnata/.test(R[registroVisto].testo)) post({ t: "avviso", testo: R[registroVisto].testo });
 }
 
 /** falò e fiaccole per il disegno della luce di notte (thread animali): solo quando cambiano */
@@ -538,7 +576,7 @@ function economiaInfo(w: World): EconomiaInfo | null {
       aratoHa: Math.round(p.aratoHa * 10) / 10, seminatoHa: Math.round(p.seminatoHa * 10) / 10, sarchiatoHa: Math.round(p.sarchiatoHa * 10) / 10,
       raccoltoHa: Math.round(p.raccoltoHa * 10) / 10, covoniKg: p.covoniKg, distanzaM: p.distanzaM, zona: p.zona ? p.zona.map(([x, y]) => [x, y] as [number, number]) : undefined,
       resa: p.tipo === "bosco" ? e.legnaPerGiorno(p) / D.lavoro.bosco.legnaKgPerGiornoLavoro : e.fattoreCammino(p),
-      disbosca: !!p.disbosca, debbio: !!p.debbio, animali: { bue: 0, asino: 0, cavallo: 0, ...w.animali?.assegnati.get(p.id) }, legnaRestaKg: p.tipo === "bosco" && p.zona && w.bosco ? Math.round(w.legnaNellaZona(p)) : null,
+      disbosca: !!p.disbosca, debbio: !!p.debbio, ...(p.perCampo !== undefined ? { perCampo: p.perCampo } : {}), animali: { bue: 0, asino: 0, cavallo: 0, ...w.animali?.assegnati.get(p.id) }, legnaRestaKg: p.tipo === "bosco" && p.zona && w.bosco ? Math.round(w.legnaNellaZona(p)) : null,
       edificio: p.tipo === "cantiere" ? w.edifici?.edificioDelPosto(p.id)?.id ?? null : null,
       ...(p.tipo === "cantiere" && w.edifici?.inDemolizione(w.edifici.edificioDelPosto(p.id)?.id ?? 0) ? { demolizione: true } : {}),
       ...(p.tipo === "pascolo" && w.greggi ? (() => {
@@ -612,6 +650,7 @@ function loop() {
     sincronizzaPopolo();
     if (now - ultimoAbitanti > 200) { ultimoAbitanti = now; sendAbitanti(); }
   }
+  sendAvvisi();
   if (now - lastWater > 400) { lastWater = now; flushWater(); }
   if (now - lastStatus > 500) {
     lastStatus = now;
@@ -630,7 +669,7 @@ ctx.onmessage = (e) => {
     switch (m.t) {
       case "init": {
         grid = expandBase(parseBase(m.base), FINE_CELL_CM);
-        world = new World(grid, ETA_REGIA, m.seed, ACQUE);
+        world = new World(grid, ETA_REGIA, m.seed, ACQUE); registroVisto = world.registro.length;
         world.cantieriAttivi = true; // nel gioco le opere di terra le fanno le persone
         world.waterSim.takeChangedTiles();
         sendFull("ready");
@@ -680,7 +719,7 @@ ctx.onmessage = (e) => {
       case "lavoro":
         if (!world || !m.op || typeof m.op !== "object") return;
         world.enqueue({ tick: world.tick + 1, kind: "lavoro", op: m.op });
-        if (paused) world.step();
+        if (paused) { world.step(); sendAvvisi(); }
         sincronizzaPopolo();
         break;
       case "quartiere": {
@@ -705,7 +744,7 @@ ctx.onmessage = (e) => {
       }
       case "load": {
         if (!grid) return;
-        world = loadWorld(JSON.parse(m.json), grid, ETA_REGIA, BASE_ID, ACQUE);
+        world = loadWorld(JSON.parse(m.json), grid, ETA_REGIA, BASE_ID, ACQUE); registroVisto = world.registro.length;
         world.takeDirty();
         world.waterSim.takeChangedTiles();
         navDirty = true;

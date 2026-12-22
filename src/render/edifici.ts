@@ -4,6 +4,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import type { TerrainRenderer } from "./terrain";
 import { telefono } from "./scena";
+import { quotaPavimento } from "./basamenti";
 import { AMBIENTE_LAMBERT } from "./alberi";
 import { impronta, type EdificiDati, type Materiale, type Rotazione } from "../core/edifici";
 import datiEdifici from "../../data/edifici/eta_regia.json";
@@ -51,6 +52,15 @@ export interface EdificioDisegno {
 }
 
 /** di notte pareti e tetti vicini ai fuochi accesi prendono il bagliore arancio (src/render/fuochi_shader.ts, luci.ts) */
+/** Ogni edificio un po' diverso: paglia più o meno vecchia, argilla più chiara o più scura, legno più o meno scurito.
+ *  Variazione lieve e fissa per edificio (dall'id) e per parte del modello (tetto, muro, pali hanno tinte separate). */
+function tinta(id: number, parte: number, out: THREE.Color) {
+  let h = Math.imul(id + 1, 0x9e3779b1) ^ Math.imul(parte + 7, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16;
+  const a = (h & 1023) / 1023, b = ((h >>> 10) & 1023) / 1023;
+  const luce = 0.9 + 0.16 * a, caldo = (b - 0.5) * 0.1; // ±5% più caldo o più grigio
+  return out.setRGB(luce * (1 + caldo), luce, luce * (1 - caldo * 1.4));
+}
+
 const acceso = <T extends THREE.Material>(m: T): T => { m.onBeforeCompile = (sh) => conFuochi(sh); return m; };
 
 /** tipi scaricati appena arriva l'indice: le capanne di partenza ci sono già nel mondo (v44: 40 capanne) */
@@ -326,7 +336,8 @@ export class EdificiRenderer {
   private posa(o: THREE.Object3D, tipo: string, x: number, y: number, rot: number) {
     const p = impronta(DATI.edifici[tipo], x, y, (rot & 3) as Rotazione);
     const [sx, sz] = this.terrain.toScene(p.x0 + (p.w - 1) / 2, p.y0 + (p.h - 1) / 2);
-    o.position.set(sx, this.terrain.heightAt(sx, sz), sz); o.rotation.set(0, (-(rot & 3) * Math.PI) / 2, 0); o.updateMatrixWorld(true);
+    // pavimento alla quota dello spiano (o appena sotto il punto più alto): sui pendii il basamento di pietre fa il livello
+    o.position.set(sx, quotaPavimento(this.terrain, tipo, x, y, rot) ?? this.terrain.heightAt(sx, sz), sz); o.rotation.set(0, (-(rot & 3) * Math.PI) / 2, 0); o.updateMatrixWorld(true);
   }
 
   /** campata numero k (1 = la prima): dopo la base sul lato +x del modello, centrata a base/2 + (k-0,5)·lunghezza */
@@ -334,7 +345,7 @@ export class EdificiRenderer {
     const d = DATI.edifici[e.tipo], c = d.campata!;
     this.posa(o, e.tipo, e.x, e.y, e.rot);
     o.translateX(d.impronta[0] + (k - 0.5) * c.celle * 2); // celle da 2 m: base lunga impronta[0]·2, metà = impronta[0]
-    o.position.y = this.terrain.heightAt(o.position.x, o.position.z); o.updateMatrixWorld(true);
+    o.updateMatrixWorld(true); // stessa quota della base: la campata poggia sullo stesso basamento
   }
 
   private ricostruisci() {
@@ -561,7 +572,7 @@ export class EdificiRenderer {
   private disponi(cp: THREE.Vector3) {
     // mucchi delle aie: solo da vicino (centinaia di covoni)
     for (const a of this.aie.values()) a.gruppo.visible = cp.distanceTo(a.gruppo.position) < LOD_DIST[1];
-    const tmp = new THREE.Matrix4(), o = new THREE.Object3D();
+    const tmp = new THREE.Matrix4(), o = new THREE.Object3D(), col = new THREE.Color();
     const conta = new Map<string, number>();
     for (const f of this.finiti.values()) { for (const l of f.lod) for (const b of l) b.im.count = 0; }
     let tri = 0;
@@ -576,7 +587,9 @@ export class EdificiRenderer {
         (f.icone.geometry.attributes.position as THREE.BufferAttribute).setXYZ(k, o.position.x, o.position.y + 8, o.position.z);
         continue;
       }
+      let parte = 0;
       for (const b of f.lod[Math.min(lv, f.lod.length - 1)]) {
+        b.im.setColorAt(b.im.count, tinta(e.id, parte++, col));
         b.im.setMatrixAt(b.im.count++, tmp.multiplyMatrices(o.matrixWorld, b.local));
         tri += (b.im.geometry.index ? b.im.geometry.index.count : b.im.geometry.attributes.position.count) / 3;
       }
@@ -584,15 +597,17 @@ export class EdificiRenderer {
       const fc = (e.campate ?? 0) > 0 ? this.finiti.get(`${e.tipo}_campata`) : undefined;
       if (fc) for (let k = 1; k <= e.campate!; k++) {
         this.posaCampata(o, e, k);
+        let parte = 0;
         for (const b of fc.lod[Math.min(lv, fc.lod.length - 1)]) {
           if (b.im.count >= fc.cap) break;
+          b.im.setColorAt(b.im.count, tinta(e.id, parte++, col));
           b.im.setMatrixAt(b.im.count++, tmp.multiplyMatrices(o.matrixWorld, b.local));
           tri += (b.im.geometry.index ? b.im.geometry.index.count : b.im.geometry.attributes.position.count) / 3;
         }
       }
     }
     for (const [tipo, f] of this.finiti) {
-      for (const l of f.lod) for (const b of l) b.im.instanceMatrix.needsUpdate = true;
+      for (const l of f.lod) for (const b of l) { b.im.instanceMatrix.needsUpdate = true; if (b.im.instanceColor) b.im.instanceColor.needsUpdate = true; }
       f.icone.geometry.setDrawRange(0, conta.get(tipo) ?? 0); f.icone.geometry.attributes.position.needsUpdate = true;
     }
     this.triangoli = tri;

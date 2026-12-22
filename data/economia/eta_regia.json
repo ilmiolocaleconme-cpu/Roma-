@@ -50,9 +50,10 @@
         "resaKgHa": 1000,
         "mestiere": "contadino",
         "aratura": [
-          213,
+          100,
           330
         ],
+        "_aratura": "[Probabile] la prima aratura del maggese (proscindere) si fa in primavera, dalla metà di aprile, poi si ripassa in estate e si semina in autunno (Columella II 4, da verificare con il ricercatore storico). Prima era da agosto: un campo nuovo restava fermo per mesi (segnalato dall'utente 2026-12-17).",
         "lavoroAraturaHa": 40,
         "quoteAratura": {"pulizia": 0.15, "aratura": 0.4, "aratura2": 0.25, "erpicatura": 0.2},
         "_quoteAratura": "[Ipotesi] 40 giornate/ha a zappa (deciso utente 2026-12-15: prima erano 12, una coppia di buoi valeva 1,2 zappatori; Columella da memoria ~4 giornate di buoi per iugero [Probabile]) divise in pulizia, prima aratura (proscindere), aratura incrociata ed erpicatura: totale invariato (piano Campi visibili, passo 2). Da verificare su Varrone e Columella.",
@@ -82,7 +83,7 @@
         "resaKgHa": 800,
         "mestiere": "contadino",
         "aratura": [
-          182,
+          100,
           330
         ],
         "lavoroAraturaHa": 33,

@@ -43,6 +43,8 @@ export interface EdificioInfo {
   aia?: { covoniKg: number; granoKg: number; pagliaKg: number; pulaKg: number;
     /** aiata in lavorazione (kg di grano, esclusi da covoniKg): fase 1 stendere, 2 battere, 3 spagliare, 4 ventilare; quota 0..1 della fase */
     aiata?: { kg: number; fase: 1 | 2 | 3 | 4; quota: number } };
+  /** aggiunto dal worker: cosa c'è dentro un magazzino finito (granaio, legnaia, fienile, stalla) e quanto ci sta */
+  contenuto?: { voce: string; qta: number; cap: number; unita: "kg" | "capi" }[];
   /** solo fuochi finiti (falò, fiaccole): brucia adesso, spento dal giocatore, legna a notte, raggio di luce */
   fuoco?: { acceso: boolean; spento: boolean; legnaKgNotte: number; luceM: number };
   /** solo capanne finite: chi ci abita (famiglia, persone per tipo) e posti letto; null = libera */

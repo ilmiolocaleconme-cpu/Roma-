@@ -11,6 +11,8 @@ export interface GiornoDati {
   rientroOreFisse: number;
   /** ore di crepuscolo (luce che sale e scende) prima dell'alba e dopo il tramonto, solo per il disegno */
   crepuscoloOre: number;
+  /** quante volte più in fretta passano le ore di notte nella giornata simbolica (1 = come quelle di giorno; utente 2026-12-22: notte più corta) */
+  notteVeloce?: number;
   /** ore di lavoro per ora di luce: la giornata di lavoro è (ore di luce − pause) × questo, entro i limiti */
   lavoro: { pauseOre: number; minOre: number; maxOre: number };
 }
@@ -36,6 +38,23 @@ export function albaTramonto(giorno: number, D: GiornoDati): { alba: number; tra
  */
 export function oraDelGiorno(tickNelPasso: number, tickPerPasso: number): number {
   return (24 * (((tickNelPasso % tickPerPasso) + tickPerPasso) % tickPerPasso)) / tickPerPasso;
+}
+
+/**
+ * Come oraDelGiorno, ma le ore di notte (dal tramonto all'alba) passano `k` volte più in fretta: la notte dura meno
+ * tempo vero e il giorno di più, alba e tramonto restano alle ore astronomiche. Solo orologio e disegno (nessuno stato).
+ */
+export function oraDelGiornoNotteVeloce(tickNelPasso: number, tickPerPasso: number, giorno: number, D: GiornoDati): number {
+  const k = Math.max(1, D.notteVeloce ?? 1);
+  const f = (((tickNelPasso % tickPerPasso) + tickPerPasso) % tickPerPasso) / tickPerPasso;
+  if (k === 1) return 24 * f;
+  const { alba, tramonto } = albaTramonto(giorno, D), L = tramonto - alba;
+  const W = alba / k + L + (24 - tramonto) / k;
+  let w = f * W;
+  if (w < alba / k) return w * k;
+  w -= alba / k;
+  if (w < L) return alba + w;
+  return tramonto + (w - L) * k;
 }
 
 export type Momento = "notte" | "alba" | "giorno" | "rientro" | "sera";

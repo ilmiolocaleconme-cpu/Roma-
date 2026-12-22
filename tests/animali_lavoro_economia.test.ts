@@ -14,7 +14,8 @@ const statici = (): EconomiaDati => {
   return d;
 };
 /** porta l'economia al passo in cui un campo di farro comincia ad arare */
-const finoAllAratura = (e: Economia) => { for (let k = 0; k < 60; k++) { const g = e.giorniPasso(); if (g.giorno + g.giorni > 213) return; e.step(); } };
+// fino al primo passo dentro la finestra dell'aratura del farro (dai dati)
+const finoAllAratura = (e: Economia) => { for (let k = 0; k < 60; k++) { const g = e.giorniPasso(); if (g.giorno + g.giorni > e.dati.lavoro.colture.farro.aratura[0]) return; e.step(); } };
 
 describe("animali da lavoro nell'economia", () => {
   it("una coppia di buoi col bifolco ara come più zappatori", () => {
