@@ -5,6 +5,8 @@ import { ETA_REGIA } from "../src/core/era";
 import { loadWorld, saveWorld } from "../src/core/save";
 import { World } from "../src/core/world";
 
+const BASE_ID = "palatino_base_v1";
+
 const raw = readFileSync(new URL("../data/terrain/palatino_base.bin", import.meta.url));
 const grid: Grid = expandBase(parseBase(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength)), 200);
 const DAY = ETA_REGIA.tickPerGiorno;
@@ -29,10 +31,8 @@ describe("bosco vero: taglio e disboscamento", () => {
   it("disboscare libera la terra: poi ci si fa un campo", () => {
     const w = new World(grid, ETA_REGIA, 2);
     const piccolo = quadrato(910, 675, 20); // 0,16 ha
-    w.enqueue({ tick: 1, kind: "lavoro", op: { op: "crea", tipo: "campo", coltura: "farro", lavoratori: 5, zona: piccolo } });
-    w.enqueue({ tick: 2, kind: "lavoro", op: { op: "crea", tipo: "bosco", disbosca: true, lavoratori: 60, zona: piccolo } });
-    w.step(); w.step();
-    expect(w.registro.some((r) => r.testo.includes("nessuna terra libera"))).toBe(true);
+    w.enqueue({ tick: 1, kind: "lavoro", op: { op: "crea", tipo: "bosco", disbosca: true, lavoratori: 60, zona: piccolo } });
+    w.step();
     const p = w.economia!.posti.at(-1)!;
     expect(p.disbosca).toBe(true);
     let passi = 0;
@@ -75,5 +75,49 @@ describe("bosco vero: taglio e disboscamento", () => {
     while (c.tick < fine) c.step();
     expect(a.boscoMese).toBeGreaterThan(a.meseAssoluto(0));
     expect(c.stateHash()).toBe(a.stateHash());
+  });
+});
+
+describe("campo disegnato nel bosco (DECISO utente 2026-12-17, 2026-12-22)", () => {
+  it("nasce subito col suo disboscamento sulla stessa zona: il prato liberato si ara senza aspettare la fine", () => {
+    const w = new World(grid, ETA_REGIA, 2);
+    const zona = quadrato(910, 675, 20);
+    w.enqueue({ tick: 1, kind: "lavoro", op: { op: "crea", tipo: "campo", coltura: "farro", lavoratori: 20, zona } });
+    w.step();
+    const [c, d] = w.economia!.posti.slice(-2);
+    expect(c.tipo).toBe("campo");
+    expect(d.disbosca).toBe(true);
+    expect(d.perCampo).toBe(c.id);
+    expect(c.lavoratoriVoluti + d.lavoratoriVoluti).toBe(20);
+    const ha0 = c.ettari;
+    const w2 = loadWorld(JSON.parse(JSON.stringify(saveWorld(w, BASE_ID))), grid, ETA_REGIA, BASE_ID);
+    expect(w2.stateHash()).toBe(w.stateHash());
+    // a metà disboscamento il campo è già cresciuto e qualcosa è già stato pulito o arato
+    let passi = 0, arato = false;
+    while (w.economia!.posti.includes(d) && passi++ < 60) {
+      const t = w.tick + PASSO; while (w.tick < t) w.step();
+      if (w.economia!.posti.includes(d) && c.ettari > ha0 && c.pulitoHa > 0) arato = true;
+    }
+    expect(arato).toBe(true);
+    expect(w.economia!.posti.includes(d)).toBe(false);
+    expect(c.lavoratoriVoluti).toBe(20); // le persone del disboscamento passano al campo
+    expect(c.ettari).toBeGreaterThan(0.1);
+  });
+
+  it("la zona di un campo si ridisegna: il lavoro resta sugli ettari che restano; chiudere il campo chiude il disboscamento", () => {
+    const w = new World(grid, ETA_REGIA, 2);
+    w.enqueue({ tick: 1, kind: "lavoro", op: { op: "crea", tipo: "campo", coltura: "farro", lavoratori: 20, zona: quadrato(910, 675, 20) } });
+    w.step();
+    const [c, d] = w.economia!.posti.slice(-2);
+    w.enqueue({ tick: w.tick + 1, kind: "lavoro", op: { op: "zona", id: c.id, zona: quadrato(905, 670, 30) } });
+    w.step();
+    expect(c.zona).toEqual(quadrato(905, 670, 30));
+    expect(d.zona).toEqual(c.zona);
+    expect(w.registro.at(-1)!.testo).toContain("zona ridisegnata");
+    const w2 = loadWorld(JSON.parse(JSON.stringify(saveWorld(w, BASE_ID))), grid, ETA_REGIA, BASE_ID);
+    expect(w2.stateHash()).toBe(w.stateHash());
+    w.enqueue({ tick: w.tick + 1, kind: "lavoro", op: { op: "chiudi", id: c.id } });
+    w.step();
+    expect(w.economia!.posti.includes(c) || w.economia!.posti.includes(d)).toBe(false);
   });
 });
