@@ -10,7 +10,7 @@ import { Adatta, Bosco, creaAdatta, daVegetazione } from "./bosco";
 import { Fuoco } from "./fuoco";
 import { campiIniziali } from "./campi_iniziali";
 import { EdificiMondo, MondoPerEdifici } from "./edifici_mondo";
-import { Greggi, type EsitoMeseGreggi, type SpecieGregge, type Gregge } from "./greggi";
+import { FIENO_TUTTO_ANNO, Greggi, type EsitoMeseGreggi, type SpecieGregge, type Gregge } from "./greggi";
 import { AnimaliLavoro, SPECIE_LAVORO, type SpecieLavoro } from "./animali_lavoro";
 import { Colture, TIPI_COLTURA, type TipoColtura } from "./colture";
 import { Filiera } from "./filiera";
@@ -427,7 +427,22 @@ export class World {
     const ec = this.economia;
     const pastori = (g: { id: number }) => ec ? ec.posti.reduce((n, p) => n + (p.tipo === "pascolo" && p.gregge === g.id ? p.pastori ?? 0 : 0), 0) : 0;
     // fieno dalla scorta comune, ai greggi in ordine, finché ce n'è (greggi.ts lo chiede solo d'inverno o senza erba)
-    const fienoDato = (_g: unknown, kg: number) => { if (!ec) return 0; const d = Math.min(Math.floor(kg), ec.fienoKg); ec.fienoKg -= d; return d; };
+    // prima i capi grandi (cavalli, buoi, asini: allevamento deciso dall'utente 2026-12-22): per loro si tiene da parte il fieno
+    // del mese; pecore, capre e maiali prendono solo quello che avanza [Probabile: Catone 30 e 54, fieno e fronde ai buoi]
+    const GRANDI = FIENO_TUTTO_ANNO;
+    // quanto fieno mancherà a un gregge questo mese (stesso conto di greggi.ts: bisogno meno erba, solo d'inverno o senza erba)
+    const bisogno = (g: Gregge) => {
+      const erba = G.ettariPascolo(g, t) * G.dati.pascoloKgHaGiorno[mese] * 30;
+      return Math.max(0, Math.round((g.adulti + g.giovani * 0.5) * G.dati.specie[g.specie].pascoloKgGiorno * 30 + extra(g) - erba));
+    };
+    let riserva = G.greggi.reduce((a, g) => a + (GRANDI.includes(g.specie) ? bisogno(g) : 0), 0);
+    const fienoDato = (g: Gregge, kg: number) => {
+      if (!ec) return 0;
+      const grande = GRANDI.includes(g.specie);
+      if (grande) riserva -= bisogno(g);
+      const d = Math.max(0, Math.min(Math.floor(kg), ec.fienoKg - (grande ? 0 : Math.max(0, riserva))));
+      ec.fienoKg -= d; return d;
+    };
     // lupi: con la fauna vera passano solo in certi mesi (fattore 0 o più di 1, media 1); senza, media fissa 1
     // fuochi accesi vicino allo stazzo: i lupi stanno alla larga (fuochiAccesi.lupiVicinoAlFuoco)
     const F = this.fauna, lupi = F || this.edifici?.accesi.size ? (g: Gregge) => (F ? F.fattoreLupi : 1) * this.lupiFuoco(g) : undefined;

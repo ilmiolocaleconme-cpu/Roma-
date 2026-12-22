@@ -46,7 +46,7 @@
     { "specie": "maiale", "adulti": 20, "giovani": 20 },
     { "specie": "bue", "adulti": 6, "giovani": 2 },
     { "specie": "asino", "adulti": 4, "giovani": 1 },
-    { "specie": "cavallo", "adulti": 2, "giovani": 0 }
+    {"specie": "cavallo", "adulti": 6, "giovani": 0, "_nota": "DECISO utente 2026-12-22 (scheda): 6 cavalli, 1 stallone e 5 fattrici [Ipotesi: nessuna fonte sul numero], perché con 2 l'allevamento si spegneva per un caso"}
   ],
   "_inizio": "[Ipotesi] DECISO utente 2026-12-11: si parte con greggi domestiche. Consistenze da bilanciare (40 famiglie)."
 }

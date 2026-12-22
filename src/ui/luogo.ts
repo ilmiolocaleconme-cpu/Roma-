@@ -118,7 +118,7 @@ export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => v
       const rid = p && p.zona && (p.tipo === "campo" || p.tipo === "bosco" || p.tipo === "fieno" || p.tipo === "pascolo")
         ? `<div class="prow"><button data-a="ridisegna" data-id="${p.id}">Ridisegna la zona</button></div><p class="pnota">Disegni il contorno nuovo col dito: il lavoro già fatto resta sulla parte che rimane.${p.tipo === "campo" && e.posti.some((q) => q.perCampo === p.id) ? " Il disboscamento del campo segue la zona nuova." : ""}</p>` : "";
       const pa = p?.pascolo;
-      const notte = pa ? `<p>Di notte: ${pa.riparo ? `${pa.riparo} a ${pa.riparoM} m dal centro del pascolo` : "recinto di frasche al margine del pascolo (nessuno stazzo o stalla costruito con posto)"}. I pastori ce le portano al tramonto e le riportano al pascolo all'alba.</p>` : "";
+      const notte = pa ? `<p>Di notte: ${pa.riparo ? `${pa.riparo} a ${pa.riparoM} m dal centro del pascolo` : "recinto di frasche al margine del pascolo (nessuno stazzo o stalla costruito con posto)"}. I pastori ce le portano al tramonto e le riportano al pascolo all'alba.</p><p>${pa.allevamento}</p>` : "";
       const disb = notte + (p?.perCampo !== undefined ? `<p>Disbosca per il campo ${p.perCampo}: il prato liberato si ara subito; a lavoro finito queste persone passano al campo.</p>` : "");
       body.innerHTML = p ? disb + bloccoPosto(p, e) + rid : "<p>Questo posto è stato chiuso.</p>";
       return;
