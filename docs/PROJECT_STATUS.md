@@ -225,3 +225,15 @@ Versione 12 (stesso giorno): su indicazione del proprietario la botola sta sull'
 2026-12-22: aggiunte fortificazioni (palizzata, fossato, terrapieno come cantieri con lavoro e legna riservata, bonus alla difesa, usura e riparazioni) e strade battute tra le coppie di insediamenti più trafficate (viaggi più brevi per merci ed eserciti). Legna come quinta merce, solo per le opere.
 
 Misure (server, Node): 100 anni con 86 luoghi in ~0,2 s (0,3 s con le opere); ×5 (430 luoghi) 2,2 s; ×10 (860 luoghi) 11,5 s. Il costo cresce col quadrato del numero di luoghi (commercio e vicinanze confrontano tutte le coppie): prima di allargare a tutta l'Italia serve un indice per vicinanza.
+
+## Versione 51 (2026-12-22) — filiera: materiali, botteghe, attrezzi, prodotti finiti, cibo
+- Prima: `src/core/mestieri.ts` era usato solo dai test; le botteghe non producevano; latte, lana, carne, vino e olio erano contati ma non usati; gli attrezzi non esistevano nel lavoro.
+- `src/core/filiera.ts` + `data/filiera/eta_regia.json` (numeri tutti [Ipotesi]): merci, attrezzi, beni in uso, merci in attesa (concia, carbonaia, fornace), scambi.
+- Lavoro: posto `bottega`, nasce da solo con l'edificio finito; raccoglitori e carbonai all'aperto; lavoro di casa con le braccia libere (macina, filato, tessuto, vasi, cesti, formaggio).
+- Attrezzi: zappa, falcetto, ascia, vomere cambiano la resa e si consumano; il fabbro li ripara e li rifà. Un aratro e un giogo per ogni coppia di buoi; il carro aumenta il trasporto coi buoi.
+- Consumi: vesti (freddo), calzari (lavoro), vasi e cesti (perdite in casa); latte, carne, formaggio, olio e vino fino al 30% del cibo.
+- Commercio: mercanti da Veio da aprile a ottobre, baratto, ferro (o attrezzi finiti se manca il fabbro). Vincoli di posa dei mestieri ora applicati.
+- Greggi: macellazione a comando, pelli. Cantieri: usano argilla e pietra già raccolte.
+- Salvataggio versione 10; i salvataggi vecchi si caricano e ricevono gli attrezzi di partenza.
+- Manca ancora: campo di lino; bronzo non comprato (fibule ferme); lance senza soldati che le usino; letame senza fertilità; manutenzione di granai e botteghe.
+- Problema precedente, non risolto: nel collaudo il grano non basta dal 2° anno (morti di fame anche su main) e il taglio 60×60 m si esaurisce nel primo anno.

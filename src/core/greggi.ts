@@ -57,9 +57,15 @@ export interface Gregge {
 
 /** prodotti del mese, kg (latte in litri ≈ kg) */
 export interface ProdottiGreggi { latte: number; lana: number; letame: number; carne: number }
-export interface EsitoMeseGreggi { prodotti: ProdottiGreggi; nati: number; morti: number; mortiDiFame: number; mortiLupi: number; ciboCaniKg: number; fienoUsatoKg: number }
+export interface EsitoMeseGreggi { prodotti: ProdottiGreggi; nati: number; morti: number; mortiDiFame: number; mortiLupi: number; ciboCaniKg: number; fienoUsatoKg: number;
+  /** pelli fresche (kg) dei capi macellati e dei morti di morte naturale; quelli presi dai lupi non ne danno */
+  pelli: { bovine: number; ovine: number } }
 
 const KG_CARNE: Record<SpecieGregge, number> = { pecora: 18, capra: 16, maiale: 45, bue: 180, asino: 70, cavallo: 120 }; // [Ipotesi] resa in carne di un adulto
+
+/** kg di pelle fresca per adulto [Ipotesi]; le grandi vanno alla concia lunga, le piccole a quella corta */
+const KG_PELLE: Record<SpecieGregge, number> = { pecora: 3, capra: 3, maiale: 4, bue: 30, asino: 12, cavallo: 18 };
+const PELLE_GRANDE: SpecieGregge[] = ["bue", "asino", "cavallo"];
 
 export class Greggi {
   readonly greggi: Gregge[] = [];
@@ -118,8 +124,10 @@ export class Greggi {
     g.adulti -= k;
     const kg = k * KG_CARNE[g.specie];
     this.esito.prodotti.carne += kg;
+    this.pelli(g.specie, k);
     return kg;
   }
+  private pelli(sp: SpecieGregge, capi: number) { if (capi > 0) this.esito.pelli[PELLE_GRANDE.includes(sp) ? "bovine" : "ovine"] += capi * KG_PELLE[sp]; }
 
   totale(specie?: SpecieGregge): number {
     let n = 0; for (const g of this.greggi) if (!specie || g.specie === specie) n += g.adulti + g.giovani;
@@ -172,6 +180,7 @@ export class Greggi {
       const mortiG = this.intero(g.giovani * ((s.mortiGiovaniAnnue / 12) * cura + fame * 1.5 + lupi * 1.5));
       const mortiFame = this.intero((g.adulti + g.giovani) * fame);
       const mortiLupi = this.intero((g.adulti + g.giovani) * lupi);
+      this.pelli(g.specie, Math.max(0, Math.min(g.adulti, mortiA) - mortiLupi)); // solo gli adulti
       g.adulti -= Math.min(g.adulti, mortiA); g.giovani -= Math.min(g.giovani, mortiG);
       e.morti += mortiA + mortiG; e.mortiDiFame += Math.min(mortiFame, mortiA + mortiG);
       e.mortiLupi += Math.min(mortiLupi, mortiA + mortiG - Math.min(mortiFame, mortiA + mortiG));
@@ -227,7 +236,7 @@ export class Greggi {
   static deserializza(o: any, dati: DatiGreggi): Greggi {
     if (o.v !== 1) throw new Error(`greggi: versione ${o.v} non supportata`);
     const g = new Greggi(dati, 1);
-    g.rng.state = o.rng >>> 0; g.prossimoId = o.prossimoId; g.esito = { ...vuoto(), ...o.esito, prodotti: { ...vuoto().prodotti, ...o.esito?.prodotti } };
+    g.rng.state = o.rng >>> 0; g.prossimoId = o.prossimoId; g.esito = { ...vuoto(), ...o.esito, prodotti: { ...vuoto().prodotti, ...o.esito?.prodotti }, pelli: { ...vuoto().pelli, ...o.esito?.pelli } };
     for (const x of o.greggi) g.greggi.push({ ...x, cani: x.cani ?? 0, stazzoCapi: x.stazzoCapi ?? -1, recinto: [x.recinto[0], x.recinto[1]], zona: x.zona ? x.zona.map((p: number[]) => [p[0], p[1]]) : null });
     return g;
   }
@@ -257,10 +266,11 @@ export class Greggi {
     }
     const p = this.esito.prodotti;
     v.push(p.latte, p.lana, p.letame, p.carne, this.esito.nati, this.esito.morti);
+    if (this.esito.pelli.bovine || this.esito.pelli.ovine) v.push(0x9e11, this.esito.pelli.bovine, this.esito.pelli.ovine);
     return hex(fnv1a([new Int32Array(v)]));
   }
 }
 
 function vuoto(): EsitoMeseGreggi {
-  return { prodotti: { latte: 0, lana: 0, letame: 0, carne: 0 }, nati: 0, morti: 0, mortiDiFame: 0, mortiLupi: 0, ciboCaniKg: 0, fienoUsatoKg: 0 };
+  return { prodotti: { latte: 0, lana: 0, letame: 0, carne: 0 }, nati: 0, morti: 0, mortiDiFame: 0, mortiLupi: 0, ciboCaniKg: 0, fienoUsatoKg: 0, pelli: { bovine: 0, ovine: 0 } };
 }
