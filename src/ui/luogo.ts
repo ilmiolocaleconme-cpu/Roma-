@@ -111,7 +111,7 @@ export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => v
     }
     if (cosa.kind === "posto") {
       const p = e.posti.find((q) => q.id === cosa!.id);
-      titolo.textContent = p?.tipo === "pascolo" ? "Pascolo" : p?.tipo === "fieno" ? "Prato da fieno" : p?.tipo === "coltura" ? (p.vigna?.pianta === "olivo" ? "Oliveto" : "Vigna") : "Posto di lavoro";
+      titolo.textContent = p?.bottega ? p.bottega.nome : p?.tipo === "pascolo" ? "Pascolo" : p?.tipo === "fieno" ? "Prato da fieno" : p?.tipo === "coltura" ? (p.vigna?.pianta === "olivo" ? "Oliveto" : "Vigna") : "Posto di lavoro";
       body.innerHTML = p ? bloccoPosto(p, e) : "<p>Questo posto è stato chiuso.</p>";
       return;
     }
@@ -166,7 +166,8 @@ export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => v
         <div class="prow"><button data-a="fuoco" data-id="${ed.id}" data-on="${f.spento ? 1 : 0}">${f.spento ? "Accendi" : "Spegni"}</button></div>
         <p class="pnota">Riacceso, riparte dalla prossima giornata se c'è legna.</p>`;
     }
-    body.innerHTML = `${casa}${fuoco}${righe.length ? `<p>Capienza: ${righe.join(" · ")}</p>` : ""}${aia}${bloccoCampate(ed, e)}${!righe.length && !aia && !casa && !fuoco && !d?.campata ? "<p>Finito.</p>" : ""}${demol}`;
+    const pb = e.posti.find((q) => q.bottega?.edificio === ed.id), bottega = pb ? bloccoPosto(pb, e) : "";
+    body.innerHTML = `${bottega}${casa}${fuoco}${righe.length ? `<p>Capienza: ${righe.join(" · ")}</p>` : ""}${aia}${bloccoCampate(ed, e)}${!righe.length && !aia && !bottega && !casa && !fuoco && !d?.campata ? "<p>Finito.</p>" : ""}${demol}`;
   }
 
   return {

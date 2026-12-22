@@ -211,3 +211,15 @@ Versione 12 (stesso giorno): su indicazione del proprietario la botola sta sull'
 - `src/core/fuoco.ts`: celle da 10 m, passo ogni 37 tick, combustibile dagli alberi/erba/macchia/canneto, secchezza per mese e vento del giorno (dati [Ipotesi] in data/fuoco/eta_regia.json). Le celle bruciate perdono alberi e piantine, restano i ceppi.
 - Il debbio accende davvero il fuoco: d'inverno resta nella zona, ad agosto si allarga (mediana 4×, punte 10× la zona accesa). Tagliafuoco (strisce senza combustibile) lo fermano. Avvisi nel pannello e un avviso a schermo quando esce dalla zona.
 - 79/79 test.
+
+## Versione 47 (2026-12-22) — filiera: materiali, botteghe, attrezzi, prodotti finiti, cibo
+- Prima: `src/core/mestieri.ts` era usato solo dai test; le botteghe non producevano; latte, lana, carne, vino e olio erano contati ma non usati; gli attrezzi non esistevano nel lavoro.
+- `src/core/filiera.ts` + `data/filiera/eta_regia.json` (numeri tutti [Ipotesi]): merci, attrezzi, beni in uso, merci in attesa (concia, carbonaia, fornace), scambi.
+- Lavoro: posto `bottega`, nasce da solo con l'edificio finito; raccoglitori e carbonai all'aperto; lavoro di casa con le braccia libere (macina, filato, tessuto, vasi, cesti, formaggio).
+- Attrezzi: zappa, falcetto, ascia, vomere cambiano la resa e si consumano; il fabbro li ripara e li rifà. Un aratro e un giogo per ogni coppia di buoi; il carro aumenta il trasporto coi buoi.
+- Consumi: vesti (freddo), calzari (lavoro), vasi e cesti (perdite in casa); latte, carne, formaggio, olio e vino fino al 30% del cibo.
+- Commercio: mercanti da Veio da aprile a ottobre, baratto, ferro (o attrezzi finiti se manca il fabbro). Vincoli di posa dei mestieri ora applicati.
+- Greggi: macellazione a comando, pelli. Cantieri: usano argilla e pietra già raccolte.
+- Salvataggio versione 10; i salvataggi vecchi si caricano e ricevono gli attrezzi di partenza.
+- Manca ancora: campo di lino; bronzo non comprato (fibule ferme); lance senza soldati che le usino; letame senza fertilità; manutenzione di granai e botteghe.
+- Problema precedente, non risolto: nel collaudo il grano non basta dal 2° anno (morti di fame anche su main) e il taglio 60×60 m si esaurisce nel primo anno.

@@ -117,7 +117,7 @@ function sincronizzaPopolo(forza = false) {
   }));
 }
 
-const NOME_FASE: Record<string, string> = { pulizia: "pulisce il campo", aratura2: "ara di traverso", erpicatura: "rompe le zolle", aratura: "ara", semina: "semina", sarchiatura: "sarchia", mietitura: "miete", trebbiatura: "trebbia", taglio: "taglia legna", fienagione: "falcia il fieno", pascolo: "bada al gregge", piantagione: "pianta", cura: "pota e zappa", raccoltaFrutti: "raccoglie" };
+const NOME_FASE: Record<string, string> = { pulizia: "pulisce il campo", aratura2: "ara di traverso", erpicatura: "rompe le zolle", aratura: "ara", semina: "semina", sarchiatura: "sarchia", mietitura: "miete", trebbiatura: "trebbia", taglio: "taglia legna", fienagione: "falcia il fieno", pascolo: "bada al gregge", piantagione: "pianta", cura: "pota e zappa", raccoltaFrutti: "raccoglie", bottega: "lavora in bottega" };
 function infoCantiere(w: World, p: import("../core/economy").Posto) {
   const k = w.cantieri.get(p.id), ed = k ? undefined : w.edifici?.edificioDelPosto(p.id);
   const dm = ed && w.edifici ? w.edifici.infoDemol(ed, w.economia) : null;
@@ -140,6 +140,7 @@ function infoCantiere(w: World, p: import("../core/economy").Posto) {
 }
 function nomePosto(p: import("../core/economy").Posto): string {
   if (p.tipo === "cantiere") return `Cantiere: ${infoCantiere(world!, p).nome} (n. ${p.id})`;
+  if (p.tipo === "bottega") return `${world!.era.mestieri?.mestieri[p.mestiere!]?.nome ?? "Bottega"} (n. ${p.id})`;
   const n = p.tipo === "campo" ? `Campo di ${p.coltura}` : p.tipo === "pascolo" ? "Pascolo" : p.tipo === "fieno" ? "Prato da fieno" : p.tipo === "coltura" ? (p.pianta === "olivo" ? "Oliveto" : "Vigna") : p.disbosca ? (p.debbio ? "Debbio" : "Disboscamento") : "Taglio del bosco";
   return `${n} (n. ${p.id})`;
 }
@@ -460,6 +461,28 @@ function caseServono(w: World) {
   for (const c of capanne) if (c.famiglia !== undefined) assegnate.set(c.famiglia, c.id);
   return capanneServono(e.famiglie as unknown as Parameters<typeof capanneServono>[0], capanne, assegnate, D);
 }
+function filieraInfo(w: World): EconomiaInfo["filiera"] {
+  const e = w.economia, f = e?.filiera;
+  if (!e || !f) return null;
+  const M = f.mestieri, arrivo = (k: string) => f.attese.reduce((t, a) => t + (a.merce === k ? a.kg : 0), 0);
+  const note = new Set([...Object.keys(f.merci), ...f.attese.map((a) => a.merce)]);
+  const voci = (o: Record<string, number>) => Object.entries(o).map(([k, v]) => `${Math.round(v * 10) / 10}${M.merci[k].unita === "kg" ? " kg di" : ""} ${M.merci[k].nome}`).join(", ");
+  return {
+    merci: Object.keys(M.merci).filter((k) => note.has(k) && !M.merci[k].attrezzo).map((k) => ({ nome: M.merci[k].nome, unita: M.merci[k].unita, n: Math.round((f.merci[k] ?? 0) * 10) / 10, arrivo: Math.round(arrivo(k) * 10) / 10, obiettivo: Math.round(f.obiettivo(e, k)) })),
+    attrezzi: Object.keys(M.attrezzi.usatoDa).map((k) => ({ nome: M.merci[k].nome, n: Math.round(f.parco[k]?.n ?? 0), stato: Math.round((f.parco[k]?.stato ?? 0) * 100) / 100, servono: Math.round(f.obiettivo(e, k)) })),
+    uso: f.voci().map(([k, u]) => ({ nome: u.nome, copertura: Math.round(f.copertura(k, e) * 100) / 100 })),
+    macinato: Math.round(f.macinato * 100) / 100, companatico: Math.round(f.quotaCompanatico * 1000) / 1000,
+    casa: f.casa.ricette.map((id) => M.mestieri.lavoroDiCasa.ricette[id].nome.toLowerCase()).join(", "),
+    commercio: f.commercioAttivo, scambio: f.ultimoScambio ? `presi ${voci(f.ultimoScambio.comprato)}, dati ${voci(f.ultimoScambio.venduto)}` : null,
+    daAvviare: Object.entries(M.mestieri).filter(([id, m]) => m.luogo.tipo === "zona" && !e.posti.some((p) => p.mestiere === id)).map(([id, m]) => ({ id, nome: m.nome })),
+  };
+}
+function bottegaInfo(e: import("../core/economy").Economia, p: import("../core/economy").Posto) {
+  const f = e.filiera, m = f?.mestieri.mestieri[p.mestiere!];
+  if (!f || !m) return {};
+  const es = f.esiti.get(p.id), fatte = es ? es.ricette.map((id) => m.ricette[id]?.nome ?? m.riparazione?.nome ?? id).join(", ") : "";
+  return { bottega: { nome: m.nome, edificio: p.edificio ?? null, max: p.postiMax ?? null, ricetta: p.ricetta ?? null, ricette: Object.entries(m.ricette).map(([id, q]) => ({ id, nome: q.nome })), ultima: fatte, ferma: es?.fermo ?? null } };
+}
 function economiaInfo(w: World): EconomiaInfo | null {
   const e = w.economia;
   if (!e) return null;
@@ -481,6 +504,7 @@ function economiaInfo(w: World): EconomiaInfo | null {
       return { adulti, alLavoro: { bue: A.alLavoro("bue"), asino: A.alLavoro("asino"), cavallo: A.alLavoro("cavallo") }, cavalliDaSoma: A.cavalliDaSoma };
     })() : null,
     greggi: (w.greggi?.greggi ?? []).map((g) => ({ id: g.id, specie: g.specie, adulti: g.adulti, giovani: g.giovani, cani: g.cani, stazzoCapi: g.stazzoCapi, quotaCibo: g.quotaCibo, alPascolo: g.alPascolo })),
+    filiera: filieraInfo(w),
     fuoco: w.fuoco && w.bosco ? { accese: w.fuoco.inCorso(), fuoriZonaHa: (w.ultimoIncendio.fuoriZona * w.bosco.dati.cellaM ** 2) / 10000 } : null,
     popolazione: uomini + donne + anziani + bambini, famiglie: e.famiglie.length, adulti: uomini + donne, occupati: u?.lavoro.occupati ?? 0,
     uomini, donne, anziani, bambini, scorte: s, granaio: { ...e.granaio },
@@ -519,9 +543,10 @@ function economiaInfo(w: World): EconomiaInfo | null {
       ...(p.tipo === "cantiere" && w.edifici?.inDemolizione(w.edifici.edificioDelPosto(p.id)?.id ?? 0) ? { demolizione: true } : {}),
       ...(p.tipo === "pascolo" && w.greggi ? (() => {
         const g = w.greggi!.greggi.find((q) => q.id === p.gregge);
-        return g ? { pascolo: { specie: g.specie, adulti: g.adulti, giovani: g.giovani, cani: g.cani, consigliati: w.greggi!.pastoriVoluti(g), pastori: p.pastori ?? 0, quotaCibo: g.quotaCibo, stazzoCapi: g.stazzoCapi } } : {};
+        return g ? { pascolo: { gregge: g.id, specie: g.specie, adulti: g.adulti, giovani: g.giovani, cani: g.cani, consigliati: w.greggi!.pastoriVoluti(g), pastori: p.pastori ?? 0, quotaCibo: g.quotaCibo, stazzoCapi: g.stazzoCapi } } : {};
       })() : {}),
       portaTerra: p.tipo === "cantiere" && !!w.cantieri.get(p.id) && quotaTrasportoTerra(e.dati, w.cantieri.get(p.id)!.tipo) > 0,
+      ...(p.tipo === "bottega" ? bottegaInfo(e, p) : {}),
       ...(p.cantiere ? { cantiere: infoCantiere(w, p) } : {}) })),
     ultimo: u ? { copertura: u.copertura, freddo: u.freddo, nati: u.nati, morti: u.morti, mortiFame: u.mortiFame, mortiFreddo: u.mortiFreddo,
       seminatoHa: u.lavoro.seminatoHa, raccoltoKg: u.lavoro.raccoltoKg, persoHa: u.lavoro.persoHa, legnaKg: u.lavoro.legnaKg, sementeMancante: u.lavoro.sementeMancante,

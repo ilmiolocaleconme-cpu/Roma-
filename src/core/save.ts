@@ -14,9 +14,10 @@ import { Economia, EconomiaSalvata } from "./economy";
 import { Command, EventoRegistro, PARTI_MESE_BOSCO, World } from "./world";
 import { Bosco } from "./bosco";
 import { Fuoco } from "./fuoco";
+import { Filiera } from "./filiera";
 
 export const FORMATO = "roma-salvataggio";
-export const VERSIONE = 9; // 9: animali da lavoro sui posti; 8: edifici e loro cantieri, greggi; 7: abitanti in gestione diretta e ultima assegnazione dei posti; 6: bosco vero (alberi per cella di 10 m) e zone dei posti di lavoro; 5: economia (famiglie, scorte, posti di lavoro) e partenza al 21 aprile; 4: opere (argini, muri, paratoie); 2: acqua in mm (fase 1); 3: passo d'acqua diviso in giri (versione 6 della pagina)
+export const VERSIONE = 10; // 10: filiera (merci, attrezzi, botteghe, scambi); 9: animali da lavoro sui posti; 8: edifici e loro cantieri, greggi; 7: abitanti in gestione diretta e ultima assegnazione dei posti; 6: bosco vero (alberi per cella di 10 m) e zone dei posti di lavoro; 5: economia (famiglie, scorte, posti di lavoro) e partenza al 21 aprile; 4: opere (argini, muri, paratoie); 2: acqua in mm (fase 1); 3: passo d'acqua diviso in giri (versione 6 della pagina)
 
 /** Sequenze di celle cambiate: [inizio, v1, v2, ...] con valori assoluti. */
 type Runs = number[][];
@@ -175,6 +176,15 @@ export function loadWorld(raw: unknown, base: Grid, era: EraData, baseId: string
       e.boscoReale = br;
     }
   }
+  // salvataggi fino alla versione 9: niente filiera, si parte con gli attrezzi e le merci dell'inizio
+  if (w.economia && s.economia) {
+    if (s.economia.filiera && era.filiera && era.mestieri) w.economia.filiera = Filiera.fromJSON(era.filiera, era.mestieri, s.economia.filiera);
+    else w.nuovaFiliera();
+    for (const p of w.economia.posti) if (p.tipo === "bottega") {
+      const M = era.mestieri?.mestieri[p.mestiere!];
+      if (!M || (p.ricetta && !Object.hasOwn(M.ricette, p.ricetta))) throw new Error("Salvataggio danneggiato: bottega sconosciuta");
+    }
+  }
   w.cantieriAttivi = !!s.cantieriAttivi;
   for (const c of s.cantieri ?? []) {
     const k = caricaCantiere(c, w.size);
@@ -243,7 +253,7 @@ export function loadWorld(raw: unknown, base: Grid, era: EraData, baseId: string
   w.collegaColture(); // l'economia caricata è nuova: va ricollegata alle vigne e agli oliveti
   w.afterLoad(s.acquaAttiva, s.acquaGiro);
   // fino alla versione 4 l'impronta copriva solo il mondo fisico, la 5 anche l'economia
-  const got = s.versione < 5 ? w.worldHash() : s.versione < 6 ? w.stateHashV5() : w.stateHash(s.versione >= 8, !!s.fauna); // salvataggi senza fauna: la fauna riparte da quella iniziale, fuori dall'impronta di controllo
+  const got = s.versione < 5 ? w.worldHash() : s.versione < 6 ? w.stateHashV5() : w.stateHash(s.versione >= 8, !!s.fauna, s.versione >= 10); // salvataggi senza fauna: la fauna riparte da quella iniziale, fuori dall'impronta di controllo
   if (got !== s.improntaStato) throw new Error(`Salvataggio danneggiato: impronta ${got} invece di ${s.improntaStato}`);
   return w;
 }

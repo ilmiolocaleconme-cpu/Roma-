@@ -76,6 +76,13 @@ for (const t of ["aia", "granaio_pali", "legnaia", "fienile"]) posaVicino(t);
   else azioni.push("zona per abitazioni: nessun posto con 6 capanne");
 }
 
+// 5 botteghe (npm run collaudo -- --botteghe 1): tutte quelle dei mestieri, più i carbonai all'aperto
+if (arg("botteghe", "0") === "1") {
+  for (const t of ["fucina", "bottega_carpentiere", "fornace", "conceria", "tintoria"]) posaVicino(t);
+  fai({ tick: w.tick + 1, kind: "lavoro", op: { op: "mestiere", mestiere: "carbonaio", lavoratori: 3 } });
+  azioni.push("3 carbonai");
+}
+
 // ---------- la partita ----------
 type Anno = { pop: number; famiglie: number; nati: number; morti: number; fame: number; freddo: number; mietuto: number; trebbiato: number; persoSenzaAia: number;
   legna: number; fienoMax: number; fienoUsato: number; lupi: number; mortiFameGreggi: number; occupati: number; adulti: number; passi: number; giorniCibo: number };
@@ -142,10 +149,11 @@ if (!contatori["capanne bruciate"]) mai.push("nessuna capanna bruciata dal focol
 const st = E.lista.filter((b) => !b.cantiere && b.famiglia !== undefined).map((b) => b.stato);
 const statoMedio = st.length ? st.reduce((a, b) => a + b, 0) / st.length : 1;
 senzaEffetto.push("usura: solo le capanne si riparano; granai, legnaie, aie e fienili invecchiano senza che nessuno li ripari (manca un lavoro di manutenzione)");
-senzaEffetto.push("botteghe dei mestieri: si possono costruire, ma l'economia non ha posti di mestiere (non producono)");
 senzaEffetto.push("fauna selvatica (caccia, danni ai campi, lupi veri): nel codice ma non agganciata al mondo");
-senzaEffetto.push(`vigne: uva raccolta ${w.prodottiColture.uvaKg} kg, persa ${w.prodottiColture.persoKg} kg, vino in scorta ${e.vinoL} L: il vino non è ancora nella dieta né si scambia`);
-senzaEffetto.push("prodotti delle greggi (latte, lana, carne): contati, ma non entrano nella dieta né nei magazzini");
+senzaEffetto.push(`vigne: uva raccolta ${w.prodottiColture.uvaKg} kg, persa ${w.prodottiColture.persoKg} kg, vino in scorta ${e.vinoL} L`);
+senzaEffetto.push("letame, pula, lance e fibule: si producono (o si possono fare) ma non servono ancora a niente; il lino ha la ricetta ma nessun campo");
+const FI = e.filiera;
+if (FI) for (const [id, m] of Object.entries(FI.mestieri.mestieri)) if (!Object.keys(FI.prodotto).some((k) => k.startsWith(`${id}.`))) mai.push(`${m.nome}: non ha prodotto niente`);
 if (tot("fame") > 0) problemi.push(`${tot("fame")} morti di fame in ${annate.length} anni`);
 if (tot("freddo") > 0) problemi.push(`${tot("freddo")} morti di freddo in ${annate.length} anni`);
 if (tot("persoSenzaAia") > 0) problemi.push(`${Math.round(tot("persoSenzaAia"))} kg di grano persi trebbiando senza aia`);
@@ -167,6 +175,8 @@ const righe = [
   "",
   `Greggi: ${Object.keys(greggi0).map((k) => `${k} ${greggi0[k]}→${greggi1[k] ?? 0}`).join(", ")}. Edifici finiti: ${finiti0}→${finiti.length}, in cantiere ${E.lista.length - finiti.length}.`,
   "",
+  ...(FI ? ["## Filiera", `Prodotto: ${Object.entries(FI.prodotto).map(([k, v]) => `${k} ${Math.round(v)}`).join(", ")}.`, "",
+    `Attrezzi: ${Object.entries(FI.parco).map(([k, p]) => `${k} ${Math.round(p.n)} (stato ${Math.round(p.stato * 100)}%)`).join(", ")}. In uso: ${FI.voci().map(([k, u]) => `${u.nome} ${Math.round(FI.copertura(k, e) * 100)}%`).join(", ")}.`, ""] : []),
   "## Si rompe",
   ...(rotti.length ? rotti.map((r) => `- ${r}`) : ["- niente: nessun errore, salva/carica identico a ogni fine anno"]),
   "",
