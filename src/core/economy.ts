@@ -8,6 +8,7 @@ import { dividi, distanzaCasaM, famigliaImmigrata, fattoreNascite, fattoreRiposo
 import { fattoreLuce } from "./giorno";
 import type { Poligono } from "./poligono";
 import type { Filiera, FilieraSalvata } from "./filiera";
+import type { Partenza, Terra, TerraSalvata } from "./terra";
 
 export type Alimento = "farro" | "fave";
 export const ALIMENTI: Alimento[] = ["farro", "fave"];
@@ -241,6 +242,8 @@ export interface EsitoPasso {
   lavoro: EsitoLavoro;
   /** kg persi nelle scorte (topi, umidità…) e kg di raccolto buttati perché il granaio era pieno */
   perditeKg: Scorte; fuoriCapienzaKg: number;
+  /** famiglie andate via per malcontento (terra.ts) */
+  partenze?: Partenza[];
 }
 
 const MESE_INIZIO = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
@@ -274,6 +277,12 @@ export class Economia {
    *  Serve a mostrare chi lavora dove; si ricalcola a ogni passo (non entra nell'impronta). */
   assegnati: { posto: number; famiglia: number; n: number }[] = [];
   fasi: { posto: number; fase: Fase }[] = [];
+  /** qualcosa è cambiato nei posti (aperti, chiusi, finiti, persone volute): a fine tick il mondo chiama riassegna */
+  daRiassegnare = false;
+  /** cresce a ogni cambio di assegnazione dentro la giornata: serve solo al disegno per sapere quando aggiornare la folla */
+  revisione = 0;
+  /** adulti che in questa giornata riparano la loro capanna (si salva, ma non entra nell'impronta) */
+  riparatori = new Map<number, number>();
   /** bosco vero, messo dal mondo (non fa parte dello stato dell'economia) */
   boscoReale: BoscoReale | null = null;
   colturePermanenti: ColturePermanenti | null = null;
@@ -284,6 +293,8 @@ export class Economia {
   animali: AnimaliDelPosto | null = null;
   /** merci, attrezzi, botteghe e consumi (stato); null = economia senza filiera (simulatore, vecchi test) */
   filiera: Filiera | null = null;
+  /** proprietà dei campi, contributo, regola del granaio e malcontento (stato); null = tutto in comune (simulatore, vecchi test) */
+  terra: Terra | null = null;
   /** giornate che restano per il lavoro di casa nell'ultimo passo (le usa la filiera) */
   private giornateCasa = 0;
   /** aie finite (stato): le aggiunge il mondo quando un'aia è costruita */
@@ -390,16 +401,18 @@ export class Economia {
     if (tipo === "fieno") p.falciatoHa = 0;
     if (tipo === "coltura") p.fattoMese = 0;
     this.posti.push(p);
+    this.daRiassegnare = true;
     return p;
   }
   private posto(id: number): Posto { const p = this.posti.find((q) => q.id === id); if (!p) throw new Error(`Posto ${id} inesistente`); return p; }
-  setLavoratori(id: number, n: number) { if (!Number.isInteger(n) || n < 0) throw new Error("Numero non valido"); this.posto(id).lavoratoriVoluti = n; }
+  setLavoratori(id: number, n: number) { if (!Number.isInteger(n) || n < 0) throw new Error("Numero non valido"); this.posto(id).lavoratoriVoluti = n; this.libera(id, n); this.daRiassegnare = true; }
   /** cambia gli ettari di un campo; se si riduce sotto il seminato, la parte tolta va persa */
   setEttari(id: number, ha: number) {
     if (!(ha >= 0)) throw new Error("Ettari non validi");
     const p = this.posto(id); p.ettari = ha;
     for (const f of FASI_PREPARAZIONE) p[ETTARI_FASE[f]] = Math.min(p[ETTARI_FASE[f]], ha);
     if (p.seminatoHa > ha) { p.seminatoHa = ha; p.sarchiatoHa = Math.min(p.sarchiatoHa, ha); p.raccoltoHa = Math.min(p.raccoltoHa, ha); }
+    this.terra?.aggiornaCampo(this, id);
   }
   setPriorita(id: number, p: number) { this.posto(id).priorita = p; }
   /** gestione diretta: la famiglia lavora qui per prima (una famiglia può essere fissata in un solo posto) */
@@ -408,7 +421,108 @@ export class Economia {
     if (fissa) this.posto(id).fissate.push(famiglia);
   }
   /** chiude il posto: quello che è seminato e non ancora raccolto va perso */
-  chiudiPosto(id: number) { this.posto(id); this.posti = this.posti.filter((p) => p.id !== id); }
+  chiudiPosto(id: number) {
+    this.posto(id); this.posti = this.posti.filter((p) => p.id !== id);
+    this.libera(id, 0); this.fasi = this.fasi.filter((f) => f.posto !== id); this.daRiassegnare = true;
+    this.terra?.aggiornaCampo(this, id);
+  }
+
+  /** nel posto restano al massimo `max` persone scelte dalle famiglie: le altre sono subito disponibili */
+  private libera(id: number, max: number) {
+    let prima = 0, resta = max;
+    this.assegnati = this.assegnati.filter((a) => {
+      if (a.posto !== id) return true;
+      prima += a.n; a.n = Math.min(a.n, resta); resta -= a.n;
+      return a.n > 0;
+    });
+    // il cantiere ha già in conto le giornate di tutti: chi se ne va porta via le sue
+    const c = this.posti.find((p) => p.id === id)?.cantiere;
+    if (c && prima > max) { c.credito *= max / prima; c.perGiorno *= max / prima; }
+  }
+
+  /** adulti senza lavoro in questa giornata, per famiglia (chi è in gestione diretta non conta) */
+  adultiLiberi(): Map<number, number> {
+    const liberi = new Map(this.famiglie.map((f) => [f.id, adultiDi(f)]));
+    const togli = (fam: number, n: number) => { if (liberi.has(fam)) liberi.set(fam, Math.max(0, liberi.get(fam)! - n)); };
+    for (const pid of this.diretti.keys()) togli(famigliaDiPersona(pid), 1);
+    for (const a of this.assegnati) togli(a.famiglia, a.n);
+    for (const [fam, n] of this.riparatori) togli(fam, n);
+    return liberi;
+  }
+  /** persone al lavoro adesso (cambia anche dentro la giornata, quando un lavoro finisce o comincia) */
+  occupatiOra(): number {
+    const attivi = new Set(this.fasi.map((f) => f.posto));
+    let n = 0;
+    for (const a of this.assegnati) n += a.n;
+    for (const posto of this.diretti.values()) if (attivi.has(posto)) n++;
+    return n;
+  }
+
+  /**
+   * Dentro la giornata (richiesta utente 2026-12-22): chi ha finito un lavoro è subito disponibile e va dove manca gente,
+   * senza aspettare il passo dopo. `restano` = giorni che mancano alla fine della giornata simbolica.
+   * I cantieri ricevono subito le giornate di chi arriva; per gli altri posti il lavoro si conta a fine passo, come sempre.
+   */
+  riassegna(restano: number): void {
+    this.daRiassegnare = false;
+    const { giorno, giorni } = this.giorniPasso(), L = this.dati.lavoro;
+    const luce = this.caseDati?.giorno ? fattoreLuce(giorno, giorni, this.caseDati.giorno) : 1;
+    const liberi = this.adultiLiberi(), FI = this.filiera;
+    // gli attrezzi si contano da quelli che ci sono (stato salvato); l'usura di queste giornate in più non si conta [semplificazione]
+    FI?.attrezziLiberi();
+    const calzari = FI ? FI.fattoreCalzari(this) : 1;
+    this.revisione++;
+    for (const p of [...this.posti].sort((a, b) => b.priorita - a.priorita || a.id - b.id)) {
+      const { fase, utili, resta } = this.daFare(p, giorno, giorni);
+      if (!fase || resta <= 0) continue;
+      const cantiere = fase === "cantiere", giorniLavoro = cantiere ? Math.min(utili, restano) : utili;
+      const diretti = [...this.diretti.values()].some((x) => x === p.id);
+      if (diretti && !this.fasi.some((f) => f.posto === p.id)) this.fasi.push({ posto: p.id, fase });
+      const cammino = fase === "taglio" || fase === "pascolo" ? 1 : this.fattoreCammino(p);
+      const rende = luce * calzari * (FI ? FI.attrezziPer(fase, Math.max(1, p.lavoratoriVoluti)) : 1);
+      const perPersona = giorniLavoro * L.giorniLavoroPerAdulto * L.efficienzaBase * cammino * rende;
+      if (perPersona <= 0) continue;
+      const presenti = this.assegnati.reduce((n, a) => n + (a.posto === p.id ? a.n : 0), 0);
+      const servono = ARANO(fase) ? this.servonoAratura(p, fase, resta, perPersona) : Math.ceil(resta / perPersona - 1e-9);
+      // il resto di un cantiere è già al netto delle giornate di chi c'è; negli altri posti no
+      let mancano = Math.min(p.lavoratoriVoluti - presenti, (p.postiMax ?? Infinity) - presenti, cantiere ? servono : servono - presenti), giornate = 0;
+      const mestiere = this.mestiereDi(p), soloUomini = this.soloUomini(p);
+      for (const f of this.candidati(p, mestiere)) {
+        if (mancano <= 0) break;
+        const gia = this.assegnati.find((a) => a.posto === p.id && a.famiglia === f.id);
+        const n = Math.min(liberi.get(f.id) ?? 0, mancano, soloUomini ? f.uomini - (gia?.n ?? 0) : Infinity);
+        if (n <= 0) continue;
+        liberi.set(f.id, liberi.get(f.id)! - n); mancano -= n;
+        if (gia) gia.n += n; else this.assegnati.push({ posto: p.id, famiglia: f.id, n });
+        if (!this.fasi.some((x) => x.posto === p.id)) this.fasi.push({ posto: p.id, fase });
+        if (cantiere) this.terra?.segnaComune(f.id, n * giorniLavoro * L.giorniLavoroPerAdulto);
+        giornate += n * giorniLavoro * L.giorniLavoroPerAdulto * this.efficienza(f, mestiere) * rende
+          * (this.caseDati ? fattoreRiposo(this.riparoDi(f.id), this.caseDati) : 1) * (this.case.size ? this.fattoreCammino(p, f.id) : cammino);
+      }
+      if (cantiere && giornate > 0) {
+        const c = p.cantiere!;
+        c.credito += Math.min(giornate, resta); c.perGiorno = Math.max(c.credito, c.perGiorno * restano + giornate) / Math.max(1, restano);
+      }
+    }
+  }
+  /** mestieri da uomini (fabbro, conciatore…): dalla famiglia non vengono più persone dei suoi uomini */
+  private soloUomini(p: Posto): boolean {
+    const chi = p.tipo === "bottega" ? this.filiera?.mestieri.mestieri[p.mestiere!]?.chi : undefined;
+    return !!chi && !chi.includes("donne");
+  }
+  /** famiglie in ordine di scelta per un posto: fissate dal giocatore, chi ci ha la sua terra, chi ha poche scorte (terra.ts), poi le più esperte, poi le più vicine */
+  private candidati(p: Posto, mestiere: string): Famiglia[] {
+    const mia = this.terra?.quote.get(p.id), sua = (f: Famiglia) => (mia?.has(f.id) ? 1 : 0);
+    // chi ha la dispensa quasi vuota si fa avanti per primo: nei campi si guadagna il raccolto, altrove il cibo del tesoro
+    const povere = new Set(this.terra && p.tipo !== "bottega" ? this.famiglie.filter((f) => this.terra!.bisognosa(this, f)).map((f) => f.id) : []);
+    const povera = (f: Famiglia) => (povere.has(f.id) ? 1 : 0);
+    return [
+      ...p.fissate.map((id) => this.famiglie.find((f) => f.id === id)).filter((f): f is Famiglia => !!f),
+      ...this.famiglie.filter((f) => !p.fissate.includes(f.id))
+        .sort((a, b) => sua(b) - sua(a) || povera(b) - povera(a) || (b.esperienza[mestiere] ?? 0) - (a.esperienza[mestiere] ?? 0)
+          || (this.case.size ? this.distanzaDa(p, a.id) - this.distanzaDa(p, b.id) : 0) || a.id - b.id), // a pari esperienza, chi abita più vicino
+    ];
+  }
 
   /** parte della giornata che resta per lavorare dopo andata e ritorno (minimo 0) */
   fattoreCammino(p: Posto, famiglia?: number): number {
@@ -617,21 +731,22 @@ export class Economia {
     this.assegnati = []; this.fasi = []; this.aieConAnimali.clear();
     const FI = this.filiera;
     FI?.inizioPasso(this);
+    this.terra?.inizioPasso(this);
     const calzari = FI ? FI.fattoreCalzari(this) : 1; // scalzi si lavora e si cammina peggio
     // il grano trebbiato sulle aie nel passo prima arriva al granaio
-    for (const A of this.aie) for (const a of ALIMENTI) { this.granaio[a] += A.grano[a]; A.grano[a] = 0; }
+    for (const A of this.aie) for (const a of ALIMENTI) { if (this.terra) this.terra.distribuisci(this, a, A.grano[a]); else this.granaio[a] += A.grano[a]; A.grano[a] = 0; }
     const lavorato = new Map<number, Map<string, number>>(); // famiglia → mestiere → adulti impiegati
     for (const p of this.posti) if (p.tipo === "pascolo") p.pastori = 0;
     // luce: d'inverno le giornate sono corte e si lavora meno (media dell'anno 1, thread casa: giorno.ts)
     const luce = this.caseDati?.giorno ? fattoreLuce(giorno, giorni, this.caseDati.giorno) : 1;
     // riparazioni delle capanne: la famiglia ci mette le sue braccia e la sua legna prima di andare al lavoro
-    this.riparate = [];
+    this.riparate = []; this.riparatori.clear();
     for (const [fid, r] of [...this.riparazioni].sort((a, b) => a[0] - b[0])) {
       const f = this.famiglie.find((q) => q.id === fid), per = giorni * L.giorniLavoroPerAdulto * luce;
       if (!f || per <= 0) continue;
       const n = Math.ceil(r.giornate / per - 1e-9);
       if (n > (liberi.get(fid) ?? 0) || f.scorte.legna < r.legnaKg) continue;
-      liberi.set(fid, (liberi.get(fid) ?? 0) - n); f.scorte.legna -= r.legnaKg; this.riparate.push(fid);
+      liberi.set(fid, (liberi.get(fid) ?? 0) - n); f.scorte.legna -= r.legnaKg; this.riparate.push(fid); this.riparatori.set(fid, n);
     }
     // prato falciato: l'erba ricresce, la stagione dopo si rifalcia tutto
     if (this.fienagione && !this.fienagione.mesi.includes(meseDi(giorno % 365))) for (const p of this.posti) if (p.tipo === "fieno" && p.falciatoHa) p.falciatoHa = 0;
@@ -648,21 +763,16 @@ export class Economia {
       // non prendere più persone di quante servono (stima con l'efficienza più bassa), così restano braccia per gli altri posti
       const perPersona = utili * L.giorniLavoroPerAdulto * L.efficienzaBase * cammino * luce * calzari * (FI ? FI.attrezziPer(fase, Math.max(1, p.lavoratoriVoluti)) : 1);
       const servono = Math.min(p.lavoratoriVoluti, p.postiMax ?? Infinity, ARANO(fase) ? this.servonoAratura(p, fase!, resta, perPersona) : Math.ceil(resta / perPersona - 1e-9));
-      const candidati = [
-        ...p.fissate.map((id) => perId.get(id)).filter((f): f is Famiglia => !!f),
-        ...this.famiglie.filter((f) => !p.fissate.includes(f.id))
-          .sort((a, b) => (b.esperienza[mestiere] ?? 0) - (a.esperienza[mestiere] ?? 0)
-            || (this.case.size ? this.distanzaDa(p, a.id) - this.distanzaDa(p, b.id) : 0) || a.id - b.id), // a pari esperienza, chi abita più vicino
-      ];
+      const candidati = this.candidati(p, mestiere);
       let presi = 0, lavoro = 0, esperti = 0;
-      // mestieri da uomini (fabbro, conciatore…): dalla famiglia non vengono più persone dei suoi uomini
-      const chi = p.tipo === "bottega" ? FI?.mestieri.mestieri[p.mestiere!]?.chi : undefined;
-      const soloUomini = !!chi && !chi.includes("donne");
+      const soloUomini = this.soloUomini(p);
+      const giornate = new Map<number, number>(); // famiglia → giornate in questo posto (per il raccolto e il lavoro dovuto)
       const lavora1 = (f: Famiglia, n: number) => {
         const g = n * utili * L.giorniLavoroPerAdulto * (p.tipo === "bottega" ? 1 : this.efficienza(f, mestiere)) * luce * calzari * (this.caseDati ? fattoreRiposo(this.riparoDi(f.id), this.caseDati) : 1);
         // con le case il cammino si conta dalla capanna di ogni famiglia
         const cf = fase === "taglio" || fase === "pascolo" || !this.case.size ? cammino : this.fattoreCammino(p, f.id);
         lavoro += g * cf; es.camminoGiorni += g * (1 - cf); esperti += n * (f.esperienza[mestiere] ?? 0);
+        giornate.set(f.id, (giornate.get(f.id) ?? 0) + n * utili * L.giorniLavoroPerAdulto);
         const m = lavorato.get(f.id) ?? new Map<string, number>(); m.set(mestiere, (m.get(mestiere) ?? 0) + n); lavorato.set(f.id, m);
       };
       // i mandati dal giocatore lavorano comunque, anche oltre il numero voluto
@@ -678,6 +788,9 @@ export class Economia {
       }
       if (presi > 0) this.fasi.push({ posto: p.id, fase });
       es.occupati += presi; es.mancanti += servono - auto;
+      // quello che non è nei campi è lavoro per la comunità; se manca poco da fare si contano solo le giornate che servivano
+      const quotaVera = fase === "pascolo" || fase === "bottega" ? 1 : Math.min(1, resta / Math.max(1e-9, lavoro));
+      if (this.terra) for (const [fam, g] of giornate) if (p.tipo === "campo") this.terra.segnaCampo(p.id, fam, g * quotaVera); else this.terra.segnaComune(fam, g * quotaVera);
       if (fase === "pascolo") { p.pastori = presi; continue; }
       if (fase === "bottega") { FI!.lavoraBottega(this, p, lavoro, esperti / Math.max(1, presi), presi); continue; }
       // aratura coi buoi: i primi (una persona per coppia) arano come un bifolco, gli altri zappano
@@ -756,6 +869,7 @@ export class Economia {
         p.raccoltoHa = Math.min(p.seminatoHa, p.raccoltoHa + ha);
         const kg = Math.floor(p.raccoltoHa * resa) - Math.floor(prima * resa); // per non perdere i decimali passo dopo passo
         p.covoniKg += kg; es.raccoltoKg += kg;
+        this.terra?.mietuto(p, kg);
       } else {
         // trebbiatura: prima si mette da parte la semente per riseminare lo stesso campo, il resto va al granaio
         const C = L.colture[p.coltura!], a = p.coltura!, A = this.aiaDi(p), D = L.aia;
@@ -800,7 +914,8 @@ export class Economia {
           const kg = Math.min(p.covoniKg, Math.floor((lavoro / C.lavoroTrebbiaturaHa) * C.resaKgHa));
           const perso = D ? Math.round(kg * D.perditaSenzaAia) : 0;
           p.covoniKg -= kg; es.persoSenzaAiaKg += perso;
-          this.granaio[a] += trebbia(kg, kg - perso);
+          const netto = trebbia(kg, kg - perso);
+          if (this.terra) this.terra.distribuisci(this, a, netto); else this.granaio[a] += netto;
         }
       }
     }
@@ -823,7 +938,9 @@ export class Economia {
       es.persoHa += p.seminatoHa - p.raccoltoHa;
       if (p.raccoltoHa > 0) p.stoppie = true;
       p.pulitoHa = 0; p.aratoHa = 0; p.arato2Ha = 0; p.erpicatoHa = 0; p.seminatoHa = 0; p.sarchiatoHa = 0; p.raccoltoHa = 0;
+      this.terra?.lavoro.delete(p.id); // ciclo finito: i conti del raccolto dopo ripartono da zero
     }
+    this.terra?.chiudiRaccolto(this);
     // esperienza: cresce con la parte della famiglia che ha fatto quel mestiere, cala piano se non lo fa
     for (const f of this.famiglie) {
       const m = lavorato.get(f.id), ad = Math.max(1, adultiDi(f));
@@ -851,6 +968,7 @@ export class Economia {
     const esito: EsitoPasso = { giorni, copertura: 1, freddo: false, nati: 0, morti: 0, mortiFame: 0, mortiFreddo: 0,
       lavoro: this.lavora(giorno, giorni), perditeKg: { farro: 0, fave: 0, legna: 0 }, fuoriCapienzaKg: 0 };
     let kcalChieste = 0, kcalAvute = 0;
+    const T = this.terra, nonPagato = T?.paga(this);
     const freddoMese = D.mesiFreddi.includes(mese);
     const FI = this.filiera;
     if (FI) FI.dopoLavoro(this, giorni, mese, this.giornateCasa, this.famiglie.reduce((t, f) => t + this.kcalFamiglia(f), 0) * giorni);
@@ -860,11 +978,13 @@ export class Economia {
       const chieste = this.kcalFamiglia(f) * giorni;
       let mancano = chieste - (FI ? Math.round(chieste * FI.quotaCompanatico) : 0); // latte, carne, formaggio, olio, vino
       const cereali = mancano;
+      this.razioneKcal = T ? T.razione(cereali) : Infinity;
       for (const a of ALIMENTI) mancano -= this.mangia(f, a, Math.round(cereali * D.quotaDieta[a]));
       for (const a of ALIMENTI) if (mancano > 0) mancano -= this.mangia(f, a, mancano);
       const avute = chieste - Math.max(0, mancano);
       kcalChieste += chieste; kcalAvute += avute;
       const cop = chieste > 0 ? avute / chieste : 1;
+      T?.aggiornaMalcontento(this, f, cop, nonPagato!.get(f.id) ?? 0, frazioneAnno);
       // legna: cucina tutto l'anno, riscaldamento d'inverno
       // con le case (thread casa): senza capanna o con la capanna rovinata il focolare chiede più legna e fa freddo lo stesso
       const R = this.riparoDi(f.id), CD = this.caseDati;
@@ -878,6 +998,7 @@ export class Economia {
       this.demografia(f, cop, peso, frazioneAnno, esito);
     }
     this.famiglie = this.famiglie.filter((f) => f.uomini + f.donne + f.anziani + f.bambini > 0);
+    if (T) { T.pulisci(this); esito.partenze = T.partenze(this, frazioneAnno); }
     this.conserva(mese, frazioneAnno, esito);
     esito.copertura = kcalChieste > 0 ? kcalAvute / kcalChieste : 1;
     this.passo++;
@@ -938,9 +1059,14 @@ export class Economia {
     if (kcal <= 0) return 0;
     // farro non macinato (mancano le braccia in casa): nutre meno
     const FI = this.filiera, k = this.dati.kcalKg[a] * (FI && a === "farro" ? 1 - FI.dati.casa.malusFarroIntero * (1 - FI.macinato) : 1);
-    const preso = this.preleva(f, a, Math.ceil(kcal / k));
-    return Math.min(kcal, preso * k);
+    const kg = Math.ceil(kcal / k), daCasa = Math.min(kg, f.scorte[a]);
+    // il granaio comune dà solo quello che la regola scelta dal giocatore permette (terra.ts)
+    const daGranaio = Math.min(kg - daCasa, this.granaio[a], this.razioneKcal === Infinity ? Infinity : Math.floor(this.razioneKcal / k));
+    f.scorte[a] -= daCasa; this.granaio[a] -= daGranaio; this.razioneKcal -= daGranaio * k;
+    return Math.min(kcal, (daCasa + daGranaio) * k);
   }
+  /** kcal che il granaio può ancora dare alla famiglia che sta mangiando (dentro il passo) */
+  private razioneKcal = Infinity;
 
   /** riparo della famiglia: senza il sistema delle case tutti hanno una casa buona (come prima) */
   riparoDi(id: number): Riparo { return this.caseDati ? this.ripari.get(id) ?? "nessuno" : "buono"; }
@@ -1006,7 +1132,9 @@ export class Economia {
       const casa = this.case.get(f.id);
       const fc = f as unknown as FamigliaCasa;
       if (!casa || !puoDividersi(fc, casa.personeMax, D) || !tiraDivisione(fa, D, this.rng)) continue;
+      const tot = f.uomini + f.donne + f.anziani + f.bambini;
       const n = dividi(fc, this.nextId++, D) as unknown as Famiglia;
+      this.terra?.eredita(f.id, n.id, 2, tot); // la coppia porta via la stessa parte di scorte e di terra
       for (const r of RISORSE) n.scorte[r] = n.scorte[r] ?? 0;
       this.famiglie.push(n); nuove.push(n.id); libere--;
     }
@@ -1016,8 +1144,8 @@ export class Economia {
   }
 
   // ---------- impronta e salvataggio ----------
-  /** conFiliera = false: impronta dei salvataggi fino alla versione 9 */
-  stateHash(conFiliera = true): number {
+  /** conFiliera = false: impronta dei salvataggi fino alla versione 9; conTerra = false: fino alla 10 */
+  stateHash(conFiliera = true, conTerra = true): number {
     const v: number[] = [this.passo, this.rng.state, this.nextId, ...RISORSE.map((r) => this.granaio[r]), this.semente.farro, this.semente.fave];
     for (const f of this.famiglie) {
       v.push(f.id, f.uomini, f.donne, f.anziani, f.bambini, ...RISORSE.map((r) => f.scorte[r]));
@@ -1051,6 +1179,7 @@ export class Economia {
     if (this.vinoL || this.olioKg) v.push(-20, this.vinoL, this.olioKg);
     if (this.diretti.size) { v.push(-9); for (const [pid, posto] of [...this.diretti].sort((a, b) => a[0] - b[0])) v.push(pid, posto); }
     if (this.filiera && conFiliera) for (const x of this.filiera.impronta()) v.push(x);
+    if (this.terra && conTerra) for (const x of this.terra.impronta()) v.push(x);
     return fnv1a([new Float64Array(v)]);
   }
 
@@ -1064,7 +1193,9 @@ export class Economia {
       ...(this.fienoKg ? { fienoKg: this.fienoKg } : {}),
       ...(this.vinoL ? { vinoL: this.vinoL } : {}), ...(this.olioKg ? { olioKg: this.olioKg } : {}),
       ...(this.diretti.size ? { diretti: [...this.diretti].sort((a, b) => a[0] - b[0]) } : {}),
+      ...(this.riparatori.size ? { riparatori: [...this.riparatori].sort((a, b) => a[0] - b[0]) } : {}),
       ...(this.filiera ? { filiera: this.filiera.toJSON() } : {}),
+      ...(this.terra ? { terra: this.terra.toJSON() } : {}),
       assegnati: this.assegnati.map((a) => ({ ...a })), fasi: this.fasi.map((a) => ({ ...a })) };
   }
 
@@ -1115,6 +1246,7 @@ export class Economia {
     e.fienoKg = s.fienoKg === undefined ? 0 : intero(s.fienoKg);
     e.vinoL = s.vinoL === undefined ? 0 : intero(s.vinoL); e.olioKg = s.olioKg === undefined ? 0 : intero(s.olioKg);
     for (const d of s.diretti ?? []) { if (!Array.isArray(d)) throw new Error("Salvataggio economia non valido"); e.diretti.set(intero(d[0]), intero(d[1])); }
+    for (const r of s.riparatori ?? []) e.riparatori.set(intero(r?.[0]), intero(r?.[1]));
     e.assegnati = (s.assegnati ?? []).map((a) => ({ posto: intero(a.posto), famiglia: intero(a.famiglia), n: intero(a.n) }));
     e.fasi = (s.fasi ?? []).map((a) => ({ posto: intero(a.posto), fase: a.fase }));
     return e;
@@ -1125,9 +1257,9 @@ export class Economia {
     const f = this.famiglie.find((q) => q.id === famigliaDiPersona(persona));
     const { tipo, indice } = partiPersona(persona);
     if (!f || tipo > 1 || indice >= (tipo === 0 ? f.uomini : f.donne)) throw new Error("persona inesistente o non adulta");
-    if (posto === null) { this.diretti.delete(persona); return; }
-    if (posto > 0) this.posto(posto);
-    this.diretti.set(persona, posto);
+    if (posto !== null && posto > 0) this.posto(posto);
+    if (posto === null) this.diretti.delete(persona); else this.diretti.set(persona, posto);
+    this.daRiassegnare = true;
   }
   /** toglie i diretti di persone che non ci sono più (morte, invecchiate) e quelli verso posti chiusi */
   pulisciDiretti() {
@@ -1148,6 +1280,6 @@ export const partiPersona = (id: number) => ({ tipo: Math.floor((id % 256) / 64)
 export interface EconomiaSalvata {
   passo: number; rng: number; nextId: number; granaio: Scorte; semente?: Record<Alimento, number>; famiglie: Famiglia[];
   nextPosto?: number; posti?: Posto[];
-  aie?: Aia[]; pagliaKg?: number; fienoKg?: number; vinoL?: number; olioKg?: number; filiera?: FilieraSalvata;
-  diretti?: [number, number][]; assegnati?: { posto: number; famiglia: number; n: number }[]; fasi?: { posto: number; fase: Fase }[];
+  aie?: Aia[]; pagliaKg?: number; fienoKg?: number; vinoL?: number; olioKg?: number; filiera?: FilieraSalvata; terra?: TerraSalvata;
+  diretti?: [number, number][]; riparatori?: [number, number][]; assegnati?: { posto: number; famiglia: number; n: number }[]; fasi?: { posto: number; fase: Fase }[];
 }

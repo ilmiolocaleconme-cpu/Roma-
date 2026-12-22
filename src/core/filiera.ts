@@ -202,10 +202,14 @@ export class Filiera {
     const pronte = this.attese.filter((a) => a.passo <= e.passo);
     this.attese = this.attese.filter((a) => a.passo > e.passo);
     for (const a of pronte) this.aggiungi(a.merce, a.kg);
+    this.attrezziLiberi();
+    this.giornate = {}; this.esiti.clear();
+  }
+  /** tutti gli attrezzi, gli aratri e i carri tornano liberi (inizio passo, o nuova assegnazione dentro la giornata) */
+  attrezziLiberi() {
     this.liberi = Object.fromEntries(Object.entries(this.parco).map(([k, p]) => [k, { ...p }]));
     this.aratri = Math.min(Math.ceil((this.merci.aratro ?? 0) - EPS), Math.ceil((this.merci.giogo ?? 0) - EPS));
     this.carri = Math.ceil((this.merci.carro ?? 0) - EPS);
-    this.giornate = {}; this.esiti.clear();
   }
   private fattore(attivita: string | undefined, persone: number): number {
     return attivita ? efficienzaAttrezzi(this.mestieri, attivita, this.liberi, persone) : 1;

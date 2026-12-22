@@ -23,6 +23,7 @@ import { CantiereTerra, costoCella, improntaCantiere, NOME_CANTIERE, quotaStrato
 import { cellaAdatta, distanzaCelle, ettariCelle, MAX_LATO_AREA, MIN_CELLE_ZONA, SCAVO_MAX_CAMPO_CM } from "./area";
 import { preparaCelleCampo, statiCelle, type CelleCampo } from "./campo_celle";
 import { celleSiToccano, controllaPoligono, inMetri, Poligono, poligonoInCelle } from "./poligono";
+import { CONTRIBUTI, REGOLE_GRANAIO, Terra, type Causa, type Contributo, type RegolaGranaio } from "./terra";
 import { codiceBotola, lineCells, MAX_DIGA_CM, OPERA, Paratoia, TipoOpera } from "./works";
 
 export type Command =
@@ -72,6 +73,11 @@ export type ComandoLavoro =
   /** cosa fa una bottega: una ricetta, oppure null = decide lei quello che manca di più */
   | { op: "ricetta"; id: number; ricetta: string | null }
   | { op: "commercio"; attivo: boolean }
+  /** quanto versano le famiglie al tesoro, e quanto aiuta il granaio comune chi ha finito le scorte (terra.ts) */
+  | { op: "contributo"; livello: Contributo }
+  | { op: "granaio"; regola: RegolaGranaio }
+  /** terra comune di un campo alle famiglie che ne hanno meno di mezzo ettaro */
+  | { op: "assegnaTerra"; id: number }
   /** macellare n adulti di un gregge: carne e pelli */
   | { op: "macella"; gregge: number; n: number }
   /** gestione diretta di una persona (id da abitanti.ts): posto > 0 lavora lì, 0 resta al villaggio, null decide la famiglia */
@@ -99,6 +105,9 @@ const MESE_INIZIO = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
 /** come si disbosca la zona di un campo disegnato nel bosco: si porta via la legna (manca sempre) [scelta di Claude, cambiabile] */
 const DISBOSCO_PER_CAMPO: "porta" | "debbio" = "porta";
 const meseDi = (g: number) => { let m = 0; while (m < 11 && g >= MESE_INIZIO[m + 1]) m++; return m; };
+
+/** perché una famiglia è scontenta, in parole */
+export const CAUSA_TESTO: Record<Causa, string> = { contributo: "il contributo è troppo alto", fame: "ha fame", granaioChiuso: "ha fame e il granaio pieno non la aiuta", lavoroNonPagato: "ha lavorato per la comunità senza ricevere cibo" };
 
 /** punti di un tracciato (uno ogni ~8 m: circa 2 km) */
 export const MAX_PUNTI_FOSSATO = 256;
@@ -196,6 +205,7 @@ export class World {
     if (era.fauna) { this.fauna = Fauna.iniziale(era.fauna, this.terrenoFauna(), seed); this.faunaMese = this.meseAssoluto(0); }
     this.collegaColture();
     this.nuovaFiliera();
+    this.nuovaTerra();
     if (this.economia?.filiera) {
       const n = this.era.filiera!.inizio.raccoglitori;
       if (n > 0) this.economia.creaPosto("bottega", 0, n).mestiere = "raccoglitore"; // qualcuno porta già argilla e canne
@@ -206,6 +216,11 @@ export class World {
   nuovaFiliera(): void {
     const e = this.economia, D = this.era;
     if (e && D.filiera && D.mestieri) e.filiera = Filiera.nuova(D.filiera, D.mestieri, e);
+  }
+  /** Campi di famiglia, contributo e granaio di partenza (anche per i salvataggi fino alla versione 10). */
+  nuovaTerra(): void {
+    const e = this.economia, D = this.era.terra;
+    if (e && D) e.terra = Terra.nuova(D, e);
   }
   /** mestiere che si fa in un tipo di edificio */
   mestiereDiEdificio(tipo: string): string | undefined {
@@ -811,6 +826,20 @@ export class World {
     return { ora, momento: momento(ora, g, G), luce: luce(ora, g, G) };
   }
 
+  /** quello che l'economia legge dal mondo e non salva: si ricalcola prima di ogni assegnazione, così dopo un caricamento è uguale */
+  private preparaEconomia(): void {
+    this.aggiornaAie();
+    this.aggiornaCase();
+    this.economia!.fienagione = this.greggi ? this.greggi.dati.fienagione : null;
+    this.preparaRipari();
+  }
+
+  /** giorni che mancano alla fine della giornata simbolica in corso */
+  private giorniAlPasso(): number {
+    const e = this.economia!, P = e.dati.passiPerAnno;
+    return Math.max(0, Math.floor(e.passo / P) * 365 + Math.floor((((e.passo % P) + 1) * 365) / P) - this.giorniPassati());
+  }
+
   /** Fa i passi di economia i cui giorni sono finiti (un passo = una giornata simbolica, ~12 giorni del calendario). */
   private avanzaEconomia(): void {
     const e = this.economia;
@@ -822,11 +851,8 @@ export class World {
       if (d < fine) break;
       this.aggiornaAree();
       if (this.edifici) { const c = this.edifici.capienze(); e.capienzaEdifici = { ciboKg: c.ciboKg, moltiplicatorePerditeCibo: c.moltiplicatorePerditeCibo, legnaKg: c.legnaKg, moltiplicatorePerditeLegna: c.moltiplicatorePerditeLegna }; }
-      this.aggiornaAie();
       this.aggiornaPascoli();
-      this.aggiornaCase();
-      e.fienagione = this.greggi ? this.greggi.dati.fienagione : null;
-      this.preparaRipari();
+      this.preparaEconomia();
       this.aggiornaBotteghe();
       const mercato = e.filiera?.meseMercato;
       this.ultimoEsito = e.step();
@@ -835,6 +861,7 @@ export class World {
         const voci = (o: Record<string, number>) => Object.entries(o).map(([k, v]) => `${Math.round(v * 10) / 10} ${e.filiera!.mestieri.merci[k].unita === "kg" ? "kg di " : ""}${e.filiera!.mestieri.merci[k].nome}`).join(", ");
         this.registro.push({ tick: this.tick, testo: `mercanti da Veio: presi ${voci(sc.comprato)} in cambio di ${voci(sc.venduto)}` });
       }
+      for (const v of this.ultimoEsito.partenze ?? []) this.registro.push({ tick: this.tick, testo: `una famiglia se ne va (${v.persone} persone): ${CAUSA_TESTO[v.causa]}` });
       this.bruciaFuochi(this.ultimoEsito.giorni);
       this.dopoPassoCase(this.ultimoEsito.giorni);
       // case: famiglie che si dividono o arrivano, se ci sono capanne libere
@@ -1002,6 +1029,8 @@ export class World {
       for (const c of now) this.apply(c);
     }
     if (this.tick % this.era.tickPerGiorno === 0) { this.waterSim.onNewDay(this.calendar().giorno); this.avanzaEconomia(); this.avanzaCantieri(); this.avanzaFauna(); this.avanzaGreggi(); this.avanzaColture(); this.edifici?.giorno(this.mondoEdifici(), (Math.floor(this.tick / this.era.tickPerGiorno) + this.era.giornoInizio) % 365); }
+    // un lavoro è finito o è cominciato in questo tick: chi è libero va subito dove serve
+    if (this.economia?.daRiassegnare) { this.preparaEconomia(); this.economia.riassegna(this.giorniAlPasso()); }
     this.avanzaBosco();
     this.avanzaFuoco();
     this.waterSim.tickStep(this.tick % this.era.acqua.tickPerPasso);
@@ -1519,6 +1548,17 @@ export class World {
           if (o.ricetta === null) delete p.ricetta; else p.ricetta = o.ricetta;
           break;
         }
+        case "contributo": if (!e.terra) throw new Error("niente contributo in quest'era"); if (!CONTRIBUTI.includes(o.livello)) throw new Error("contributo sconosciuto"); e.terra.contributo = o.livello; break;
+        case "granaio": if (!e.terra) throw new Error("niente regole del granaio in quest'era"); if (!REGOLE_GRANAIO.includes(o.regola)) throw new Error("regola sconosciuta"); e.terra.granaio = o.regola; break;
+        case "assegnaTerra": {
+          const p = e.posti.find((q) => q.id === o.id);
+          if (!e.terra || p?.tipo !== "campo") throw new Error("la terra si assegna solo da un campo");
+          if (e.terra.comuneM2(p) <= 0) throw new Error("questo campo è già tutto delle famiglie");
+          const r = e.terra.assegna(e, [p]);
+          if (!r.famiglie) throw new Error("tutte le famiglie hanno già il loro mezzo ettaro");
+          this.registro.push({ tick: this.tick, testo: `terra assegnata: ${(r.m2 / 10000).toFixed(1).replace(".", ",")} ha a ${r.famiglie} famiglie` });
+          break;
+        }
         case "commercio": if (!e.filiera) throw new Error("niente scambi in quest'era"); e.filiera.commercioAttivo = !!o.attivo; break;
         case "macella": {
           const g = this.greggi?.trova(o.gregge | 0), G = this.greggi;
@@ -1585,10 +1625,10 @@ export class World {
 
   /** Impronta dell'intero stato: uguale se e solo se (salvo collisioni) lo stato è uguale. */
   /** conGreggi = false: impronta dei salvataggi fino alla versione 7 (le greggi non c'erano) */
-  stateHash(conGreggi = true, conFauna = true, conFiliera = true): string {
+  stateHash(conGreggi = true, conFauna = true, conFiliera = true, conTerra = true): string {
     const w = this.worldHash();
     const parti = [parseInt(w, 16) >>> 0];
-    if (this.economia) parti.push(this.economia.stateHash(conFiliera) >>> 0);
+    if (this.economia) parti.push(this.economia.stateHash(conFiliera, conTerra) >>> 0);
     if (this.bosco) parti.push(parseInt(this.bosco.impronta(), 16) >>> 0, this.boscoMese, this.boscoParte);
     if (this.fuoco) parti.push(parseInt(this.fuoco.impronta(), 16) >>> 0);
     if (this.cantieriAttivi || this.cantieri.size) {
@@ -1607,7 +1647,7 @@ export class World {
   /** impronta dei salvataggi di versione 5 (mondo + economia, senza bosco) */
   stateHashV5(): string {
     const w = this.worldHash();
-    return this.economia ? hex(fnv1a([new Uint32Array([parseInt(w, 16) >>> 0, this.economia.stateHash(false) >>> 0])])) : w;
+    return this.economia ? hex(fnv1a([new Uint32Array([parseInt(w, 16) >>> 0, this.economia.stateHash(false, false) >>> 0])])) : w;
   }
 
   /** Impronta del solo mondo fisico (terreno, acqua, opere): quella dei salvataggi fino alla versione 4. */

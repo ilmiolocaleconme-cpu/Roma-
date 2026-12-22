@@ -94,12 +94,18 @@ export interface EconomiaInfo {
       riparo: string | null; riparoM: number };
     /** solo bottega: mestiere, ricetta scelta (null = decide la bottega), cosa ha fatto nell'ultima giornata o perché è ferma */
     bottega?: { nome: string; edificio: number | null; max: number | null; ricetta: string | null; ricette: { id: string; nome: string }[]; ultima: string; ferma: string | null };
+    /** solo campo: terra di famiglie e comune (ha), quante famiglie ne hanno qui, quante in tutto ne hanno meno della misura */
+    terra?: { famiglieHa: number; comuneHa: number; famiglie: number; daDare: number };
     /** cantiere di una demolizione (niente animali: il legno recuperato va alla scorta alla fine) */
     demolizione?: boolean }[];
   /** greggi (per la scheda del pascolo toccato) */
   greggi?: { id: number; specie: string; adulti: number; giovani: number; cani: number; stazzoCapi: number; quotaCibo: number; alPascolo: boolean }[];
   /** animali da lavoro: adulti nelle greggi e quanti sono già su un posto; null = l'era non li ha */
   animali: null | { adulti: { bue: number; asino: number; cavallo: number }; alLavoro: { bue: number; asino: number; cavallo: number }; cavalliDaSoma: boolean };
+  /** contributo, granaio comune e malcontento (terra.ts); null = l'era non li ha */
+  terra: null | { contributo: import("../core/terra").Contributo; granaio: import("../core/terra").RegolaGranaio; percento: Record<import("../core/terra").Contributo, number>; famiglieHa: number; comuneHa: number; misuraHa: number; poveraDiTerra: number;
+    /** malcontento medio 0..100, famiglie molto scontente e soglia delle partenze, causa che pesa di più */
+    malcontento: number; scontente: number; soglia: number; causa: string | null; giornateDovute: number };
   /** merci, attrezzi, beni in uso e scambi; null = l'era non ha la filiera */
   filiera: null | {
     merci: { nome: string; n: number; unita: "kg" | "pezzi"; arrivo: number; obiettivo: number }[];
@@ -176,7 +182,7 @@ export type FromWorker =
   /** abitanti per il disegno (thread personaggi: AbitantiRenderer.imposta), 5 volte al secondo.
    *  xz = coppie x, z in metri di scena; stato 0 fermo, 1 cammina, 2 lavora, 3 corre, 4 cammina portando un carico (legna); tipo 0 uomo, 1 donna, 2 anziano, 3 bambino;
    *  dir = angolo di marcia (NaN = fermo) */
-  | { t: "abitanti"; n: number; id: Uint32Array; xz: Float32Array; y: Float32Array; stato: Uint8Array; tipo: Uint8Array; dir: Float32Array; stepMs: number }
+  | { t: "abitanti"; n: number; id: Uint32Array; xz: Float32Array; y: Float32Array; stato: Uint8Array; tipo: Uint8Array; dir: Float32Array; mestiere: Uint8Array; lavoro: Uint8Array; stepMs: number }
   | { t: "info"; msg: string }
   | { t: "abitanteInfo"; info: AbitanteInfo | null }
   /** risposta a "tocca": edificio (id) o posto di lavoro (id) nella cella toccata, null = niente */

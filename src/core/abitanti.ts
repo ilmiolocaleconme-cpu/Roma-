@@ -13,6 +13,8 @@ export interface Abitante {
   fase: Fase | null;
   /** gestione diretta: deciso dal giocatore (posto, oppure tenuto al villaggio) */
   diretto: boolean;
+  /** ripara la capanna della sua famiglia */
+  ripara?: boolean;
 }
 
 /** Elenco in ordine stabile (famiglia, tipo, indice). Ogni famiglia riempie i posti scelti con i suoi adulti, uomini prima. */
@@ -37,6 +39,7 @@ export function elencaAbitanti(e: Economia): Abitante[] {
     let i = 0;
     for (const { posto, n } of auto.get(f.id) ?? [])
       for (let k = 0; k < n && i < adulti.length; k++, i++) { adulti[i].posto = posto; adulti[i].fase = fase.get(posto) ?? null; }
+    for (let k = e.riparatori.get(f.id) ?? 0; k > 0 && i < adulti.length; k--, i++) adulti[i].ripara = true;
   }
   return out;
 }

@@ -3,8 +3,10 @@ import { expandBase, Grid, parseBase } from "../core/base";
 import { ETA_REGIA } from "../core/era";
 import { loadWorld, saveWorld } from "../core/save";
 import { TILE, type AcqueData } from "../core/water";
-import { PARTI_MESE_BOSCO, World } from "../core/world";
+import { CAUSE, CONTRIBUTI, type Causa, type Contributo } from "../core/terra";
+import { CAUSA_TESTO, PARTI_MESE_BOSCO, World } from "../core/world";
 import { elencaAbitanti } from "../core/abitanti";
+import { firmaMete, meteAbitanti } from "./mete";
 import { NOME_CANTIERE } from "../core/cantieri_terra";
 import { MotoGreggi, type GreggeDaMuovere } from "./greggi_moto";
 import { MotoLavoro, type PostoConAnimali } from "./animali_lavoro_moto";
@@ -101,20 +103,10 @@ function costruisciPopolo() {
 function sincronizzaPopolo(forza = false) {
   const w = world, e = w?.economia;
   if (!popolo || !w || !e) return;
-  const firma = `${e.passo}:${e.case.size}:${e.posti.length}:${[...e.diretti].join(",")}:${e.famiglie.length}`;
+  const firma = firmaMete(w);
   if (!forza && firma === popoloFirma) return;
   popoloFirma = firma;
-  const posti = new Map(e.posti.map((p) => [p.id, p]));
-  const half = (w.size * w.cellCm) / 200, cm = w.cellCm / 100;
-  const casaDi = (fam: number) => { const c = e.case.get(fam); return c ? { x: (c.x + 0.5) * cm - half, z: half - (c.y + 0.5) * cm } : null; };
-  const fronti = new Map<number, Int32Array | null>();
-  popolo.sincronizza(elencaAbitanti(e).map((a) => {
-    const p = a.posto > 0 ? posti.get(a.posto) : undefined;
-    // nei campi si lavora sulla striscia in corso, non a caso nella zona
-    const fronte = p?.zona && a.fase ? fronti.get(p.id) ?? (fronti.set(p.id, w.celleFronte(p, a.fase)), fronti.get(p.id)!) : null;
-    return { id: a.id, tipo: a.tipo, posto: p?.zona ? a.posto : 0, lavora: !!a.fase && !!p?.zona, celle: p?.zona ? fronte ?? w.celleDelPosto(p) : null,
-      porta: a.fase === "taglio" && !(p?.disbosca && p.debbio), casa: casaDi(a.famiglia) };
-  }));
+  popolo.sincronizza(meteAbitanti(w));
 }
 
 const NOME_FASE: Record<string, string> = { pulizia: "pulisce il campo", aratura2: "ara di traverso", erpicatura: "rompe le zolle", aratura: "ara", semina: "semina", sarchiatura: "sarchia", mietitura: "miete", trebbiatura: "trebbia", taglio: "taglia legna", fienagione: "falcia il fieno", pascolo: "bada al gregge", piantagione: "pianta", cura: "pota e zappa", raccoltaFrutti: "raccoglie", bottega: "lavora in bottega" };
@@ -363,7 +355,7 @@ let registroVisto = 0;
 function sendAvvisi() {
   const R = world?.registro;
   if (!R) return;
-  for (; registroVisto < R.length; registroVisto++) if (/rifiutat|nel bosco:|disboscamento finito|zona ridisegnata/.test(R[registroVisto].testo)) post({ t: "avviso", testo: R[registroVisto].testo });
+  for (; registroVisto < R.length; registroVisto++) if (/rifiutat|nel bosco:|disboscamento finito|zona ridisegnata|se ne va|terra assegnata/.test(R[registroVisto].testo)) post({ t: "avviso", testo: R[registroVisto].testo });
 }
 
 /** falò e fiaccole per il disegno della luce di notte (thread animali): solo quando cambiano */
@@ -390,6 +382,9 @@ function dettagliCase(w: World, lista: import("../core/edifici_mondo").EdificioI
     const kcal = e.kcalFamiglia(f), cibo = f.scorte.farro * e.dati.kcalKg.farro + f.scorte.fave * e.dati.kcalKg.fave;
     h.dispensa = { farro: Math.round(f.scorte.farro), fave: Math.round(f.scorte.fave), legna: Math.round(f.scorte.legna) };
     h.giorniCibo = kcal > 0 ? Math.floor(cibo / kcal) : 0;
+    const T = e.terra, conto = T?.conti.get(f.id);
+    if (T) { h.terraHa = Math.round(T.terraDi(f.id) / 100) / 100; h.malcontento = Math.round(conto?.malcontento ?? 0); h.giornate = Math.round(conto?.giornate ?? 0); h.dovute = T.giornateDovute(f);
+      const k = conto && T.causaPrincipale(conto); h.causa = k ? CAUSA_TESTO[k] : null; }
     h.giorniLegna = legnaGiorno > 0 ? Math.floor(f.scorte.legna / legnaGiorno) : 999;
     h.lavoro = e.assegnati.filter((a) => a.famiglia === f.id && a.n > 0).map((a) => {
       const p = e.posti.find((q) => q.id === a.posto);
@@ -432,7 +427,7 @@ let ultimaEvid = "";
 function sendAbitanti() {
   if (!popolo) return;
   const s = popolo.istantanea();
-  post({ t: "abitanti", ...s, stepMs: popolo.stepMs }, [s.id.buffer, s.xz.buffer, s.y.buffer, s.stato.buffer, s.tipo.buffer, s.dir.buffer]);
+  post({ t: "abitanti", ...s, stepMs: popolo.stepMs }, [s.id.buffer, s.xz.buffer, s.y.buffer, s.stato.buffer, s.tipo.buffer, s.dir.buffer, s.mestiere.buffer, s.lavoro.buffer]);
 }
 
 function sendCrowdInfo() {
@@ -530,6 +525,24 @@ function bottegaInfo(e: import("../core/economy").Economia, p: import("../core/e
   const es = f.esiti.get(p.id), fatte = es ? es.ricette.map((id) => m.ricette[id]?.nome ?? m.riparazione?.nome ?? id).join(", ") : "";
   return { bottega: { nome: m.nome, edificio: p.edificio ?? null, max: p.postiMax ?? null, ricetta: p.ricetta ?? null, ricette: Object.entries(m.ricette).map(([id, q]) => ({ id, nome: q.nome })), ultima: fatte, ferma: es?.fermo ?? null } };
 }
+const deci = (n: number) => Math.round(n * 10) / 10;
+function terraInfo(w: World): EconomiaInfo["terra"] {
+  const e = w.economia, t = e?.terra;
+  if (!e || !t) return null;
+  const D = t.dati, misura = Math.round(D.campoFamigliaHa * 10000), pesi = new Map<Causa, number>();
+  let mal = 0, scontente = 0, fam = 0, poche = 0;
+  for (const f of e.famiglie) {
+    const c = t.conti.get(f.id), m2 = t.terraDi(f.id);
+    fam += m2; if (m2 < misura) poche++;
+    if (!c) continue;
+    mal += c.malcontento; if (c.malcontento >= D.partenze.soglia) scontente++;
+    for (const k of CAUSE) pesi.set(k, (pesi.get(k) ?? 0) + c.cause[k]);
+  }
+  const causa = [...pesi].sort((a, b) => b[1] - a[1])[0];
+  return { contributo: t.contributo, granaio: t.granaio, percento: Object.fromEntries(CONTRIBUTI.map((k) => [k, Math.round(D.contributi[k] * 100)])) as Record<Contributo, number>,
+    famiglieHa: deci(fam / 10000), comuneHa: deci(e.posti.reduce((s, p) => s + t.comuneM2(p), 0) / 10000), misuraHa: D.campoFamigliaHa, poveraDiTerra: poche,
+    malcontento: Math.round(mal / Math.max(1, e.famiglie.length)), scontente, soglia: D.partenze.soglia, causa: causa && causa[1] > 0 ? CAUSA_TESTO[causa[0]] : null, giornateDovute: D.giornateDovuteAdultoAnno };
+}
 function economiaInfo(w: World): EconomiaInfo | null {
   const e = w.economia;
   if (!e) return null;
@@ -537,7 +550,7 @@ function economiaInfo(w: World): EconomiaInfo | null {
   for (const f of e.famiglie) { uomini += f.uomini; donne += f.donne; anziani += f.anziani; bambini += f.bambini; kcal += e.kcalFamiglia(f); }
   const s = e.scorteTotali(), D = e.dati;
   const kcalScorte = s.farro * D.kcalKg.farro + s.fave * D.kcalKg.fave;
-  const u = w.ultimoEsito;
+  const u = w.ultimoEsito, terra = terraInfo(w);
   return {
     quartieri: w.quartieri.map((q) => {
       const c = w.capanneDelQuartiere(q), fin = c.filter((k) => k.finita), ab = fin.filter((k) => k.famiglia !== undefined).length;
@@ -552,8 +565,9 @@ function economiaInfo(w: World): EconomiaInfo | null {
     })() : null,
     greggi: (w.greggi?.greggi ?? []).map((g) => ({ id: g.id, specie: g.specie, adulti: g.adulti, giovani: g.giovani, cani: g.cani, stazzoCapi: g.stazzoCapi, quotaCibo: g.quotaCibo, alPascolo: g.alPascolo })),
     filiera: filieraInfo(w),
+    terra,
     fuoco: w.fuoco && w.bosco ? { accese: w.fuoco.inCorso(), fuoriZonaHa: (w.ultimoIncendio.fuoriZona * w.bosco.dati.cellaM ** 2) / 10000 } : null,
-    popolazione: uomini + donne + anziani + bambini, famiglie: e.famiglie.length, adulti: uomini + donne, occupati: u?.lavoro.occupati ?? 0,
+    popolazione: uomini + donne + anziani + bambini, famiglie: e.famiglie.length, adulti: uomini + donne, occupati: e.occupatiOra(),
     uomini, donne, anziani, bambini, scorte: s, granaio: { ...e.granaio },
     paglia: Math.round(e.pagliaDisponibile()), granoSulleAie: e.aie.reduce((t, a) => t + a.grano.farro + a.grano.fave, 0),
     aie: e.aie.map((A) => ({ id: A.id, animali: { bue: 0, asino: 0, cavallo: 0, ...w.animali?.assegnati.get(-A.id) },
@@ -593,6 +607,7 @@ function economiaInfo(w: World): EconomiaInfo | null {
         return g ? { pascolo: { gregge: g.id, specie: g.specie, adulti: g.adulti, giovani: g.giovani, cani: g.cani, consigliati: w.greggi!.pastoriVoluti(g), pastori: p.pastori ?? 0, quotaCibo: g.quotaCibo, stazzoCapi: g.stazzoCapi, ...riparoGregge(w, g) } } : {};
       })() : {}),
       portaTerra: p.tipo === "cantiere" && !!w.cantieri.get(p.id) && quotaTrasportoTerra(e.dati, w.cantieri.get(p.id)!.tipo) > 0,
+      ...(p.tipo === "campo" && e.terra && terra ? { terra: { famiglieHa: deci(p.ettari - e.terra.comuneM2(p) / 10000), comuneHa: deci(e.terra.comuneM2(p) / 10000), famiglie: e.terra.quote.get(p.id)?.size ?? 0, daDare: terra.poveraDiTerra } } : {}),
       ...(p.tipo === "bottega" ? bottegaInfo(e, p) : {}),
       ...(p.cantiere ? { cantiere: infoCantiere(w, p) } : {}) })),
     ultimo: u ? { copertura: u.copertura, freddo: u.freddo, nati: u.nati, morti: u.morti, mortiFame: u.mortiFame, mortiFreddo: u.mortiFreddo,
