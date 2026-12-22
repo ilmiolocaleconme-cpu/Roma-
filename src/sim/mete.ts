@@ -7,7 +7,7 @@ import type { World } from "../core/world";
 import type { MetaPersona } from "./nav";
 
 /** figura (render/abitanti.ts): 0 nessuna, 1 campo, 2 bosco, 3 pascolo */
-const MESTIERE: Record<Posto["tipo"], number> = { campo: 1, fieno: 1, coltura: 1, bosco: 2, pascolo: 3, cantiere: 0 };
+const MESTIERE: Record<Posto["tipo"], number> = { campo: 1, fieno: 1, coltura: 1, bosco: 2, pascolo: 3, cantiere: 0, bottega: 0 };
 /** gesto (render/abitanti.ts): 0 zappa o scavo, 1 semina, 2 falce, 3 scure */
 const GESTO: Partial<Record<Fase, number>> = { semina: 1, mietitura: 2, fienagione: 2, raccoltaFrutti: 2, taglio: 3 };
 
@@ -26,20 +26,57 @@ function celleAia(w: World, p: Posto): Int32Array | null {
   return Int32Array.from(celleImpronta(impronta(E.dati.edifici[ed.tipo], ed.x, ed.y, ed.rot), w.size));
 }
 
+const chiHaCelle = new WeakMap<World, Map<string, { passo: number; celle: Int32Array | null }>>();
+/** Botteghe senza zona disegnata: l'edificio, oppure all'aperto il posto adatto più vicino al villaggio
+ *  (canne e argilla: canneto; carbone: bosco). null = niente di adatto, si resta al villaggio. */
+function celleBottega(w: World, p: Posto): Int32Array | null {
+  const E = w.edifici, ed = p.edificio !== undefined ? E?.lista.find((b) => b.id === p.edificio) : undefined;
+  if (E && ed) return Int32Array.from(celleImpronta(impronta(E.dati.edifici[ed.tipo], ed.x, ed.y, ed.rot), w.size));
+  const veg = p.mestiere === "raccoglitore" ? 4 : 3, passo = w.economia!.passo;
+  let m = chiHaCelle.get(w); if (!m) chiHaCelle.set(w, m = new Map());
+  const v = m.get(p.mestiere!);
+  if (v && v.passo === passo) return v.celle;
+  const S = w.size, T = w.economia!.dati.lavoro.trasporto, cm = w.cellCm / 100;
+  const vx = Math.round(S / 2 + (T?.villaggioM[0] ?? 0) / cm), vy = Math.round(S / 2 - (T?.villaggioM[1] ?? 0) / cm);
+  let best = -1, bd = Infinity;
+  const asciutto = (i: number) => w.opera[i] === 0 && w.water[i] < 200;
+  const va = (i: number) => w.veg[i] === veg && asciutto(i);
+  // ci si deve arrivare a piedi: scarta le strisce di canne chiuse dall'acqua
+  const raggiungibile = (x: number, y: number) => {
+    for (let dy = -8; dy <= 8; dy += 4) for (let dx = -8; dx <= 8; dx += 4) {
+      const a = x + dx, b = y + dy;
+      if (a < 0 || b < 0 || a >= S || b >= S || !asciutto(b * S + a)) return false;
+    }
+    return true;
+  };
+  for (let y = 0; y < S; y += 3) for (let x = 0, i = y * S; x < S; x += 3, i += 3) {
+    const d = (x - vx) ** 2 + (y - vy) ** 2;
+    if (d < bd && va(i) && raggiungibile(x, y)) { bd = d; best = i; }
+  }
+  const out: number[] = [];
+  if (best >= 0) for (let dy = -10; dy <= 10; dy++) for (let dx = -10; dx <= 10; dx++) {
+    const x = (best % S) + dx, y = Math.floor(best / S) + dy;
+    if (x >= 0 && y >= 0 && x < S && y < S && va(y * S + x)) out.push(y * S + x);
+  }
+  const celle = out.length ? Int32Array.from(out) : null;
+  m.set(p.mestiere!, { passo, celle });
+  return celle;
+}
+
 export function meteAbitanti(w: World): MetaPersona[] {
   const e = w.economia!, posti = new Map(e.posti.map((p) => [p.id, p]));
   const half = (w.size * w.cellCm) / 200, cm = w.cellCm / 100;
   const casaDi = (fam: number) => { const c = e.case.get(fam); return c ? { x: (c.x + 0.5) * cm - half, z: half - (c.y + 0.5) * cm } : null; };
   // le celle si calcolano una volta per posto, non per persona
-  const celle = new Map<number, { campo: Int32Array; aia: Int32Array | null }>();
+  const celle = new Map<number, { campo: Int32Array | null; aia: Int32Array | null }>();
   const celleDi = (p: Posto, fase: Fase | null) => {
     let c = celle.get(p.id);
-    if (!c) celle.set(p.id, c = { campo: (fase && w.celleFronte(p, fase)) ?? w.celleDelPosto(p), aia: fase === "trebbiatura" ? celleAia(w, p) : null });
+    if (!c) celle.set(p.id, c = { campo: p.tipo === "bottega" ? celleBottega(w, p) : (fase && w.celleFronte(p, fase)) ?? w.celleDelPosto(p), aia: fase === "trebbiatura" ? celleAia(w, p) : null });
     return c;
   };
   return elencaAbitanti(e).map((a) => {
     const p = a.posto > 0 ? posti.get(a.posto) : undefined, casa = casaDi(a.famiglia);
-    if (!p?.zona) return { id: a.id, tipo: a.tipo, posto: 0, lavora: !!a.ripara && !!casa, ripara: !!a.ripara && !!casa, celle: null, casa };
+    if (!p || !(p.zona || (p.tipo === "bottega" && celleDi(p, a.fase).campo))) return { id: a.id, tipo: a.tipo, posto: 0, lavora: !!a.ripara && !!casa, ripara: !!a.ripara && !!casa, celle: null, casa };
     const c = celleDi(p, a.fase);
     // trebbiatura con l'aia: finché ci sono covoni nel campo metà li porta, gli altri battono sull'aia
     const sullAia = !!c.aia && (p.covoniKg <= 0 || a.id % 2 === 0);

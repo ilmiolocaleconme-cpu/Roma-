@@ -1,0 +1,64 @@
+{
+  "_nota": "Filiera dell'età regia: collega greggi, colture, mestieri, attrezzi, consumi e scambi. TUTTI i numeri sono [Ipotesi] di ordine di grandezza, da bilanciare col collaudo e da far controllare al ricercatore storico. Le ricette stanno in data/mestieri.",
+  "inizio": {
+    "_nota": "[Ipotesi] il villaggio del 753 è già abitato: ha i suoi attrezzi, vestiti e vasi. Attrezzi per adulto, merci in tutto.",
+    "attrezziPerAdulto": { "zappa": 0.8, "falce": 0.8, "ascia": 0.2 },
+    "attrezzi": { "vomere": 3 }, "statoAttrezzi": 0.9,
+    "merci": { "aratro": 3, "giogo": 3, "argilla": 300, "canne": 100, "lana": 60, "carbone": 40, "ferro": 6 },
+    "raccoglitori": 4
+  },
+  "obiettivi": {
+    "_nota": "scorta che le botteghe cercano di tenere quando il giocatore lascia 'decide la bottega'. Attrezzi: pezzi nel parco.",
+    "perPersona": { "argilla": 2.5, "canne": 0.8, "corteccia": 0.6, "robbia": 0.08, "guado": 0.3, "carbone": 0.8, "filato": 0.15, "tessuto": 0.15, "tessutoTinto": 0.05, "vasiImpasto": 0.4, "vasiTornio": 0.4, "cesti": 0.4, "formaggio": 8, "cuoio": 0.15, "calzari": 0.15, "otri": 0.03, "lana": 0.4 },
+    "perAdulto": { "zappa": 0.7, "falce": 0.7, "ascia": 0.15 },
+    "fissi": { "pietra": 1000, "vomere": 3, "aratro": 3, "giogo": 3, "carro": 1, "ferro": 20 }
+  },
+  "riservaLegnaKgFamiglia": 150,
+  "_riservaLegna": "le botteghe non toccano la legna comune sotto questa riserva: prima il focolare",
+  "casa": {
+    "_nota": "lavoro di casa: donne non prese dai posti di lavoro, più una parte della giornata di tutte le donne e degli anziani (il resto è cucina, acqua, bambini)",
+    "quotaDonneLibere": 0.75, "quotaDonne": 0.15, "quotaAnziani": 0.3, "esperienza": 50,
+    "malusFarroIntero": 0.15,
+    "_malus": "farro non macinato: si mangia bollito e nutre meno"
+  },
+  "companatico": {
+    "_nota": "cibi oltre a farro e fave. kcal per unità (kg o litri), quota massima delle calorie da ognuno e da tutti insieme. L'ordine è quello in cui si consumano (prima ciò che si guasta).",
+    "quotaMax": 0.3,
+    "cibi": [
+      { "merce": "latte", "kcal": 900, "quotaMax": 0.1 },
+      { "merce": "carne", "kcal": 2000, "quotaMax": 0.15 },
+      { "merce": "formaggio", "kcal": 3500, "quotaMax": 0.08 },
+      { "merce": "olio", "kcal": 8800, "quotaMax": 0.1 },
+      { "merce": "vino", "kcal": 650, "quotaMax": 0.08 }
+    ],
+    "vitaGiorni": { "latte": 15, "carne": 30, "formaggio": 300 },
+    "_vita": "latte e carne arrivano una volta al mese (passo delle greggi): la vita è allungata per questo, non è quella vera del latte fresco"
+  },
+  "uso": {
+    "_nota": "beni in uso alla gente: si consumano in 'durataAnni' e si rimpiazzano dalle merci, nell'ordine di 'beni'",
+    "vesti":      { "nome": "Vesti",           "perPersona": 1.2, "durataAnni": 3, "beni": ["tessuto", "tessutoTinto"] },
+    "calzari":    { "nome": "Calzari",         "perPersona": 0.5, "durataAnni": 2, "beni": ["calzari"] },
+    "recipienti": { "nome": "Vasi e otri",     "perPersona": 3,   "durataAnni": 3, "beni": ["vasiTornio", "vasiImpasto", "otri"] },
+    "cesti":      { "nome": "Cesti e stuoie",  "perPersona": 1,   "durataAnni": 2, "beni": ["cesti"] }
+  },
+  "effetti": {
+    "_nota": "cosa succede quando un bene manca del tutto (in proporzione se manca in parte)",
+    "freddoSenzaVesti": 0.3, "lavoroSenzaCalzari": 0.05, "perditeSenzaRecipienti": 0.25
+  },
+  "durataGiornate": { "aratro": 300, "giogo": 500, "carro": 900 },
+  "bonusCarro": 0.6,
+  "sogliaRottura": 0.35,
+  "_sogliaRottura": "sotto questo stato medio gli attrezzi non calano più tutti insieme: si rompono i peggiori (cala il numero)",
+  "commercio": {
+    "_nota": "[Ipotesi] mercanti da Veio nei mesi buoni, un passaggio al mese, baratto senza moneta. Valori in kg di farro. Il metallo viene solo da qui (decisione di progetto: niente miniere nel Lazio).",
+    "mesi": [3, 4, 5, 6, 7, 8, 9],
+    "valore": { "farro": 1, "ferro": 25, "lana": 8, "tessuto": 40, "tessutoTinto": 80, "cuoio": 15, "calzari": 15, "vasiImpasto": 2, "vasiTornio": 4, "cesti": 2, "formaggio": 5, "zappa": 50, "falce": 25, "ascia": 60, "vomere": 45 },
+    "maxPerVisita": { "ferro": 15, "zappa": 4, "falce": 4, "ascia": 2, "vomere": 1 },
+    "ricavo": 0.7,
+    "_vendi": "la lana non si vende: serve per le vesti",
+    "vendi": ["tessutoTinto", "vasiTornio", "cesti", "vasiImpasto", "formaggio", "calzari", "cuoio", "farro"],
+    "riservaVendita": 0.5,
+    "riservaFarroGiorni": 270,
+    "sogliaAttrezzi": 0.6
+  }
+}

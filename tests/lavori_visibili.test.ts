@@ -25,15 +25,17 @@ const nelPosto = (w: World, id: number) => w.economia!.assegnati.reduce((n, a) =
 
 describe("uomini disponibili appena il lavoro finisce", () => {
   it("un cantiere nuovo riceve subito gente e, quando finisce, la libera nella stessa giornata", () => {
-    const w = mondo(5), prima = liberi(w), p = argine(w);
+    const w = mondo(5), e = w.economia!, adulti = liberi(w) + e.occupatiOra(), p = argine(w);
     expect(nelPosto(w, p.id)).toBeGreaterThan(0); // senza aspettare il passo dopo
-    expect(liberi(w)).toBe(prima - nelPosto(w, p.id));
+    expect(liberi(w) + e.occupatiOra()).toBe(adulti);
+    const presi = nelPosto(w, p.id), prima = liberi(w);
     while (w.cantieri.has(p.id) && w.tick < PASSO) w.step();
     expect(w.cantieri.has(p.id)).toBe(false);
     expect(w.tick).toBeLessThan(PASSO); // finito dentro la prima giornata
     expect(w.economia!.passo).toBe(0);
     expect(nelPosto(w, p.id)).toBe(0);
-    expect(liberi(w)).toBe(prima);
+    expect(liberi(w) + e.occupatiOra()).toBe(adulti); // nessuno resta "occupato" in un lavoro finito
+    expect(liberi(w)).toBeGreaterThan(prima + presi / 2); // qualcuno può essere passato subito a un altro posto
   });
 
   it("chi si libera va dove manca gente; togliere persone le rende subito libere; salvataggio uguale", () => {
@@ -97,15 +99,15 @@ describe("abitanti visibili in ogni lavoro", () => {
         const i = dove.get(a.id);
         expect(i, `abitante ${a.id} non si vede`).toBeDefined();
         const gx = (s.xz[i! * 2] + 1500) / 2, gy = (1500 - s.xz[i! * 2 + 1]) / 2;
-        const z = e.posti.find((p) => p.id === a.posto)!.zona!, xs = z.map((q) => q[0]), ys = z.map((q) => q[1]);
-        if (a.luogo || (gx > Math.min(...xs) - 20 && gx < Math.max(...xs) + 20 && gy > Math.min(...ys) - 20 && gy < Math.max(...ys) + 20)) vicini++;
+        const xs = Array.from(a.celle!, (c) => c % w.size), ys = Array.from(a.celle!, (c) => Math.floor(c / w.size)); // anche per le botteghe, che non hanno una zona
+        if ((gx > Math.min(...xs) - 20 && gx < Math.max(...xs) + 20 && gy > Math.min(...ys) - 20 && gy < Math.max(...ys) + 20)) vicini++;
         visti.add(e.posti.find((p) => p.id === a.posto)!.tipo);
       }
       controlli++;
       expect(vicini / tot).toBeGreaterThan(0.95);
     }
     expect(controlli).toBeGreaterThan(3); expect(notti).toBeGreaterThan(3);
-    expect([...visti].sort()).toEqual(expect.arrayContaining(["campo", "pascolo"]));
+    expect([...visti].sort()).toEqual(expect.arrayContaining(["bottega", "campo", "pascolo"]));
     pop.destroy();
   }, 120000);
 });
