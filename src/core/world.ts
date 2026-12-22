@@ -5,7 +5,7 @@ import { EraData } from "./era";
 import { fnv1a, hex } from "./hash";
 import { Rng } from "./rng";
 import { AcqueData, WaterSim } from "./water";
-import { Alimento, Economia, ETTARI_FASE, EsitoPasso, type FasePreparazione, Posto } from "./economy";
+import { ALIMENTI, Alimento, Economia, ETTARI_FASE, EsitoPasso, type FasePreparazione, Posto } from "./economy";
 import { Adatta, Bosco, creaAdatta, daVegetazione } from "./bosco";
 import { Fuoco } from "./fuoco";
 import { campiIniziali } from "./campi_iniziali";
@@ -16,7 +16,7 @@ import { Colture, TIPI_COLTURA, type TipoColtura } from "./colture";
 import { Fauna, type EsitoMeseFauna } from "./fauna";
 import { costoRiparazione, impronta, posaNelQuartiere, usura, type Rotazione } from "./edifici";
 import { assegnaCase, daRiparare, incendiFocolari } from "./case";
-import { luce, momento, oraDelGiorno, type Momento } from "./giorno";
+import { luce, momento, oraDelGiorno, oraDelGiornoNotteVeloce, type Momento } from "./giorno";
 import { CantiereTerra, costoCella, improntaCantiere, NOME_CANTIERE, quotaStrato, quotaTrasportoTerra, restaGiornate, stratiCantiere } from "./cantieri_terra";
 import { cellaAdatta, distanzaCelle, ettariCelle, MAX_LATO_AREA, MIN_CELLE_ZONA, SCAVO_MAX_CAMPO_CM } from "./area";
 import { preparaCelleCampo, statiCelle, type CelleCampo } from "./campo_celle";
@@ -60,6 +60,8 @@ export type ComandoLavoro =
       /** solo bosco: disboscare la zona (tutto tagliato, ceppi cavati, terra libera per i campi); debbio = la legna si brucia sul posto */
       disbosca?: boolean; debbio?: boolean }
   | { op: "lavoratori"; id: number; n: number }
+  /** ridisegna la zona di un campo, di un taglio o di un prato da fieno (richiesta utente 2026-12-22) */
+  | { op: "zona"; id: number; zona: Poligono }
   | { op: "priorita"; id: number; p: number }
   | { op: "fissa"; id: number; famiglia: number; fissa: boolean }
   | { op: "chiudi"; id: number }
@@ -85,6 +87,8 @@ function riquadroCelle(celle: number[], S: number): [number, number][] {
 const TICK_UNISCI_PENNELLATE = 100;
 export const PARTI_MESE_BOSCO = 40;
 const MESE_INIZIO = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+/** come si disbosca la zona di un campo disegnato nel bosco: si porta via la legna (manca sempre) [scelta di Claude, cambiabile] */
+const DISBOSCO_PER_CAMPO: "porta" | "debbio" = "porta";
 const meseDi = (g: number) => { let m = 0; while (m < 11 && g >= MESE_INIZIO[m + 1]) m++; return m; };
 
 /** punti di un tracciato (uno ogni ~8 m: circa 2 km) */
@@ -647,12 +651,13 @@ export class World {
   private liberaCelleFini(c: number): void {
     const b = this.bosco!, k = Math.round((b.dati.cellaM * 100) / this.cellCm), S = this.size;
     const x0 = (c % b.nx) * k, y0 = Math.floor(c / b.nx) * k;
+    let cambiate = 0;
     for (let y = y0; y < Math.min(S, y0 + k); y++)
       for (let x = x0, i = y * S + x0; x < Math.min(S, x0 + k); x++, i++) {
         const v = this.veg[i];
-        if (v === 2 || v === 3 || (v === 4 && this.water[i] === 0)) this.veg[i] = 1;
+        if (v === 2 || v === 3 || (v === 4 && this.water[i] === 0)) { this.veg[i] = 1; cambiate++; }
       }
-    this.dirty.push({ x0, y0, x1: Math.min(S - 1, x0 + k - 1), y1: Math.min(S - 1, y0 + k - 1) });
+    if (cambiate) this.dirty.push({ x0, y0, x1: Math.min(S - 1, x0 + k - 1), y1: Math.min(S - 1, y0 + k - 1) });
   }
   /** L'economia taglia e disbosca sugli alberi veri. */
   collegaBosco(): void {
@@ -665,7 +670,8 @@ export class World {
         const gpc = e.dati.lavoro.bosco.giornatePerCeppo ?? 2;
         let budget = giornate + (p.avanzoGiorni ?? 0), kg = 0, finito = true;
         for (const c of this.celleBoscoDelPosto(p)) {
-          if (b.libera(c)) continue;
+          // senza alberi veri resta la macchia bassa: si sterpa insieme al resto, senza conto a parte [semplificazione]
+          if (b.libera(c)) { this.liberaCelleFini(c); continue; }
           const d = b.disponibile([c]);
           const costo = legna(d) / perGiorno + (b.ceppi[c] + d.fusti) * gpc * quotaCeppo;
           if (budget >= costo) {
@@ -718,7 +724,8 @@ export class World {
     if (!e) return 12;
     const P = e.dati.passiPerAnno, k = e.passo % P, anno = Math.floor(e.passo / P), T = this.era.tickPerGiorno;
     const t0 = (anno * 365 + Math.floor((k * 365) / P)) * T, t1 = (anno * 365 + Math.floor(((k + 1) * 365) / P)) * T;
-    return oraDelGiorno(this.tick - t0, Math.max(1, t1 - t0));
+    const G = this.era.case?.giorno;
+    return G ? oraDelGiornoNotteVeloce(this.tick - t0, Math.max(1, t1 - t0), this.calendar().giorno, G) : oraDelGiorno(this.tick - t0, Math.max(1, t1 - t0));
   }
   /** cosa fa la gente adesso (notte, alba, giorno, rientro, sera) e luce del cielo 0..1; null se l'era non ha il giorno */
   momentoDelGiorno(): null | { ora: number; momento: Momento; luce: number } {
@@ -766,8 +773,11 @@ export class World {
       }
       // disboscamenti finiti: il posto si chiude da solo, la terra è libera per un campo
       for (const p of e.posti.filter((q) => q.finito)) {
+        // disboscamento per un campo: le sue persone passano al campo
+        const c = p.perCampo !== undefined ? e.posti.find((q) => q.id === p.perCampo) : undefined;
+        if (c) e.setLavoratori(c.id, c.lavoratoriVoluti + p.lavoratoriVoluti);
         e.chiudiPosto(p.id);
-        this.registro.push({ tick: this.tick, testo: `disboscamento finito (posto ${p.id}): terra libera per un campo` });
+        this.registro.push({ tick: this.tick, testo: c ? `disboscamento finito: tutta la zona è campo di ${c.coltura}, le persone passano ad arare` : `disboscamento finito (posto ${p.id}): terra libera per un campo` });
       }
       // posti chiusi (disboscamenti e cantieri finiti): gli animali tornano al gregge
       if (this.animali) for (const id of [...this.animali.assegnati.keys()]) if (id < 0 ? !e.aie.some((A) => A.id === -id) : !e.posti.some((q) => q.id === id)) this.animali.togliPosto(id);
@@ -843,6 +853,37 @@ export class World {
       if (p.tipo === "campo") e.setEttari(p.id, ha); else p.ettari = ha;
     }
   }
+  /**
+   * Nuova zona per un posto già tracciato. Il lavoro fatto resta sugli ettari che restano (setEttari); un campo e il suo
+   * disboscamento cambiano insieme, e se la zona nuova di un campo tocca alberi nasce il disboscamento che serve.
+   */
+  private ridisegnaZona(id: number, raw: unknown): void {
+    const e = this.economia!, p = e.posti.find((q) => q.id === id);
+    if (!p || !p.zona || (p.tipo !== "campo" && p.tipo !== "bosco" && p.tipo !== "fieno")) throw new Error("questa zona non si può ridisegnare");
+    const campo = p.tipo === "campo" ? p : p.perCampo !== undefined ? e.posti.find((q) => q.id === p.perCampo) : undefined;
+    const disb = campo ? e.posti.find((q) => q.perCampo === campo.id) : undefined;
+    const z = this.controllaZona(raw, e.posti.filter((q) => q !== campo && q !== disb && q !== p));
+    const celle = z.celle, dist = distanzaCelle(celle, this.size, this.cellCm, e.dati.lavoro.trasporto);
+    const imposta = (q: Posto) => { q.zona = z.zona; q.distanzaM = dist; this.celleZone.set(q.id, celle); this.celleBosco.delete(q.id); this.celleCampi.delete(q.id); };
+    if (!campo) {
+      const ha = this.ettariCelle(p.tipo as "bosco" | "fieno", celle);
+      if (ha <= 0) throw new Error(p.tipo === "bosco" ? "nessun bosco nella zona nuova" : "nessuna terra libera e asciutta nella zona nuova");
+      imposta(p); p.ettari = ha; if (p.disbosca) p.finito = false;
+    } else {
+      const ha = this.ettariCelle("campo", celle), haB = this.ettariCelle("bosco", celle);
+      if (ha <= 0 && haB <= 0) throw new Error("nessuna terra libera e asciutta nella zona nuova");
+      imposta(campo); e.setEttari(campo.id, ha);
+      if (disb && haB > 0) { imposta(disb); disb.ettari = haB; disb.finito = false; }
+      else if (disb) { e.setLavoratori(campo.id, campo.lavoratoriVoluti + disb.lavoratoriVoluti); e.chiudiPosto(disb.id); }
+      else if (haB > 0) {
+        const nb = Math.ceil(campo.lavoratoriVoluti / 2);
+        const d = e.creaPosto("bosco", haB, nb, undefined, campo.priorita, { zona: z.zona, distanzaM: dist }, DISBOSCO_PER_CAMPO);
+        d.perCampo = campo.id; this.celleZone.set(d.id, celle); e.setLavoratori(campo.id, campo.lavoratoriVoluti - nb);
+      }
+    }
+    this.registro.push({ tick: this.tick, testo: `zona ridisegnata (posto ${id})` });
+  }
+
   /** zona valida (vedi controllaPoligono) che non tocca la zona di un altro posto */
   private controllaZona(raw: unknown, posti: Posto[]): { zona: Poligono; celle: Int32Array } {
     const r = controllaPoligono(raw, this.size, { minCelle: MIN_CELLE_ZONA, maxLato: MAX_LATO_AREA });
@@ -1348,7 +1389,19 @@ export class World {
             const z = this.controllaZona(o.zona, e.posti);
             celle = z.celle;
             ettari = this.ettariCelle(o.tipo, celle);
-            if (ettari <= 0) throw new Error(o.tipo !== "bosco" ? "nessuna terra libera e asciutta nella zona" : "nessun bosco nella zona");
+            // campo su alberi o macchia (DECISO utente 2026-12-17): la gente disbosca la zona e intanto il campo ara il prato
+            // man mano che viene liberato (utente 2026-12-22: non aspettare la fine del disboscamento). Due posti, stessa zona.
+            if (o.tipo === "campo" && o.coltura && ALIMENTI.includes(o.coltura) && this.ettariCelle("bosco", celle) > 0) {
+              const luogoC = { zona: z.zona, distanzaM: distanzaCelle(celle, this.size, this.cellCm, e.dati.lavoro.trasporto) };
+              const n = Math.max(0, Math.min(5000, o.lavoratori | 0)), nb = Math.ceil(n / 2);
+              const c = e.creaPosto("campo", ettari, n - nb, o.coltura, Number(o.priorita) || 0, luogoC);
+              const d = e.creaPosto("bosco", this.ettariCelle("bosco", celle), nb, undefined, Number(o.priorita) || 0, luogoC, DISBOSCO_PER_CAMPO);
+              d.perCampo = c.id;
+              this.celleZone.set(c.id, celle); this.celleZone.set(d.id, celle);
+              this.registro.push({ tick: this.tick, testo: `campo di ${o.coltura} nel bosco: ${nb} persone disboscano ${Math.round(d.ettari * 100) / 100} ha, le altre arano il prato man mano che si libera (${Math.round(ettari * 100) / 100} ha già liberi)` });
+              break;
+            }
+            if (ettari <= 0) throw new Error(o.tipo === "bosco" ? "nessun bosco nella zona" : "nessuna terra libera e asciutta nella zona (acqua, opere o edifici)");
             luogo = { zona: z.zona, distanzaM: distanzaCelle(celle, this.size, this.cellCm, e.dati.lavoro.trasporto) };
           }
           const p = e.creaPosto(o.tipo, ettari, Math.max(0, Math.min(5000, o.lavoratori | 0)),
@@ -1363,12 +1416,15 @@ export class World {
           break;
         }
         case "lavoratori": e.setLavoratori(o.id | 0, Math.max(0, Math.min(5000, o.n | 0))); break;
+        case "zona": this.ridisegnaZona(o.id | 0, o.zona); break;
         case "priorita": e.setPriorita(o.id | 0, Number(o.p) || 0); break;
         case "fissa": e.fissaFamiglia(o.id | 0, o.famiglia | 0, !!o.fissa); break;
         case "chiudi": {
           // chiudere una vigna o un oliveto vuol dire estirparlo (per lasciarlo senza cura basta 0 persone)
           const pc = e.posti.find((q) => q.id === (o.id | 0));
           if (pc?.tipo === "coltura" && pc.colturaId !== undefined) this.colture?.togli(pc.colturaId);
+          // chiudere un campo nel bosco chiude anche il suo disboscamento
+          for (const d of e.posti.filter((q) => q.perCampo !== undefined && q.perCampo === pc?.id)) e.chiudiPosto(d.id);
         }
           e.chiudiPosto(o.id | 0); e.pulisciDiretti(); this.cantieri.delete(o.id | 0); this.edifici?.chiudiPosto(o.id | 0); this.animali?.togliPosto(o.id | 0); this.registro.push({ tick: this.tick, testo: `posto ${o.id | 0} chiuso` }); break;
         case "dirigi": e.dirigi(o.persona | 0, o.posto === null ? null : Math.max(0, o.posto | 0)); break;
