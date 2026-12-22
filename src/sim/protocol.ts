@@ -89,7 +89,9 @@ export interface EconomiaInfo {
     /** opera di terra dove gli animali portano terra o pietre (riporto, argine, diga, muro) */
     portaTerra?: boolean;
     /** solo pascolo: il gregge, i pastori consigliati (greggi.pastoriVoluti) e quelli al lavoro nell'ultimo passo */
-    pascolo?: { gregge: number; specie: string; adulti: number; giovani: number; cani: number; consigliati: number; pastori: number; quotaCibo: number; stazzoCapi: number };
+    pascolo?: { gregge: number; specie: string; adulti: number; giovani: number; cani: number; consigliati: number; pastori: number; quotaCibo: number; stazzoCapi: number;
+      /** dove dorme di notte: nome del riparo costruito, o null = recinto di frasche al margine del pascolo; distanza dal pascolo (m) */
+      riparo: string | null; riparoM: number };
     /** solo bottega: mestiere, ricetta scelta (null = decide la bottega), cosa ha fatto nell'ultima giornata o perché è ferma */
     bottega?: { nome: string; edificio: number | null; max: number | null; ricetta: string | null; ricette: { id: string; nome: string }[]; ultima: string; ferma: string | null };
     /** cantiere di una demolizione (niente animali: il legno recuperato va alla scorta alla fine) */

@@ -159,6 +159,15 @@ function infoAbitante(id: number): AbitanteInfo | null {
     posti: e.posti.filter((q) => !q.finito).map((q) => ({ id: q.id, nome: nomePosto(q), zona: !!q.zona })) };
 }
 
+/** riparo notturno di un gregge (World.ripariGreggi): edificio sulla cella del recinto, distanza dal centro del pascolo */
+function riparoGregge(w: World, g: { recinto: [number, number]; zona: [number, number][] | null }): { riparo: string | null; riparoM: number } {
+  const ed = w.edifici?.lista.find((b) => !b.cantiere && b.x === g.recinto[0] && b.y === g.recinto[1]);
+  let cx = g.recinto[0], cy = g.recinto[1];
+  if (g.zona?.length) { cx = g.zona.reduce((a, v) => a + v[0], 0) / g.zona.length; cy = g.zona.reduce((a, v) => a + v[1], 0) / g.zona.length; }
+  return { riparo: ed ? w.edifici!.dati.edifici[ed.tipo].nome : null, riparoM: Math.round(Math.hypot(g.recinto[0] - cx, g.recinto[1] - cy) * w.cellCm / 100) };
+}
+/** dalla sera all'alba le greggi stanno nel recinto (rientro compreso: i pastori le riportano prima del buio) */
+function notteGreggi(w: World): boolean { const m = w.momentoDelGiorno(); return !!m && m.momento !== "giorno" && m.momento !== "alba"; }
 // greggi: il nucleo tiene i conteggi, qui si muovono i singoli capi solo per il disegno (niente salvataggio né impronta)
 let moto: MotoGreggi | null = null, firmaGreggi = "", tickGreggi = 0;
 const celleZonaGreggi = new Map<string, Int32Array>();
@@ -581,7 +590,7 @@ function economiaInfo(w: World): EconomiaInfo | null {
       ...(p.tipo === "cantiere" && w.edifici?.inDemolizione(w.edifici.edificioDelPosto(p.id)?.id ?? 0) ? { demolizione: true } : {}),
       ...(p.tipo === "pascolo" && w.greggi ? (() => {
         const g = w.greggi!.greggi.find((q) => q.id === p.gregge);
-        return g ? { pascolo: { gregge: g.id, specie: g.specie, adulti: g.adulti, giovani: g.giovani, cani: g.cani, consigliati: w.greggi!.pastoriVoluti(g), pastori: p.pastori ?? 0, quotaCibo: g.quotaCibo, stazzoCapi: g.stazzoCapi } } : {};
+        return g ? { pascolo: { gregge: g.id, specie: g.specie, adulti: g.adulti, giovani: g.giovani, cani: g.cani, consigliati: w.greggi!.pastoriVoluti(g), pastori: p.pastori ?? 0, quotaCibo: g.quotaCibo, stazzoCapi: g.stazzoCapi, ...riparoGregge(w, g) } } : {};
       })() : {}),
       portaTerra: p.tipo === "cantiere" && !!w.cantieri.get(p.id) && quotaTrasportoTerra(e.dati, w.cantieri.get(p.id)!.tipo) > 0,
       ...(p.tipo === "bottega" ? bottegaInfo(e, p) : {}),
@@ -630,7 +639,7 @@ function loop() {
       if (popolo) popolo.step(1 / w.era.tickPerSecondo);
       if (w.tick % w.era.tickPerGiorno === 0) sendCampi();
       if (w.fauna) { if (!motoFauna) aggiornaFauna(); tickFaunaMoto(); }
-      if (moto) { if (w.tick % w.era.tickPerGiorno === 0) aggiornaGreggi(); moto.tick(); motoLavoro?.tick(); if (++tickGreggi % 10 === 0) { aggiornaGreggi(); sendGreggi(); } }
+      if (moto) { if (w.tick % w.era.tickPerGiorno === 0) aggiornaGreggi(); moto.tick(notteGreggi(w)); motoLavoro?.tick(); if (++tickGreggi % 10 === 0) { aggiornaGreggi(); sendGreggi(); } }
       if (crowd) {
         crowd.step(1 / w.era.tickPerSecondo);
         const data = crowd.snapshot();

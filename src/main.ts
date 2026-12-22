@@ -720,7 +720,7 @@ function ditchPoint(px: number, py: number, first: boolean) {
 
 // ---------- campi e taglio del bosco: zona disegnata a mano (DECISO utente), poi conferma ----------
 let fuocoVisto = 0;
-let lavTipo: "farro" | "fave" | "bosco" | "disbosca" | "debbio" | "case" | "fieno" | "vite" | "olivo" = "farro";
+let lavTipo: "farro" | "fave" | "bosco" | "disbosca" | "debbio" | "case" | "fieno" | "vite" | "olivo" | "pascolo" = "farro";
 /** zona per abitazioni: capanne che ci stanno (risposta del nucleo) */
 let caseEntrano = 0;
 /** punti del dito (celle) mentre si disegna; zona chiusa e semplificata dopo */
@@ -770,6 +770,14 @@ function chiudiTratto() {
   }
   lavZona = r.p; lavTratto = [];
   drawLav();
+  if (lavTipo === "pascolo") {
+    const lordo = (r.celle.length * (st.cellCm / 100) ** 2) / 10000;
+    $("lavinfo").textContent = `Pascolo nuovo: ${ettari(lordo)} ha disegnati (l'erba vera la conta il gioco: niente acqua, opere o bosco fitto)`;
+    $("lavn").textContent = `${lavN} pastori`;
+    $("lavok").toggleAttribute("disabled", false);
+    $("lavbar").hidden = false;
+    return;
+  }
   if (lavTipo === "case") {
     // quante capanne ci stanno lo sa solo il nucleo (posa come le famiglie): si chiede e si aspetta quartiereEsito
     caseEntrano = 0;
@@ -829,6 +837,7 @@ $("lavok").addEventListener("click", () => {
     toast(`${lavN} capanne in cantiere: tocca la zona per costruirne altre, tocca una capanna per persone e animali`, 4000);
     clearLav(); return;
   }
+  if (lavTipo === "pascolo") { clearLav(); return; } // un pascolo nuovo nasce solo con un gregge: qui si ridisegna e basta
   if (lavTipo === "fieno") { send({ t: "lavoro", op: { op: "crea", tipo: "fieno", lavoratori: lavN, zona } }); toast("Prato da fieno creato: si falcia a maggio e giugno", 3000); clearLav(); return; }
   if (lavTipo === "vite" || lavTipo === "olivo") {
     send({ t: "lavoro", op: { op: "crea", tipo: "coltura", pianta: lavTipo, lavoratori: lavN, zona } });
@@ -1177,6 +1186,12 @@ function dataDelGiorno(g: number): string {
 const scheda = creaSchedaAbitante(send, () => abitanti.evidenzia(null));
 const luogo = creaSchedaLuogo(send, () => { selezionata = ""; aggiornaEvidenza(); }, (p) => {
   // ridisegnare una zona: stesso disegno dei posti nuovi, ma Conferma manda la zona nuova per quel posto
+  if (p.tipo === "pascolo") {
+    // pascolo: nessun attrezzo nella barra, si disegna con lo stesso tratto dei posti
+    setMode("lavoro"); lavTipo = "pascolo"; lavN = p.voluti; lavModifica = p.id;
+    toast("Disegna col dito il pascolo nuovo, poi Conferma: deve avere erba e non toccare campi o altri posti", 6000);
+    return;
+  }
   const tipo = p.tipo === "fieno" ? "fieno" : p.tipo === "bosco" ? (p.disbosca ? (p.debbio ? "debbio" : "disbosca") : "bosco") : p.coltura === "fave" ? "fave" : "farro";
   lavTipo = tipo; lavN = p.voluti; barra.attivo({ mode: "lavoro", tipo }); setMode("lavoro");
   lavModifica = p.id;
