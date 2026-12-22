@@ -6,7 +6,7 @@
 // paglia, argilla e pietra le raccolgono i costruttori stessi, a giornate in più (lavoro.cantieri.raccoltaKgGiornata).
 import type { Economia, Posto } from "./economy";
 import {
-  improntaCampata, avanza, celleImpronta, Edificio, EdificiDati, EsitoPosa, impronta, MATERIALI, Materiale, MaterialiKg, nuovoCantiere,
+  improntaCampata, avanza, celleImpronta, Edificio, EdificiDati, EsitoPosa, impronta, MATERIALI, Materiale, MaterialiKg, nuovoCantiere, type Impronta,
   Preventivo, preventivo, puoPosare, Rotazione, StatoCantiere, ContestoPosa, capienze,
 } from "./edifici";
 import { fnv1a } from "./hash";
@@ -27,6 +27,8 @@ export interface MondoPerEdifici {
   /** il taglio dell'impronta toglie gli alberi veri; restituisce la legna (kg) o null se non c'è bosco */
   tagliaAlberi(celle: number[]): number | null;
   distanzaM(celle: number[]): number;
+  /** vincoli del mestiere della bottega (acqua, valle, distanza dalle case); null = va bene */
+  vincoloBottega?(tipo: string, im: Impronta): string | null;
 }
 
 export interface EdificioInfo {
@@ -41,6 +43,8 @@ export interface EdificioInfo {
   aia?: { covoniKg: number; granoKg: number; pagliaKg: number; pulaKg: number;
     /** aiata in lavorazione (kg di grano, esclusi da covoniKg): fase 1 stendere, 2 battere, 3 spagliare, 4 ventilare; quota 0..1 della fase */
     aiata?: { kg: number; fase: 1 | 2 | 3 | 4; quota: number } };
+  /** aggiunto dal worker: cosa c'è dentro un magazzino finito (granaio, legnaia, fienile, stalla) e quanto ci sta */
+  contenuto?: { voce: string; qta: number; cap: number; unita: "kg" | "capi" }[];
   /** solo fuochi finiti (falò, fiaccole): brucia adesso, spento dal giocatore, legna a notte, raggio di luce */
   fuoco?: { acceso: boolean; spento: boolean; legnaKgNotte: number; luceM: number };
   /** solo capanne finite: chi ci abita (famiglia, persone per tipo) e posti letto; null = libera */
@@ -77,7 +81,9 @@ export class EdificiMondo {
     const d = this.dati.edifici[tipo];
     if (!d) return { ok: false, motivo: `edificio sconosciuto: ${tipo}` };
     if (!w.economia?.dati.lavoro.cantieri) return { ok: false, motivo: "in questo mondo non ci sono persone per costruire" };
-    return puoPosare(this.dati, tipo, impronta(d, x, y, rot), this.contesto(w));
+    const im = impronta(d, x, y, rot), es = puoPosare(this.dati, tipo, im, this.contesto(w));
+    const motivo = es.ok ? w.vincoloBottega?.(tipo, im) : null;
+    return motivo ? { ok: false, motivo } : es;
   }
 
   /** Posa decisa dal giocatore: nasce l'edificio in cantiere e il suo posto di lavoro. */
@@ -304,7 +310,7 @@ export class EdificiMondo {
     const R = this.raccolta(e), serve: MaterialiKg = {};
     for (let k = s.fase; k < p.fasi.length; k++) for (const m of Object.keys(p.fasi[k].materiali) as Materiale[]) serve[m] = (serve[m] ?? 0) + p.fasi[k].materiali[m]!;
     // la paglia delle aie (trebbiatura) si prende prima di raccoglierne
-    const scorta: Record<string, number> = { paglia: e.pagliaDisponibile() };
+    const scorta: Record<string, number> = { paglia: e.pagliaDisponibile(), argilla: e.materialePronto("argilla"), pietra: e.materialePronto("pietra") };
     for (const m of ["paglia", "argilla", "pietra"] as const) r += Math.max(0, (serve[m] ?? 0) - (s.arrivati[m] ?? 0) - (scorta[m] ?? 0)) / R[m];
     return Math.max(0, r);
   }
@@ -335,7 +341,7 @@ export class EdificiMondo {
       let mancaTot = 0, r2 = Infinity;
       if (f) for (const m of Object.keys(f.materiali) as Materiale[]) {
         if (LEGNO.includes(m)) continue;
-        const q = f.materiali[m]! - (s.arrivati[m] ?? 0) - (m === "paglia" ? e.pagliaDisponibile() : 0);
+        const q = f.materiali[m]! - (s.arrivati[m] ?? 0) - e.materialePronto(m);
         const rate = R[m as keyof RaccoltaDati];
         if (q > 0 && rate) { mancaTot += q; r2 = Math.min(r2, rate / (1 - quota)); }
       }
@@ -353,7 +359,7 @@ export class EdificiMondo {
         let manca = f.materiali[m]! - (s.arrivati[m] ?? 0);
         if (manca <= 0) continue;
         if (LEGNO.includes(m)) { const da = Math.min(manca, e.granaio.legna); e.granaio.legna -= da; portati[m] = da; continue; }
-        if (m === "paglia") { const da = e.prendiPaglia(manca); portati[m] = da; manca -= da; if (manca <= 0) continue; }
+        { const da = e.prendiMateriale(m, manca); if (da > 0) { portati[m] = da; manca -= da; } if (manca <= 1e-9) continue; } // già raccolto: paglia dalle aie, argilla e pietra dai raccoglitori
         const rate = R[m as keyof RaccoltaDati];
         if (!rate || g <= 1e-9) continue;
         if (capAnimali > 0) {

@@ -13,7 +13,9 @@ const FASI_AIA = ["", "si stende", "si batte", "si spaglia", "si ventila"];
 
 const NOMI_SPECIE: Record<string, string> = { pecora: "pecore", capra: "capre", maiale: "maiali", bue: "buoi", asino: "asini", cavallo: "cavalli" };
 
-export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => void = () => {}) {
+export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => void = () => {},
+  /** ridisegnare la zona di un posto (richiesta utente 2026-12-22): main entra nel disegno della zona per quel posto */
+  ridisegna: (p: EconomiaInfo["posti"][number]) => void = () => {}) {
   const panel = document.getElementById("luogo")!;
   const body = document.getElementById("luogobody")!;
   const titolo = document.getElementById("luogotitolo")!;
@@ -37,6 +39,7 @@ export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => v
     if (b.dataset.a === "capMeno" || b.dataset.a === "capPiu") { nCapanne = Math.max(1, Math.min(40, nCapanne + (b.dataset.a === "capPiu" ? 1 : -1))); firma = ""; disegna(); return; }
     if (b.dataset.a === "capOk" && cosa?.kind === "quartiere") { send({ t: "quartiere", op: { op: "capanne", id: cosa.id, n: nCapanne } }); b.disabled = true; return; }
     if (b.dataset.a === "quartTogli" && cosa?.kind === "quartiere") { send({ t: "quartiere", op: { op: "togli", id: cosa.id } }); chiudi(); return; }
+    if (b.dataset.a === "ridisegna" && eco) { const p = eco.posti.find((q) => q.id === Number(b.dataset.id)); if (p) { ridisegna(p); chiudi(); } return; }
     if (b.dataset.a === "fuoco") { send({ t: "fuoco", id: Number(b.dataset.id), acceso: b.dataset.on === "1" }); b.disabled = true; return; }
     if (b.dataset.a === "demolisciNo") { confermaDemol = 0; firma = ""; disegna(); return; }
     if (!eco) return;
@@ -111,8 +114,13 @@ export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => v
     }
     if (cosa.kind === "posto") {
       const p = e.posti.find((q) => q.id === cosa!.id);
-      titolo.textContent = p?.tipo === "pascolo" ? "Pascolo" : p?.tipo === "fieno" ? "Prato da fieno" : p?.tipo === "coltura" ? (p.vigna?.pianta === "olivo" ? "Oliveto" : "Vigna") : "Posto di lavoro";
-      body.innerHTML = p ? bloccoPosto(p, e) : "<p>Questo posto è stato chiuso.</p>";
+      titolo.textContent = p?.bottega ? p.bottega.nome : p?.tipo === "pascolo" ? "Pascolo" : p?.tipo === "fieno" ? "Prato da fieno" : p?.tipo === "coltura" ? (p.vigna?.pianta === "olivo" ? "Oliveto" : "Vigna") : "Posto di lavoro";
+      const rid = p && p.zona && (p.tipo === "campo" || p.tipo === "bosco" || p.tipo === "fieno" || p.tipo === "pascolo")
+        ? `<div class="prow"><button data-a="ridisegna" data-id="${p.id}">Ridisegna la zona</button></div><p class="pnota">Disegni il contorno nuovo col dito: il lavoro già fatto resta sulla parte che rimane.${p.tipo === "campo" && e.posti.some((q) => q.perCampo === p.id) ? " Il disboscamento del campo segue la zona nuova." : ""}</p>` : "";
+      const pa = p?.pascolo;
+      const notte = pa ? `<p>Di notte: ${pa.riparo ? `${pa.riparo} a ${pa.riparoM} m dal centro del pascolo` : "recinto di frasche al margine del pascolo (nessuno stazzo o stalla costruito con posto)"}. I pastori ce le portano al tramonto e le riportano al pascolo all'alba.</p>` : "";
+      const disb = notte + (p?.perCampo !== undefined ? `<p>Disbosca per il campo ${p.perCampo}: il prato liberato si ara subito; a lavoro finito queste persone passano al campo.</p>` : "");
+      body.innerHTML = p ? disb + bloccoPosto(p, e) + rid : "<p>Questo posto è stato chiuso.</p>";
       return;
     }
     const ed = edifici.find((q) => q.id === cosa!.id);
@@ -131,12 +139,19 @@ export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => v
     }
     const c = capienzaEdificio(DATI, { id: ed.id, tipo: ed.tipo, x: ed.x, y: ed.y, rot: ed.rot as Rotazione, cantiere: null, stato: 1, campate: ed.campate ?? 0 } as Edificio);
     const righe: string[] = [];
-    if (c.ciboKg) righe.push(`tiene ${kg(c.ciboKg)} di cibo`);
-    if (c.legnaKg) righe.push(`tiene ${kg(c.legnaKg)} di legna`);
-    if (c.fienoKg) righe.push(`tiene ${kg(c.fienoKg)} di fieno`);
-    if (c.capiBovini) righe.push(`ripara ${c.capiBovini} buoi`);
+    // magazzini: quanto c'è dentro adesso, su quanto ci sta (dal worker); senza, solo la capienza
+    let dentro = "";
+    if (ed.contenuto?.length) {
+      const q = (n: number, u: string) => (u === "kg" ? kg(n) : `${n}`);
+      dentro = `<p>Dentro: ${ed.contenuto.map((r) => `<b>${q(r.qta, r.unita)}</b> di ${q(r.cap, r.unita)} di ${esc(r.voce)} (${r.cap > 0 ? Math.round((r.qta / r.cap) * 100) : 0}%)`).join(" · ")}</p>`;
+    } else {
+      if (c.ciboKg) righe.push(`tiene ${kg(c.ciboKg)} di cibo`);
+      if (c.legnaKg) righe.push(`tiene ${kg(c.legnaKg)} di legna`);
+      if (c.fienoKg) righe.push(`tiene ${kg(c.fienoKg)} di fieno`);
+      if (c.capiBovini) righe.push(`ripara ${c.capiBovini} buoi`);
+    }
     const st = Object.entries(c.capiStazzo).filter(([, n]) => n > 0).map(([sp, n]) => `${n} ${sp}`);
-    if (st.length) righe.push(`stazzo per ${st.join(" o ")}`);
+    if (st.length) righe.push(`stazzo per ${st.join(" o ")} (le greggi non lo usano ancora: dormono nel loro recinto di partenza)`);
     let aia = "";
     if (ed.aia) {
       const a = ed.aia;
@@ -166,7 +181,8 @@ export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => v
         <div class="prow"><button data-a="fuoco" data-id="${ed.id}" data-on="${f.spento ? 1 : 0}">${f.spento ? "Accendi" : "Spegni"}</button></div>
         <p class="pnota">Riacceso, riparte dalla prossima giornata se c'è legna.</p>`;
     }
-    body.innerHTML = `${casa}${fuoco}${righe.length ? `<p>Capienza: ${righe.join(" · ")}</p>` : ""}${aia}${bloccoCampate(ed, e)}${!righe.length && !aia && !casa && !fuoco && !d?.campata ? "<p>Finito.</p>" : ""}${demol}`;
+    const pb = e.posti.find((q) => q.bottega?.edificio === ed.id), bottega = pb ? bloccoPosto(pb, e) : "";
+    body.innerHTML = `${bottega}${casa}${fuoco}${dentro}${righe.length ? `<p>Capienza: ${righe.join(" · ")}</p>` : ""}${aia}${bloccoCampate(ed, e)}${!righe.length && !aia && !bottega && !casa && !fuoco && !dentro && !d?.campata ? "<p>Finito.</p>" : ""}${demol}`;
   }
 
   return {

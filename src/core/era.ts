@@ -17,6 +17,10 @@ import coltureEtaRegia from "../../data/colture/eta_regia.json";
 import type { DatiColture } from "./colture";
 import faunaEtaRegia from "../../data/fauna/eta_regia.json";
 import type { DatiFauna } from "./fauna";
+import mestieriEtaRegia from "../../data/mestieri/eta_regia.json";
+import type { MestieriDati } from "./mestieri";
+import filieraEtaRegia from "../../data/filiera/eta_regia.json";
+import type { FilieraDati } from "./filiera";
 
 export interface EraData {
   id: string;
@@ -39,6 +43,9 @@ export interface EraData {
   fauna?: DatiFauna;
   /** vigne e oliveti piantati dal giocatore (colture.ts); assente = niente colture permanenti */
   colture?: DatiColture;
+  /** mestieri e filiera (merci, attrezzi, consumi, scambi); assenti = le botteghe non producono */
+  mestieri?: MestieriDati;
+  filiera?: FilieraDati;
   /** edifici costruibili (capanne, granai…); assente = niente edifici */
   edifici?: EdificiDati;
   /** casa degli abitanti (thread casa): capanne per famiglia, nascite col tetto, divisioni, immigrati; assente = niente case */
@@ -73,6 +80,8 @@ export const ETA_REGIA: EraData = {
   animaliLavoro: animaliLavoroEtaRegia as unknown as DatiAnimaliLavoro,
   colture: coltureEtaRegia as unknown as DatiColture,
   fauna: faunaEtaRegia as unknown as DatiFauna,
+  mestieri: mestieriEtaRegia as unknown as MestieriDati,
+  filiera: filieraEtaRegia as unknown as FilieraDati,
   acqua: {
     tickPerPasso: 10,
     sottopassi: 8,

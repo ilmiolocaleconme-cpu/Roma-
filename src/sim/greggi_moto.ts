@@ -31,7 +31,10 @@ export interface StatoMotoGreggi {
 }
 
 interface Capo { x: number; y: number; dir: number; tx: number; ty: number; azione: number; attesa: number }
-interface GreggeMoto { g: GreggeDaMuovere; capi: Capo[]; cani: Capo[]; cx: number; cy: number; prossimoCentro: number }
+interface GreggeMoto { g: GreggeDaMuovere; capi: Capo[]; cani: Capo[]; cx: number; cy: number; prossimoCentro: number; dentro: boolean; spinta: number }
+/** tick (0,1 s) in cui il pastore porta il gregge dal pascolo al recinto o viceversa: la giornata simbolica dura ~3 min,
+ *  quindi il trasferimento va compresso come il resto del tempo [semplificazione: corrono più del vero se il recinto è lontano] */
+const TICK_TRASFERIMENTO = 120;
 
 export class MotoGreggi {
   private greggi = new Map<number, GreggeMoto>();
@@ -46,7 +49,7 @@ export class MotoGreggi {
     for (const g of lista) {
       visti.add(g.id);
       let m = this.greggi.get(g.id);
-      if (!m) { m = { g, capi: [], cani: [], cx: g.recinto[0], cy: g.recinto[1], prossimoCentro: 0 }; this.greggi.set(g.id, m); }
+      if (!m) { m = { g, capi: [], cani: [], cx: g.recinto[0], cy: g.recinto[1], prossimoCentro: 0, dentro: false, spinta: 0 }; this.greggi.set(g.id, m); }
       const cambiaPosto = m.g.alPascolo !== g.alPascolo || m.g.celleZona !== g.celleZona;
       m.g = g;
       if (cambiaPosto) m.prossimoCentro = 0;
@@ -74,25 +77,40 @@ export class MotoGreggi {
     for (const id of [...this.greggi.keys()]) if (!visti.has(id)) this.greggi.delete(id);
   }
 
-  /** un tick del worker (0,1 s di gioco) */
-  tick() {
+  /** un tick del worker (0,1 s di gioco). notte = dalla sera all'alba i pastori tengono le bestie nel recinto (utente 2026-12-22) */
+  tick(notte = false) {
     this.t++;
     for (const m of this.greggi.values()) {
       const d = this.dati[m.g.specie];
-      const passoCelle = (d.velocitaMs * SECONDI_TICK) / this.cellaM;
       const raggio = d.raggioM / this.cellaM;
-      const pascolo = m.g.alPascolo && m.g.celleZona && m.g.celleZona.length > 0;
+      const alPascolo = m.g.alPascolo && m.g.celleZona && m.g.celleZona.length > 0;
+      const pascolo = alPascolo && !notte;
+      // cambio tra pascolo e recinto: tutti i capi partono insieme, alla velocità che serve per arrivare in tempo
+      if (alPascolo && notte !== m.dentro) {
+        m.dentro = notte;
+        if (notte) { m.cx = m.g.recinto[0]; m.cy = m.g.recinto[1]; } else { const c = m.g.celleZona![this.rng.int(m.g.celleZona!.length)]; m.cx = c % this.size; m.cy = Math.floor(c / this.size); }
+        m.prossimoCentro = this.t + 600 + this.rng.int(600);
+        let lontano = 0; for (const a of m.capi) lontano = Math.max(lontano, Math.hypot(a.x - m.cx, a.y - m.cy));
+        m.spinta = lontano / TICK_TRASFERIMENTO;
+        const rr0 = notte ? this.raggioRecinto(m) : raggio;
+        for (const a of [...m.capi, ...m.cani]) {
+          const ang = this.casuale() * 6.283, rr = rr0 * Math.sqrt(this.casuale());
+          a.tx = Math.max(0, Math.min(this.size - 1, m.cx + Math.cos(ang) * rr)); a.ty = Math.max(0, Math.min(this.size - 1, m.cy + Math.sin(ang) * rr));
+          a.azione = m.cani.includes(a) ? AZIONE.trotto : AZIONE.passo;
+        }
+      }
+      const passoCelle = Math.max((d.velocitaMs * SECONDI_TICK) / this.cellaM, m.spinta);
       // il centro del gregge: al pascolo si sposta su una cella della zona ogni ~1-2 minuti; altrimenti è il recinto
       if (this.t >= m.prossimoCentro) {
         if (pascolo) { const c = m.g.celleZona![this.rng.int(m.g.celleZona!.length)]; m.cx = c % this.size; m.cy = Math.floor(c / this.size); }
         else { m.cx = m.g.recinto[0]; m.cy = m.g.recinto[1]; }
         m.prossimoCentro = this.t + 600 + this.rng.int(600);
       }
-      const r = pascolo ? raggio : Math.min(raggio, 3);
+      const r = pascolo ? raggio : Math.min(raggio, this.raggioRecinto(m));
       for (const a of m.capi) {
         if (a.azione === AZIONE.passo) {
           const dx = a.tx - a.x, dy = a.ty - a.y, l = Math.hypot(dx, dy);
-          if (l <= passoCelle) { a.x = a.tx; a.y = a.ty; a.azione = pascolo ? AZIONE.pascolo : AZIONE.fermo; a.attesa = 80 + this.rng.int(250); }
+          if (l <= passoCelle) { a.x = a.tx; a.y = a.ty; a.azione = pascolo ? AZIONE.pascolo : AZIONE.fermo; a.attesa = notte ? 600 + this.rng.int(600) : 80 + this.rng.int(250); }
           else { a.x += (dx / l) * passoCelle; a.y += (dy / l) * passoCelle; a.dir = Math.atan2(dx, dy); }
         } else if (--a.attesa <= 0) {
           // nuovo punto vicino al centro del gregge (dentro un cerchio, più fitto al centro)
@@ -103,7 +121,9 @@ export class MotoGreggi {
         }
       }
       // cani: girano al bordo del gregge al trotto, si fermano poco a guardare
-      const passoCane = (CANE_MS * SECONDI_TICK) / this.cellaM;
+      const passoCane = Math.max((CANE_MS * SECONDI_TICK) / this.cellaM, m.spinta * 1.2);
+      // a trasferimento finito si torna al passo normale
+      if (m.spinta > 0 && m.capi.every((a) => a.azione !== AZIONE.passo)) m.spinta = 0;
       for (const a of m.cani) {
         if (a.azione === AZIONE.trotto) {
           const dx = a.tx - a.x, dy = a.ty - a.y, l = Math.hypot(dx, dy);
@@ -130,6 +150,9 @@ export class MotoGreggi {
     }
     return s;
   }
+
+  /** raggio (celle) in cui i capi stanno stretti nel recinto: 1,5 m² a capo come lo stazzo per pecore e capre (data/edifici) */
+  private raggioRecinto(m: GreggeMoto): number { return Math.max(2, Math.sqrt((m.capi.length * 1.5) / Math.PI) / this.cellaM); }
 
   private casuale(): number { return this.rng.int(1_000_000) / 1_000_000; }
 }

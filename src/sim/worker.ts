@@ -11,7 +11,7 @@ import { MotoLavoro, type PostoConAnimali } from "./animali_lavoro_moto";
 import { SPECIE_LAVORO, type SpecieLavoro } from "../core/animali_lavoro";
 import { poligonoInCelle } from "../core/poligono";
 import { quotaTrasportoTerra } from "../core/cantieri_terra";
-import { celleImpronta, impronta } from "../core/edifici";
+import { capienzaEdificio, celleImpronta, impronta } from "../core/edifici";
 import acqueJson from "../../data/terrain/palatino_acque.json";
 import type { AbitanteInfo, EconomiaInfo, FromWorker, StatoBosco, ToWorker } from "./protocol";
 import type * as Nav from "./nav";
@@ -117,7 +117,7 @@ function sincronizzaPopolo(forza = false) {
   }));
 }
 
-const NOME_FASE: Record<string, string> = { pulizia: "pulisce il campo", aratura2: "ara di traverso", erpicatura: "rompe le zolle", aratura: "ara", semina: "semina", sarchiatura: "sarchia", mietitura: "miete", trebbiatura: "trebbia", taglio: "taglia legna", fienagione: "falcia il fieno", pascolo: "bada al gregge", piantagione: "pianta", cura: "pota e zappa", raccoltaFrutti: "raccoglie" };
+const NOME_FASE: Record<string, string> = { pulizia: "pulisce il campo", aratura2: "ara di traverso", erpicatura: "rompe le zolle", aratura: "ara", semina: "semina", sarchiatura: "sarchia", mietitura: "miete", trebbiatura: "trebbia", taglio: "taglia legna", fienagione: "falcia il fieno", pascolo: "bada al gregge", piantagione: "pianta", cura: "pota e zappa", raccoltaFrutti: "raccoglie", bottega: "lavora in bottega" };
 function infoCantiere(w: World, p: import("../core/economy").Posto) {
   const k = w.cantieri.get(p.id), ed = k ? undefined : w.edifici?.edificioDelPosto(p.id);
   const dm = ed && w.edifici ? w.edifici.infoDemol(ed, w.economia) : null;
@@ -140,6 +140,7 @@ function infoCantiere(w: World, p: import("../core/economy").Posto) {
 }
 function nomePosto(p: import("../core/economy").Posto): string {
   if (p.tipo === "cantiere") return `Cantiere: ${infoCantiere(world!, p).nome} (n. ${p.id})`;
+  if (p.tipo === "bottega") return `${world!.era.mestieri?.mestieri[p.mestiere!]?.nome ?? "Bottega"} (n. ${p.id})`;
   const n = p.tipo === "campo" ? `Campo di ${p.coltura}` : p.tipo === "pascolo" ? "Pascolo" : p.tipo === "fieno" ? "Prato da fieno" : p.tipo === "coltura" ? (p.pianta === "olivo" ? "Oliveto" : "Vigna") : p.disbosca ? (p.debbio ? "Debbio" : "Disboscamento") : "Taglio del bosco";
   return `${n} (n. ${p.id})`;
 }
@@ -158,6 +159,15 @@ function infoAbitante(id: number): AbitanteInfo | null {
     posti: e.posti.filter((q) => !q.finito).map((q) => ({ id: q.id, nome: nomePosto(q), zona: !!q.zona })) };
 }
 
+/** riparo notturno di un gregge (World.ripariGreggi): edificio sulla cella del recinto, distanza dal centro del pascolo */
+function riparoGregge(w: World, g: { recinto: [number, number]; zona: [number, number][] | null }): { riparo: string | null; riparoM: number } {
+  const ed = w.edifici?.lista.find((b) => !b.cantiere && b.x === g.recinto[0] && b.y === g.recinto[1]);
+  let cx = g.recinto[0], cy = g.recinto[1];
+  if (g.zona?.length) { cx = g.zona.reduce((a, v) => a + v[0], 0) / g.zona.length; cy = g.zona.reduce((a, v) => a + v[1], 0) / g.zona.length; }
+  return { riparo: ed ? w.edifici!.dati.edifici[ed.tipo].nome : null, riparoM: Math.round(Math.hypot(g.recinto[0] - cx, g.recinto[1] - cy) * w.cellCm / 100) };
+}
+/** dalla sera all'alba le greggi stanno nel recinto (rientro compreso: i pastori le riportano prima del buio) */
+function notteGreggi(w: World): boolean { const m = w.momentoDelGiorno(); return !!m && m.momento !== "giorno" && m.momento !== "alba"; }
 // greggi: il nucleo tiene i conteggi, qui si muovono i singoli capi solo per il disegno (niente salvataggio né impronta)
 let moto: MotoGreggi | null = null, firmaGreggi = "", tickGreggi = 0;
 const celleZonaGreggi = new Map<string, Int32Array>();
@@ -311,11 +321,49 @@ function sendEdifici(forza = false) {
   if (!world?.edifici) return;
   const lista = world.edifici.info(world.economia);
   dettagliCase(world, lista);
+  dettagliMagazzini(world, lista);
   const f = JSON.stringify(lista);
   if (!forza && f === firmaEdifici) return;
   firmaEdifici = f;
   post({ t: "edifici", lista });
   sendFuochi();
+}
+
+/**
+ * Cosa c'è dentro ogni magazzino (richiesta utente 2026-12-22). Le scorte comuni sono un monte unico nel nucleo:
+ * si riempiono prima gli edifici, poi il granaio di partenza o la catasta all'aperto, e ogni edificio ne tiene
+ * la parte della sua capienza (granai: cibo comune e semente; legnaie: legna al coperto; fienili: fieno; stalle: buoi).
+ */
+function dettagliMagazzini(w: World, lista: import("../core/edifici_mondo").EdificioInfo[]) {
+  const e = w.economia, E = w.edifici;
+  if (!e || !E) return;
+  const cap = new Map(E.lista.map((ed) => [ed.id, capienzaEdificio(E.dati, ed)]));
+  const tot = { cibo: 0, legna: 0, fieno: 0, buoi: 0 };
+  for (const c of cap.values()) { tot.cibo += c.ciboKg; tot.legna += c.legnaKg; tot.fieno += c.fienoKg; tot.buoi += c.capiBovini; }
+  let buoi = 0; for (const g of w.greggi?.greggi ?? []) if (g.specie === "bue") buoi += g.adulti;
+  const dentro = {
+    cibo: Math.min(tot.cibo, e.granaio.farro + e.granaio.fave + e.semente.farro + e.semente.fave),
+    legna: e.legnaComune().coperta, fieno: Math.min(tot.fieno, e.fienoKg), buoi: Math.min(tot.buoi, buoi),
+  };
+  const parte = (q: number, c: number, t: number) => (t > 0 ? Math.round((q * c) / t) : 0);
+  for (const ed of lista) {
+    const c = cap.get(ed.id);
+    if (!c || ed.cant || ed.demolizione) continue;
+    const r: { voce: string; qta: number; cap: number; unita: "kg" | "capi" }[] = [];
+    if (c.ciboKg) r.push({ voce: "cibo (farro e fave, semente compresa)", qta: parte(dentro.cibo, c.ciboKg, tot.cibo), cap: c.ciboKg, unita: "kg" });
+    if (c.legnaKg) r.push({ voce: "legna", qta: parte(dentro.legna, c.legnaKg, tot.legna), cap: c.legnaKg, unita: "kg" });
+    if (c.fienoKg) r.push({ voce: "fieno", qta: parte(dentro.fieno, c.fienoKg, tot.fieno), cap: c.fienoKg, unita: "kg" });
+    if (c.capiBovini) r.push({ voce: "buoi al riparo", qta: Math.floor((dentro.buoi * c.capiBovini) / Math.max(1, tot.buoi)), cap: c.capiBovini, unita: "capi" });
+    if (r.length) ed.contenuto = r;
+  }
+}
+
+/** comandi rifiutati dal nucleo (registro): al giocatore come avviso, così sa perché non è successo niente */
+let registroVisto = 0;
+function sendAvvisi() {
+  const R = world?.registro;
+  if (!R) return;
+  for (; registroVisto < R.length; registroVisto++) if (/rifiutat|nel bosco:|disboscamento finito|zona ridisegnata/.test(R[registroVisto].testo)) post({ t: "avviso", testo: R[registroVisto].testo });
 }
 
 /** falò e fiaccole per il disegno della luce di notte (thread animali): solo quando cambiano */
@@ -460,6 +508,28 @@ function caseServono(w: World) {
   for (const c of capanne) if (c.famiglia !== undefined) assegnate.set(c.famiglia, c.id);
   return capanneServono(e.famiglie as unknown as Parameters<typeof capanneServono>[0], capanne, assegnate, D);
 }
+function filieraInfo(w: World): EconomiaInfo["filiera"] {
+  const e = w.economia, f = e?.filiera;
+  if (!e || !f) return null;
+  const M = f.mestieri, arrivo = (k: string) => f.attese.reduce((t, a) => t + (a.merce === k ? a.kg : 0), 0);
+  const note = new Set([...Object.keys(f.merci), ...f.attese.map((a) => a.merce)]);
+  const voci = (o: Record<string, number>) => Object.entries(o).map(([k, v]) => `${Math.round(v * 10) / 10}${M.merci[k].unita === "kg" ? " kg di" : ""} ${M.merci[k].nome}`).join(", ");
+  return {
+    merci: Object.keys(M.merci).filter((k) => note.has(k) && !M.merci[k].attrezzo).map((k) => ({ nome: M.merci[k].nome, unita: M.merci[k].unita, n: Math.round((f.merci[k] ?? 0) * 10) / 10, arrivo: Math.round(arrivo(k) * 10) / 10, obiettivo: Math.round(f.obiettivo(e, k)) })),
+    attrezzi: Object.keys(M.attrezzi.usatoDa).map((k) => ({ nome: M.merci[k].nome, n: Math.round(f.parco[k]?.n ?? 0), stato: Math.round((f.parco[k]?.stato ?? 0) * 100) / 100, servono: Math.round(f.obiettivo(e, k)) })),
+    uso: f.voci().map(([k, u]) => ({ nome: u.nome, copertura: Math.round(f.copertura(k, e) * 100) / 100 })),
+    macinato: Math.round(f.macinato * 100) / 100, companatico: Math.round(f.quotaCompanatico * 1000) / 1000,
+    casa: f.casa.ricette.map((id) => M.mestieri.lavoroDiCasa.ricette[id].nome.toLowerCase()).join(", "),
+    commercio: f.commercioAttivo, scambio: f.ultimoScambio ? `presi ${voci(f.ultimoScambio.comprato)}, dati ${voci(f.ultimoScambio.venduto)}` : null,
+    daAvviare: Object.entries(M.mestieri).filter(([id, m]) => m.luogo.tipo === "zona" && !e.posti.some((p) => p.mestiere === id)).map(([id, m]) => ({ id, nome: m.nome })),
+  };
+}
+function bottegaInfo(e: import("../core/economy").Economia, p: import("../core/economy").Posto) {
+  const f = e.filiera, m = f?.mestieri.mestieri[p.mestiere!];
+  if (!f || !m) return {};
+  const es = f.esiti.get(p.id), fatte = es ? es.ricette.map((id) => m.ricette[id]?.nome ?? m.riparazione?.nome ?? id).join(", ") : "";
+  return { bottega: { nome: m.nome, edificio: p.edificio ?? null, max: p.postiMax ?? null, ricetta: p.ricetta ?? null, ricette: Object.entries(m.ricette).map(([id, q]) => ({ id, nome: q.nome })), ultima: fatte, ferma: es?.fermo ?? null } };
+}
 function economiaInfo(w: World): EconomiaInfo | null {
   const e = w.economia;
   if (!e) return null;
@@ -481,6 +551,7 @@ function economiaInfo(w: World): EconomiaInfo | null {
       return { adulti, alLavoro: { bue: A.alLavoro("bue"), asino: A.alLavoro("asino"), cavallo: A.alLavoro("cavallo") }, cavalliDaSoma: A.cavalliDaSoma };
     })() : null,
     greggi: (w.greggi?.greggi ?? []).map((g) => ({ id: g.id, specie: g.specie, adulti: g.adulti, giovani: g.giovani, cani: g.cani, stazzoCapi: g.stazzoCapi, quotaCibo: g.quotaCibo, alPascolo: g.alPascolo })),
+    filiera: filieraInfo(w),
     fuoco: w.fuoco && w.bosco ? { accese: w.fuoco.inCorso(), fuoriZonaHa: (w.ultimoIncendio.fuoriZona * w.bosco.dati.cellaM ** 2) / 10000 } : null,
     popolazione: uomini + donne + anziani + bambini, famiglie: e.famiglie.length, adulti: uomini + donne, occupati: u?.lavoro.occupati ?? 0,
     uomini, donne, anziani, bambini, scorte: s, granaio: { ...e.granaio },
@@ -514,14 +585,15 @@ function economiaInfo(w: World): EconomiaInfo | null {
       aratoHa: Math.round(p.aratoHa * 10) / 10, seminatoHa: Math.round(p.seminatoHa * 10) / 10, sarchiatoHa: Math.round(p.sarchiatoHa * 10) / 10,
       raccoltoHa: Math.round(p.raccoltoHa * 10) / 10, covoniKg: p.covoniKg, distanzaM: p.distanzaM, zona: p.zona ? p.zona.map(([x, y]) => [x, y] as [number, number]) : undefined,
       resa: p.tipo === "bosco" ? e.legnaPerGiorno(p) / D.lavoro.bosco.legnaKgPerGiornoLavoro : e.fattoreCammino(p),
-      disbosca: !!p.disbosca, debbio: !!p.debbio, animali: { bue: 0, asino: 0, cavallo: 0, ...w.animali?.assegnati.get(p.id) }, legnaRestaKg: p.tipo === "bosco" && p.zona && w.bosco ? Math.round(w.legnaNellaZona(p)) : null,
+      disbosca: !!p.disbosca, debbio: !!p.debbio, ...(p.perCampo !== undefined ? { perCampo: p.perCampo } : {}), animali: { bue: 0, asino: 0, cavallo: 0, ...w.animali?.assegnati.get(p.id) }, legnaRestaKg: p.tipo === "bosco" && p.zona && w.bosco ? Math.round(w.legnaNellaZona(p)) : null,
       edificio: p.tipo === "cantiere" ? w.edifici?.edificioDelPosto(p.id)?.id ?? null : null,
       ...(p.tipo === "cantiere" && w.edifici?.inDemolizione(w.edifici.edificioDelPosto(p.id)?.id ?? 0) ? { demolizione: true } : {}),
       ...(p.tipo === "pascolo" && w.greggi ? (() => {
         const g = w.greggi!.greggi.find((q) => q.id === p.gregge);
-        return g ? { pascolo: { specie: g.specie, adulti: g.adulti, giovani: g.giovani, cani: g.cani, consigliati: w.greggi!.pastoriVoluti(g), pastori: p.pastori ?? 0, quotaCibo: g.quotaCibo, stazzoCapi: g.stazzoCapi } } : {};
+        return g ? { pascolo: { gregge: g.id, specie: g.specie, adulti: g.adulti, giovani: g.giovani, cani: g.cani, consigliati: w.greggi!.pastoriVoluti(g), pastori: p.pastori ?? 0, quotaCibo: g.quotaCibo, stazzoCapi: g.stazzoCapi, ...riparoGregge(w, g) } } : {};
       })() : {}),
       portaTerra: p.tipo === "cantiere" && !!w.cantieri.get(p.id) && quotaTrasportoTerra(e.dati, w.cantieri.get(p.id)!.tipo) > 0,
+      ...(p.tipo === "bottega" ? bottegaInfo(e, p) : {}),
       ...(p.cantiere ? { cantiere: infoCantiere(w, p) } : {}) })),
     ultimo: u ? { copertura: u.copertura, freddo: u.freddo, nati: u.nati, morti: u.morti, mortiFame: u.mortiFame, mortiFreddo: u.mortiFreddo,
       seminatoHa: u.lavoro.seminatoHa, raccoltoKg: u.lavoro.raccoltoKg, persoHa: u.lavoro.persoHa, legnaKg: u.lavoro.legnaKg, sementeMancante: u.lavoro.sementeMancante,
@@ -567,7 +639,7 @@ function loop() {
       if (popolo) popolo.step(1 / w.era.tickPerSecondo);
       if (w.tick % w.era.tickPerGiorno === 0) sendCampi();
       if (w.fauna) { if (!motoFauna) aggiornaFauna(); tickFaunaMoto(); }
-      if (moto) { if (w.tick % w.era.tickPerGiorno === 0) aggiornaGreggi(); moto.tick(); motoLavoro?.tick(); if (++tickGreggi % 10 === 0) { aggiornaGreggi(); sendGreggi(); } }
+      if (moto) { if (w.tick % w.era.tickPerGiorno === 0) aggiornaGreggi(); moto.tick(notteGreggi(w)); motoLavoro?.tick(); if (++tickGreggi % 10 === 0) { aggiornaGreggi(); sendGreggi(); } }
       if (crowd) {
         crowd.step(1 / w.era.tickPerSecondo);
         const data = crowd.snapshot();
@@ -587,6 +659,7 @@ function loop() {
     sincronizzaPopolo();
     if (now - ultimoAbitanti > 200) { ultimoAbitanti = now; sendAbitanti(); }
   }
+  sendAvvisi();
   if (now - lastWater > 400) { lastWater = now; flushWater(); }
   if (now - lastStatus > 500) {
     lastStatus = now;
@@ -605,7 +678,7 @@ ctx.onmessage = (e) => {
     switch (m.t) {
       case "init": {
         grid = expandBase(parseBase(m.base), FINE_CELL_CM);
-        world = new World(grid, ETA_REGIA, m.seed, ACQUE);
+        world = new World(grid, ETA_REGIA, m.seed, ACQUE); registroVisto = world.registro.length;
         world.cantieriAttivi = true; // nel gioco le opere di terra le fanno le persone
         world.waterSim.takeChangedTiles();
         sendFull("ready");
@@ -655,7 +728,7 @@ ctx.onmessage = (e) => {
       case "lavoro":
         if (!world || !m.op || typeof m.op !== "object") return;
         world.enqueue({ tick: world.tick + 1, kind: "lavoro", op: m.op });
-        if (paused) world.step();
+        if (paused) { world.step(); sendAvvisi(); }
         sincronizzaPopolo();
         break;
       case "quartiere": {
@@ -680,7 +753,7 @@ ctx.onmessage = (e) => {
       }
       case "load": {
         if (!grid) return;
-        world = loadWorld(JSON.parse(m.json), grid, ETA_REGIA, BASE_ID, ACQUE);
+        world = loadWorld(JSON.parse(m.json), grid, ETA_REGIA, BASE_ID, ACQUE); registroVisto = world.registro.length;
         world.takeDirty();
         world.waterSim.takeChangedTiles();
         navDirty = true;

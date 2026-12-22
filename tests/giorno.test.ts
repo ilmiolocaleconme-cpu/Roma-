@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { albaTramonto, fattoreLuce, luce, momento, oraDelGiorno, oreDiLuce, oreLavoro, type GiornoDati } from "../src/core/giorno";
+import { albaTramonto, fattoreLuce, luce, momento, oraDelGiorno, oraDelGiornoNotteVeloce, oreDiLuce, oreLavoro, type GiornoDati } from "../src/core/giorno";
 import datiJson from "../data/case/eta_regia.json";
 
 const D = (datiJson as unknown as { giorno: GiornoDati }).giorno;
@@ -30,5 +30,26 @@ describe("giorno e notte", () => {
     expect(fattoreLuce(354, 12, D)).toBeLessThan(1); expect(fattoreLuce(171, 12, D)).toBeGreaterThan(1);
     let s = 0; for (let p = 0; p < 30; p++) { const a = Math.floor((p * 365) / 30), b = Math.floor(((p + 1) * 365) / 30); s += fattoreLuce(a, b - a, D) * (b - a); }
     expect(s / 365).toBeCloseTo(1, 6);
+  });
+});
+
+describe("notte più corta (utente 2026-12-22)", () => {
+  const D = { latitudine: 41.89, rientroOreFisse: 1, crepuscoloOre: 0.75, notteVeloce: 3, lavoro: { pauseOre: 2, minOre: 6, maxOre: 11 } };
+  it("alba e tramonto restano alle ore vere, la notte occupa meno tempo vero", () => {
+    for (const g of [172, 355]) {
+      const { alba, tramonto } = albaTramonto(g, D);
+      const N = 3000;
+      let notte = 0, prima = -1;
+      for (let t = 0; t < N; t++) {
+        const o = oraDelGiornoNotteVeloce(t, N, g, D);
+        expect(o).toBeGreaterThanOrEqual(prima); prima = o;
+        if (o < alba || o >= tramonto) notte++;
+      }
+      const quota = notte / N, vera = (24 - (tramonto - alba)) / 24;
+      expect(quota).toBeLessThan(vera * 0.6);
+      expect(quota).toBeGreaterThan(0.1);
+    }
+    expect(oraDelGiornoNotteVeloce(0, 100, 172, D)).toBe(0);
+    expect(oraDelGiornoNotteVeloce(50, 100, 172, { ...D, notteVeloce: 1 })).toBe(12);
   });
 });

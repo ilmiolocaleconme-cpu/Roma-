@@ -71,13 +71,15 @@ export interface EconomiaInfo {
     /** vino (L) e olio (kg) dalle vigne e dagli oliveti */
     vino: number; olio: number;
   };
-  posti: { id: number; tipo: "campo" | "bosco" | "cantiere" | "pascolo" | "fieno" | "coltura"; /** solo fieno: ettari falciati in questa stagione */ falciatoHa?: number;
+  posti: { id: number; tipo: "campo" | "bosco" | "cantiere" | "pascolo" | "fieno" | "coltura" | "bottega"; /** solo fieno: ettari falciati in questa stagione */ falciatoHa?: number;
     /** solo vigna/oliveto: stato delle piante e del lavoro */
     vigna?: { pianta: "vite" | "olivo"; piante: number; anni: number; fase: string; daPiantare: number; piantaTot: number; cura: number; fruttoAppeso: number; lavoroMese: string | null; giornateMese: number; fatteMese: number; primoFruttoAnni: number; mesiPianta: number[]; mesiRaccolta: number[] }; coltura?: string; ettari: number; voluti: number; priorita: number; pulitoHa: number; aratoHa: number; arato2Ha: number; erpicatoHa: number; seminatoHa: number; sarchiatoHa: number; raccoltoHa: number; covoniKg: number;
     /** metri dal villaggio, zona disegnata sulla mappa (vertici in celle), parte del lavoro che resta dopo il cammino (0..1) */
     distanzaM: number; zona?: [number, number][]; resa: number;
     /** solo bosco: disboscamento, e legna ancora in piedi nella zona (kg; null = bosco infinito) */
     disbosca: boolean; debbio: boolean; legnaRestaKg: number | null;
+    /** disboscamento fatto per questo campo (stessa zona) */
+    perCampo?: number;
     /** solo cantiere: che opera è, quanto è fatto (0..1), giornate-uomo che mancano, linea tracciata (celle) */
     cantiere?: { nome: string; fatto: number; strato: number; strati: number; restaGiornate: number; traccia: [number, number][]; chiusa: boolean };
     /** animali da lavoro sul posto */
@@ -87,13 +89,28 @@ export interface EconomiaInfo {
     /** opera di terra dove gli animali portano terra o pietre (riporto, argine, diga, muro) */
     portaTerra?: boolean;
     /** solo pascolo: il gregge, i pastori consigliati (greggi.pastoriVoluti) e quelli al lavoro nell'ultimo passo */
-    pascolo?: { specie: string; adulti: number; giovani: number; cani: number; consigliati: number; pastori: number; quotaCibo: number; stazzoCapi: number };
+    pascolo?: { gregge: number; specie: string; adulti: number; giovani: number; cani: number; consigliati: number; pastori: number; quotaCibo: number; stazzoCapi: number;
+      /** dove dorme di notte: nome del riparo costruito, o null = recinto di frasche al margine del pascolo; distanza dal pascolo (m) */
+      riparo: string | null; riparoM: number };
+    /** solo bottega: mestiere, ricetta scelta (null = decide la bottega), cosa ha fatto nell'ultima giornata o perché è ferma */
+    bottega?: { nome: string; edificio: number | null; max: number | null; ricetta: string | null; ricette: { id: string; nome: string }[]; ultima: string; ferma: string | null };
     /** cantiere di una demolizione (niente animali: il legno recuperato va alla scorta alla fine) */
     demolizione?: boolean }[];
   /** greggi (per la scheda del pascolo toccato) */
   greggi?: { id: number; specie: string; adulti: number; giovani: number; cani: number; stazzoCapi: number; quotaCibo: number; alPascolo: boolean }[];
   /** animali da lavoro: adulti nelle greggi e quanti sono già su un posto; null = l'era non li ha */
   animali: null | { adulti: { bue: number; asino: number; cavallo: number }; alLavoro: { bue: number; asino: number; cavallo: number }; cavalliDaSoma: boolean };
+  /** merci, attrezzi, beni in uso e scambi; null = l'era non ha la filiera */
+  filiera: null | {
+    merci: { nome: string; n: number; unita: "kg" | "pezzi"; arrivo: number; obiettivo: number }[];
+    attrezzi: { nome: string; n: number; stato: number; servono: number }[];
+    uso: { nome: string; copertura: number }[];
+    /** parte del farro macinata in casa e parte delle calorie da latte, carne, formaggio, olio e vino */
+    macinato: number; companatico: number;
+    casa: string; commercio: boolean; scambio: string | null;
+    /** mestieri all'aperto che si possono ancora avviare */
+    daAvviare: { id: string; nome: string }[];
+  };
   /** incendi: celle da 10 m che bruciano ora, ettari bruciati fuori dalle zone di debbio dall'inizio */
   fuoco: { accese: number; fuoriZonaHa: number } | null;
   ultimo: null | { copertura: number; freddo: boolean; nati: number; morti: number; mortiFame: number; mortiFreddo: number;
@@ -144,6 +161,8 @@ export type FromWorker =
   /** risposta a edificio (posa accettata o motivo del rifiuto) e a edificioProva */
   | { t: "edificioEsito"; prova: boolean; tipo: string; x: number; y: number; rot: number; ok: boolean; motivo?: string }
   | { t: "ampliaEsito"; id: number; prova: boolean; ok: boolean; motivo?: string }
+  /** un comando che il nucleo ha rifiutato, col motivo (dal registro) */
+  | { t: "avviso"; testo: string }
   | { t: "demolisciEsito"; id: number; ok: boolean; motivo?: string }
   /** risposta alla prova della zona per abitazioni: capanne che ci stanno e quante ne servono adesso */
   | { t: "quartiereEsito"; ok: boolean; entrano: number; servono: number; motivo?: string }

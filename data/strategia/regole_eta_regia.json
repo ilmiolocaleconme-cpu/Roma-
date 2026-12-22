@@ -1,0 +1,224 @@
+{
+  "_nota": "Regole del banco strategico per l'età regia. Valori [Ipotesi] salvo dove indicato; tassi di nascita/morte, calorie, resa del farro e perdite del granaio vengono dal nucleo (data/economia/eta_regia.json) per non avere due economie diverse.",
+  "kmPerGrado": {
+    "lat": 111.2,
+    "lon": 82.6,
+    "_nota": "lon a 42° di latitudine; niente trigonometria nel nucleo per il determinismo"
+  },
+  "viaggio": {
+    "terraKmGiorno": 20,
+    "mareKmGiorno": 50,
+    "fattoreTerra": 1.3,
+    "fattoreMare": 1.2,
+    "giorniImbarco": 1,
+    "esercitoKmGiorno": 15
+  },
+  "territorio": {
+    "raggioMinKm": 2.5,
+    "raggioMaxKm": 12
+  },
+  "terreni": {
+    "pianura": {
+      "quotaArabile": 0.45,
+      "quotaPascolo": 0.25
+    },
+    "collina": {
+      "quotaArabile": 0.3,
+      "quotaPascolo": 0.3
+    },
+    "montagna": {
+      "quotaArabile": 0.1,
+      "quotaPascolo": 0.45
+    }
+  },
+  "agricoltura": {
+    "maggese": 0.5,
+    "haPerLavoratore": 2.5,
+    "quotaDonne": 0.6,
+    "quotaAnziani": 0.3,
+    "malusSenzaMetallo": 0.15
+  },
+  "bestiame": {
+    "capiPerHaPascolo": 0.5,
+    "crescitaAnnua": 0.25,
+    "ciboKgPerCapoAnno": 45,
+    "ciboKgMacello": 100,
+    "capiPerAbitante": 0.6,
+    "capiPerAbitantePastori": 1.5,
+    "minimoRiproduzione": 0.3
+  },
+  "sale": {
+    "kgPersonaAnno": 3,
+    "kgCapoAnno": 2,
+    "addettiQuotaSaline": 0.25,
+    "kgAddettoSaline": 1500,
+    "addettiQuotaCosta": 0.02,
+    "kgAddettoCosta": 300,
+    "morteExtraAnno": 0.006,
+    "malusCrescitaBestiame": 0.5,
+    "scortaInizialeAnni": 0.5
+  },
+  "metallo": {
+    "addettiQuota": 0.06,
+    "kgAddettoAnno": 80,
+    "usuraAnnua": 0.04,
+    "kgPersonaAttrezzi": 0.4,
+    "kgSoldato": 3,
+    "kgPerAbitanteIniziale": 0.5,
+    "kgPerAbitanteInizialeMinerari": 2
+  },
+  "scorte": {
+    "ciboInizialeAnni": 0.5
+  },
+  "commercio": {
+    "valore": {
+      "cibo": 1,
+      "sale": 8,
+      "metallo": 40,
+      "bestiame": 60,
+      "legna": 0.3
+    },
+    "obiettivoAnni": {
+      "cibo": 1.0,
+      "sale": 1.5
+    },
+    "metalloObiettivoPerAbitante": 1.0,
+    "sogliaSurplus": 1.3,
+    "maxGiorni": 10,
+    "quotaMaxSurplus": 0.5,
+    "minimoValore": 400,
+    "relazioneMinima": -30
+  },
+  "migrazioni": {
+    "sogliaCopertura": 0.8,
+    "quotaEmigranti": 0.12,
+    "minimoColonia": 60,
+    "maxGiorni": 6,
+    "distanzaMinSitoKm": 5,
+    "relazioneAccoglienza": 15,
+    "ciboAnniPortato": 0.3
+  },
+  "guerra": {
+    "vicinanzaKm": 35,
+    "mobilitazioneAttacco": 0.45,
+    "mobilitazioneDifesa": 0.75,
+    "quotaAiutoVicini": 0.3,
+    "giorniAiuto": 2,
+    "giorniRaccolta": 5,
+    "difesaCitta": 1.3,
+    "perditeVincitore": [
+      0.04,
+      0.1
+    ],
+    "perditePerdente": [
+      0.12,
+      0.3
+    ],
+    "razzia": 0.35,
+    "caricoKgSoldato": 30,
+    "conquistaRapporto": 2.0,
+    "distruzione": 0.35,
+    "distruzioneMaxAbitanti": 2000,
+    "distruzioneMaxGiorni": 3,
+    "treguaAnni": [
+      10,
+      30
+    ],
+    "stanchezzaPace": 0.12,
+    "maxAnniGuerra": 8,
+    "probPace": 0.5,
+    "vittoriePerConquista": {
+      "_nota": "vittorie in anni consecutivi per prendere un insediamento, per abitanti (assedi lunghi per le città) [Ipotesi]",
+      "fino400": 1,
+      "fino1500": 2,
+      "oltre": 3
+    },
+    "razzie": {
+      "_nota": "scorrerie senza guerra dichiarata tra vicini ostili, la normalità dell'età arcaica [Probabile]; numeri [Ipotesi]",
+      "sogliaRelazione": -10,
+      "prob": 0.25,
+      "mobilitazione": 0.12
+    }
+  },
+  "diplomazia": {
+    "decadimentoAnnuo": 0.85,
+    "pesi": {
+      "commercio": 1,
+      "razzia": -15,
+      "guerra": -25,
+      "conquista": -40,
+      "aiuto": 15,
+      "pace": 8,
+      "accoglienza": 5
+    },
+    "sogliaAlleanza": 20,
+    "minaccia": 1.5,
+    "probAlleanza": 0.3,
+    "rotturaAlleanza": 0
+  },
+  "ia": {
+    "aggressivita": 0.2,
+    "pesoOstilita": 1,
+    "pesoFame": 1.5,
+    "pesoSovraffollamento": 1,
+    "pesoRisorse": 0.4,
+    "forzaMinima": 1.2,
+    "attaccoMinimo": 0.9
+  },
+  "legna": {
+    "_nota": "legna per le opere; la legna di casa (focolari) è data per raccolta a parte [Ipotesi, semplificazione]",
+    "quotaBosco": {
+      "pianura": 0.2,
+      "collina": 0.3,
+      "montagna": 0.45
+    },
+    "kgHaAnno": 1500,
+    "quotaAddetti": 0.03,
+    "kgAddettoAnno": 4000,
+    "scortaInizialeAnni": 0.5
+  },
+  "opere": {
+    "_nota": "Fortificazioni dell'età regia: palizzata, fossato, terrapieno (agger); mura in pietra solo dal VI-IV secolo [Probabile]. Costi e bonus [Ipotesi].",
+    "difese": {
+      "palizzata": {
+        "giornateM": 1.0,
+        "legnaKgM": 60,
+        "bonus": 0.3,
+        "usuraAnnua": 0.05
+      },
+      "fossato": {
+        "giornateM": 2.5,
+        "legnaKgM": 0,
+        "bonus": 0.2,
+        "usuraAnnua": 0.01
+      },
+      "terrapieno": {
+        "giornateM": 4.0,
+        "legnaKgM": 10,
+        "bonus": 0.3,
+        "usuraAnnua": 0.01
+      }
+    },
+    "ordine": [
+      "palizzata",
+      "fossato",
+      "terrapieno"
+    ],
+    "m2PerAbitante": 150,
+    "minimoAbitanti": 150,
+    "anniMinaccia": 5,
+    "quotaUomini": 0.2,
+    "giornatePerStagione": 50,
+    "rifareSotto": 0.6,
+    "strade": {
+      "_nota": "strade battute in terra (non lastricate: le vie consolari sono del IV-III secolo) [Probabile]; numeri [Ipotesi]",
+      "giornateKm": 40,
+      "sogliaTraffico": 4000,
+      "maxKm": 40,
+      "velocita": 1.5,
+      "fattore": 1.1,
+      "relazioneMinima": 20,
+      "decadimentoTraffico": 0.7
+    }
+  }
+}
