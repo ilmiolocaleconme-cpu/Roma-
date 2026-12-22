@@ -14,7 +14,7 @@ import { Greggi, type EsitoMeseGreggi, type SpecieGregge, type Gregge } from "./
 import { AnimaliLavoro, SPECIE_LAVORO, type SpecieLavoro } from "./animali_lavoro";
 import { Colture, TIPI_COLTURA, type TipoColtura } from "./colture";
 import { Fauna, type EsitoMeseFauna } from "./fauna";
-import { costoRiparazione, impronta, posaNelQuartiere, usura, type Rotazione } from "./edifici";
+import { capienze, capiStazzo, costoRiparazione, impronta, posaNelQuartiere, usura, type Rotazione } from "./edifici";
 import { assegnaCase, daRiparare, incendiFocolari } from "./case";
 import { luce, momento, oraDelGiorno, oraDelGiornoNotteVeloce, type Momento } from "./giorno";
 import { CantiereTerra, costoCella, improntaCantiere, NOME_CANTIERE, quotaStrato, quotaTrasportoTerra, restaGiornate, stratiCantiere } from "./cantieri_terra";
@@ -319,6 +319,41 @@ export class World {
         p.gregge = g.id;
       } else if (JSON.stringify(p.zona) !== JSON.stringify(g.zona)) p.zona = g.zona.map(([x, y]) => [x, y] as [number, number]);
       p.ettari = G.ettariPascolo(g, t);
+    }
+    this.ripariGreggi();
+  }
+
+  /**
+   * Dove dorme ogni gregge (richiesta utente 2026-12-22: di notte gli animali vanno in stalle e recinti).
+   * Si sceglie lo stazzo o la stalla finita più vicina al pascolo che ha posto per quella specie (a turno per id di gregge);
+   * senza ripari costruiti il gregge dorme nel recinto di frasche al margine del pascolo, dal lato del villaggio [Ipotesi].
+   * Cambia solo il punto (g.recinto), non stazzoCapi né i lupi [semplificazione: i conti dei lupi restano quelli di prima].
+   */
+  private ripariGreggi(): void {
+    const G = this.greggi;
+    if (!G) return;
+    const S = this.size, ED = this.edifici, T = this.economia?.dati.lavoro.trasporto, m = this.cellCm / 100, half = (S * m) / 2;
+    const vx = T ? Math.round((T.villaggioM[0] + half) / m) : S >> 1, vy = T ? Math.round((half - T.villaggioM[1]) / m) : S >> 1;
+    const usati = new Map<number, number>();
+    for (const g of [...G.greggi].sort((a, b) => a.id - b.id)) {
+      if (!g.zona) continue;
+      const celle = poligonoInCelle(g.zona, S);
+      if (!celle.length) continue;
+      let cx = 0, cy = 0; for (const c of celle) { cx += c % S; cy += Math.floor(c / S); } cx /= celle.length; cy /= celle.length;
+      const capi = g.adulti + g.giovani;
+      let meglio: { id: number; x: number; y: number; d: number; cap: number } | null = null;
+      for (const ed of ED?.lista ?? []) {
+        if (ed.cantiere || ed.stato <= 0) continue;
+        const grande = g.specie === "bue" || g.specie === "asino" || g.specie === "cavallo";
+        const cap = capiStazzo(ED!.dati, ed, g.specie) + (grande ? capienze(ED!.dati, [ed]).capiBovini : 0) - (usati.get(ed.id) ?? 0);
+        if (cap <= 0) continue;
+        const d = Math.hypot(ed.x - cx, ed.y - cy);
+        if (!meglio || d < meglio.d) meglio = { id: ed.id, x: ed.x, y: ed.y, d, cap };
+      }
+      if (meglio) { g.recinto = [meglio.x, meglio.y]; usati.set(meglio.id, (usati.get(meglio.id) ?? 0) + Math.min(capi, meglio.cap)); continue; }
+      let b = celle[0], bd = Infinity;
+      for (const c of celle) { const d = Math.hypot(c % S - vx, Math.floor(c / S) - vy); if (d < bd) { bd = d; b = c; } }
+      g.recinto = [b % S, Math.floor(b / S)];
     }
   }
   /** Ogni nuovo mese: pascolo, nascite, morti e prodotti delle greggi (conteggi interi, deterministico). */
@@ -848,6 +883,18 @@ export class World {
    */
   private ridisegnaZona(id: number, raw: unknown): void {
     const e = this.economia!, p = e.posti.find((q) => q.id === id);
+    if (p?.tipo === "pascolo" && p.zona && this.greggi && p.gregge !== undefined) {
+      // pascolo spostato dove vuole il giocatore (richiesta utente 2026-12-22): non tocca campi né altri posti, deve avere erba
+      const G = this.greggi, g = G.greggi.find((q) => q.id === p.gregge);
+      if (!g) throw new Error("gregge inesistente");
+      const z = this.controllaZona(raw, e.posti.filter((q) => q !== p));
+      const prima = g.zona;
+      G.impostaZona(g.id, z.zona);
+      if (G.ettariPascolo(g, { n: this.size, veg: this.veg, acquaMm: this.water }) <= 0) { G.impostaZona(g.id, prima); throw new Error("nella zona nuova non c'è erba (prato o macchia libera)"); }
+      this.aggiornaPascoli();
+      this.registro.push({ tick: this.tick, testo: `zona ridisegnata (pascolo del gregge ${g.id})` });
+      return;
+    }
     if (!p || !p.zona || (p.tipo !== "campo" && p.tipo !== "bosco" && p.tipo !== "fieno")) throw new Error("questa zona non si può ridisegnare");
     const campo = p.tipo === "campo" ? p : p.perCampo !== undefined ? e.posti.find((q) => q.id === p.perCampo) : undefined;
     const disb = campo ? e.posti.find((q) => q.perCampo === campo.id) : undefined;
