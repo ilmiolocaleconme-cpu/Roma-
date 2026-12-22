@@ -728,6 +728,20 @@ export class World {
     return { ora, momento: momento(ora, g, G), luce: luce(ora, g, G) };
   }
 
+  /** quello che l'economia legge dal mondo e non salva: si ricalcola prima di ogni assegnazione, così dopo un caricamento è uguale */
+  private preparaEconomia(): void {
+    this.aggiornaAie();
+    this.aggiornaCase();
+    this.economia!.fienagione = this.greggi ? this.greggi.dati.fienagione : null;
+    this.preparaRipari();
+  }
+
+  /** giorni che mancano alla fine della giornata simbolica in corso */
+  private giorniAlPasso(): number {
+    const e = this.economia!, P = e.dati.passiPerAnno;
+    return Math.max(0, Math.floor(e.passo / P) * 365 + Math.floor((((e.passo % P) + 1) * 365) / P) - this.giorniPassati());
+  }
+
   /** Fa i passi di economia i cui giorni sono finiti (un passo = una giornata simbolica, ~12 giorni del calendario). */
   private avanzaEconomia(): void {
     const e = this.economia;
@@ -739,11 +753,8 @@ export class World {
       if (d < fine) break;
       this.aggiornaAree();
       if (this.edifici) { const c = this.edifici.capienze(); e.capienzaEdifici = { ciboKg: c.ciboKg, moltiplicatorePerditeCibo: c.moltiplicatorePerditeCibo, legnaKg: c.legnaKg, moltiplicatorePerditeLegna: c.moltiplicatorePerditeLegna }; }
-      this.aggiornaAie();
       this.aggiornaPascoli();
-      this.aggiornaCase();
-      e.fienagione = this.greggi ? this.greggi.dati.fienagione : null;
-      this.preparaRipari();
+      this.preparaEconomia();
       this.ultimoEsito = e.step();
       this.bruciaFuochi(this.ultimoEsito.giorni);
       this.dopoPassoCase(this.ultimoEsito.giorni);
@@ -866,6 +877,8 @@ export class World {
       for (const c of now) this.apply(c);
     }
     if (this.tick % this.era.tickPerGiorno === 0) { this.waterSim.onNewDay(this.calendar().giorno); this.avanzaEconomia(); this.avanzaCantieri(); this.avanzaFauna(); this.avanzaGreggi(); this.avanzaColture(); this.edifici?.giorno(this.mondoEdifici(), (Math.floor(this.tick / this.era.tickPerGiorno) + this.era.giornoInizio) % 365); }
+    // un lavoro è finito o è cominciato in questo tick: chi è libero va subito dove serve
+    if (this.economia?.daRiassegnare) { this.preparaEconomia(); this.economia.riassegna(this.giorniAlPasso()); }
     this.avanzaBosco();
     this.avanzaFuoco();
     this.waterSim.tickStep(this.tick % this.era.acqua.tickPerPasso);

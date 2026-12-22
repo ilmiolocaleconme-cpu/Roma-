@@ -265,6 +265,12 @@ export class Economia {
    *  Serve a mostrare chi lavora dove; si ricalcola a ogni passo (non entra nell'impronta). */
   assegnati: { posto: number; famiglia: number; n: number }[] = [];
   fasi: { posto: number; fase: Fase }[] = [];
+  /** qualcosa è cambiato nei posti (aperti, chiusi, finiti, persone volute): a fine tick il mondo chiama riassegna */
+  daRiassegnare = false;
+  /** cresce a ogni cambio di assegnazione dentro la giornata: serve solo al disegno per sapere quando aggiornare la folla */
+  revisione = 0;
+  /** adulti che in questa giornata riparano la loro capanna (si salva, ma non entra nell'impronta) */
+  riparatori = new Map<number, number>();
   /** bosco vero, messo dal mondo (non fa parte dello stato dell'economia) */
   boscoReale: BoscoReale | null = null;
   colturePermanenti: ColturePermanenti | null = null;
@@ -377,10 +383,11 @@ export class Economia {
     if (tipo === "fieno") p.falciatoHa = 0;
     if (tipo === "coltura") p.fattoMese = 0;
     this.posti.push(p);
+    this.daRiassegnare = true;
     return p;
   }
   private posto(id: number): Posto { const p = this.posti.find((q) => q.id === id); if (!p) throw new Error(`Posto ${id} inesistente`); return p; }
-  setLavoratori(id: number, n: number) { if (!Number.isInteger(n) || n < 0) throw new Error("Numero non valido"); this.posto(id).lavoratoriVoluti = n; }
+  setLavoratori(id: number, n: number) { if (!Number.isInteger(n) || n < 0) throw new Error("Numero non valido"); this.posto(id).lavoratoriVoluti = n; this.libera(id, n); this.daRiassegnare = true; }
   /** cambia gli ettari di un campo; se si riduce sotto il seminato, la parte tolta va persa */
   setEttari(id: number, ha: number) {
     if (!(ha >= 0)) throw new Error("Ettari non validi");
@@ -395,7 +402,93 @@ export class Economia {
     if (fissa) this.posto(id).fissate.push(famiglia);
   }
   /** chiude il posto: quello che è seminato e non ancora raccolto va perso */
-  chiudiPosto(id: number) { this.posto(id); this.posti = this.posti.filter((p) => p.id !== id); }
+  chiudiPosto(id: number) {
+    this.posto(id); this.posti = this.posti.filter((p) => p.id !== id);
+    this.libera(id, 0); this.fasi = this.fasi.filter((f) => f.posto !== id); this.daRiassegnare = true;
+  }
+
+  /** nel posto restano al massimo `max` persone scelte dalle famiglie: le altre sono subito disponibili */
+  private libera(id: number, max: number) {
+    let prima = 0, resta = max;
+    this.assegnati = this.assegnati.filter((a) => {
+      if (a.posto !== id) return true;
+      prima += a.n; a.n = Math.min(a.n, resta); resta -= a.n;
+      return a.n > 0;
+    });
+    // il cantiere ha già in conto le giornate di tutti: chi se ne va porta via le sue
+    const c = this.posti.find((p) => p.id === id)?.cantiere;
+    if (c && prima > max) { c.credito *= max / prima; c.perGiorno *= max / prima; }
+  }
+
+  /** adulti senza lavoro in questa giornata, per famiglia (chi è in gestione diretta non conta) */
+  adultiLiberi(): Map<number, number> {
+    const liberi = new Map(this.famiglie.map((f) => [f.id, adultiDi(f)]));
+    const togli = (fam: number, n: number) => { if (liberi.has(fam)) liberi.set(fam, Math.max(0, liberi.get(fam)! - n)); };
+    for (const pid of this.diretti.keys()) togli(famigliaDiPersona(pid), 1);
+    for (const a of this.assegnati) togli(a.famiglia, a.n);
+    for (const [fam, n] of this.riparatori) togli(fam, n);
+    return liberi;
+  }
+  /** persone al lavoro adesso (cambia anche dentro la giornata, quando un lavoro finisce o comincia) */
+  occupatiOra(): number {
+    const attivi = new Set(this.fasi.map((f) => f.posto));
+    let n = 0;
+    for (const a of this.assegnati) n += a.n;
+    for (const posto of this.diretti.values()) if (attivi.has(posto)) n++;
+    return n;
+  }
+
+  /**
+   * Dentro la giornata (richiesta utente 2026-12-22): chi ha finito un lavoro è subito disponibile e va dove manca gente,
+   * senza aspettare il passo dopo. `restano` = giorni che mancano alla fine della giornata simbolica.
+   * I cantieri ricevono subito le giornate di chi arriva; per gli altri posti il lavoro si conta a fine passo, come sempre.
+   */
+  riassegna(restano: number): void {
+    this.daRiassegnare = false;
+    const { giorno, giorni } = this.giorniPasso(), L = this.dati.lavoro;
+    const luce = this.caseDati?.giorno ? fattoreLuce(giorno, giorni, this.caseDati.giorno) : 1;
+    const liberi = this.adultiLiberi();
+    this.revisione++;
+    for (const p of [...this.posti].sort((a, b) => b.priorita - a.priorita || a.id - b.id)) {
+      const { fase, utili, resta } = this.daFare(p, giorno, giorni);
+      if (!fase || resta <= 0) continue;
+      const cantiere = fase === "cantiere", giorniLavoro = cantiere ? Math.min(utili, restano) : utili;
+      const diretti = [...this.diretti.values()].some((x) => x === p.id);
+      if (diretti && !this.fasi.some((f) => f.posto === p.id)) this.fasi.push({ posto: p.id, fase });
+      const cammino = fase === "taglio" || fase === "pascolo" ? 1 : this.fattoreCammino(p);
+      const perPersona = giorniLavoro * L.giorniLavoroPerAdulto * L.efficienzaBase * cammino * luce;
+      if (perPersona <= 0) continue;
+      const presenti = this.assegnati.reduce((n, a) => n + (a.posto === p.id ? a.n : 0), 0);
+      const servono = ARANO(fase) ? this.servonoAratura(p, fase, resta, perPersona) : Math.ceil(resta / perPersona - 1e-9);
+      // il resto di un cantiere è già al netto delle giornate di chi c'è; negli altri posti no
+      let mancano = Math.min(p.lavoratoriVoluti - presenti, cantiere ? servono : servono - presenti), giornate = 0;
+      const mestiere = this.mestiereDi(p);
+      for (const f of this.candidati(p, mestiere)) {
+        if (mancano <= 0) break;
+        const n = Math.min(liberi.get(f.id) ?? 0, mancano);
+        if (n <= 0) continue;
+        liberi.set(f.id, liberi.get(f.id)! - n); mancano -= n;
+        const gia = this.assegnati.find((a) => a.posto === p.id && a.famiglia === f.id);
+        if (gia) gia.n += n; else this.assegnati.push({ posto: p.id, famiglia: f.id, n });
+        if (!this.fasi.some((x) => x.posto === p.id)) this.fasi.push({ posto: p.id, fase });
+        giornate += n * giorniLavoro * L.giorniLavoroPerAdulto * this.efficienza(f, mestiere) * luce
+          * (this.caseDati ? fattoreRiposo(this.riparoDi(f.id), this.caseDati) : 1) * (this.case.size ? this.fattoreCammino(p, f.id) : cammino);
+      }
+      if (cantiere && giornate > 0) {
+        const c = p.cantiere!;
+        c.credito += Math.min(giornate, resta); c.perGiorno = Math.max(c.credito, c.perGiorno * restano + giornate) / Math.max(1, restano);
+      }
+    }
+  }
+  /** famiglie in ordine di scelta per un posto: fissate dal giocatore, poi le più esperte, poi le più vicine */
+  private candidati(p: Posto, mestiere: string): Famiglia[] {
+    return [
+      ...p.fissate.map((id) => this.famiglie.find((f) => f.id === id)).filter((f): f is Famiglia => !!f),
+      ...this.famiglie.filter((f) => !p.fissate.includes(f.id))
+        .sort((a, b) => (b.esperienza[mestiere] ?? 0) - (a.esperienza[mestiere] ?? 0)
+          || (this.case.size ? this.distanzaDa(p, a.id) - this.distanzaDa(p, b.id) : 0) || a.id - b.id), // a pari esperienza, chi abita più vicino
+    ];
+  }
 
   /** parte della giornata che resta per lavorare dopo andata e ritorno (minimo 0) */
   fattoreCammino(p: Posto, famiglia?: number): number {
@@ -599,13 +692,13 @@ export class Economia {
     // luce: d'inverno le giornate sono corte e si lavora meno (media dell'anno 1, thread casa: giorno.ts)
     const luce = this.caseDati?.giorno ? fattoreLuce(giorno, giorni, this.caseDati.giorno) : 1;
     // riparazioni delle capanne: la famiglia ci mette le sue braccia e la sua legna prima di andare al lavoro
-    this.riparate = [];
+    this.riparate = []; this.riparatori.clear();
     for (const [fid, r] of [...this.riparazioni].sort((a, b) => a[0] - b[0])) {
       const f = this.famiglie.find((q) => q.id === fid), per = giorni * L.giorniLavoroPerAdulto * luce;
       if (!f || per <= 0) continue;
       const n = Math.ceil(r.giornate / per - 1e-9);
       if (n > (liberi.get(fid) ?? 0) || f.scorte.legna < r.legnaKg) continue;
-      liberi.set(fid, (liberi.get(fid) ?? 0) - n); f.scorte.legna -= r.legnaKg; this.riparate.push(fid);
+      liberi.set(fid, (liberi.get(fid) ?? 0) - n); f.scorte.legna -= r.legnaKg; this.riparate.push(fid); this.riparatori.set(fid, n);
     }
     // prato falciato: l'erba ricresce, la stagione dopo si rifalcia tutto
     if (this.fienagione && !this.fienagione.mesi.includes(meseDi(giorno % 365))) for (const p of this.posti) if (p.tipo === "fieno" && p.falciatoHa) p.falciatoHa = 0;
@@ -622,12 +715,7 @@ export class Economia {
       // non prendere più persone di quante servono (stima con l'efficienza più bassa), così restano braccia per gli altri posti
       const perPersona = utili * L.giorniLavoroPerAdulto * L.efficienzaBase * cammino * luce;
       const servono = Math.min(p.lavoratoriVoluti, ARANO(fase) ? this.servonoAratura(p, fase!, resta, perPersona) : Math.ceil(resta / perPersona - 1e-9));
-      const candidati = [
-        ...p.fissate.map((id) => perId.get(id)).filter((f): f is Famiglia => !!f),
-        ...this.famiglie.filter((f) => !p.fissate.includes(f.id))
-          .sort((a, b) => (b.esperienza[mestiere] ?? 0) - (a.esperienza[mestiere] ?? 0)
-            || (this.case.size ? this.distanzaDa(p, a.id) - this.distanzaDa(p, b.id) : 0) || a.id - b.id), // a pari esperienza, chi abita più vicino
-      ];
+      const candidati = this.candidati(p, mestiere);
       let presi = 0, lavoro = 0;
       const lavora1 = (f: Famiglia, n: number) => {
         const g = n * utili * L.giorniLavoroPerAdulto * this.efficienza(f, mestiere) * luce * (this.caseDati ? fattoreRiposo(this.riparoDi(f.id), this.caseDati) : 1);
@@ -1008,6 +1096,7 @@ export class Economia {
       ...(this.fienoKg ? { fienoKg: this.fienoKg } : {}),
       ...(this.vinoL ? { vinoL: this.vinoL } : {}), ...(this.olioKg ? { olioKg: this.olioKg } : {}),
       ...(this.diretti.size ? { diretti: [...this.diretti].sort((a, b) => a[0] - b[0]) } : {}),
+      ...(this.riparatori.size ? { riparatori: [...this.riparatori].sort((a, b) => a[0] - b[0]) } : {}),
       assegnati: this.assegnati.map((a) => ({ ...a })), fasi: this.fasi.map((a) => ({ ...a })) };
   }
 
@@ -1056,6 +1145,7 @@ export class Economia {
     e.fienoKg = s.fienoKg === undefined ? 0 : intero(s.fienoKg);
     e.vinoL = s.vinoL === undefined ? 0 : intero(s.vinoL); e.olioKg = s.olioKg === undefined ? 0 : intero(s.olioKg);
     for (const d of s.diretti ?? []) { if (!Array.isArray(d)) throw new Error("Salvataggio economia non valido"); e.diretti.set(intero(d[0]), intero(d[1])); }
+    for (const r of s.riparatori ?? []) e.riparatori.set(intero(r?.[0]), intero(r?.[1]));
     e.assegnati = (s.assegnati ?? []).map((a) => ({ posto: intero(a.posto), famiglia: intero(a.famiglia), n: intero(a.n) }));
     e.fasi = (s.fasi ?? []).map((a) => ({ posto: intero(a.posto), fase: a.fase }));
     return e;
@@ -1066,9 +1156,9 @@ export class Economia {
     const f = this.famiglie.find((q) => q.id === famigliaDiPersona(persona));
     const { tipo, indice } = partiPersona(persona);
     if (!f || tipo > 1 || indice >= (tipo === 0 ? f.uomini : f.donne)) throw new Error("persona inesistente o non adulta");
-    if (posto === null) { this.diretti.delete(persona); return; }
-    if (posto > 0) this.posto(posto);
-    this.diretti.set(persona, posto);
+    if (posto !== null && posto > 0) this.posto(posto);
+    if (posto === null) this.diretti.delete(persona); else this.diretti.set(persona, posto);
+    this.daRiassegnare = true;
   }
   /** toglie i diretti di persone che non ci sono più (morte, invecchiate) e quelli verso posti chiusi */
   pulisciDiretti() {
@@ -1090,5 +1180,5 @@ export interface EconomiaSalvata {
   passo: number; rng: number; nextId: number; granaio: Scorte; semente?: Record<Alimento, number>; famiglie: Famiglia[];
   nextPosto?: number; posti?: Posto[];
   aie?: Aia[]; pagliaKg?: number; fienoKg?: number; vinoL?: number; olioKg?: number;
-  diretti?: [number, number][]; assegnati?: { posto: number; famiglia: number; n: number }[]; fasi?: { posto: number; fase: Fase }[];
+  diretti?: [number, number][]; riparatori?: [number, number][]; assegnati?: { posto: number; famiglia: number; n: number }[]; fasi?: { posto: number; fase: Fase }[];
 }

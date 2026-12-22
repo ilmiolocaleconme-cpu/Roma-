@@ -149,7 +149,7 @@ describe("demolizione (cantiere al contrario)", () => {
     expect(info.campataCant!.fase).toBe(E.dati.edifici.legnaia.campata!.fasi.length - 1);
     expect(info.campataCant!.quota).toBe(1);
     w.enqueue({ tick: w.tick + 1, kind: "lavoro", op: { op: "lavoratori", id: pid, n: 5 } }); w.step();
-    for (let t = 0; t < DAY * 3; t++) w.step();
+    for (let t = 0; t < DAY; t++) w.step(); // le persone libere cominciano subito, non al passo dopo
     // salva a metà e ricarica
     const w2 = loadWorld(JSON.parse(JSON.stringify(saveWorld(w, "palatino_base_v1"))), grid, ETA_REGIA, "palatino_base_v1");
     expect(w2.stateHash()).toBe(w.stateHash());

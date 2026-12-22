@@ -157,7 +157,7 @@ export type FromWorker =
   /** abitanti per il disegno (thread personaggi: AbitantiRenderer.imposta), 5 volte al secondo.
    *  xz = coppie x, z in metri di scena; stato 0 fermo, 1 cammina, 2 lavora, 3 corre, 4 cammina portando un carico (legna); tipo 0 uomo, 1 donna, 2 anziano, 3 bambino;
    *  dir = angolo di marcia (NaN = fermo) */
-  | { t: "abitanti"; n: number; id: Uint32Array; xz: Float32Array; y: Float32Array; stato: Uint8Array; tipo: Uint8Array; dir: Float32Array; stepMs: number }
+  | { t: "abitanti"; n: number; id: Uint32Array; xz: Float32Array; y: Float32Array; stato: Uint8Array; tipo: Uint8Array; dir: Float32Array; mestiere: Uint8Array; lavoro: Uint8Array; stepMs: number }
   | { t: "info"; msg: string }
   | { t: "abitanteInfo"; info: AbitanteInfo | null }
   /** risposta a "tocca": edificio (id) o posto di lavoro (id) nella cella toccata, null = niente */

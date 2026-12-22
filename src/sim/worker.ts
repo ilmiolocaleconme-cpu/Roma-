@@ -5,6 +5,7 @@ import { loadWorld, saveWorld } from "../core/save";
 import { TILE, type AcqueData } from "../core/water";
 import { PARTI_MESE_BOSCO, World } from "../core/world";
 import { elencaAbitanti } from "../core/abitanti";
+import { firmaMete, meteAbitanti } from "./mete";
 import { NOME_CANTIERE } from "../core/cantieri_terra";
 import { MotoGreggi, type GreggeDaMuovere } from "./greggi_moto";
 import { MotoLavoro, type PostoConAnimali } from "./animali_lavoro_moto";
@@ -101,20 +102,10 @@ function costruisciPopolo() {
 function sincronizzaPopolo(forza = false) {
   const w = world, e = w?.economia;
   if (!popolo || !w || !e) return;
-  const firma = `${e.passo}:${e.case.size}:${e.posti.length}:${[...e.diretti].join(",")}:${e.famiglie.length}`;
+  const firma = firmaMete(w);
   if (!forza && firma === popoloFirma) return;
   popoloFirma = firma;
-  const posti = new Map(e.posti.map((p) => [p.id, p]));
-  const half = (w.size * w.cellCm) / 200, cm = w.cellCm / 100;
-  const casaDi = (fam: number) => { const c = e.case.get(fam); return c ? { x: (c.x + 0.5) * cm - half, z: half - (c.y + 0.5) * cm } : null; };
-  const fronti = new Map<number, Int32Array | null>();
-  popolo.sincronizza(elencaAbitanti(e).map((a) => {
-    const p = a.posto > 0 ? posti.get(a.posto) : undefined;
-    // nei campi si lavora sulla striscia in corso, non a caso nella zona
-    const fronte = p?.zona && a.fase ? fronti.get(p.id) ?? (fronti.set(p.id, w.celleFronte(p, a.fase)), fronti.get(p.id)!) : null;
-    return { id: a.id, tipo: a.tipo, posto: p?.zona ? a.posto : 0, lavora: !!a.fase && !!p?.zona, celle: p?.zona ? fronte ?? w.celleDelPosto(p) : null,
-      porta: a.fase === "taglio" && !(p?.disbosca && p.debbio), casa: casaDi(a.famiglia) };
-  }));
+  popolo.sincronizza(meteAbitanti(w));
 }
 
 const NOME_FASE: Record<string, string> = { pulizia: "pulisce il campo", aratura2: "ara di traverso", erpicatura: "rompe le zolle", aratura: "ara", semina: "semina", sarchiatura: "sarchia", mietitura: "miete", trebbiatura: "trebbia", taglio: "taglia legna", fienagione: "falcia il fieno", pascolo: "bada al gregge", piantagione: "pianta", cura: "pota e zappa", raccoltaFrutti: "raccoglie" };
@@ -384,7 +375,7 @@ let ultimaEvid = "";
 function sendAbitanti() {
   if (!popolo) return;
   const s = popolo.istantanea();
-  post({ t: "abitanti", ...s, stepMs: popolo.stepMs }, [s.id.buffer, s.xz.buffer, s.y.buffer, s.stato.buffer, s.tipo.buffer, s.dir.buffer]);
+  post({ t: "abitanti", ...s, stepMs: popolo.stepMs }, [s.id.buffer, s.xz.buffer, s.y.buffer, s.stato.buffer, s.tipo.buffer, s.dir.buffer, s.mestiere.buffer, s.lavoro.buffer]);
 }
 
 function sendCrowdInfo() {
@@ -482,7 +473,7 @@ function economiaInfo(w: World): EconomiaInfo | null {
     })() : null,
     greggi: (w.greggi?.greggi ?? []).map((g) => ({ id: g.id, specie: g.specie, adulti: g.adulti, giovani: g.giovani, cani: g.cani, stazzoCapi: g.stazzoCapi, quotaCibo: g.quotaCibo, alPascolo: g.alPascolo })),
     fuoco: w.fuoco && w.bosco ? { accese: w.fuoco.inCorso(), fuoriZonaHa: (w.ultimoIncendio.fuoriZona * w.bosco.dati.cellaM ** 2) / 10000 } : null,
-    popolazione: uomini + donne + anziani + bambini, famiglie: e.famiglie.length, adulti: uomini + donne, occupati: u?.lavoro.occupati ?? 0,
+    popolazione: uomini + donne + anziani + bambini, famiglie: e.famiglie.length, adulti: uomini + donne, occupati: e.occupatiOra(),
     uomini, donne, anziani, bambini, scorte: s, granaio: { ...e.granaio },
     paglia: Math.round(e.pagliaDisponibile()), granoSulleAie: e.aie.reduce((t, a) => t + a.grano.farro + a.grano.fave, 0),
     aie: e.aie.map((A) => ({ id: A.id, animali: { bue: 0, asino: 0, cavallo: 0, ...w.animali?.assegnati.get(-A.id) },
