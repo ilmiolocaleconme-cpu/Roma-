@@ -4,7 +4,8 @@
 // Due casi: impronta già spianata dal nucleo (fase "spianamento", con giornate di lavoro vere) → il piano è quella quota;
 // impronta mai spianata (capanne di partenza) → il pavimento sta appena sotto il punto più alto e il muretto riempie a valle.
 // [Ipotesi] tecnica: le capanne del Palatino erano incassate nel tufo (taglio documentato); il muretto a secco a valle
-// è una ricostruzione plausibile, non un dato di scavo. Costa 10 triangoli per edificio.
+// è una ricostruzione plausibile, non un dato di scavo. Costa 10 triangoli per edificio più le pietre 3D (20 l'una),
+// disegnate solo dove il muretto si vede sopra il terreno e solo da vicino.
 import * as THREE from "three";
 import type { TerrainRenderer } from "./terrain";
 import { telefono } from "./scena";
@@ -33,10 +34,31 @@ function tessitura(url: string, colore = true) {
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t;
 }
 
-type Pezzo = { muro: number[]; uvM: number[]; top: number[]; uvT: number[] };
+type Pezzo = { muro: number[]; uvM: number[]; top: number[]; uvT: number[]; pietre: number[] };
+
+/** sasso spaccato: icosaedro schiacciato e ammaccato (20 triangoli), facce piatte come pietra a spacco */
+function sasso(): THREE.BufferGeometry {
+  const g = new THREE.IcosahedronGeometry(0.5, 0).toNonIndexed();
+  const p = g.attributes.position as THREE.BufferAttribute, v = new THREE.Vector3();
+  const amm = new Map<string, number>(); let s = 11;
+  const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    const k = `${v.x.toFixed(3)},${v.y.toFixed(3)},${v.z.toFixed(3)}`;
+    if (!amm.has(k)) amm.set(k, 0.82 + rnd() * 0.3);   // stesso vertice, stessa ammaccatura: niente buchi
+    v.multiplyScalar(amm.get(k)!);
+    p.setXYZ(i, v.x, v.y * 0.72, v.z);                   // un po' piatto, come le pietre messe in opera
+  }
+  g.computeVertexNormals();
+  return g;
+}
+const PIETRE_MAX = telefono ? 3500 : 8000;
+const PIETRE_DIST = telefono ? 90 : 160; // m: oltre, il muretto dipinto basta
 
 export class BasamentiRenderer {
   readonly mesh: THREE.Mesh;
+  /** pietre vere in 3D sulla faccia del muretto e sul ciglio del piano (una InstancedMesh per tutti) */
+  readonly pietre: THREE.InstancedMesh;
   private chiavi = new Map<number, string>();
   private pezzi = new Map<number, Pezzo>();
   triangoli = 0;
@@ -52,6 +74,20 @@ export class BasamentiRenderer {
     for (const m of mats) { m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -2; m.onBeforeCompile = (sh) => conFuochi(sh); }
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), mats);
     this.mesh.receiveShadow = true; this.mesh.castShadow = !telefono; this.mesh.frustumCulled = false;
+    const mp = telefono
+      ? new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: amb, flatShading: true })
+      : new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true, envMapIntensity: 0.55 });
+    mp.onBeforeCompile = (sh) => {
+      // Lambert: la luce ambiente finta (emissive) va moltiplicata per il colore della pietra, altrimenti tutte sembrano bianche
+      if (telefono) sh.fragmentShader = sh.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n  totalEmissiveRadiance *= diffuseColor.rgb;");
+      conFuochi(sh);
+    };
+    this.pietre = new THREE.InstancedMesh(sasso(), mp, PIETRE_MAX);
+    // il colore per istanza deve esistere prima della prima compilazione dello shader, altrimenti viene ignorato
+    this.pietre.setColorAt(0, new THREE.Color(1, 1, 1));
+    this.pietre.count = 0; this.pietre.frustumCulled = false;
+    this.pietre.castShadow = !telefono; this.pietre.receiveShadow = !telefono;
+    this.mesh.add(this.pietre);
   }
   get group() { return this.mesh; }
 
@@ -111,10 +147,34 @@ export class BasamentiRenderer {
       uvM.push(u0, v1, u1, 0, u0, 0, u0, v1, u1, v1, u1, 0);
       giroU += L;
     }
+    // pietre: corsi sfalsati dove il muretto si vede sopra il terreno, più una fila di cigli grandi tutto intorno al piano
+    const pietre: number[] = []; // per pietra: x, y, z, angolo, larghezza, altezza, profondità, tono
+    let seme = (e.id * 2654435761) >>> 0;
+    const rnd = () => { seme = (Math.imul(seme ^ (seme >>> 15), 2246822519) + 0x9e3779b9) >>> 0; return seme / 4294967296; };
+    const altM = piano - fondo;
+    for (let k = 0; k < 4; k++) {
+      const [ax, az] = sc[k], [bx, bz] = sc[(k + 1) % 4], [gax, gay] = giro[k], [gbx, gby] = giro[(k + 1) % 4];
+      const L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L;
+      let nx = uz, nz = -ux; // normale: si gira se punta verso il centro del basamento
+      if (((ax + bx) / 2 - cx) * nx + ((az + bz) / 2 - cz) * nz < 0) { nx = -nx; nz = -nz; }
+      const ang = Math.atan2(-uz, ux);
+      // ciglio: pietre grandi e piatte appena dentro il bordo, si vedono anche dove il terreno è in piano
+      for (let d = 0.2; d < L - 0.1; d += 0.42 + rnd() * 0.1)
+        pietre.push(ax + ux * d - nx * 0.1, piano - 0.02, az + uz * d - nz * 0.1, ang + (rnd() - 0.5) * 0.5, 0.42 + rnd() * 0.14, 0.13 + rnd() * 0.05, 0.34 + rnd() * 0.1, rnd());
+      // faccia del muretto: dall'alto fino a poco sotto il terreno del punto, a corsi sfalsati
+      for (let corso = 0, y = piano - 0.15; y > fondo; corso++, y -= 0.2 + rnd() * 0.04) {
+        for (let d = (corso % 2) * 0.24 + 0.05; d < L; d += 0.42 + rnd() * 0.12) {
+          const t = d / L, terra = this.quota(gax + (gbx - gax) * t + nx * 0.3, gay + (gby - gay) * t - nz * 0.3); // terreno appena fuori (griglia: y = -z)
+          if (y < terra - 0.12) continue; // sotto terra: non si vede
+          const fuoriM = scarpa * (piano - y) / altM + 0.03;
+          pietre.push(ax + ux * d + nx * fuoriM, y, az + uz * d + nz * fuoriM, ang + (rnd() - 0.5) * 0.2, 0.44 + rnd() * 0.18, 0.2 + rnd() * 0.07, 0.3 + rnd() * 0.08, rnd());
+        }
+      }
+    }
     const [[p0x, p0z], [p1x, p1z], [p2x, p2z], [p3x, p3z]] = sc;
     top.push(p0x, piano, p0z, p1x, piano, p1z, p2x, piano, p2z, p0x, piano, p0z, p2x, piano, p2z, p3x, piano, p3z);
     for (const [x, z] of [[p0x, p0z], [p1x, p1z], [p2x, p2z], [p0x, p0z], [p2x, p2z], [p3x, p3z]]) uvT.push(x / 2.5, z / 2.5);
-    return { muro, uvM, top, uvT };
+    return { muro, uvM, top, uvT, pietre };
   }
 
   private ricostruisci() {
@@ -129,7 +189,34 @@ export class BasamentiRenderer {
     g.addGroup(0, nMuro, 0); g.addGroup(nMuro, pos.length / 3 - nMuro, 1);
     this.mesh.geometry.dispose(); this.mesh.geometry = g;
     this.triangoli = pos.length / 9;
+    // pietre: tufo e calcare locali, grigio caldo con poca variazione per sasso
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3(), c = new THREE.Color();
+    let n = 0;
+    for (const b of this.pezzi.values())
+      for (let i = 0; i < b.pietre.length && n < PIETRE_MAX; i += 8, n++) {
+        const P = b.pietre, tono = P[i + 7];
+        e.set((tono - 0.5) * 0.25, P[i + 3], (tono * 7 % 1 - 0.5) * 0.25);
+        m.compose(v.set(P[i], P[i + 1], P[i + 2]), q.setFromEuler(e), sc.set(P[i + 4], P[i + 5], P[i + 6]));
+        this.pietre.setMatrixAt(n, m);
+        // tufo giallastro e grigio del Palatino, mai bianco: alcune pietre più scure (umide, muschio)
+        const l = 0.36 + tono * 0.22, grigio = (tono * 13) % 1;
+        this.pietre.setColorAt(n, grigio < 0.35 ? c.setRGB(l * 0.98, l * 0.96, l * 0.9, THREE.SRGBColorSpace) : c.setRGB(l * 1.1, l * 0.97, l * 0.74, THREE.SRGBColorSpace));
+      }
+    this.pietre.count = n;
+    this.pietre.instanceMatrix.needsUpdate = true;
+    if (this.pietre.instanceColor) this.pietre.instanceColor.needsUpdate = true;
+    this.triangoli += n * 20;
   }
 
-  update(_cam: THREE.Vector3) { /* niente per fotogramma: si ricostruisce solo quando cambiano edifici o terreno */ }
+  /** per fotogramma solo un confronto: lontano dal villaggio le pietre 3D si spengono e resta il muretto dipinto */
+  update(cam: THREE.Vector3) {
+    if (this.pietre.count === 0) return;
+    // distanza dalla pietra più vicina approssimata col centro dei basamenti (aggiornato a ogni ricostruzione)
+    this.pietre.visible = this.vicino(cam) < PIETRE_DIST;
+  }
+  private vicino(cam: THREE.Vector3) {
+    let d = Infinity;
+    for (const b of this.pezzi.values()) { const P = b.pietre; if (P.length) d = Math.min(d, Math.hypot(P[0] - cam.x, P[1] - cam.y, P[2] - cam.z)); }
+    return d;
+  }
 }
