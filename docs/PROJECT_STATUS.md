@@ -222,4 +222,6 @@ Versione 12 (stesso giorno): su indicazione del proprietario la botola sta sull'
 | Determinismo e ripresa da salvataggio a metà | Fatto | Stesse impronte |
 | Cronologia leggibile | Fatto | `npm run strategia -- --md docs/strategia/cronologia_753_seme1.md` |
 
-Misure (server, Node): 100 anni con 86 luoghi in ~0,2 s; ×5 (430 luoghi) 2,2 s; ×10 (860 luoghi) 11,5 s. Il costo cresce col quadrato del numero di luoghi (commercio e vicinanze confrontano tutte le coppie): prima di allargare a tutta l'Italia serve un indice per vicinanza.
+2026-12-22: aggiunte fortificazioni (palizzata, fossato, terrapieno come cantieri con lavoro e legna riservata, bonus alla difesa, usura e riparazioni) e strade battute tra le coppie di insediamenti più trafficate (viaggi più brevi per merci ed eserciti). Legna come quinta merce, solo per le opere.
+
+Misure (server, Node): 100 anni con 86 luoghi in ~0,2 s (0,3 s con le opere); ×5 (430 luoghi) 2,2 s; ×10 (860 luoghi) 11,5 s. Il costo cresce col quadrato del numero di luoghi (commercio e vicinanze confrontano tutte le coppie): prima di allargare a tutta l'Italia serve un indice per vicinanza.
