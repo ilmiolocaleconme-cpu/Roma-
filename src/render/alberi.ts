@@ -247,6 +247,13 @@ export class AlberiRenderer {
   }
 
   /** raccoglie gli alberi dentro il raggio (lavoro pesante: quote, acqua, celle), solo quando il centro cambia */
+  /** bosco fuori dalla mappa di gioco (src/core/territorio.ts), per la cella da 10 m (cx, cy) */
+  private fuori(cx: number, cy: number, a: number, b: number, cellaGriglia: number) {
+    const T = this.terrain.oltre; if (!T) return null;
+    const [x, z] = this.terrain.toScene((cx + a) * cellaGriglia, (cy + b) * cellaGriglia);
+    return T.albero(x, z, hash(cx * 31 + 7, cy), hash(cy * 17 + 3, cx));
+  }
+
   private raccogli() { for (const _ of this.raccogliPassi()) { /* tutto subito */ } }
 
   /** come raccogli(), a pezzi: si ferma a ogni fila di celle, così il lavoro si spalma su più fotogrammi */
@@ -271,10 +278,21 @@ export class AlberiRenderer {
     // celle del bosco dentro il raggio
     const [g0x, g0y] = t.toGrid(this.centro.x - RAGGIO, this.centro.y + RAGGIO);
     const [g1x, g1y] = t.toGrid(this.centro.x + RAGGIO, this.centro.y - RAGGIO);
-    const cx0 = Math.max(0, Math.floor(g0x / cellaGriglia)), cy0 = Math.max(0, Math.floor(g0y / cellaGriglia));
-    const cx1 = Math.min(s.nx - 1, Math.floor(g1x / cellaGriglia)), cy1 = Math.min(s.ny - 1, Math.floor(g1y / cellaGriglia));
+    const fin = (v: number, n: number) => (t.oltre ? v : Math.min(n, Math.max(0, v))); // col territorio il bosco continua oltre il bordo
+    const cx0 = fin(Math.floor(g0x / cellaGriglia), s.nx - 1), cy0 = fin(Math.floor(g0y / cellaGriglia), s.ny - 1);
+    const cx1 = fin(Math.floor(g1x / cellaGriglia), s.nx - 1), cy1 = fin(Math.floor(g1y / cellaGriglia), s.ny - 1);
     for (let cy = cy0; cy <= cy1; cy++) { yield; for (let cx = cx0; cx <= cx1; cx++) {
+      if (cx < 0 || cy < 0 || cx >= s.nx || cy >= s.ny) {
+        for (let q = 0; q < 3; q++) {
+          const a = hash(cx * 7 + q, cy * 13), b = hash(cy * 5 + q, cx * 11), f = this.fuori(cx, cy, a, b, cellaGriglia);
+          if (!f || q >= f.quanti) break;
+          const cespo = this.protos.has(`${f.specie}_cespo`);
+          metti(cespo ? `${f.specie}_cespo` : `${f.specie}_${FASI_CLASSE[f.classe]}`, (cx + a) * cellaGriglia, (cy + b) * cellaGriglia, a * 6.283, 0.85 + b * 0.3);
+        }
+        continue;
+      }
       const c = cy * s.nx + cx, si = s.specie[c];
+      if (t.oltre && si !== 255) { const [vx, vz] = t.toScene((cx + 0.5) * cellaGriglia, (cy + 0.5) * cellaGriglia); if (t.oltre.strada(vx, vz) < 7) continue; } // la strada resta sgombra
       const id = si === 255 ? null : s.specieIds[si];
       let k = 0;
       const punto = () => { const a = hash(c, k * 2), b = hash(c + 91, k * 2 + 1); k++; return [(cx + a) * cellaGriglia, (cy + b) * cellaGriglia, a, b] as const; };
@@ -323,13 +341,25 @@ export class AlberiRenderer {
     const cellaGriglia = (s.cellaM * 100) / st.cellCm;
     const [g0x, g0y] = t.toGrid(this.centroLontano.x - RAGGIO_LONTANO, this.centroLontano.y + RAGGIO_LONTANO);
     const [g1x, g1y] = t.toGrid(this.centroLontano.x + RAGGIO_LONTANO, this.centroLontano.y - RAGGIO_LONTANO);
-    const cx0 = Math.max(0, Math.floor(g0x / cellaGriglia)), cy0 = Math.max(0, Math.floor(g0y / cellaGriglia));
-    const cx1 = Math.min(s.nx - 1, Math.floor(g1x / cellaGriglia)), cy1 = Math.min(s.ny - 1, Math.floor(g1y / cellaGriglia));
+    const fin = (v: number, n: number) => (t.oltre ? v : Math.min(n, Math.max(0, v)));
+    const cx0 = fin(Math.floor(g0x / cellaGriglia), s.nx - 1), cy0 = fin(Math.floor(g0y / cellaGriglia), s.ny - 1);
+    const cx1 = fin(Math.floor(g1x / cellaGriglia), s.nx - 1), cy1 = fin(Math.floor(g1y / cellaGriglia), s.ny - 1);
     const max = (cx1 - cx0 + 1) * (cy1 - cy0 + 1);
     const L = { n: 0, mat: new Float32Array(max * 16), riga: new Int16Array(max), x: new Float32Array(max), z: new Float32Array(max) };
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
     const tipi = ["canna_palustre", "tifa", "giunco"];
     for (let cy = cy0; cy <= cy1; cy++) { yield; for (let cx = cx0; cx <= cx1; cx++) {
+      if (cx < 0 || cy < 0 || cx >= s.nx || cy >= s.ny) {
+        const a = hash(cx * 7, cy * 13), b = hash(cy * 5, cx * 11), gx = (cx + a) * cellaGriglia, gy = (cy + b) * cellaGriglia, [x, z] = t.toScene(gx, gy);
+        if (Math.hypot(x - this.centroLontano.x, z - this.centroLontano.y) > RAGGIO_LONTANO) continue;
+        const f = this.fuori(cx, cy, a, b, cellaGriglia); if (!f) continue;
+        const tipo = tipi.indexOf(f.specie), riga = tipo >= 0 ? -1 - tipo : imp.riga(`${f.specie}_${FASI_CLASSE[f.classe]}`);
+        if (tipo < 0 && riga < 0) continue;
+        q.setFromAxisAngle(up, a * 6.283); sc.setScalar((tipo >= 0 ? 2.2 : f.quanti > 1 ? 1.7 : 1.25) * (0.85 + b * 0.3));
+        m4.compose(p.set(x, t.heightAt(x, z) - 0.05, z), q, sc);
+        L.mat.set(m4.elements, L.n * 16); L.riga[L.n] = riga; L.x[L.n] = x; L.z[L.n] = z; L.n++;
+        continue;
+      }
       const c = cy * s.nx + cx, si = s.specie[c];
       if (si === 255) continue;
       const id = s.specieIds[si];

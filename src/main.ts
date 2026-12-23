@@ -6,6 +6,11 @@ import { OrbitCam } from "./render/camera";
 import { altezzaDi, type Altezza } from "./render/altezze";
 import { Orizzonte } from "./render/orizzonte";
 import { RecintiRenderer } from "./render/recinti";
+import { Territorio, type PaccoTerritorio } from "./core/territorio";
+import { Riquadri } from "./render/riquadri";
+import { Vie } from "./render/vie";
+import { Viaggiatori } from "./render/viaggiatori";
+import { creaSegui } from "./ui/segui";
 import { Erba } from "./render/erba";
 import { CampiRenderer } from "./render/campi";
 import { LuciRenderer, type FuocoDisegno } from "./render/luci";
@@ -20,7 +25,7 @@ import { creaSchedaAbitante } from "./ui/abitante";
 import { creaSchedaLuogo } from "./ui/luogo";
 import { EvidenziaZona } from "./render/evidenzia";
 import { creaBarra } from "./ui/barra";
-import { EdificiRenderer } from "./render/edifici";
+import { EdificiRenderer, ID_FUORI } from "./render/edifici";
 import { BasamentiRenderer } from "./render/basamenti";
 import { creaPannelloEdifici } from "./ui/edifici";
 import type { EdificioInfo } from "./core/edifici_mondo";
@@ -104,7 +109,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     case "greggi": ultimiGreggi = m.stato; animali?.imposta(ultimiGreggi); break;
     case "fauna": ultimaFauna = m.stato; fauna?.imposta(m.stato); break;
     case "fuochi": ultimiFuochi = m.lista; luci?.imposta(m.lista); break;
-    case "edifici": edificiLista = m.lista; edifici?.imposta(m.lista); basamenti?.imposta(m.lista); luogo.edifici(m.lista); break;
+    case "edifici": edificiLista = m.lista; mostraEdifici(); luogo.edifici(m.lista); break;
     case "edificioEsito": {
       if (m.prova) {
         if (mode !== "edifici" || !posaEdificio || posaEdificio.x !== m.x || posaEdificio.y !== m.y || pannelloEdifici.scelta().tipo !== m.tipo || pannelloEdifici.scelta().rot !== m.rot) break;
@@ -140,6 +145,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
         toast(`🔥 Il fuoco del debbio è uscito dalla zona: ${fuocoVisto.toLocaleString("it-IT", { maximumFractionDigits: 2 })} ha di bosco bruciati. D'estate e col vento il debbio è rischioso`, 7000);
       }
       disegnaPosti(m.economia);
+      if (tevere0 === null) tevere0 = m.tevereCm; riquadri?.livello((m.tevereCm - tevere0) / 100); // fuori dalla mappa il fiume sale e scende insieme
       $("tevere").textContent = `${(m.tevereCm / 100).toFixed(2).replace(".", ",")} m${m.speed > 1 ? ` · tempo ×${m.speed}` : ""}`;
       break;
     }
@@ -197,6 +203,43 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
 };
 worker.onerror = (e) => toast(`Errore nel nucleo: ${e.message}`, 8000);
 
+// ---------- mondo oltre la mappa del Palatino ----------
+let territorio: Territorio | null = null; // quote, fiumi, boschi, strade e villaggi (src/core/territorio.ts)
+let riquadri: Riquadri | null = null;     // terreno a riquadri da 3 km che si prepara mentre ci si muove (src/render/riquadri.ts)
+let vie: Vie | null = null;
+let viaggiatori: Viaggiatori | null = null;
+let tevere0: number | null = null;
+let caseFuori: EdificioInfo[] = [];
+function mostraEdifici() {
+  if (!edificiLista) return;
+  const tutti = caseFuori.length ? [...edificiLista, ...caseFuori] : edificiLista;
+  edifici?.imposta(tutti); basamenti?.imposta(tutti);
+}
+async function caricaTerritorio() {
+  const r = await fetch(new URL("./territorio/roma_veio.json", document.baseURI).href);
+  if (!r.ok) throw new Error(String(r.status));
+  territorio = await Territorio.leggi((await r.json()) as PaccoTerritorio);
+  apriTerritorio();
+}
+/** collega il territorio alla scena: serve sia il terreno di gioco sia il pacchetto, in qualunque ordine arrivino */
+function apriTerritorio() {
+  if (!territorio || !terrain || !orbit || riquadri) return;
+  const T = territorio, t = terrain;
+  T.bordo = (x, z) => t.heightAt(x, z);
+  t.oltre = T;
+  vie = new Vie(T.strade); t.usaVie(vie);
+  riquadri = new Riquadri(t, T); scene.add(riquadri.group);
+  if (orizzonte) { scene.remove(orizzonte.mesh); orizzonte.mesh.geometry.dispose(); orizzonte = null; }
+  orbit.limiti = T.limiti;
+  const modelli = ["capanna_ovale", "capanna_rettangolare", "capanna_grande"];
+  caseFuori = T.dati.case.map(([x, z, m, rot], i) => { const [gx, gy] = t.toGrid(x, z); return { id: ID_FUORI + i, tipo: modelli[m], x: gx, y: gy, rot: rot as EdificioInfo["rot"], cant: null }; });
+  mostraEdifici();
+  viaggiatori = new Viaggiatori(scene, t, T, new URL("./", document.baseURI).href);
+  if (boscoStato) alberi?.imposta(boscoStato); // il bosco si ridisegna anche oltre il bordo
+  segui.apri(T, viaggiatori);
+}
+caricaTerritorio().catch((err) => toast(`Territorio intorno a Roma non caricato: ${err.message}`, 6000));
+
 async function loadBase() {
   const url = new URL("./terrain/palatino_base.b64.txt", document.baseURI).href;
   const res = await fetch(url);
@@ -220,6 +263,7 @@ loadBase().catch((err) => { $("loading").textContent = `Impossibile caricare il 
 
 /** il villaggio sul Palatino: circa 370 m a est del centro dell'area (metri di scena) */
 const VILLAGGIO = { x: 370, z: 0 };
+const segui = creaSegui(); // seguire carovana, schiera, fiume o strada (src/ui/segui.ts)
 let boscoStato: StatoBosco | null = null; // ultimo stato del bosco mandato dal nucleo (può arrivare prima della scena)
 
 function start(s: FullState) {
@@ -270,9 +314,10 @@ function start(s: FullState) {
   orbit = new OrbitCam(camera, (x, z) => terrain!.heightAt(x, z), half);
   orbit.target.set(VILLAGGIO.x, 0, VILLAGGIO.z);
   orbit.dist = 1100; orbit.vai("medio");
+  apriTerritorio();
   $("loading").style.display = "none";
   // solo per i controlli automatici: pagina aperta con #debug
-  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, get works() { return works; }, alberi, get abitanti() { return abitanti; }, camera, get animali() { return animali; }, get fauna() { return fauna; }, get edifici() { return edifici; }, get basamenti() { return basamenti; }, get erba() { return erba; }, get edificiLista() { return edificiLista; }, get campi() { return ultimiCampi; }, get campiR() { return campi; }, get recinti() { return recinti; }, get luci() { return luci; }, get evidenza() { return evidenza; }, get economia() { return ultimaEconomia; } };
+  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, get works() { return works; }, alberi, get abitanti() { return abitanti; }, camera, get animali() { return animali; }, get fauna() { return fauna; }, get edifici() { return edifici; }, get basamenti() { return basamenti; }, get erba() { return erba; }, get edificiLista() { return edificiLista; }, get campi() { return ultimiCampi; }, get campiR() { return campi; }, get recinti() { return recinti; }, get riquadri() { return riquadri; }, get territorio() { return territorio; }, get viaggiatori() { return viaggiatori; }, segui, get luci() { return luci; }, get evidenza() { return evidenza; }, get economia() { return ultimaEconomia; } };
   requestAnimationFrame(frame);
 }
 
@@ -345,13 +390,17 @@ function frame(now: number) {
   const prevFrame = lastFrame; lastFrame = now;
   if (!orbit || !terrain) return;
   if (dinCambia) { dinCambia = false; applicaRes(); resize(); }
-  if (heldRot) orbit.rotate(heldRot[0], heldRot[1]);
-  orbit.passo(Math.min(0.1, (now - prevFrame) / 1000));
+  if (heldRot) { if (heldRot[0]) segui.giraAMano(); orbit.rotate(heldRot[0], heldRot[1]); }
+  const dtV = Math.min(0.1, (now - prevFrame) / 1000);
+  viaggiatori?.aggiorna(dtV, camera, paused ? 0 : segui.ritmo);
+  segui.passo(dtV, orbit);
+  orbit.passo(dtV);
   orbit.apply();
   segnaAltezza();
   let t0 = performance.now();
   const passo = (nome: string) => { const t = performance.now(); parts[nome] = (parts[nome] ?? 0) + t - t0; t0 = t; };
   terrain.update(camera.position); passo("terreno");
+  riquadri?.update(camera.position); vie?.update(orbit.target.x, orbit.target.z); passo("riquadri");
   terrain.animate(now / 1000); passo("acqua");
   scena.update(orbit.target, orbit.dist); passo("luce");
   erba?.update(orbit.target, orbit.dist, now / 1000); passo("erba");
@@ -364,7 +413,7 @@ function frame(now: number) {
   animali?.aggiorna(camera, dtA);
   if (fauna) { fauna.ritmo = speed; fauna.aggiorna(camera, dtA); }
   // la selvaggina si muove intorno al punto guardato: si dice al worker quando ci si sposta di più di 100 m
-  if (terrain && Math.hypot(orbit.target.x - vistaMandata.x, orbit.target.z - vistaMandata.y) > 100) {
+  if (terrain && Territorio.dentro(orbit.target.x, orbit.target.z) && Math.hypot(orbit.target.x - vistaMandata.x, orbit.target.z - vistaMandata.y) > 100) {
     vistaMandata = { x: orbit.target.x, y: orbit.target.z };
     const [gx, gy] = terrain.toGrid(orbit.target.x, orbit.target.z); send({ t: "vista", x: gx, y: gy });
   }
@@ -933,16 +982,16 @@ canvas.addEventListener("pointermove", (e) => {
   const c = centroid();
   const dx = c.x - gesture.cx, dy = c.y - gesture.cy;
   switch (gesture.kind) {
-    case "pan": orbit.pan(dx, dy, window.innerHeight); break;
+    case "pan": segui.lascia(); orbit.pan(dx, dy, window.innerHeight); break;
     case "tool": useTool(e.clientX, e.clientY); break;
     case "pinch": {
       const d = spread();
       if (gesture.d > 0 && d > 0) orbit.zoom(gesture.d / d);
-      orbit.pan(dx, dy, window.innerHeight);
+      if (!segui.attivo) orbit.pan(dx, dy, window.innerHeight); // pizzicando mentre si segue qualcuno non lo si perde
       gesture.d = d;
       break;
     }
-    case "rotate": case "mouserot": orbit.rotate(-dx * 0.006, dy * 0.004); break;
+    case "rotate": case "mouserot": segui.giraAMano(); orbit.rotate(-dx * 0.006, dy * 0.004); break;
   }
   gesture.cx = c.x; gesture.cy = c.y;
 });
@@ -1003,7 +1052,7 @@ function holdButton(id: string, rot: [number, number]) {
   for (const ev of ["pointerup", "pointerleave", "pointercancel"]) b.addEventListener(ev, () => (heldRot = null));
 }
 // le tre altezze della vista (src/render/altezze.ts)
-const bAlt = [...document.querySelectorAll<HTMLButtonElement>("#altezze button")];
+const bAlt = [...document.querySelectorAll<HTMLButtonElement>("#altezze [data-a]")];
 for (const b of bAlt) b.addEventListener("click", () => orbit?.vai(b.dataset.a as Altezza));
 let altezzaOra = "";
 function segnaAltezza() {

@@ -6,7 +6,9 @@ import { conFuochi } from "./fuochi_shader";
 import { telefono } from "./scena";
 import type { FullState } from "../sim/protocol";
 import { onde, suolo } from "./texture";
+import type { Territorio } from "../core/territorio";
 import { CIGLIO_M, GLSL_APPEZZAMENTO } from "./particelle";
+import { VIE_LATI, type Vie } from "./vie";
 import { seccoVerde, tintaPrato, tintaStagione } from "./vegetazione_colore";
 
 export const CHUNK = 100;
@@ -51,6 +53,9 @@ export class TerrainRenderer {
   private cellM: number;
   private half: number;
   geometryBytes = 0;
+  /** il mondo fuori dalla mappa di gioco (src/core/territorio.ts): quote, acqua e piante oltre il bordo */
+  oltre: Territorio | null = null;
+  private vieU: Vie["uniforms"] = { uVieA: { value: null }, uVieB: { value: null }, uVieC: { value: new THREE.Vector4(1e9, 1e9, 1e9, 1e9) } };
   readonly contour = { value: 0 };
   /** oltre l'anello degli alberi disegnati (centro x, z e raggio) il bosco è colore di chioma sul terreno, non terra nuda */
   readonly chiome = { value: new THREE.Vector3(0, 0, 1e9) };
@@ -81,7 +86,7 @@ export class TerrainRenderer {
       sh.uniforms.uStagione = this.stagioneU;
       sh.uniforms.uPrato = this.pratoU;
       sh.uniforms.uChiome = this.chiome;
-      Object.assign(sh.uniforms, this.campiU);
+      Object.assign(sh.uniforms, this.campiU, this.vieU);
       // la grana si legge a due scale (6 m e ~35 m) per non far vedere la ripetizione
       // e svanisce con la distanza (oltre ~200 m conta solo il colore della griglia)
       sh.fragmentShader = sh.fragmentShader.replace("#include <map_fragment>", `
@@ -116,7 +121,7 @@ diffuseColor.rgb *= mix(gA.rgb * (0.72 + 0.4 * gB.r), vec3(0.8), gFade);
 if (uCampiOn > 0.5) {
   vec2 gm = vec2(vCampoXZ.x + uCampiInfo.z, uCampiInfo.z - vCampoXZ.y);   // metri dall'angolo nord-ovest
   vec2 tc = floor(gm / (uCampiInfo.w * uCampiInfo.y));
-  vec4 cc = texture2D(uCampi, (tc + 0.5) / uCampiInfo.x);
+  vec4 cc = min(tc.x, tc.y) < 0.0 || max(tc.x, tc.y) >= uCampiInfo.x ? vec4(0.0) : texture2D(uCampi, (tc + 0.5) / uCampiInfo.x); // fuori dalla mappa niente campi veri
   float st = floor(cc.r * 255.0 + 0.5);
   if (st < 2.0 && cc.a > 0.3 && cc.a < 0.7) {
     // pascolo: erba brucata, più chiara e uniforme, con la terra calpestata che affiora a chiazze
@@ -165,13 +170,41 @@ if (uCampiOn > 0.5) {
     if (cop > 0.5) col *= grana;
     diffuseColor.rgb = mix(pratoNudo * mix(gA.rgb * (0.72 + 0.4 * gB.r), vec3(0.8), gFade) * vec3(0.78, 0.86, 0.72), col, dentro);
   }
+}
+if (vColtivo > 0.05) {
+  // campi degli altri villaggi, fuori dalla mappa di gioco: solo aspetto. Blocchi di strisce girati ognuno a modo suo.
+  vec2 w = vCampoXZ + 22.0 * sin(vCampoXZ.yx / 131.0), blocco = floor(w / 330.0), fb = fract(w / 330.0);
+  float caso = fract(sin(dot(blocco, vec2(12.9, 78.2))) * 437.5), an = caso * 3.1416;
+  vec2 r = mat2(cos(an), sin(an), -sin(an), cos(an)) * vCampoXZ;
+  vec2 ap = appezzamento(r.x, r.y);
+  float tipo = fract(ap.y * 7.31 + caso), c = smoothstep(0.20 + 0.32 * fract(ap.y * 3.7 + caso), 0.30 + 0.34 * fract(ap.y * 3.7 + caso), vColtivo);
+  float fw = max(fwidth(r.y), 1e-4), vis = 1.0 - smoothstep(0.12, 0.35, fw), solco = (0.5 + 0.5 * sin(r.y * 6.2832 / 0.6)) * vis;
+  float cr = tipo < 0.62 ? uCampiCresce.x : uCampiCresce.y, mat_ = smoothstep(0.72, 1.0, cr);
+  vec3 terra = vec3(0.4, 0.31, 0.21), verde = tipo < 0.62 ? mix(vec3(0.3, 0.42, 0.17), vec3(0.78, 0.66, 0.36), mat_) : mix(vec3(0.24, 0.36, 0.15), vec3(0.36, 0.28, 0.16), mat_);
+  vec3 col = tipo > 0.80 ? terra * (0.80 + 0.30 * solco) : mix(terra * 1.04, verde, smoothstep(0.03, 0.6, cr) * (0.82 + 0.18 * solco));
+  col *= mix(vec3(0.84, 0.90, 0.80), vec3(1.32, 1.18, 1.10), ap.y) * mix(0.72 + 0.4 * gB.r, 0.92, gFade) * (0.85 + 0.3 * gA.g);
+  float lato = min(min(fb.x, 1.0 - fb.x), min(fb.y, 1.0 - fb.y)) * 330.0, dolce = max(fwidth(r.x) + fwidth(r.y), 0.25);
+  float dentro = smoothstep(${CIGLIO_M.toFixed(2)} - dolce, ${CIGLIO_M.toFixed(2)} + dolce, min(ap.x, lato - 1.5) + ((gB.r - 0.6) * 4.0 + (gA.r - 0.6) * 1.2) * 0.35);
+  dentro = mix(dentro, 1.0, smoothstep(1.2, 4.0, dolce) * 0.8); // da lontano i cigli non diventano una rete di linee
+  diffuseColor.rgb = mix(diffuseColor.rgb, col, c * dentro);
+}
+{
+  // strada battuta: terra chiara al centro, carreggiate più nude, bordi mangiati dall'erba
+  vec2 a = abs(vCampoXZ - uVieC.xy) / ${VIE_LATI[0].toFixed(1)}, b = abs(vCampoXZ - uVieC.zw) / ${VIE_LATI[1].toFixed(1)};
+  float v = 0.0;
+  if (max(a.x, a.y) < 0.49) v = texture2D(uVieA, (vCampoXZ - uVieC.xy) / ${VIE_LATI[0].toFixed(1)} + 0.5).r;
+  else if (max(b.x, b.y) < 0.49) v = texture2D(uVieB, (vCampoXZ - uVieC.zw) / ${VIE_LATI[1].toFixed(1)} + 0.5).r;
+  if (v > 0.02) {
+    float bordoV = smoothstep(0.32, 0.62, v + (gA.r - 0.6) * 0.9 + (gB.r - 0.6) * 0.7);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.50, 0.385, 0.255) * (0.78 + 0.4 * gA.g) * mix(0.84, 1.06, smoothstep(0.55, 0.95, v)), bordoV * 0.92);
+  }
 }`).replace("#include <normal_fragment_maps>",
         THREE.ShaderChunk.normal_fragment_maps.replace("mapN.xy *= normalScale;", "mapN.xy *= normalScale * (1.0 - gFade);"));
       sh.vertexShader = sh.vertexShader
-        .replace("#include <common>", "#include <common>\nvarying float vQuota;\nvarying vec2 vCampoXZ;\nattribute float aPrato;\nvarying float vPrato;\nattribute float aBosco;\nvarying float vBosco;")
-        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvQuota = (modelMatrix * vec4(transformed, 1.0)).y;\nvCampoXZ = (modelMatrix * vec4(transformed, 1.0)).xz;\nvPrato = aPrato;\nvBosco = aBosco;");
+        .replace("#include <common>", "#include <common>\nvarying float vQuota;\nvarying vec2 vCampoXZ;\nattribute float aPrato;\nvarying float vPrato;\nattribute float aBosco;\nvarying float vBosco;\nattribute float aColtivo;\nvarying float vColtivo;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvQuota = (modelMatrix * vec4(transformed, 1.0)).y;\nvCampoXZ = (modelMatrix * vec4(transformed, 1.0)).xz;\nvPrato = aPrato;\nvBosco = aBosco;\nvColtivo = aColtivo;");
       sh.fragmentShader = sh.fragmentShader
-        .replace("#include <common>", "#include <common>\nvarying float vQuota;\nvarying float vPrato;\nvarying float vBosco;\nuniform vec3 uChiome;\nuniform vec3 uStagione;\nuniform sampler2D uPrato;\nuniform float uContour;\nvarying vec2 vCampoXZ;\nuniform sampler2D uCampi;\nuniform vec4 uCampiInfo;\nuniform float uCampiOn;\nuniform vec2 uCampiCresce;" + GLSL_APPEZZAMENTO)
+        .replace("#include <common>", "#include <common>\nvarying float vQuota;\nvarying float vPrato;\nvarying float vBosco;\nvarying float vColtivo;\nuniform sampler2D uVieA;\nuniform sampler2D uVieB;\nuniform vec4 uVieC;\nuniform vec3 uChiome;\nuniform vec3 uStagione;\nuniform sampler2D uPrato;\nuniform float uContour;\nvarying vec2 vCampoXZ;\nuniform sampler2D uCampi;\nuniform vec4 uCampiInfo;\nuniform float uCampiOn;\nuniform vec2 uCampiCresce;" + GLSL_APPEZZAMENTO)
         .replace("#include <dithering_fragment>", `#include <dithering_fragment>
 if (uContour > 0.5) {
   float f = vQuota;
@@ -273,12 +306,29 @@ if (uContour > 0.5) {
   /** quota del terreno (cm) e acqua (mm) di una cella della griglia */
   cell(gx: number, gy: number): { h: number; w: number } {
     const S = this.s.size;
+    if (this.oltre && (gx < 0 || gy < 0 || gx >= S || gy >= S)) {
+      const [x, z] = this.toScene(gx, gy);
+      return { h: Math.round(this.oltre.quota(x, z) * 100), w: Math.round(this.oltre.profondita(x, z) * 1000) };
+    }
     const i = Math.min(S - 1, Math.max(0, gy | 0)) * S + Math.min(S - 1, Math.max(0, gx | 0));
     return { h: this.s.height[i], w: this.s.water[i] };
   }
 
+  /** vegetazione di una cella, dentro o fuori dalla mappa (stessi numeri della griglia) */
+  veg(gx: number, gy: number): number {
+    const S = this.s.size;
+    if (gx >= 0 && gy >= 0 && gx < S && gy < S) return this.s.veg[gy * S + gx];
+    if (!this.oltre) return 0;
+    const [x, z] = this.toScene(gx, gy); return this.oltre.vegetazione(x, z);
+  }
+  get materiale(): THREE.Material { return this.mat; }
+  get materialeAcqua(): THREE.Material { return this.waterMat; }
+  /** strade da disegnare sul terreno (src/render/vie.ts); va dato prima del primo disegno */
+  usaVie(v: Vie) { for (const k of ["uVieA", "uVieB", "uVieC"] as const) this.vieU[k].value = v.uniforms[k].value as never; }
+
   heightAt(x: number, z: number): number {
     const S = this.s.size;
+    if (this.oltre && (x < -this.half || z > this.half || x > this.half || z < -this.half)) return this.oltre.quota(x, z);
     const gx = Math.min(S - 1, Math.max(0, Math.round((x + this.half) / this.cellM)));
     const gy = Math.min(S - 1, Math.max(0, Math.round((this.half - z) / this.cellM)));
     return this.s.height[gy * S + gx] / 100;
@@ -295,6 +345,7 @@ if (uContour > 0.5) {
       const [x, z] = this.toScene(c.cx * CHUNK + CHUNK / 2, c.cy * CHUNK + CHUNK / 2);
       const dy = Math.max(0, cam.y - c.maxY);
       const d = Math.hypot(cam.x - x, cam.z - z, dy) - (CHUNK * this.cellM) / 2;
+      if (this.oltre && d > 9000) { c.mesh.visible = c.waterMesh.visible = false; c.lod = -1; continue; } // lontano, seguendo una strada: è tutto foschia
       const want = d < 250 ? 0 : d < 600 ? 1 : d < 1200 ? 2 : d < 2200 ? 3 : 4;
       let use = want;
       if (!c.geos[want]) {

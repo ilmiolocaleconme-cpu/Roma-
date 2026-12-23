@@ -113,6 +113,7 @@ export class Erba {
   /** quota del terreno interpolata tra le quattro celle vicine (m) */
   private quota(x: number, z: number): number {
     const s = this.terrain.state, S = s.size, c = this.terrain.cellMeters, half = (S * c) / 2;
+    if (this.terrain.oltre && Math.max(Math.abs(x), Math.abs(z)) > half) return this.terrain.heightAt(x, z);
     const fx = (x + half) / c, fy = (half - z) / c;
     const x0 = Math.max(0, Math.min(S - 2, Math.floor(fx))), y0 = Math.max(0, Math.min(S - 2, Math.floor(fy)));
     const tx = Math.min(1, Math.max(0, fx - x0)), ty = Math.min(1, Math.max(0, fy - y0));
@@ -160,10 +161,9 @@ export class Erba {
         if (d > RAGGIO) continue;
         if (d > RAGGIO * 0.7 && hash(gx * 3, gz * 5) > (RAGGIO - d) / (RAGGIO * 0.3)) continue; // bordo sfumato
         const [ix, iy] = this.terrain.toGrid(x, z);
-        if (ix < 0 || iy < 0 || ix >= s.size || iy >= s.size) continue;
-        const i = iy * s.size + ix;
-        const v = s.veg[i];
-        if (v === 0 || s.water[i] >= 50 || s.opera[i] !== 0) continue;
+        const fuori = ix < 0 || iy < 0 || ix >= s.size || iy >= s.size, i = iy * s.size + ix;
+        const v = this.terrain.veg(ix, iy);
+        if (v === 0 || (!fuori && (s.water[i] >= 50 || s.opera[i] !== 0)) || (this.terrain.oltre && this.terrain.oltre.strada(x, z) < 2.6)) continue;
         if (this.escludi?.(ix, iy)) continue;
         // ciuffi a macchie: densità che cambia ogni ~8 m
         const fx = x / 8, fz = z / 8, ix0 = Math.floor(fx), iz0 = Math.floor(fz), tx = fx - ix0, tz = fz - iz0;

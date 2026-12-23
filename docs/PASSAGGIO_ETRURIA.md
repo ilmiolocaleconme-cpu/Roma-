@@ -2,6 +2,10 @@
 
 Scritto il 2026-12-23 per chi continua in una chat nuova.
 
+## Aggiornamento: il mondo continuo c'è già (versione 58)
+
+Dal 2026-12-23 il territorio da Roma a Veio esiste nel gioco con un rilievo approssimato (`docs/PROJECT_STATUS.md`, versione 58). Con le quote vere basta sostituire la matrice `h` in `tools/territorio/roma_veio.py` (stessa griglia a 30 m, tolte case e alberi moderni) e rigenerare il pacchetto; motore e formato non cambiano. Per arrivare a Tarquinia si allargano i limiti `X0, X1, Z0, Z1`. Riquadri utili per primi: N41 E012 e N42 E012.
+
 ## Obiettivo
 
 Trovare le quote vere dell'Etruria e farne una mappa per il gioco, come già fatto per il Palatino. Oggi l'Etruria esiste solo come prova (`prova-etruria/`) con un rilievo disegnato a mano: va sostituito.

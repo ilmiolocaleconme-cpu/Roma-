@@ -10,7 +10,9 @@ export class OrbitCam {
   /** l'inclinazione segue la distanza finché il giocatore non la cambia a mano */
   private seguiDistanza = true;
   private volo: { t: number; d0: number; d1: number; p0: number; p1: number } | null = null;
-  constructor(public cam: THREE.PerspectiveCamera, private ground: (x: number, z: number) => number, private half: number) {}
+  constructor(public cam: THREE.PerspectiveCamera, private ground: (x: number, z: number) => number, half: number) { this.limiti = { x0: -half, x1: half, z0: -half, z1: half }; }
+  /** fin dove si può spostare la vista (m di scena) */
+  limiti: { x0: number; x1: number; z0: number; z1: number };
 
   pan(dxPx: number, dyPx: number, viewH: number) {
     const k = (2 * this.dist * Math.tan(THREE.MathUtils.degToRad(this.cam.fov / 2))) / viewH;
@@ -48,8 +50,8 @@ export class OrbitCam {
     this.pitch = THREE.MathUtils.clamp(this.pitch + dPitch, 0.12, 1.45);
   }
   private clamp() {
-    this.target.x = THREE.MathUtils.clamp(this.target.x, -this.half, this.half);
-    this.target.z = THREE.MathUtils.clamp(this.target.z, -this.half, this.half);
+    this.target.x = THREE.MathUtils.clamp(this.target.x, this.limiti.x0, this.limiti.x1);
+    this.target.z = THREE.MathUtils.clamp(this.target.z, this.limiti.z0, this.limiti.z1);
   }
   apply() {
     this.target.y = this.ground(this.target.x, this.target.z);

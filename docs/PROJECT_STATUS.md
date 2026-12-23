@@ -262,6 +262,25 @@ Richiesta utente 2026-12-23: vedere il gioco da lontano, medio e vicino, con cam
 
 **Da fare prima di unire.** `npm run build`; misura degli fps sul telefono alle tre altezze (qui non c'è una scheda grafica).
 
-## Prossimo passo: rilievi veri dell'Etruria
+## Versione 58 (2026-12-23) — mondo continuo, prima prova da Roma a Veio
+
+Richiesta utente 2026-12-23: seguendo una strada, un fiume, una carovana o un esercito oltre il bordo di Roma, la mappa successiva deve essere già lì. Va bene un rilievo approssimato. Ramo `claude/mondo-continuo`, nato da `claude/grafica-altezze`; da unire tutto insieme quando l'utente lo chiede.
+
+| Cosa | Dove | Note |
+| --- | --- | --- |
+| Quote, fiumi, boschi, campi, strade e villaggi su 24×30 km | `src/core/territorio.ts`, `public/territorio/roma_veio.json` (1,3 MB) | Un punto ogni 30 m, le celle si calcolano sul telefono. Il Palatino è il riquadro (0,0) e resta quello vero |
+| Generatore dei dati | `tools/territorio/roma_veio.py` (numpy, scipy, numba) | **Rilievo non satellitare**: poche quote note [Probabile], valli scavate con un modello di erosione [Ipotesi] |
+| Terreno a riquadri da 3 km | `src/render/riquadri.ts` | Quattro pezzi per ogni pezzo vicino; si prepara in anticipo, 3-5 ms per fotogramma; quelli lontani si buttano |
+| Strade | `src/render/vie.ts`, `terrain.ts` | Disegnate per pixel, continue anche dentro il Palatino. Percorsi [Ipotesi] |
+| Alberi, erba, capanne oltre il bordo | `alberi.ts`, `erba.ts`, `main.ts` | Stessi modelli del gioco. Capanne e abitanti degli altri villaggi: solo aspetto [Ipotesi] |
+| Pulsante Segui | `src/ui/segui.ts`, `src/render/viaggiatori.ts` | Carovana, schiera di Veio, Tevere, via del sale; 1×, 10×, 40×. L'acceleratore vale solo per ciò che si segue |
+
+**Limiti.** Fuori dal Palatino non si costruisce e non c'è simulazione. Carovana e schiera vanno avanti e indietro: non portano merci, non combattono e non si salvano. `src/strategia` conta in giornate di viaggio (un giorno = 15 s reali), una camminata vera da Roma a Veio dura circa 4 ore: come far convivere i due tempi è una decisione dell'utente. Il guado e l'ansa del Tevere accanto all'angolo nord-ovest sono spostati di qualche centinaio di metri per combaciare con la mappa di gioco.
+
+**Verifiche.** 282 test passano (6 nuovi in `tests/territorio.test.ts`: bordo senza gradini, fiumi in discesa, strada percorribile, guado). 3 non eseguibili qui (manca `recast-navigation`). Nessun errore di tipo nuovo nel codice del gioco. Provato in Chromium con rendering software.
+
+**Da fare prima di unire.** `npm run build`; fps sul telefono fermi e seguendo la carovana a 40×.
+
+## Prossimo passo: rilievi veri
 
 Vedi `docs/PASSAGGIO_ETRURIA.md`.

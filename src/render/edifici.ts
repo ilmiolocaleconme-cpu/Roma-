@@ -95,6 +95,9 @@ interface Sito {
   mucchi: Partial<Record<Materiale, Mucchio>>;
 }
 
+/** da questo id in su: capanne fuori dalla mappa di gioco, solo aspetto (src/main.ts, villaggi) */
+export const ID_FUORI = 1e6;
+
 export class EdificiRenderer {
   readonly group = new THREE.Group();
   pronto = false;
@@ -583,6 +586,7 @@ export class EdificiRenderer {
       const d = cp.distanceTo(o.position);
       const lv = d < LOD_DIST[0] ? 0 : d < LOD_DIST[1] ? 1 : d < LOD_DIST[2] ? 2 : 3;
       if (lv === 3) {
+        if (e.id >= ID_FUORI) continue; // capanne degli altri villaggi: niente icona, non sono del giocatore
         const k = conta.get(e.tipo) ?? 0; conta.set(e.tipo, k + 1);
         (f.icone.geometry.attributes.position as THREE.BufferAttribute).setXYZ(k, o.position.x, o.position.y + 8, o.position.z);
         continue;
