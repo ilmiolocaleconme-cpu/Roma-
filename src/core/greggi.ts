@@ -22,6 +22,7 @@ export interface DatiSpecieGregge {
 }
 export interface DatiGreggi {
   pascoloKgHaGiorno: number[];                            // 12 mesi
+  mesiMagri?: number[];                                   // mesi su cui si misurano i pascoli di partenza (senza: media dell'anno)
   mesiFieno: number[];                                    // mesi in cui l'erba non basta e si chiede fieno (si pascola lo stesso)
   specie: Record<SpecieGregge, DatiSpecieGregge>;
   fameMortiMese: number;
@@ -37,6 +38,10 @@ const VEG = { prato: 1, macchia: 2, bosco: 3 };
 const VEG_PASCOLO: Record<SpecieGregge, number[]> = {
   pecora: [VEG.prato], capra: [VEG.prato, VEG.macchia], maiale: [VEG.prato, VEG.bosco], bue: [VEG.prato],
   asino: [VEG.prato, VEG.macchia], cavallo: [VEG.prato],
+};
+/** dove si mettono i pascoli di partenza: chi può vivere di macchia o ghiande lascia il prato agli altri e ai campi [Ipotesi] */
+export const VEG_PASCOLO_INIZIO: Record<SpecieGregge, number[]> = {
+  pecora: [VEG.prato], capra: [VEG.macchia], maiale: [VEG.bosco], bue: [VEG.prato], asino: [VEG.macchia], cavallo: [VEG.prato],
 };
 const HA_CELLA = 0.0004; // 2 m × 2 m
 
@@ -66,6 +71,9 @@ const KG_CARNE: Record<SpecieGregge, number> = { pecora: 18, capra: 16, maiale: 
 /** kg di pelle fresca per adulto [Ipotesi]; le grandi vanno alla concia lunga, le piccole a quella corta */
 const KG_PELLE: Record<SpecieGregge, number> = { pecora: 3, capra: 3, maiale: 4, bue: 30, asino: 12, cavallo: 18 };
 const PELLE_GRANDE: SpecieGregge[] = ["bue", "asino", "cavallo"];
+
+/** capi grandi tenuti anche in stalla: hanno fieno ogni volta che l'erba non basta, anche d'estate (allevamento, utente 2026-12-22) [Ipotesi] */
+export const FIENO_TUTTO_ANNO: string[] = ["cavallo", "bue", "asino"];
 
 export class Greggi {
   readonly greggi: Gregge[] = [];
@@ -160,7 +168,7 @@ export class Greggi {
       const ha = this.ettariPascolo(g, t);
       const erba = ha * D.pascoloKgHaGiorno[mese] * 30;
       const mancaErba = Math.max(0, fabbisogno - erba);
-      const fieno = mancaErba > 0 && (inverno || erba === 0) ? Math.max(0, Math.min(mancaErba, fienoKg(g, mancaErba))) : 0;
+      const fieno = mancaErba > 0 && (inverno || erba === 0 || FIENO_TUTTO_ANNO.includes(g.specie)) ? Math.max(0, Math.min(mancaErba, fienoKg(g, mancaErba))) : 0;
       e.fienoUsatoKg += fieno;
       const quota = Math.min(1, (erba + fieno) / fabbisogno);
       g.quotaCibo = quota;
@@ -197,7 +205,8 @@ export class Greggi {
       const crescono = this.intero(g.giovani / s.mesiDaGiovane);
       g.giovani -= crescono; g.adulti += crescono;
       // nascite nei mesi giusti, ridotte dalla fame
-      if (s.nascite.mesi.includes(mese)) {
+      // servono almeno un maschio e una femmina adulti: con un solo capo non nasce nessuno (conto per sessi non tenuto [semplificazione])
+      if (s.nascite.mesi.includes(mese) && g.adulti >= 2) {
         const nati = this.intero((g.adulti * s.nascite.perAdultoAnno / s.nascite.mesi.length) * quota);
         g.giovani += nati; e.nati += nati;
       }

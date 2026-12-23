@@ -10,7 +10,7 @@ import { Adatta, Bosco, creaAdatta, daVegetazione } from "./bosco";
 import { Fuoco } from "./fuoco";
 import { campiIniziali } from "./campi_iniziali";
 import { EdificiMondo, MondoPerEdifici } from "./edifici_mondo";
-import { Greggi, type EsitoMeseGreggi, type SpecieGregge, type Gregge } from "./greggi";
+import { FIENO_TUTTO_ANNO, Greggi, VEG_PASCOLO_INIZIO, type EsitoMeseGreggi, type SpecieGregge, type Gregge } from "./greggi";
 import { AnimaliLavoro, SPECIE_LAVORO, type SpecieLavoro } from "./animali_lavoro";
 import { Colture, TIPI_COLTURA, type TipoColtura } from "./colture";
 import { Filiera } from "./filiera";
@@ -326,7 +326,8 @@ export class World {
 
   /**
    * Greggi di partenza (DECISO utente 2026-12-11): recinto al villaggio e un pascolo per gregge sul prato libero più vicino,
-   * fuori dai campi [Ipotesi: il giocatore può ridisegnarlo]. Ettari = fabbisogno medio dell'anno sulla crescita media dell'erba.
+   * fuori dai campi [Ipotesi: il giocatore può ridisegnarlo]. Ettari = fabbisogno sull'erba dei mesi magri (d'inverno c'è il fieno).
+   * Una zona sola per gregge. Il prato va a chi mangia solo erba (pecore, buoi, cavalli); capre e asini stanno nella macchia, i maiali nel bosco.
    */
   private greggiIniziali(): void {
     const D = this.era.greggi, T = this.economia?.dati.lavoro.trasporto;
@@ -341,8 +342,10 @@ export class World {
     for (const p of this.economia?.posti ?? []) if (p.zona) for (const c of this.celleDelPosto(p)) campo[c] = 1;
     for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) if (campo[y * S + x]) for (let k = Math.max(0, x - R); k <= Math.min(S - 1, x + R); k++) riga[y * S + k] = 1;
     for (let x = 0; x < S; x++) for (let y = 0; y < S; y++) if (riga[y * S + x]) for (let k = Math.max(0, y - R); k <= Math.min(S - 1, y + R); k++) occupato[k * S + x] = 1;
-    const erbaMedia = D.pascoloKgHaGiorno.reduce((a, b) => a + b, 0) / 12;
-    const richiesti = this.greggi.greggi.map((g) => ({ coltura: String(g.id), ettari: ((g.adulti + g.giovani * 0.5) * D.specie[g.specie].pascoloKgGiorno) / erbaMedia }));
+    const magri = D.mesiMagri ?? D.pascoloKgHaGiorno.map((_, m) => m);
+    const erba = magri.reduce((a, m) => a + D.pascoloKgHaGiorno[m], 0) / magri.length;
+    const richiesti = this.greggi.greggi.map((g) => ({ coltura: String(g.id), veg: VEG_PASCOLO_INIZIO[g.specie], unaZona: true,
+      ettari: ((g.adulti + g.giovani * 0.5) * D.specie[g.specie].pascoloKgGiorno) / erba }));
     const r = this.economia?.dati.inizio.raduraVillaggioM ?? 0;
     const zone = campiIniziali(this.size, this.cellCm, occupato, this.veg, this.water, v, richiesti, (r + 40) / m);
     for (const g of this.greggi.greggi) {
@@ -427,7 +430,22 @@ export class World {
     const ec = this.economia;
     const pastori = (g: { id: number }) => ec ? ec.posti.reduce((n, p) => n + (p.tipo === "pascolo" && p.gregge === g.id ? p.pastori ?? 0 : 0), 0) : 0;
     // fieno dalla scorta comune, ai greggi in ordine, finché ce n'è (greggi.ts lo chiede solo d'inverno o senza erba)
-    const fienoDato = (_g: unknown, kg: number) => { if (!ec) return 0; const d = Math.min(Math.floor(kg), ec.fienoKg); ec.fienoKg -= d; return d; };
+    // prima i capi grandi (cavalli, buoi, asini: allevamento deciso dall'utente 2026-12-22): per loro si tiene da parte il fieno
+    // del mese; pecore, capre e maiali prendono solo quello che avanza [Probabile: Catone 30 e 54, fieno e fronde ai buoi]
+    const GRANDI = FIENO_TUTTO_ANNO;
+    // quanto fieno mancherà a un gregge questo mese (stesso conto di greggi.ts: bisogno meno erba, solo d'inverno o senza erba)
+    const bisogno = (g: Gregge) => {
+      const erba = G.ettariPascolo(g, t) * G.dati.pascoloKgHaGiorno[mese] * 30;
+      return Math.max(0, Math.round((g.adulti + g.giovani * 0.5) * G.dati.specie[g.specie].pascoloKgGiorno * 30 + extra(g) - erba));
+    };
+    let riserva = G.greggi.reduce((a, g) => a + (GRANDI.includes(g.specie) ? bisogno(g) : 0), 0);
+    const fienoDato = (g: Gregge, kg: number) => {
+      if (!ec) return 0;
+      const grande = GRANDI.includes(g.specie);
+      if (grande) riserva -= bisogno(g);
+      const d = Math.max(0, Math.min(Math.floor(kg), ec.fienoKg - (grande ? 0 : Math.max(0, riserva))));
+      ec.fienoKg -= d; return d;
+    };
     // lupi: con la fauna vera passano solo in certi mesi (fattore 0 o più di 1, media 1); senza, media fissa 1
     // fuochi accesi vicino allo stazzo: i lupi stanno alla larga (fuochiAccesi.lupiVicinoAlFuoco)
     const F = this.fauna, lupi = F || this.edifici?.accesi.size ? (g: Gregge) => (F ? F.fattoreLupi : 1) * this.lupiFuoco(g) : undefined;

@@ -9,6 +9,7 @@ import { elencaAbitanti } from "../core/abitanti";
 import { firmaMete, meteAbitanti } from "./mete";
 import { NOME_CANTIERE } from "../core/cantieri_terra";
 import { MotoGreggi, type GreggeDaMuovere } from "./greggi_moto";
+import { FIENO_TUTTO_ANNO, type SpecieGregge } from "../core/greggi";
 import { MotoLavoro, type PostoConAnimali } from "./animali_lavoro_moto";
 import { SPECIE_LAVORO, type SpecieLavoro } from "../core/animali_lavoro";
 import { poligonoInCelle } from "../core/poligono";
@@ -157,6 +158,16 @@ function riparoGregge(w: World, g: { recinto: [number, number]; zona: [number, n
   let cx = g.recinto[0], cy = g.recinto[1];
   if (g.zona?.length) { cx = g.zona.reduce((a, v) => a + v[0], 0) / g.zona.length; cy = g.zona.reduce((a, v) => a + v[1], 0) / g.zona.length; }
   return { riparo: ed ? w.edifici!.dati.edifici[ed.tipo].nome : null, riparoM: Math.round(Math.hypot(g.recinto[0] - cx, g.recinto[1] - cy) * w.cellCm / 100) };
+}
+const MESI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
+/** una riga per la scheda: nascite, età adulta, fieno (dati di data/greggi; regole di greggi.ts) */
+function allevamentoGregge(w: World, g: { specie: SpecieGregge; adulti: number }): string {
+  const s = w.greggi!.dati.specie[g.specie], m = s.nascite.mesi;
+  const quando = m.length ? `nascono tra ${MESI[m[0]]} e ${MESI[m[m.length - 1]]}` : "non nascono";
+  const anni = s.mesiDaGiovane % 12 === 0 ? `${s.mesiDaGiovane / 12} anni` : `${s.mesiDaGiovane} mesi`;
+  const piccoli = g.specie === "cavallo" ? "puledri" : g.specie === "bue" ? "vitelli" : g.specie === "asino" ? "asinelli" : "piccoli";
+  return `I ${piccoli} ${quando} e diventano adulti a ${anni}.` + (g.adulti < 2 ? " Con meno di 2 adulti non ne nasce nessuno." : "") +
+    (FIENO_TUTTO_ANNO.includes(g.specie) ? " Hanno il fieno prima degli altri, anche d'estate se l'erba non basta." : " Il fieno lo hanno d'inverno, dopo cavalli, buoi e asini.");
 }
 /** dalla sera all'alba le greggi stanno nel recinto (rientro compreso: i pastori le riportano prima del buio) */
 function notteGreggi(w: World): boolean { const m = w.momentoDelGiorno(); return !!m && m.momento !== "giorno" && m.momento !== "alba"; }
@@ -604,7 +615,7 @@ function economiaInfo(w: World): EconomiaInfo | null {
       ...(p.tipo === "cantiere" && w.edifici?.inDemolizione(w.edifici.edificioDelPosto(p.id)?.id ?? 0) ? { demolizione: true } : {}),
       ...(p.tipo === "pascolo" && w.greggi ? (() => {
         const g = w.greggi!.greggi.find((q) => q.id === p.gregge);
-        return g ? { pascolo: { gregge: g.id, specie: g.specie, adulti: g.adulti, giovani: g.giovani, cani: g.cani, consigliati: w.greggi!.pastoriVoluti(g), pastori: p.pastori ?? 0, quotaCibo: g.quotaCibo, stazzoCapi: g.stazzoCapi, ...riparoGregge(w, g) } } : {};
+        return g ? { pascolo: { gregge: g.id, specie: g.specie, adulti: g.adulti, giovani: g.giovani, cani: g.cani, consigliati: w.greggi!.pastoriVoluti(g), pastori: p.pastori ?? 0, quotaCibo: g.quotaCibo, stazzoCapi: g.stazzoCapi, ...riparoGregge(w, g), allevamento: allevamentoGregge(w, g) } } : {};
       })() : {}),
       portaTerra: p.tipo === "cantiere" && !!w.cantieri.get(p.id) && quotaTrasportoTerra(e.dati, w.cantieri.get(p.id)!.tipo) > 0,
       ...(p.tipo === "campo" && e.terra && terra ? { terra: { famiglieHa: deci(p.ettari - e.terra.comuneM2(p) / 10000), comuneHa: deci(e.terra.comuneM2(p) / 10000), famiglie: e.terra.quote.get(p.id)?.size ?? 0, daDare: terra.poveraDiTerra } } : {}),

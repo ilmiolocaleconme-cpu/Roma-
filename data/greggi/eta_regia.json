@@ -2,6 +2,8 @@
   "_nota": "Greggi dell'età regia. TUTTI i numeri sono [Ipotesi] da bilanciare col simulatore: le fonti non danno consistenze delle greggi del Palatino nell'VIII sec. a.C. Ordini di grandezza da allevamento tradizionale (pecora ~1,5-2 kg di sostanza secca al giorno, bue ~10-12). Mesi 0 = gennaio.",
   "pascoloKgHaGiorno": [4, 6, 14, 22, 26, 18, 8, 6, 10, 14, 10, 5],
   "_pascolo": "[Ipotesi] crescita dell'erba di un ettaro di prato/macchia del Lazio, kg di sostanza secca al giorno per mese: picco in primavera, secca d'estate, ripresa d'autunno",
+  "mesiMagri": [6, 7, 8],
+  "_mesiMagri": "[Ipotesi] luglio-settembre: i pascoli di partenza si misurano su questi mesi; anche l'inverno è magro, ma lì c'è il fieno",
   "mesiFieno": [0, 1, 11],
   "_mesiFieno": "mesi in cui il fieno integra il pascolo, se c'è una scorta; d'inverno si pascola comunque (erba scarsa)",
   "specie": {
@@ -46,7 +48,7 @@
     { "specie": "maiale", "adulti": 20, "giovani": 20 },
     { "specie": "bue", "adulti": 6, "giovani": 2 },
     { "specie": "asino", "adulti": 4, "giovani": 1 },
-    { "specie": "cavallo", "adulti": 2, "giovani": 0 }
+    {"specie": "cavallo", "adulti": 6, "giovani": 0, "_nota": "DECISO utente 2026-12-22 (scheda): 6 cavalli, 1 stallone e 5 fattrici [Ipotesi: nessuna fonte sul numero], perché con 2 l'allevamento si spegneva per un caso"}
   ],
   "_inizio": "[Ipotesi] DECISO utente 2026-12-11: si parte con greggi domestiche. Consistenze da bilanciare (40 famiglie)."
 }
