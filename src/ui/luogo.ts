@@ -40,6 +40,7 @@ export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => v
     if (b.dataset.a === "capOk" && cosa?.kind === "quartiere") { send({ t: "quartiere", op: { op: "capanne", id: cosa.id, n: nCapanne } }); b.disabled = true; return; }
     if (b.dataset.a === "quartTogli" && cosa?.kind === "quartiere") { send({ t: "quartiere", op: { op: "togli", id: cosa.id } }); chiudi(); return; }
     if (b.dataset.a === "ridisegna" && eco) { const p = eco.posti.find((q) => q.id === Number(b.dataset.id)); if (p) { ridisegna(p); chiudi(); } return; }
+    if (b.dataset.a === "orto") { send({ t: "lavoro", op: { op: "orto", famiglia: Number(b.dataset.f), prodotto: b.dataset.p! } }); b.disabled = true; return; }
     if (b.dataset.a === "fuoco") { send({ t: "fuoco", id: Number(b.dataset.id), acceso: b.dataset.on === "1" }); b.disabled = true; return; }
     if (b.dataset.a === "demolisciNo") { confermaDemol = 0; firma = ""; disegna(); return; }
     if (!eco) return;
@@ -108,7 +109,7 @@ export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => v
       body.innerHTML = `<p>${q.capanne} capanne finite (${q.abitate} abitate, ${q.libere} libere)${q.inCantiere ? ` · ${q.inCantiere} in cantiere` : ""}</p>
         ${sv ? `<p>Ne servono ancora ${sv.totale}: ${sv.senzaCasa} famiglie senza casa, ${sv.coppiePronte} coppie pronte a mettere su casa, ${sv.libere} capanne libere in tutto il villaggio. Gli immigrati arrivano solo se ci sono capanne libere.</p>` : ""}
         <div class="prow"><button data-a="capMeno" aria-label="Una capanna in meno" ${nCapanne <= 1 ? "disabled" : ""}>−1</button><span>${nCapanne} capanne</span><button data-a="capPiu" aria-label="Una capanna in più" ${nCapanne >= 40 ? "disabled" : ""}>+1</button><button data-a="capOk">Costruisci</button></div>
-        <p class="pnota">Le famiglie scelgono dove posarle nella zona: terra più piana prima, 6 m tra capanne. Ognuna è un cantiere: si toccano per persone e animali.</p>
+        <p class="pnota">Le famiglie scelgono dove posarle nella zona: le più vicine al centro prima, ognuna con accanto il suo orto recintato (20×20 m). Ognuna è un cantiere: si toccano per persone e animali.</p>
         <div class="prow"><button data-a="quartTogli">Togli la zona</button></div><p class="pnota">Le capanne restano dove sono.</p>`;
       return;
     }
@@ -169,6 +170,8 @@ export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => v
         casa = `<p>Ci abita una famiglia di ${tot} persone: ${h.uomini} uomini, ${h.donne} donne, ${h.anziani} anziani, ${h.bambini} bambini · posti ${h.personeMax}</p>`;
         if (h.dispensa) casa += `<p>In dispensa: farro ${kg(h.dispensa.farro)}, fave ${kg(h.dispensa.fave)}, legna ${kg(h.dispensa.legna)} · il cibo basta ${h.giorniCibo} giorni${(h.giorniCibo ?? 0) < 30 ? " (<b>poco</b>)" : ""}, la legna ${(h.giorniLegna ?? 0) >= 999 ? "per ora non serve" : `${h.giorniLegna} giorni`}${(h.giorniLegna ?? 999) < 15 ? " (<b>poca</b>: d'inverno si muore di freddo)" : ""}</p>`;
         if (h.malcontento !== undefined) casa += `<p>Malcontento ${h.malcontento} su 100${h.causa && h.malcontento >= 20 ? `: ${esc(h.causa)}` : ""} · terra sua ${(h.terraHa ?? 0).toLocaleString("it-IT", { maximumFractionDigits: 2 })} ha · giornate per la comunità quest'anno ${h.giornate}, dovute ${h.dovute}</p>`;
+        if (h.orto) casa += h.orto.m2 > 0 ? `<p>Orto recintato di ${h.orto.m2} m²: il prodotto è della famiglia.</p><div class="prow" style="flex-wrap:wrap">${h.orto.prodotti.map((q) => { const si = q.id === h.orto!.prodotto; return `<button data-a="orto" data-f="${h.famiglia}" data-p="${q.id}" aria-pressed="${si}" ${si ? "disabled" : ""}>${si ? "✓ " : ""}${esc(q.nome)}</button>`; }).join("")}</div>` : `<p>Senza orto: accanto non c'è posto.</p>`;
+        if (h.tenore !== undefined) casa += `<p>Famiglia <b>${esc(h.livello ?? "")}</b> (tenore di vita ${h.tenore} su 100)${h.beni ? ` · ha da parte ${esc(h.beni)}` : ""}</p><p>Paga dell'ultima giornata fuori casa: ${esc(h.paga || "nessuna")}${h.preso ? ` · all'ultimo mercato ha preso ${esc(h.preso)} dando ${esc(h.dato ?? "")}` : ""}</p>`;
         if (h.lavoro) casa += h.lavoro.length ? `<p>Al lavoro: ${h.lavoro.map((l) => `${l.n} a ${esc(l.nome)}, ${l.m.toLocaleString("it-IT")} m da casa`).join(" · ")}</p>` : `<p>Nessuno al lavoro adesso.</p>`;
         if (h.crescita) casa += `<p>${h.crescita === "dividersi" ? "Stanno stretti: una coppia può mettere su casa, se c'è una capanna libera." : h.crescita === "piena" ? "<b>Casa piena</b>: nascono meno bambini. Servono capanne nuove." : "C'è posto: la famiglia può crescere."}</p>`;
         if (h.stato !== undefined) casa += `<p class="pnota">Capanna ${h.stato >= 0.7 ? "in buono stato" : h.stato >= 0.3 ? "da riparare" : "cadente"} (${Math.round(h.stato * 100)}%). Con l'usura le famiglie la riparano sotto il 60%.</p>`;

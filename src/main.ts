@@ -19,6 +19,7 @@ import { EvidenziaZona } from "./render/evidenzia";
 import { creaBarra } from "./ui/barra";
 import { EdificiRenderer } from "./render/edifici";
 import { BasamentiRenderer } from "./render/basamenti";
+import { RecintiRenderer } from "./render/recinti";
 import { creaPannelloEdifici } from "./ui/edifici";
 import type { EdificioInfo } from "./core/edifici_mondo";
 import type { EconomiaInfo, FromWorker, FullState, ToWorker } from "./sim/protocol";
@@ -51,6 +52,7 @@ const MOMENTO: Record<string, string> = { notte: "notte", alba: "alba", giorno: 
 const scena = new Scena(renderer, scene, camera); // cielo, luce, ombre, nebbia (src/render/scena.ts)
 let edifici: EdificiRenderer | null = null; // capanne, granai… e loro cantieri (src/render/edifici.ts), stato dal nucleo
 let edificiLista: EdificioInfo[] | null = null;
+let recinti: RecintiRenderer | null = null; // graticci attorno agli orti di casa
 let basamenti: BasamentiRenderer | null = null; // pietre a secco ai bordi degli edifici spianati sui pendii
 let alberi: AlberiRenderer | null = null; // alberi e canneti del bosco (src/render/alberi.ts), stato dal nucleo
 let fauna: AnimaliRenderer | null = null; // selvaggina vicina e lupi (src/sim/fauna_moto.ts), pacco animali/fauna.json
@@ -99,7 +101,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     case "greggi": ultimiGreggi = m.stato; animali?.imposta(ultimiGreggi); break;
     case "fauna": ultimaFauna = m.stato; fauna?.imposta(m.stato); break;
     case "fuochi": ultimiFuochi = m.lista; luci?.imposta(m.lista); break;
-    case "edifici": edificiLista = m.lista; edifici?.imposta(m.lista); basamenti?.imposta(m.lista); luogo.edifici(m.lista); break;
+    case "edifici": edificiLista = m.lista; edifici?.imposta(m.lista); basamenti?.imposta(m.lista); recinti?.imposta(m.lista); luogo.edifici(m.lista); break;
     case "edificioEsito": {
       if (m.prova) {
         if (mode !== "edifici" || !posaEdificio || posaEdificio.x !== m.x || posaEdificio.y !== m.y || pannelloEdifici.scelta().tipo !== m.tipo || pannelloEdifici.scelta().rot !== m.rot) break;
@@ -154,7 +156,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
       if (!m.ok) { toast(`Zona non valida: ${m.motivo ?? ""}`, 5000); clearLav(); break; }
       caseEntrano = m.entrano;
       lavN = Math.max(1, Math.min(40, m.entrano, m.servono || 1));
-      $("lavinfo").textContent = m.entrano ? `Zona per abitazioni: ci stanno ${m.entrano >= 500 ? "500 e più" : m.entrano} capanne · ne servono ${m.servono} adesso` : "Zona per abitazioni: qui non ci sta nessuna capanna (campi, acqua, opere o terra troppo ripida)";
+      $("lavinfo").textContent = m.entrano ? `Zona per abitazioni: ci stanno ${m.entrano >= 500 ? "500 e più" : m.entrano} capanne · ne servono ${m.servono} adesso` : "Zona per abitazioni: qui non ci sta nessuna capanna col suo orto (zona piccola, campi, acqua, opere o terra troppo ripida)";
       $("lavn").textContent = `${lavN} capanne`;
       $("lavok").toggleAttribute("disabled", m.entrano <= 0);
       break;
@@ -249,6 +251,9 @@ function start(s: FullState) {
   basamenti = new BasamentiRenderer(terrain, new URL("./", document.baseURI).href);
   scene.add(basamenti.group);
   if (edificiLista) basamenti.imposta(edificiLista);
+  recinti = new RecintiRenderer(terrain);
+  scene.add(recinti.group);
+  if (edificiLista) recinti.imposta(edificiLista);
   edifici.carica(new URL("./edifici/edifici.json", document.baseURI).href).then(() => { pannelloEdifici.impostaIcone(edifici!.icone()); edifici!.raccolto(ultimiCampi); }).catch((err) => toast(`Edifici non caricati: ${err.message}`, 6000));
   works = new WorksRenderer(s, (x, y) => terrain!.toScene(x, y), terrain.cellMeters);
   scene.add(works.group);
@@ -1010,7 +1015,7 @@ function setMode(m: Mode) {
       : lavTipo === "vite" || lavTipo === "olivo"
       ? `Disegna col dito il contorno ${lavTipo === "vite" ? "della vigna" : "dell'oliveto"} sulla terra libera, come un campo. Prima si pianta (serve lavoro nei mesi giusti), poi si cura ogni anno e si raccoglie: ${lavTipo === "vite" ? "vendemmia a settembre-ottobre" : "olive a novembre-dicembre"}. Il frutto diventa ${lavTipo === "vite" ? "vino" : "olio"} in scorta`
       : lavTipo === "case"
-      ? "Disegna col dito il contorno della zona per le abitazioni: si chiude da solo. Poi scegli quante capanne costruire: le famiglie le posano sulla terra più piana, a 6 m l'una dall'altra"
+      ? "Disegna col dito il contorno della zona per le abitazioni: si chiude da solo. Poi scegli quante capanne costruire: ogni capanna nasce con accanto l'orto recintato della famiglia (20×20 m)"
       : lavTipo === "bosco"
       ? "Disegna col dito il contorno della zona sul bosco (verde scuro): si chiude da solo. Lì si taglia la legna e si porta al villaggio; più è lontano, più tempo va in viaggi"
       : "Disegna col dito il contorno del campo: si chiude da solo. Conta solo la terra libera e asciutta (prato), non bosco, macchia, canneto, acqua o opere. Più è lontano, più ore vanno in cammino", 7000);

@@ -53,11 +53,11 @@ describe("edifici nel gioco", () => {
     expect(w.registro.some((r) => r.testo === `cantiere ${pid} finito: Capanna ovale`)).toBe(true);
   });
 
-  it("senza legna in scorta il cantiere si ferma ai pali", () => {
+  it("senza legna in scorta il cantiere si ferma al recinto, la prima fase che vuole legno", () => {
     const w = mondo(2), [x, y] = dove(w, "capanna_ovale");
     w.enqueue({ tick: 1, kind: "edificio", tipo: "capanna_ovale", x, y, rot: 0 }); w.step();
     const ed = w.edifici!.lista[w.edifici!.lista.length - 1], prev = w.edifici!.prev.get(ed.id)!;
-    const pali = prev.fasi.findIndex((f) => f.nome === "pali");
+    const pali = prev.fasi.findIndex((f) => f.materiali.legnoTenero || f.materiali.legnoDuro);
     for (let t = 0; t < DAY * 120; t++) { w.economia!.granaio.legna = 0; for (const f of w.economia!.famiglie) f.scorte.legna = 0; w.step(); }
     expect(ed.cantiere!.fase).toBe(pali);
   });

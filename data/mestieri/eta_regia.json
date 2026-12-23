@@ -40,7 +40,10 @@
     "pietra":        { "nome": "pietra grezza",        "unita": "kg" },
     "latte":         { "nome": "latte (litri)",        "unita": "kg" },
     "formaggio":     { "nome": "formaggio",            "unita": "kg" },
-    "carne":         { "nome": "carne",                "unita": "kg" }
+    "carne":         { "nome": "carne",                "unita": "kg" },
+    "ortaggi":       { "nome": "ortaggi",              "unita": "kg" },
+    "frutta":        { "nome": "frutta",               "unita": "kg" },
+    "miele":         { "nome": "miele",                "unita": "kg" }
   },
   "mestieri": {
     "lavoroDiCasa": {

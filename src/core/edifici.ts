@@ -86,7 +86,8 @@ export interface EdificiDati {
   /** scoperte dall'uso: ogni edificio dello stesso tipo già finito accorcia il lavoro dei successivi */
   esperienza?: { riduzionePerEdificio: number; riduzioneMax: number };
   edifici: Record<string, EdificioDati>;
-  quartiere: { varianti: string[]; spazioTraCapanneM: number };
+  quartiere: { varianti: string[]; spazioTraCapanneM: number;
+    /** orto recintato accanto a ogni capanna (orti.ts); assente = capanne senza terra */ lotto?: import("./orti").LottoDati };
   /** misure per i vincoli del posto delle botteghe (vedi contestoPosto) */
   posto?: { acquaMinMm: number; cercaAcquaM: number; valleRaggioM: number; valleMargineCm: number; cercaFaldaM?: number; faldaPendenza?: number };
 }
@@ -339,6 +340,8 @@ export interface Edificio {
   stato: number;
   /** famiglia che ci abita (solo case) */
   famiglia?: number;
+  /** orto recintato della capanna: x0, y0, larghezza, altezza in celle (assente: capanne dei salvataggi vecchi, altri edifici) */
+  lotto?: [number, number, number, number];
   /** campate in più già finite (ampliamento); quella in costruzione ha il suo cantiere in campataCantiere */
   campate?: number;
   campataCantiere?: StatoCantiere | null;

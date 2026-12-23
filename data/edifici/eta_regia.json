@@ -571,7 +571,16 @@
       "capanna_ovale",
       "capanna_rettangolare"
     ],
-    "spazioTraCapanneM": 6
+    "spazioTraCapanneM": 6,
+    "lotto": {
+      "_nota": "DECISO utente 2026-12-22: ogni capanna ha accanto un piccolo orto recintato, compreso nella costruzione; quello che produce è della famiglia (data/mercato). Celle da 2 m: 10×10 = 400 m². Recinto di graticcio, 80 m. Numeri [Ipotesi].",
+      "latiCelle": [[10, 10], [10, 15], [15, 10]],
+      "passaggioCelle": 2,
+      "pendenzaMax": 0.3,
+      "acquaMaxMm": 20,
+      "recinto": { "giornate": 4, "legnoTeneroKg": 240 },
+      "spiazzoM": 25
+    }
   },
   "_regolaFasi": "DECISO utente 2026-12-14: almeno 3 fasi per le costruzioni piccole; per le opere grandi (gruppo 'opera grande') almeno una fase per ogni nuovo pezzo visibile.",
   "_tempi": "DECISO utente 2026-12-14: attese senza lavoro (asciugatura dell'argilla), limiti di stagione (niente argilla col gelo), esperienza che accorcia i tempi. 'vietata' = giorni dell'anno (0 = 1 gennaio) senza quella fase: [345, 45] = metà dicembre-metà febbraio [Ipotesi: gelate nel Lazio occasionali, finestra da bilanciare]. Attese in giorni di calendario [Ipotesi].",

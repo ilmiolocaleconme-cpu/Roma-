@@ -12,7 +12,11 @@ export type Causa = "contributo" | "fame" | "granaioChiuso" | "lavoroNonPagato";
 export const CAUSE: Causa[] = ["contributo", "fame", "granaioChiuso", "lavoroNonPagato"];
 
 export interface TerraDati {
-  campoFamigliaHa: number; terraFamiglieInizioHa: number;
+  campoFamigliaHa: number;
+  /** resa delle strisce di famiglia rispetto alla terra comune */
+  resaFamiglia: number;
+  /** persone per ettaro che le famiglie mandano comunque sulla loro terra */
+  lavoratoriHaFamiglia: number; terraFamiglieInizioHa: number;
   contributi: Record<Contributo, number>;
   /** parte del fabbisogno che il granaio dà a chi ha finito le scorte */
   granaio: Record<RegolaGranaio, number>;
@@ -148,11 +152,16 @@ export class Terra {
     let l = this.lavoro.get(posto); if (!l) this.lavoro.set(posto, l = new Map());
     piu(l, fam, giornate);
   }
+  /** resa di tutto il campo rispetto alla terra comune: le strisce di famiglia rendono di più */
+  fattoreResa(p: Posto): number {
+    const tot = this.totaleM2(p);
+    return tot > 0 ? 1 + ((this.dati.resaFamiglia - 1) * (tot - this.comuneM2(p))) / tot : 1;
+  }
   /** Mietuti `kg` in questo campo: la parte delle strisce di famiglia è dei padroni, quella comune di chi ha lavorato il campo. */
   mietuto(p: Posto, kg: number) {
     if (kg <= 0) return;
-    const d = this.diritti[p.coltura!], tot = Math.max(1, this.totaleM2(p)), q = this.quote.get(p.id), l = this.lavoro.get(p.id);
-    if (q) for (const [fam, m2] of q) piu(d, fam, (kg * m2) / tot);
+    const d = this.diritti[p.coltura!], F = this.dati.resaFamiglia, tot = Math.max(1, this.totaleM2(p) * this.fattoreResa(p)), q = this.quote.get(p.id), l = this.lavoro.get(p.id);
+    if (q) for (const [fam, m2] of q) piu(d, fam, (kg * m2 * F) / tot);
     const comune = (kg * this.comuneM2(p)) / tot, g = l ? somma(l) : 0;
     if (g > 0) for (const [fam, x] of l!) piu(d, fam, (comune * x) / g);
     else piu(d, 0, comune); // nessuno ci ha lavorato: resta alla comunità
@@ -206,6 +215,11 @@ export class Terra {
       const g = this.comune.get(f.id) ?? 0; if (g <= 0) continue;
       const c = this.conto(f.id), prima = c.giornate; c.giornate += g;
       const oltre = Math.max(0, c.giornate - Math.max(prima, this.giornateDovute(f)));
+      if (e.mercato) { // paga coi prodotti del lavoro, cibo o merci
+        const r = e.mercato.paga(e, f, oltre); this.ultimo.pagatoKg += r.valore;
+        if (r.nonPagato > 0) nonPagato.set(f.id, r.nonPagato);
+        continue;
+      }
       let kcal = oltre * K.kcalGiorno.uomini; const chieste = kcal;
       for (const a of AL) {
         const kg = Math.min(e.granaio[a], Math.floor(kcal / K.kcalKg[a]));
@@ -231,7 +245,7 @@ export class Terra {
       granaioChiuso: fame > 0.01 && this.granaio !== "aperto" && pieno ? D.granaioChiuso : 0,
       lavoroNonPagato: D.lavoroNonPagato * nonPagato,
     };
-    const meta = Math.min(100, CAUSE.reduce((t, k) => t + c.cause[k], 0));
+    const meta = Math.max(0, Math.min(100, CAUSE.reduce((t, k) => t + c.cause[k], 0)) - (e.mercato?.calma(f.id) ?? 0));
     c.malcontento += (meta - c.malcontento) * Math.min(1, D.velocitaAnno * frazioneAnno);
     c.sopra = c.malcontento >= this.dati.partenze.soglia ? c.sopra + 1 : 0;
   }
@@ -253,7 +267,7 @@ export class Terra {
       const via = new Set(out.map((x) => x.famiglia));
       e.famiglie = e.famiglie.filter((f) => !via.has(f.id));
       e.assegnati = e.assegnati.filter((a) => !via.has(a.famiglia));
-      this.pulisci(e); e.pulisciDiretti();
+      this.pulisci(e); e.mercato?.pulisci(e, via); e.pulisciDiretti();
     }
     this.ultimo.partenze = out;
     return out;

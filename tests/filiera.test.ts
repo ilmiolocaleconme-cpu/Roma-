@@ -119,7 +119,7 @@ describe("filiera nel mondo", () => {
     cmd({ op: "macella", gregge: g.id, n: 1 });
     expect(g.adulti).toBe(n - 1); expect(e.filiera!.merci.carne).toBeGreaterThan(100); expect(e.filiera!.merci.pelliBovine).toBe(30);
     const s = JSON.parse(JSON.stringify(saveWorld(w, BASE_ID)));
-    expect(s.versione).toBe(11);
+    expect(s.versione).toBe(12);
     const w2 = loadWorld(s, grid, ETA_REGIA, BASE_ID);
     for (let t = 0; t < DAY * 26; t++) { w.step(); w2.step(); }
     expect(w2.stateHash()).toBe(w.stateHash());
@@ -131,7 +131,7 @@ describe("filiera nel mondo", () => {
     w.economia!.posti = w.economia!.posti.filter((p) => p.tipo !== "bottega");
     for (let t = 0; t < 50; t++) w.step();
     const s = JSON.parse(JSON.stringify(saveWorld(w, BASE_ID)));
-    s.versione = 9; delete s.economia.filiera; delete s.economia.terra; s.improntaStato = w.stateHash(true, true, false, false);
+    s.versione = 9; delete s.economia.filiera; delete s.economia.terra; delete s.economia.mercato; s.improntaStato = w.stateHash(true, true, false, false, false);
     const l = loadWorld(s, grid, ETA_REGIA, BASE_ID);
     expect(l.economia!.filiera!.parco.zappa.n).toBeGreaterThan(50);
   });

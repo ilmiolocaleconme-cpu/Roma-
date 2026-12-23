@@ -23,6 +23,8 @@ import filieraEtaRegia from "../../data/filiera/eta_regia.json";
 import type { FilieraDati } from "./filiera";
 import terraEtaRegia from "../../data/terra/eta_regia.json";
 import type { TerraDati } from "./terra";
+import mercatoEtaRegia from "../../data/mercato/eta_regia.json";
+import type { MercatoDati } from "./mercato";
 
 export interface EraData {
   id: string;
@@ -50,6 +52,8 @@ export interface EraData {
   filiera?: FilieraDati;
   /** campi di famiglia, contributo, granaio e malcontento (terra.ts); assente = tutto in comune */
   terra?: TerraDati;
+  /** orti di casa, paga in merci e mercato tra famiglie (mercato.ts); serve la filiera */
+  mercato?: MercatoDati;
   /** edifici costruibili (capanne, granai…); assente = niente edifici */
   edifici?: EdificiDati;
   /** casa degli abitanti (thread casa): capanne per famiglia, nascite col tetto, divisioni, immigrati; assente = niente case */
@@ -87,6 +91,7 @@ export const ETA_REGIA: EraData = {
   mestieri: mestieriEtaRegia as unknown as MestieriDati,
   filiera: filieraEtaRegia as unknown as FilieraDati,
   terra: terraEtaRegia as unknown as TerraDati,
+  mercato: mercatoEtaRegia as unknown as MercatoDati,
   acqua: {
     tickPerPasso: 10,
     sottopassi: 8,

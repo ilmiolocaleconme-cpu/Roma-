@@ -237,3 +237,15 @@ Misure (server, Node): 100 anni con 86 luoghi in ~0,2 s (0,3 s con le opere); ×
 - Salvataggio versione 10; i salvataggi vecchi si caricano e ricevono gli attrezzi di partenza.
 - Manca ancora: campo di lino; bronzo non comprato (fibule ferme); lance senza soldati che le usino; letame senza fertilità; manutenzione di granai e botteghe.
 - Problema precedente, non risolto: nel collaudo il grano non basta dal 2° anno (morti di fame anche su main) e il taglio 60×60 m si esaurisce nel primo anno.
+
+## Versione 55 (2026-12-22) — orto di casa, paga in merci e mercato tra famiglie (DECISO utente)
+- Ogni capanna ha accanto un orto recintato di circa 400 m² (`src/core/orti.ts`), compreso nella costruzione: il recinto è la prima fase. Sostituisce l'idea dell'ettaro per casa, mai pubblicata. I salvataggi vecchi lo ricevono dove accanto c'è posto.
+- `src/core/mercato.ts` + `data/mercato/eta_regia.json` (numeri tutti [Ipotesi]): prodotto dell'orto (ortaggi, legumi, frutta, miele), beni di ogni famiglia, paga, mercato mensile, tenore di vita.
+- Paga: ogni giornata fuori casa vale 1,6 kg di farro, fino a metà nei prodotti di quel lavoro, poi cibo, poi altre merci. Le 10 giornate dovute all'anno sono passate a 0. Nei campi la paga resta la parte di raccolto.
+- Mercato: baratto a valori fissi, niente merce creata o persa. Calzari, vasi al tornio e tessuti tinti arrivano solo con la paga o col mercato.
+- Tenore di vita 0-100: meno malcontento, più nascite, meno bambini morti.
+- Salvataggio versione 12. Corretto: la paglia sciolta con la virgola rendeva illeggibile il salvataggio.
+- Mezzo ettaro sfama quasi tutta la famiglia (DECISO utente): le strisce di famiglia rendono 2,4 volte la terra comune (`data/terra`, resaFamiglia). Scelta di gioco, oltre le rese antiche. Copre il 74-84% delle calorie, orto escluso; 0 morti di fame in 4 anni su tre semi col granaio aperto.
+- Ogni famiglia, anche nuova, riceve il mezzo ettaro finché c'è terra comune. Sulla loro terra le famiglie lavorano anche oltre il numero di persone del campo: prima 6 ha su 20 restavano non seminati il secondo anno.
+- Non risolto: senza un taglio del bosco ordinato dal giocatore si muore di freddo. Il granaio ora si riempie: forse serve abbassare la resa comune.
+- Da verificare su un dispositivo: disegno dei recinti e build completa (qui mancano three e recast-navigation).

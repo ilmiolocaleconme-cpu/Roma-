@@ -10,6 +10,7 @@ import {
   Preventivo, preventivo, puoPosare, Rotazione, StatoCantiere, ContestoPosa, capienze,
 } from "./edifici";
 import { fnv1a } from "./hash";
+import { conRecinto, contaVietate, trovaLotto, type Lotto } from "./orti";
 
 export interface RaccoltaDati { paglia: number; argilla: number; pietra: number }
 const LEGNO: Materiale[] = ["legnoDuro", "legnoTenero"];
@@ -45,6 +46,8 @@ export interface EdificioInfo {
     aiata?: { kg: number; fase: 1 | 2 | 3 | 4; quota: number } };
   /** aggiunto dal worker: cosa c'è dentro un magazzino finito (granaio, legnaia, fienile, stalla) e quanto ci sta */
   contenuto?: { voce: string; qta: number; cap: number; unita: "kg" | "capi" }[];
+  /** capanne: orto recintato (x0, y0, larghezza, altezza in celle) e se il recinto c'è già */
+  lotto?: Lotto; recinto?: boolean;
   /** solo fuochi finiti (falò, fiaccole): brucia adesso, spento dal giocatore, legna a notte, raggio di luce */
   fuoco?: { acceso: boolean; spento: boolean; legnaKgNotte: number; luceM: number };
   /** solo capanne finite: chi ci abita (famiglia, persone per tipo) e posti letto; null = libera */
@@ -53,7 +56,9 @@ export interface EdificioInfo {
     dispensa?: { farro: number; fave: number; legna: number }; giorniCibo?: number; giorniLegna?: number;
     lavoro?: { nome: string; n: number; m: number }[]; stato?: number; crescita?: "dividersi" | "piena" | "spazio";
     /** terra di famiglia (ha), malcontento 0..100 con la causa, giornate date alla comunità quest'anno e dovute */
-    terraHa?: number; malcontento?: number; causa?: string | null; giornate?: number; dovute?: number };
+    terraHa?: number; malcontento?: number; causa?: string | null; giornate?: number; dovute?: number;
+    /** orto, beni di casa, paga dell'ultima giornata, ultimo mercato, tenore di vita */
+    orto?: { m2: number; prodotto: string; prodotti: { id: string; nome: string }[] }; beni?: string; paga?: string; preso?: string; dato?: string; tenore?: number; livello?: string };
 }
 
 export class EdificiMondo {
@@ -79,23 +84,37 @@ export class EdificiMondo {
     return { size: w.size, height: w.height, baseHeight: w.base.height, opera: w.opera, water: w.water, veg: w.veg, edificio: this.cella, aree: w.celleOccupate() };
   }
 
+  /** l'orto della capanna in quel punto: undefined = l'edificio non ne ha, null = non ci sta */
+  lottoPer(w: MondoPerEdifici, tipo: string, x: number, y: number, rot: Rotazione): Lotto | null | undefined {
+    const L = this.dati.quartiere.lotto, d = this.dati.edifici[tipo];
+    if (!L || !d?.funzione.famiglie) return undefined;
+    const im = impronta(d, x, y, rot), S = w.size, R = Math.max(...L.latiCelle.flat()) + 12;
+    const aree = new Set<number>(), X0 = im.x0 - R, X1 = im.x0 + im.w + R, Y0 = im.y0 - R, Y1 = im.y0 + im.h + R;
+    for (const a of w.celleOccupate()) for (const i of a) { const gx = i % S, gy = (i / S) | 0; if (gx >= X0 && gx < X1 && gy >= Y0 && gy < Y1) aree.add(i); }
+    const vietate = contaVietate(S, X0, Y0, X1, Y1, (i) => w.opera[i] !== 0 || this.cella[i] !== 0 || w.water[i] > L.acquaMaxMm || aree.has(i));
+    return trovaLotto(L, im, S, w.height, w.cellCm, vietate, this.lista.filter((b) => b.lotto).map((b) => b.lotto!));
+  }
+
   prova(w: MondoPerEdifici, tipo: string, x: number, y: number, rot: Rotazione): EsitoPosa {
     const d = this.dati.edifici[tipo];
     if (!d) return { ok: false, motivo: `edificio sconosciuto: ${tipo}` };
     if (!w.economia?.dati.lavoro.cantieri) return { ok: false, motivo: "in questo mondo non ci sono persone per costruire" };
     const im = impronta(d, x, y, rot), es = puoPosare(this.dati, tipo, im, this.contesto(w));
     const motivo = es.ok ? w.vincoloBottega?.(tipo, im) : null;
-    return motivo ? { ok: false, motivo } : es;
+    if (motivo) return { ok: false, motivo };
+    if (es.ok && this.lottoPer(w, tipo, x, y, rot) === null) return { ok: false, motivo: "accanto alla capanna serve posto per l'orto della famiglia (20×20 m): niente acqua, opere, edifici, campi o forti pendenze" };
+    return es;
   }
 
   /** Posa decisa dal giocatore: nasce l'edificio in cantiere e il suo posto di lavoro. */
-  posa(w: MondoPerEdifici, tipo: string, x: number, y: number, rot: Rotazione): EsitoPosa {
+  posa(w: MondoPerEdifici, tipo: string, x: number, y: number, rot: Rotazione, scelto?: Lotto): EsitoPosa {
     const es = this.prova(w, tipo, x, y, rot);
     if (!es.ok) { w.registro.push({ tick: w.tick, testo: `${this.dati.edifici[tipo]?.nome ?? tipo}: non si può costruire qui (${es.motivo})` }); return es; }
     const e = w.economia!, D = e.dati.lavoro.cantieri!;
     const costruiti = this.lista.filter((b) => b.tipo === tipo && !b.cantiere).length;
-    const prev = preventivo(this.dati, tipo, es.celle, { height: w.height, veg: w.veg }, { costruiti });
-    const ed: Edificio = { id: this.next++, tipo, x, y, rot, cantiere: nuovoCantiere(), stato: 1 };
+    const lotto = scelto ?? this.lottoPer(w, tipo, x, y, rot), base = preventivo(this.dati, tipo, es.celle, { height: w.height, veg: w.veg }, { costruiti });
+    const prev = lotto ? conRecinto(base, this.dati.quartiere.lotto!) : base;
+    const ed: Edificio = { id: this.next++, tipo, x, y, rot, cantiere: nuovoCantiere(), stato: 1, ...(lotto ? { lotto } : {}) };
     this.lista.push(ed); this.prev.set(ed.id, prev);
     for (const i of es.celle) this.cella[i] = ed.id;
     const p = e.creaPosto("cantiere", 0, D.lavoratoriIniziali, undefined, 1);
@@ -417,6 +436,12 @@ export class EdificiMondo {
   }
 
   info(e?: Economia | null): EdificioInfo[] {
+    return this.infoBase(e).map((q, k) => {
+      const ed = this.lista[k], pr = this.prev.get(ed.id);
+      return ed.lotto && !this.demol.has(ed.id) ? { ...q, lotto: ed.lotto, recinto: !ed.cantiere || pr?.fasi[ed.cantiere.fase]?.nome !== pr?.fasi[0]?.nome } : q;
+    });
+  }
+  private infoBase(e?: Economia | null): EdificioInfo[] {
     return this.lista.map((ed) => {
       const s = ed.cantiere, p = this.prev.get(ed.id)!;
       const dm = this.infoDemol(ed, e);
@@ -455,6 +480,8 @@ export class EdificiMondo {
         if (c) { v.push(c.fase, Math.round(c.giornateFase * 1e6), c.asciuga ?? 0); for (const m of MATERIALI) v.push(Math.round((c.arrivati[m] ?? 0) * 1000)); }
       }
     }
+    // lotti delle capanne: solo se ce ne sono (salvataggi vecchi: impronta uguale)
+    for (const ed of this.lista) if (ed.lotto) v.push(-18, ed.id, ...ed.lotto);
     // fuochi: solo se ce ne sono (salvataggi vecchi: impronta uguale)
     if (this.accesi.size || this.spenti.size) v.push(-16, ...[...this.accesi].sort((a, b) => a - b), -17, ...[...this.spenti].sort((a, b) => a - b));
     return v;
@@ -501,7 +528,7 @@ export class EdificiMondo {
   }
 
   salva(): EdificiSalvati {
-    return { next: this.next, lista: this.lista.map((ed) => ({ ...ed, cantiere: ed.cantiere ? { ...ed.cantiere, arrivati: { ...ed.cantiere.arrivati } } : null,
+    return { next: this.next, lista: this.lista.map((ed) => ({ ...ed, ...(ed.lotto ? { lotto: [...ed.lotto] as Lotto } : {}), cantiere: ed.cantiere ? { ...ed.cantiere, arrivati: { ...ed.cantiere.arrivati } } : null,
       ...(ed.campataCantiere ? { campataCantiere: { ...ed.campataCantiere, arrivati: { ...ed.campataCantiere.arrivati } },
         prevCampata: JSON.parse(JSON.stringify(this.prevCampata.get(ed.id))) } : { campataCantiere: undefined }),
       // il preventivo serve solo finché c'è il cantiere (salvataggi più piccoli: 40 capanne di partenza)
@@ -525,7 +552,7 @@ export class EdificiMondo {
       const cc: StatoCantiere | null = r.campataCantiere ? { fase: r.campataCantiere.fase | 0, giornateFase: Number(r.campataCantiere.giornateFase) || 0,
         arrivati: { ...r.campataCantiere.arrivati }, ...(r.campataCantiere.asciuga ? { asciuga: r.campataCantiere.asciuga | 0 } : {}) } : null;
       const ed: Edificio = { id: r.id, tipo: r.tipo, x: r.x, y: r.y, rot: r.rot as Rotazione, cantiere: c, stato: Number(r.stato), ...(r.famiglia !== undefined ? { famiglia: r.famiglia } : {}),
-        ...(campate ? { campate } : {}), ...(cc ? { campataCantiere: cc } : {}) };
+        ...(r.lotto ? { lotto: lottoValido(r.lotto, size) } : {}), ...(campate ? { campate } : {}), ...(cc ? { campataCantiere: cc } : {}) };
       this.lista.push(ed); if (r.prev && c) this.prev.set(ed.id, r.prev);
       if (cc) this.prevCampata.set(ed.id, r.prevCampata!);
       if (r.posto !== null && r.posto !== undefined) this.posto.set(ed.id, r.posto);
@@ -543,6 +570,12 @@ export class EdificiMondo {
       for (const id of s.fuochi.spenti) this.spenti.add(id);
     }
   }
+}
+
+function lottoValido(l: unknown, S: number): Lotto {
+  if (!Array.isArray(l) || l.length !== 4 || l.some((n) => !Number.isInteger(n)) || l[0] < 0 || l[1] < 0 || l[2] < 1 || l[3] < 1 || l[0] + l[2] > S || l[1] + l[3] > S)
+    throw new Error("Salvataggio danneggiato: orto della capanna non valido");
+  return [l[0], l[1], l[2], l[3]];
 }
 
 export interface EdificiSalvati {

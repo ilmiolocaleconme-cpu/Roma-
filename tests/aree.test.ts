@@ -13,7 +13,7 @@ const PASSO = Math.ceil(365 / ETA_REGIA.economia!.passiPerAnno) * DAY;
 // prato asciutto a ~440 m dal villaggio e bosco sotto il Palatino (trovati sul terreno di base)
 const quadrato = (x: number, y: number, l: number): [number, number][] => [[x, y], [x + l, y], [x + l, y + l], [x, y + l]];
 const PRATO = quadrato(750, 575, 50); // celle 750..799 × 575..624 = 1 ha
-const BOSCO = quadrato(905, 655, 50); // 1 ha di bosco a nord del villaggio, fuori dalla radura iniziale
+const BOSCO = quadrato(905, 640, 50); // 1 ha di bosco a nord del villaggio, fuori dalla radura iniziale
 
 /** mondo senza i campi di partenza, che occupano la terra libera vicina (e questo prato) */
 function mondo(seed: number) {
