@@ -1056,5 +1056,117 @@
    "nota": "Data tradizionale 740 a.C. circa; molte fonti moderne preferiscono il 725 circa [Probabile]. Coloni da Pithekoussai e dall'Eubea (fuori mappa) [Ipotesi sui numeri]."
   }
  ],
- "_coesione": "coesione = parte dei guerrieri delle città non capitali che segue una campagna offensiva della lega [Ipotesi]; 1 se assente."
+ "_coesione": "coesione = parte dei guerrieri delle città non capitali che segue una campagna offensiva della lega [Ipotesi]; 1 se assente.",
+ "fiumi": [
+  {
+   "nome": "Tevere",
+   "nota": "Corso approssimato dal Tevere di oggi tra Todi e la foce [Probabile]; la foce antica era più all'interno, presso Ostia [Probabile]. Aniene non ancora incluso.",
+   "punti": [
+    [
+     43.0,
+     12.3
+    ],
+    [
+     42.78,
+     12.38
+    ],
+    [
+     42.6,
+     12.38
+    ],
+    [
+     42.46,
+     12.39
+    ],
+    [
+     42.25,
+     12.52
+    ],
+    [
+     42.14,
+     12.585
+    ],
+    [
+     42.05,
+     12.525
+    ],
+    [
+     41.97,
+     12.495
+    ],
+    [
+     41.94,
+     12.48
+    ],
+    [
+     41.89,
+     12.476
+    ],
+    [
+     41.85,
+     12.47
+    ],
+    [
+     41.8,
+     12.4
+    ],
+    [
+     41.79,
+     12.34
+    ],
+    [
+     41.765,
+     12.3
+    ],
+    [
+     41.745,
+     12.26
+    ]
+   ],
+   "passaggi": [
+    {
+     "nome": "Guado dell'Isola Tiberina",
+     "lat": 41.89,
+     "lon": 12.477,
+     "tipo": "guado",
+     "nota": "L'isola e il Foro Boario erano il passaggio naturale del basso Tevere [Probabile]"
+    },
+    {
+     "nome": "Guado di Fidene",
+     "lat": 41.975,
+     "lon": 12.497,
+     "tipo": "guado",
+     "nota": "[Ipotesi]"
+    },
+    {
+     "nome": "Guado di Lucus Feroniae",
+     "lat": 42.13,
+     "lon": 12.58,
+     "tipo": "guado",
+     "nota": "Santuario di confine tra Capenati, Sabini e Latini [Probabile]; il guado [Ipotesi]"
+    },
+    {
+     "nome": "Guado di Orte",
+     "lat": 42.46,
+     "lon": 12.39,
+     "tipo": "guado",
+     "nota": "[Ipotesi]"
+    },
+    {
+     "nome": "Guado di Todi",
+     "lat": 42.78,
+     "lon": 12.38,
+     "tipo": "guado",
+     "nota": "[Ipotesi]"
+    },
+    {
+     "nome": "Traghetto della foce",
+     "lat": 41.775,
+     "lon": 12.32,
+     "tipo": "traghetto",
+     "nota": "Barche tra le due saline [Ipotesi]"
+    }
+   ]
+  }
+ ]
 }

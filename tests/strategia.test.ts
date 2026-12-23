@@ -90,7 +90,7 @@ describe("opere: fortificazioni e strade", () => {
     const { giorni } = await import("../src/strategia/mondo");
     const S = crea(C, 1), a = S.ins.find((i) => i.nome === "Gabii")!, b = S.ins.find((i) => i.nome === "Saline della foce (riva sinistra)")!, c = S.ins.find((i) => i.nome === "Tibur")!;
     const prima = giorni(C, a, b, undefined, S), altra = giorni(C, a, c, undefined, S);
-    S.strade.push({ a: Math.min(a.id, b.id), b: Math.max(a.id, b.id), km: 36, anno: -750, popolo: a.popolo });
+    S.strade.push({ a: Math.min(a.id, b.id), b: Math.max(a.id, b.id), km: 36, anno: -750, popolo: a.popolo }); S.reteVersione++;
     expect(giorni(C, a, b, undefined, S)).toBeLessThan(prima);
     expect(giorni(C, a, c, undefined, S)).toBe(altra);
   });
@@ -99,5 +99,31 @@ describe("opere: fortificazioni e strade", () => {
     expect(r.S.strade.length).toBeGreaterThan(0);
     expect(r.S.ins.some((i) => i.attivo && i.difese.palizzata > 0)).toBe(true);
     expect(r.S.conti.consumato.legna).toBeGreaterThan(0);
+  });
+});
+
+describe("rete: Tevere, guadi e ponti", () => {
+  it("i luoghi stanno sulla riva giusta del Tevere", async () => {
+    const { riva } = await import("../src/strategia/rete");
+    const S = crea(C, 1), lato = (n: string) => riva(S.ins.find((i) => i.nome === n)!, C.fiumi[0]);
+    const destra = ["Veio", "Caere", "Capena", "Falerii", "Saline della foce (riva destra)"].map(lato);
+    const sinistra = ["Roma", "Fidenae", "Crustumerium", "Antemnae", "Ficana", "Saline della foce (riva sinistra)", "Cures", "Eretum"].map(lato);
+    expect(new Set(destra).size).toBe(1);
+    expect(new Set(sinistra).size).toBe(1);
+    expect(destra[0]).not.toBe(sinistra[0]);
+  });
+  it("si passa il fiume solo ai guadi, che in piena costano di più; un ponte accorcia", async () => {
+    const { giorniRete, passaggiUsati } = await import("../src/strategia/rete");
+    const S = crea(C, 1), id = (n: string) => S.ins.findIndex((i) => i.nome === n);
+    const roma = id("Roma"), veio = id("Veio"), km = C.R.viaggio.terraKmGiorno;
+    S.t = 120; // agosto: magra
+    const magra = giorniRete(S, C, roma, veio, km);
+    expect(passaggiUsati(S, C, roma, veio, km).length).toBeGreaterThan(0);
+    S.t = 260; // gennaio: piena
+    const piena = giorniRete(S, C, roma, veio, km);
+    expect(piena).toBeGreaterThan(magra);
+    for (const p of S.passaggi) p.ponte = 1;
+    S.reteVersione++;
+    expect(giorniRete(S, C, roma, veio, km)).toBeLessThan(piena);
   });
 });
