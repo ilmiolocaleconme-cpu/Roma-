@@ -220,5 +220,40 @@
       "relazioneMinima": 20,
       "decadimentoTraffico": 0.7
     }
+  },
+  "rete": {
+    "_nota": "Rete dei percorsi: tappe fino a maxTappaKm che non attraversano il fiume; il fiume si passa solo a guadi, traghetti o ponti. Piene da dicembre a maggio [Probabile]; costi [Ipotesi].",
+    "maxTappaKm": 45,
+    "giorniPassaggio": {
+      "guado": {
+        "magra": 0.5,
+        "piena": 3
+      },
+      "traghetto": {
+        "magra": 1,
+        "piena": 2
+      },
+      "ponte": {
+        "magra": 0.2,
+        "piena": 0.2
+      }
+    },
+    "mesiPiena": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      11
+    ],
+    "ponte": {
+      "_nota": "Ponte di legno su pali come il Sublicio (tradizione: Anco Marzio, ~640 a.C.) [Probabile]; costi [Ipotesi]",
+      "giornate": 12000,
+      "legnaKg": 60000,
+      "sogliaTraffico": 40000,
+      "controlloKm": 6,
+      "minimoAbitanti": 500,
+      "usuraAnnua": 0.03
+    }
   }
 }

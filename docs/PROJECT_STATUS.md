@@ -224,6 +224,8 @@ Versione 12 (stesso giorno): su indicazione del proprietario la botola sta sull'
 
 2026-12-22: aggiunte fortificazioni (palizzata, fossato, terrapieno come cantieri con lavoro e legna riservata, bonus alla difesa, usura e riparazioni) e strade battute tra le coppie di insediamenti più trafficate (viaggi più brevi per merci ed eserciti). Legna come quinta merce, solo per le opere.
 
+2026-12-22: Tevere come ostacolo con 5 guadi e un traghetto (piene da dicembre a maggio), ponti di legno costruiti da chi controlla il guado dove passa molto commercio, rete di percorsi a più tappe (Dijkstra) per merci, eserciti e migranti (`src/strategia/rete.ts`). 100 anni in ~0,6 s; ×10 luoghi 47 s (0,47 s per anno di gioco, contro 1,5 ore reali per anno: nessun problema in partita, ma da accelerare per i test in serie).
+
 Misure (server, Node): 100 anni con 86 luoghi in ~0,2 s (0,3 s con le opere); ×5 (430 luoghi) 2,2 s; ×10 (860 luoghi) 11,5 s. Il costo cresce col quadrato del numero di luoghi (commercio e vicinanze confrontano tutte le coppie): prima di allargare a tutta l'Italia serve un indice per vicinanza.
 
 ## Versione 51 (2026-12-22) — filiera: materiali, botteghe, attrezzi, prodotti finiti, cibo
