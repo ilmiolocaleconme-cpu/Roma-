@@ -27,7 +27,7 @@ export class Impostori {
     this.aDim = new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 2), 2);
     geo.setAttribute("aRiga", this.aRiga); geo.setAttribute("aDim", this.aDim);
     this.mat = new THREE.ShaderMaterial({
-      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { tAtlas: { value: null }, uRighe: { value: 1 } }]),
+      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { tAtlas: { value: null }, uRighe: { value: 1 }, uLuce: { value: 1 } }]),
       fog: true,
       vertexShader: /* glsl */ `
         #include <common>
@@ -36,9 +36,13 @@ export class Impostori {
         attribute vec2 aDim; // lato del riquadro e quota del centro (m, a scala 1)
         uniform float uRighe;
         varying vec2 vUv;
+        varying float vTinta;
+        varying float vAlto;
         void main() {
           float s = length(instanceMatrix[0].xyz);
           float rot = atan(-instanceMatrix[0].z, instanceMatrix[0].x);
+          vAlto = uv.y;
+          vTinta = fract(sin(dot(instanceMatrix[3].xz, vec2(0.129, 0.782))) * 437.5);
           vec3 c = (instanceMatrix * vec4(0.0, aDim.y, 0.0, 1.0)).xyz;
           vec3 v = cameraPosition - c;
           float lato = mod(floor((atan(v.x, v.z) - rot) / (2.0 * PI / ${LATI}.0) + 0.5), ${LATI}.0);
@@ -55,11 +59,19 @@ export class Impostori {
         #include <common>
         #include <fog_pars_fragment>
         uniform sampler2D tAtlas;
+        uniform float uLuce;
+        uniform float uRighe;
         varying vec2 vUv;
+        varying float vTinta;
+        varying float vAlto;
         void main() {
           vec4 t = texture2D(tAtlas, vUv);
-          if (t.a < 0.35) discard;
-          gl_FragColor = vec4(t.rgb / max(t.a, 0.35), 1.0);
+          // più la fotografia è piccola sullo schermo, più le foglie si mescolano al vuoto: la soglia scende, sennò restano i tronchi
+          float piccola = clamp(log2(max(length(dFdx(vUv * vec2(${(LATI * ALTEZZE.length).toFixed(1)}, uRighe))) , 1e-5) * ${CELLA.toFixed(1)}), 0.0, 3.0) / 3.0;
+          if (t.a < mix(0.3, 0.1, piccola)) discard;
+          // chiome non tutte uguali; dal basso all'alto prendono più luce; di notte si spengono con il resto
+          vec3 col = t.rgb / max(t.a, 0.1) * mix(vec3(0.76, 0.86, 0.84), vec3(1.06, 1.02, 0.92), vTinta);
+          gl_FragColor = vec4(col * mix(0.7, 1.15, smoothstep(0.15, 0.85, vAlto)) * uLuce, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
           #include <fog_fragment>
@@ -84,8 +96,8 @@ export class Impostori {
       this.rt = new THREE.WebGLRenderTarget(colonne * CELLA, nomi.length * CELLA, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
     }
     const scena = new THREE.Scene();
-    scena.environment = env; scena.environmentIntensity = 0.6;
-    scena.add(new THREE.HemisphereLight(0xdfe8f0, 0x4a3c2a, 0.6));
+    scena.environment = env; scena.environmentIntensity = 0.35; // poco: se si fotografa all'alba il cielo è scuro e le chiome verrebbero nere
+    scena.add(new THREE.HemisphereLight(0xeef2e6, 0x6a5c40, 1.7));
     const sole = new THREE.DirectionalLight(0xfff0d6, 2.4);
     scena.add(sole, sole.target);
     const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
@@ -132,6 +144,9 @@ export class Impostori {
     this.mat.uniforms.tAtlas.value = this.rt.texture;
     this.mat.uniforms.uRighe.value = nomi.length;
   }
+
+  /** luce del giorno 0..1 (scena.ts): le fotografie sono di giorno, di notte si scuriscono */
+  luce(l: number) { this.mat.uniforms.uLuce.value = 0.05 + 0.95 * l; }
 
   inizia() { this.mesh.count = 0; }
 

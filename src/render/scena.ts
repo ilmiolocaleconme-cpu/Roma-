@@ -14,6 +14,8 @@ export class Scena {
   private pmrem: THREE.PMREMGenerator;
   private env: THREE.WebGLRenderTarget | null = null;
   private sunDir = new THREE.Vector3();
+  /** colore dell'aria lontana, condiviso da nebbia e cielo basso */
+  private foschia = new THREE.Color(0.5, 0.6, 0.68);
   private _ombre = true;
 
   private ombraChiave = "";
@@ -32,6 +34,12 @@ export class Scena {
     this.sky.frustumCulled = false;
     const u = this.sky.material.uniforms;
     u.turbidity.value = 3; u.rayleigh.value = 2; u.mieCoefficient.value = 0.004; u.mieDirectionalG.value = 0.8;
+    // cielo che si vede: meno abbagliante e velato all'orizzonte, dello stesso colore della foschia. La luce ambiente usa il cielo intero.
+    this.sky.material.fragmentShader = "uniform vec3 uFoschia;\n" + this.sky.material.fragmentShader.replace("gl_FragColor = vec4( retColor, 1.0 );",
+      `float alto = normalize( vWorldPosition - cameraPosition ).y;
+      vec3 cielo = min( retColor * vec3( 0.50, 0.56, 0.66 ), vec3( 3.0 ) );
+      gl_FragColor = vec4( mix( uFoschia * clamp( dot( cielo, vec3( 0.33 ) ) * 1.9, 0.0, 1.0 ), cielo, smoothstep( 0.0, 0.22, alto ) ), 1.0 );`);
+    this.sky.material.uniforms.uFoschia = { value: this.foschia };
     scene.add(this.sky);
 
     this.hemi = new THREE.HemisphereLight(0xdfe8f0, 0x4a3c2a, 0.35); // per i materiali che non leggono la luce del cielo
@@ -44,7 +52,7 @@ export class Scena {
     this.sun.shadow.normalBias = 0.6;
     scene.add(this.sun, this.sun.target);
 
-    scene.fog = new THREE.Fog(0xb4c3cc, 1800, 6000);
+    scene.fog = new THREE.Fog(0xb4c3cc, 1100, 8500);
     this.pmrem = new THREE.PMREMGenerator(renderer);
     this.setSole(38, 215);
   }
@@ -60,7 +68,7 @@ export class Scena {
     // luce ambiente = il cielo stesso, calcolato una volta (non a ogni fotogramma)
     const solo = new THREE.Scene();
     const s2 = new Sky(); s2.scale.setScalar(1000);
-    for (const k of Object.keys(this.sky.material.uniforms)) s2.material.uniforms[k].value = this.sky.material.uniforms[k].value;
+    for (const k of Object.keys(s2.material.uniforms)) s2.material.uniforms[k].value = this.sky.material.uniforms[k].value;
     solo.add(s2);
     this.env?.dispose();
     this.env = this.pmrem.fromScene(solo, 0, 0.1, 2000);
@@ -89,6 +97,7 @@ export class Scena {
     this.hemi.intensity = 0.35 * (0.3 + 0.7 * l);
     this.hemi.color.setRGB(0.55 + 0.32 * l, 0.62 + 0.29 * l, 0.8 + 0.14 * l); // di notte più azzurra
     this.scene.environmentIntensity = 0.6 * (0.12 + 0.88 * l);
+    (this.scene.fog as THREE.Fog).color.copy(this.foschia).multiplyScalar(0.04 + 0.96 * l); // di notte la foschia non brilla
   }
 
   get ombre() { return this._ombre; }

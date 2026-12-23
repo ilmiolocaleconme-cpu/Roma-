@@ -1,11 +1,15 @@
 // Telecamera orbitale: punto osservato sul terreno, rotazione, inclinazione e distanza.
 import * as THREE from "three";
+import { ALTEZZE, DIST_MAX, DIST_MIN, inclinazione, type Altezza } from "./altezze";
 
 export class OrbitCam {
   target = new THREE.Vector3(0, 0, 0);
   yaw = 2.6; // radianti: direzione di sguardo (sin yaw, cos yaw) sul piano x-z
   pitch = 0.75; // 0 = orizzontale
   dist = 700;
+  /** l'inclinazione segue la distanza finché il giocatore non la cambia a mano */
+  private seguiDistanza = true;
+  private volo: { t: number; d0: number; d1: number; p0: number; p1: number } | null = null;
   constructor(public cam: THREE.PerspectiveCamera, private ground: (x: number, z: number) => number, private half: number) {}
 
   pan(dxPx: number, dyPx: number, viewH: number) {
@@ -18,10 +22,30 @@ export class OrbitCam {
     this.target.z += -dxPx * k * rz + dyPx * kv * fz;
     this.clamp();
   }
-  zoom(f: number) { this.dist = THREE.MathUtils.clamp(this.dist * f, 15, 3500); }
+  zoom(f: number) {
+    this.volo = null;
+    const prima = inclinazione(this.dist);
+    this.dist = THREE.MathUtils.clamp(this.dist * f, DIST_MIN, DIST_MAX);
+    if (this.seguiDistanza) this.pitch = THREE.MathUtils.clamp(this.pitch + inclinazione(this.dist) - prima, 0.12, 1.45);
+  }
+  /** va a una delle tre altezze sopra il punto osservato, in poco più di un secondo */
+  vai(a: Altezza) {
+    this.seguiDistanza = true;
+    this.volo = { t: 0, d0: this.dist, d1: ALTEZZE[a].dist, p0: this.pitch, p1: ALTEZZE[a].pitch };
+  }
+  /** fa avanzare il volo (dt in secondi) */
+  passo(dt: number) {
+    const v = this.volo; if (!v) return;
+    v.t = Math.min(1, v.t + dt / 1.3);
+    const e = v.t * v.t * (3 - 2 * v.t);
+    this.dist = v.d0 * Math.pow(v.d1 / v.d0, e); // in proporzione: la velocità sembra costante
+    this.pitch = v.p0 + (v.p1 - v.p0) * e;
+    if (v.t >= 1) this.volo = null;
+  }
   rotate(dYaw: number, dPitch: number) {
     this.yaw += dYaw;
-    this.pitch = THREE.MathUtils.clamp(this.pitch + dPitch, 0.15, 1.45);
+    if (Math.abs(dPitch) > 1e-3) { this.seguiDistanza = false; this.volo = null; }
+    this.pitch = THREE.MathUtils.clamp(this.pitch + dPitch, 0.12, 1.45);
   }
   private clamp() {
     this.target.x = THREE.MathUtils.clamp(this.target.x, -this.half, this.half);
@@ -35,8 +59,11 @@ export class OrbitCam {
       this.target.y + Math.sin(this.pitch) * this.dist,
       this.target.z - Math.cos(this.yaw) * c * this.dist,
     );
-    const floor = this.ground(p.x, p.z) + 3;
+    const floor = this.ground(p.x, p.z) + Math.min(3, 1.5 + this.dist * 0.02);
     if (p.y < floor) p.y = floor;
+    // piano vicino proporzionato: da vicino non taglia persone e fili d'erba, da lontano le superfici non sfarfallano
+    const near = THREE.MathUtils.clamp(this.dist * 0.02, 0.4, 4);
+    if (Math.abs(near - this.cam.near) > near * 0.1) { this.cam.near = near; this.cam.updateProjectionMatrix(); }
     this.cam.position.copy(p);
     this.cam.lookAt(this.target);
   }

@@ -24,6 +24,8 @@ canvas#scene{position:fixed;inset:0;width:100%;height:100%;display:block}
 #stats .row{display:flex;justify-content:space-between;gap:10px;font-size:13px}
 #stats .row span:first-child{opacity:.75}
 #side{top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right));padding:6px;display:grid;grid-template-columns:repeat(2,44px);gap:6px}
+#altezze{top:calc(max(8px,env(safe-area-inset-top)) + 164px);right:max(8px,env(safe-area-inset-right));padding:6px;display:grid;gap:6px;width:108px}
+@media (max-height:420px){#altezze{top:max(8px,env(safe-area-inset-top));right:calc(max(8px,env(safe-area-inset-right)) + 116px);width:auto;grid-template-columns:repeat(3,auto)}}
 #modes{bottom:max(8px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);padding:6px;display:flex;gap:6px}
 button{min-width:44px;height:44px;border-radius:8px;border:1px solid rgba(201,165,106,.5);background:#3a2e22;color:var(--ink);font:inherit;font-size:14px;padding:0 10px;cursor:pointer}
 #side button{padding:0;font-size:18px}
@@ -145,7 +147,7 @@ body:has(#edifici:not([hidden])) #foro,body:has(#edifici:not([hidden])) #credit{
 <div id="loading">Carico il terreno del Palatino…<small id="loadinfo">0 kB</small></div>
 <canvas id="scene"></canvas>
 <div id="stats" class="panel" aria-live="off" title="Tocca per aprire o chiudere le misure">
-  <div class="row"><span>fps · versione 56</span><b id="fps">–</b></div>
+  <div class="row"><span>fps · versione 57</span><b id="fps">–</b></div>
   <div class="row"><span>peggiore 5 s</span><span id="fpsmin">–</span></div>
   <div class="row"><span>fotogramma</span><span id="ms">–</span></div>
   <div class="row"><span>triangoli</span><span id="tris">–</span></div>
@@ -164,6 +166,11 @@ body:has(#edifici:not([hidden])) #foro,body:has(#edifici:not([hidden])) #credit{
   <button id="tiltd" title="Più radente" aria-label="Più radente">▼</button>
   <button id="pause" title="Pausa" aria-label="Pausa" aria-pressed="false">❚❚</button>
   <button id="menubtn" title="Altri comandi" aria-label="Altri comandi" aria-expanded="false">☰</button>
+</div>
+<div id="altezze" class="panel" role="group" aria-label="Altezza della vista">
+  <button data-a="lontano" aria-pressed="false">Lontano</button>
+  <button data-a="medio" aria-pressed="false">Medio</button>
+  <button data-a="vicino" aria-pressed="false">Vicino</button>
 </div>
 <div id="menu" class="panel" hidden>
   <button id="save">Salva file</button>

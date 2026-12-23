@@ -147,7 +147,8 @@ export class AlberiRenderer {
   }
 
   private preparaFoglie(m: Mat, sempre: boolean) {
-    m.alphaTest = 0.5; m.alphaToCoverage = true; m.transparent = false; m.side = THREE.DoubleSide;
+    if ((m as THREE.MeshStandardMaterial).isMeshStandardMaterial) { const f = m as THREE.MeshStandardMaterial; f.roughness = 1; f.metalness = 0; f.envMapIntensity = 0.12; } // foglie opache: il cielo riflesso le faceva azzurre
+    m.alphaTest = 0.4; m.alphaToCoverage = true; m.transparent = false; m.side = THREE.DoubleSide;
     const vento = this.vento;
     m.onBeforeCompile = (sh) => {
       sh.uniforms.uVento = vento;
@@ -156,6 +157,12 @@ export class AlberiRenderer {
         float k = 0.025 * max(position.y, 0.0);
         transformed.x += sin(uVento * 1.7 + wp.x * 0.35 + wp.z * 0.2) * k + sin(uVento * 4.3 + wp.z) * k * 0.3;
         transformed.z += cos(uVento * 1.3 + wp.z * 0.3) * k * 0.6;`);
+      // le foglie prendono la luce come una chioma, non come tante lastre: normale quasi verso l'alto, niente retro nero
+      // tinta più calda: le chiome del Lazio tirano all'oliva, non al verde azzurro della texture
+      sh.fragmentShader = sh.fragmentShader.replace("#include <map_fragment>",
+        "#include <map_fragment>\n  diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), diffuseColor.rgb, 0.85) * vec3(1.18, 1.0, 0.62);")
+        .replace("#include <normal_fragment_begin>",
+        "#include <normal_fragment_begin>\n  normal = normalize(vNormal * 0.45 + (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz * 0.85);");
     };
     this.fogliame.push({ mat: m, base: m.color.clone(), sempre });
   }
@@ -165,6 +172,9 @@ export class AlberiRenderer {
 
   /** nuovo stato dal nucleo (intero): si ridisegna al prossimo update */
   imposta(s: StatoBosco) { this.stato = s; this.sporco = true; }
+
+  /** dove finiscono gli alberi disegnati: centro e raggio (m); senza modelli o spenti non finiscono "da nessuna parte" */
+  anello(out: THREE.Vector3) { out.set(this.centroLontano.x, this.centroLontano.y, this.attivo && this.lontani.n ? RAGGIO_LONTANO : 0); }
 
   /** stagione dal giorno dell'anno (0 = 1 gennaio): 0 primavera, 1 estate, 2 autunno, 3 inverno */
   giorno(g: number) {
@@ -335,7 +345,7 @@ export class AlberiRenderer {
       } else {
         const classe = s.conta[2][c] ? 2 : s.conta[3][c] ? 3 : s.conta[1][c] ? 1 : -1;
         if (classe < 0) continue;
-        riga = imp.riga(`${id}_${FASI_CLASSE[classe]}`); scala = 1.35;
+        riga = imp.riga(`${id}_${FASI_CLASSE[classe]}`); scala = 1.7; // una fotografia per cella: più larga, così da lontano le chiome si toccano e il bosco è pieno
         if (riga < 0) continue;
         if (t.cell(gx, gy).w >= 300) continue; // niente alberi nell'acqua
       }
@@ -376,7 +386,7 @@ export class AlberiRenderer {
       if (lontano && (a.piccolo || a.h < 0.5)) continue;
       // oltre il dettaglio intermedio: fotografia dell'albero, se la specie e la fase ne hanno una
       const riga = lod === 2 && this.renderer ? imp.riga(a.nome) : -1;
-      if (riga >= 0) { m4.fromArray(M, i * 16); imp.aggiungi(riga, m4); this.triangoli += 2; continue; }
+      if (riga >= 0) { m4.fromArray(M, i * 16); if (lontano) { const e = m4.elements; for (const j of [0, 1, 2, 4, 5, 6, 8, 9, 10]) e[j] *= 1.35; } /* uno su due, ma più largo */ imp.aggiungi(riga, m4); this.triangoli += 2; continue; }
       let g = this.istanze.get(a.nome)!;
       if (g[lod][0] && g[lod][0].count >= g[lod][0].instanceMatrix.count) { this.cresci(a.nome, lod, g[lod][0].count + 1); g = this.istanze.get(a.nome)!; }
       const spoglio = inverno && !a.sempre;

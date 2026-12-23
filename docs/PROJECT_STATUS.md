@@ -244,3 +244,24 @@ Misure (server, Node): 100 anni con 86 luoghi in ~0,2 s (0,3 s con le opere); ×
 - Pascoli misurati sull'erba di luglio-settembre (`mesiMagri`). Capre e asini partono nella macchia, maiali nel bosco [Ipotesi]: il prato resta a pecore, buoi e cavalli. Campi invariati.
 - Collaudo di 3 anni, 8 semi, contro la versione 54: pecore a fine prova 60 → 102 in media, cavalli 6 → 8,5; persone 208 e 208, morti di fame 35 e 35, di freddo 8 e 10 (la differenza sta nella variabilità fra semi).
 - Aperto: la fame delle persone non dipende dalle greggi. Il prato da fieno sta sulla stessa zona del pascolo delle pecore senza togliere erba (semplificazione precedente).
+
+## Versione 57 (2026-12-23) — tre altezze della vista, campi e pascoli rifiniti
+
+Richiesta utente 2026-12-23: vedere il gioco da lontano, medio e vicino, con campi e pascoli ben rifiniti come nella prova dell'Etruria. Solo aspetto: nucleo, salvataggi e regole non cambiano.
+
+| Cosa | Dove | Note |
+| --- | --- | --- |
+| Pulsanti Lontano, Medio, Vicino; l'inclinazione segue lo zoom | `src/render/altezze.ts`, `camera.ts` | 2300, 420 e 26 m [Ipotesi]. Se si inclina a mano, lo zoom non tocca più l'inclinazione fino al prossimo pulsante |
+| Terra oltre il bordo dei 3×3 km | `src/render/orizzonte.ts` | Quote vere al bordo, poi colline inventate [Ipotesi]; ~16.000 triangoli, 1 chiamata |
+| Campi divisi in appezzamenti con cigli d'erba | `src/render/particelle.ts`, `terrain.ts` | Disegno [Ipotesi]: non dice di quale famiglia è la striscia. Stessa formula in TypeScript e GLSL |
+| Pascoli brucati, terra calpestata, staccionata | `campi.ts`, `src/render/recinti.ts` | La staccionata non ferma nessuno; manca in acqua, bosco e opere; varco verso il villaggio |
+| Bosco pieno da lontano | `impostor.ts`, `alberi.ts`, `terrain.ts` | Fotografie più chiare e meno sforacchiate; oltre l'anello degli alberi il terreno prende il colore delle chiome |
+| Cielo e foschia | `scena.ts` | Cielo visibile meno abbagliante; nebbia da 1,1 a 8,5 km; di notte si spegne |
+
+**Verifiche.** 276 test passano; 3 (`nav`, `abitanti`, `lavori_visibili`) non eseguibili qui perché manca `recast-navigation`. Errori di tipo uguali a prima della modifica, controllati con un TypeScript diverso da quello del progetto. Gioco intero provato in Chromium con rendering software a 1200×675 e 412×915, anche con abitanti e tocchi.
+
+**Da fare prima di unire.** `npm run build`; misura degli fps sul telefono alle tre altezze (qui non c'è una scheda grafica).
+
+## Prossimo passo: rilievi veri dell'Etruria
+
+Vedi `docs/PASSAGGIO_ETRURIA.md`.

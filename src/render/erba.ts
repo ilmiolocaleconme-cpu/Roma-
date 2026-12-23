@@ -81,11 +81,14 @@ export class Erba {
   /** celle fini dove non cresce l'erba alta (campi lavorati, da campi.ts) */
   escludi: ((ix: number, iy: number) => boolean) | null = null;
 
+  /** erba brucata: altezza dei ciuffi (0..1) nella cella fine (pascoli, da campi.ts) */
+  altezza: ((ix: number, iy: number) => number) | null = null;
+
   constructor(private terrain: TerrainRenderer) {
     // telefono: luce semplice (Lambert) e niente ombre ricevute; l'erba copre mezzo schermo e il costo è tutto per pixel
     const mat = telefono
       ? (() => { const t = texture(); return new THREE.MeshLambertMaterial({ map: t, emissiveMap: t, emissive: new THREE.Color(0.35, 0.35, 0.35), alphaTest: 0.45, alphaToCoverage: true, side: THREE.DoubleSide }); })()
-      : new THREE.MeshStandardMaterial({ map: texture(), alphaTest: 0.45, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 1, metalness: 0 });
+      : new THREE.MeshStandardMaterial({ map: texture(), alphaTest: 0.45, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 1, metalness: 0, envMapIntensity: 0.35 });
     const wind = this.wind;
     mat.onBeforeCompile = (sh) => {
       sh.uniforms.uWind = wind;
@@ -96,7 +99,7 @@ export class Erba {
       // normale verso l'alto anche sul retro: i ciuffi visti da dietro non diventano neri
       sh.fragmentShader = sh.fragmentShader.replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\n  normal = normalize(vNormal);")
         // ombra tra i fili: in basso il ciuffo è scuro come l'erba fitta vera, la punta prende il sole
-        .replace("#include <map_fragment>", "#include <map_fragment>\n  diffuseColor.rgb *= mix(0.5, 1.08, smoothstep(0.0, 0.75, vMapUv.y));")
+        .replace("#include <map_fragment>", "#include <map_fragment>\n  diffuseColor.rgb *= mix(0.55, 1.15, smoothstep(0.0, 0.75, vMapUv.y)) * vec3(1.14, 1.0, 0.72);")
         // telefono (Lambert): la luce ambiente finta segue il colore finale del ciuffo (tinta per istanza e ombra alla base)
         .replace("#include <emissivemap_fragment>", telefono ? "#include <emissivemap_fragment>\n  totalEmissiveRadiance = diffuseColor.rgb * 0.35;" : "#include <emissivemap_fragment>");
       conFuochi(sh); // di notte l'erba vicino ai fuochi si accende di arancio
@@ -170,7 +173,7 @@ export class Erba {
         const reed = v === VEG.canneto;
         if (v === VEG.bosco && h1 > 0.35) continue; // sotto il bosco poca erba
         if (v === VEG.macchia && h2 > 0.6) continue;
-        const sz = reed ? 1.4 + h2 * 1.1 : 0.32 + h2 * 0.38;
+        const sz = reed ? 1.4 + h2 * 1.1 : (0.32 + h2 * 0.38) * (this.altezza?.(ix, iy) ?? 1);
         q.setFromAxisAngle(up, h1 * Math.PI);
         sc.set(reed ? 0.7 : sz * 1.5, sz, reed ? 0.7 : sz * 1.5);
         m4.compose(p.set(x, this.quota(x, z) - 0.03, z), q, sc);

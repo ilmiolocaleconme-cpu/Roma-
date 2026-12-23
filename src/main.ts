@@ -3,6 +3,9 @@
 import * as THREE from "three";
 import { AgentsRenderer } from "./render/agents";
 import { OrbitCam } from "./render/camera";
+import { altezzaDi, type Altezza } from "./render/altezze";
+import { Orizzonte } from "./render/orizzonte";
+import { RecintiRenderer } from "./render/recinti";
 import { Erba } from "./render/erba";
 import { CampiRenderer } from "./render/campi";
 import { LuciRenderer, type FuocoDisegno } from "./render/luci";
@@ -45,7 +48,7 @@ let dinScala = 1, dinUltimo = 0, dinCambia = false; // il cambio si applica all'
 const applicaRes = () => renderer.setPixelRatio(RES[resIdx] * dinScala);
 applicaRes();
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(50, 1, 2, 6000);
+const camera = new THREE.PerspectiveCamera(50, 1, 2, 14000);
 let oraTesto = "";
 const MOMENTO: Record<string, string> = { notte: "notte", alba: "alba", giorno: "", rientro: "si torna a casa", sera: "sera" };
 const scena = new Scena(renderer, scene, camera); // cielo, luce, ombre, nebbia (src/render/scena.ts)
@@ -62,6 +65,8 @@ let ultimiAlLavoro: import("./sim/animali_lavoro_moto").AnimaleAlLavoro[] = []; 
 let ultimiGreggi: import("./sim/greggi_moto").StatoMotoGreggi | null = null; // ultime posizioni dei capi dal worker
 let campi: CampiRenderer | null = null; // terra dei campi per stato e colture che crescono (src/render/campi.ts)
 let ultimoGiorno = -1;
+let orizzonte: Orizzonte | null = null; // terra oltre il bordo dell'area (src/render/orizzonte.ts)
+let recinti: RecintiRenderer | null = null; // staccionate dei pascoli (src/render/recinti.ts)
 let luci: LuciRenderer | null = null; // fiamme e bagliore dei fuochi di notte (src/render/luci.ts)
 let ultimiFuochi: FuocoDisegno[] = [];
 let ultimoAnno = -753; // anno del calendario (negativo = a.C.), dal messaggio di stato
@@ -119,12 +124,16 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
       const anno = m.anno < 0 ? `${-m.anno} a.C.` : `${m.anno} d.C.`;
       $("date").textContent = `${dataDelGiorno(m.giorno)} ${anno}${oraTesto}${m.paused ? " ⏸" : ""}`;
       alberi?.giorno(m.giorno); // stagione delle foglie
-      terrain?.giorno(m.giorno); erba?.giorno(m.giorno); // prato verde in primavera, paglia d'estate
+      terrain?.giorno(m.giorno); erba?.giorno(m.giorno); orizzonte?.giorno(m.giorno); // prato verde in primavera, paglia d'estate
       ultimoGiorno = m.giorno; campi?.giorno(m.giorno); // crescita delle colture
       $("core").textContent = `${mb(coreMem)} · ${m.stepMs.toFixed(2)} ms/tick`;
       $("acqua").textContent = `${m.acquaMs.toFixed(1)} ms/tick (max ${m.acquaMax.toFixed(0)}) · ${m.zone} zone · ${m.tratti} tratti`
         + (m.acquaPersaM3 > 0 ? ` · ⚠ persi ${m.acquaPersaM3} m³ (celle piene oltre 65 m)` : "");
       $("foro").textContent = `Palude del Foro: ${num(m.foro.ora)} ha allagati (all'inizio ${num(m.foro.inizio)})`;
+      if (m.economia) {
+        const pas = m.economia.posti.filter((p) => p.tipo === "pascolo" && p.zona && p.zona.length > 2).map((p) => ({ id: p.id, zona: p.zona! }));
+        campi?.pascoli(pas); recinti?.imposta(pas);
+      }
       ultimaEconomia = m.economia; persone.aggiorna(m.economia); luogo.economia(m.economia);
       if (m.economia?.fuoco && m.economia.fuoco.fuoriZonaHa > fuocoVisto) {
         fuocoVisto = m.economia.fuoco.fuoriZonaHa;
@@ -209,6 +218,8 @@ async function loadBase() {
 }
 loadBase().catch((err) => { $("loading").textContent = `Impossibile caricare il terreno: ${err.message}`; });
 
+/** il villaggio sul Palatino: circa 370 m a est del centro dell'area (metri di scena) */
+const VILLAGGIO = { x: 370, z: 0 };
 let boscoStato: StatoBosco | null = null; // ultimo stato del bosco mandato dal nucleo (può arrivare prima della scena)
 
 function start(s: FullState) {
@@ -222,7 +233,9 @@ function start(s: FullState) {
   if (ultimiFuochi.length) luci.imposta(ultimiFuochi);
   campi = new CampiRenderer(terrain);
   scene.add(campi.group);
-  { const c = campi, e = erba; e.escludi = (ix, iy) => c.stato(ix, iy) >= 2; c.onCambio = () => e.rifai(); }
+  recinti = new RecintiRenderer(terrain, terrain.toGrid(VILLAGGIO.x, VILLAGGIO.z));
+  scene.add(recinti.mesh);
+  { const c = campi, e = erba; e.altezza = (ix, iy) => (c.pascolo(ix, iy) ? 0.5 : 1); e.escludi = (ix, iy) => c.stato(ix, iy) >= 2; c.onCambio = () => e.rifai(); }
   if (ultimiCampi) campi.imposta(ultimiCampi);
   if (ultimoGiorno >= 0) campi.giorno(ultimoGiorno);
   alberi = new AlberiRenderer(terrain);
@@ -253,13 +266,13 @@ function start(s: FullState) {
   works = new WorksRenderer(s, (x, y) => terrain!.toScene(x, y), terrain.cellMeters);
   scene.add(works.group);
   const half = (s.size * s.cellCm) / 200;
+  orizzonte = new Orizzonte(terrain, half); scene.add(orizzonte.mesh);
   orbit = new OrbitCam(camera, (x, z) => terrain!.heightAt(x, z), half);
-  // inquadra il Palatino: circa 370 m a est e 0 m a nord del centro dell'area
-  orbit.target.set(250, 0, 0);
-  orbit.dist = 1100;
+  orbit.target.set(VILLAGGIO.x, 0, VILLAGGIO.z);
+  orbit.dist = 1100; orbit.vai("medio");
   $("loading").style.display = "none";
   // solo per i controlli automatici: pagina aperta con #debug
-  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, get works() { return works; }, alberi, get abitanti() { return abitanti; }, camera, get animali() { return animali; }, get fauna() { return fauna; }, get edifici() { return edifici; }, get basamenti() { return basamenti; }, get erba() { return erba; }, get edificiLista() { return edificiLista; }, get campi() { return ultimiCampi; }, get campiR() { return campi; }, get luci() { return luci; }, get evidenza() { return evidenza; }, get economia() { return ultimaEconomia; } };
+  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, get works() { return works; }, alberi, get abitanti() { return abitanti; }, camera, get animali() { return animali; }, get fauna() { return fauna; }, get edifici() { return edifici; }, get basamenti() { return basamenti; }, get erba() { return erba; }, get edificiLista() { return edificiLista; }, get campi() { return ultimiCampi; }, get campiR() { return campi; }, get recinti() { return recinti; }, get luci() { return luci; }, get evidenza() { return evidenza; }, get economia() { return ultimaEconomia; } };
   requestAnimationFrame(frame);
 }
 
@@ -333,7 +346,9 @@ function frame(now: number) {
   if (!orbit || !terrain) return;
   if (dinCambia) { dinCambia = false; applicaRes(); resize(); }
   if (heldRot) orbit.rotate(heldRot[0], heldRot[1]);
+  orbit.passo(Math.min(0.1, (now - prevFrame) / 1000));
   orbit.apply();
+  segnaAltezza();
   let t0 = performance.now();
   const passo = (nome: string) => { const t = performance.now(); parts[nome] = (parts[nome] ?? 0) + t - t0; t0 = t; };
   terrain.update(camera.position); passo("terreno");
@@ -341,6 +356,7 @@ function frame(now: number) {
   scena.update(orbit.target, orbit.dist); passo("luce");
   erba?.update(orbit.target, orbit.dist, now / 1000); passo("erba");
   campi?.update(orbit.target, orbit.dist); passo("campi");
+  recinti?.update(camera.position); alberi?.impostori.luce(scena.luceGiorno); alberi?.anello(terrain.chiome.value);
   luci?.update(orbit.target, now / 1000, scena.luceGiorno); passo("luci");
   alberi?.update(camera, orbit.target, now / 1000); passo("alberi");
   const dtA = Math.min(0.1, (now - prevFrame) / 1000);
@@ -985,6 +1001,14 @@ function holdButton(id: string, rot: [number, number]) {
   const b = $(id);
   b.addEventListener("pointerdown", (e) => { e.preventDefault(); heldRot = rot; });
   for (const ev of ["pointerup", "pointerleave", "pointercancel"]) b.addEventListener(ev, () => (heldRot = null));
+}
+// le tre altezze della vista (src/render/altezze.ts)
+const bAlt = [...document.querySelectorAll<HTMLButtonElement>("#altezze button")];
+for (const b of bAlt) b.addEventListener("click", () => orbit?.vai(b.dataset.a as Altezza));
+let altezzaOra = "";
+function segnaAltezza() {
+  const a = altezzaDi(orbit!.dist); if (a === altezzaOra) return;
+  altezzaOra = a; for (const b of bAlt) b.setAttribute("aria-pressed", String(b.dataset.a === a));
 }
 holdButton("rotl", [0.025, 0]); holdButton("rotr", [-0.025, 0]);
 holdButton("tiltu", [0, 0.015]); holdButton("tiltd", [0, -0.015]);
