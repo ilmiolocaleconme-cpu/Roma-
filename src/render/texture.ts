@@ -1,6 +1,7 @@
 // Texture di dettaglio disegnate dal codice (nessun file esterno): grana del suolo e increspature
 // dell'acqua, ciascuna con la sua mappa delle normali. Si ripetono senza cuciture.
 import * as THREE from "three";
+import { telefono } from "./scena";
 
 /** rumore a valori che si ripete ogni `p` celle */
 function tileNoise(n: number, seed: number): (x: number, y: number, p: number) => number {
@@ -58,7 +59,7 @@ export function suolo(): { map: THREE.DataTexture; normal: THREE.DataTexture } {
   }
   const map = new THREE.DataTexture(d, S, S);
   map.wrapS = map.wrapT = THREE.RepeatWrapping; map.colorSpace = THREE.SRGBColorSpace;
-  map.generateMipmaps = true; map.minFilter = THREE.LinearMipmapLinearFilter; map.magFilter = THREE.LinearFilter; map.anisotropy = 4;
+  map.generateMipmaps = true; map.minFilter = THREE.LinearMipmapLinearFilter; map.magFilter = THREE.LinearFilter; map.anisotropy = telefono ? 1 : 4;
   map.needsUpdate = true;
   return { map, normal: normalFrom(h, S, 1.6) };
 }

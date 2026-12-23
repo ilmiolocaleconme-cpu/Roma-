@@ -48,7 +48,7 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPrefere
 const dpr = window.devicePixelRatio || 1;
 const RES = [1, 1.5, 2].filter((r) => r <= Math.max(1, dpr));
 let resIdx = telefono ? 0 : Math.min(1, RES.length - 1); // telefono: 1× (1,5× costa 2,25 volte i pixel)
-// risoluzione dinamica sul telefono: sotto 27 fps si abbassa (fino al 70%), sopra 40 risale; il pulsante Risoluzione resta la base
+// risoluzione dinamica sul telefono: sotto 27 fps si abbassa (fino al 60%), sopra 40 risale; il pulsante Risoluzione resta la base
 let dinScala = 1, dinUltimo = 0, dinCambia = false; // il cambio si applica all'inizio del fotogramma: ridimensionare la tela dopo il disegno la lascia vuota (lampo chiaro)
 const applicaRes = () => renderer.setPixelRatio(RES[resIdx] * dinScala);
 applicaRes();
@@ -268,7 +268,7 @@ let boscoStato: StatoBosco | null = null; // ultimo stato del bosco mandato dal 
 
 function start(s: FullState) {
   gridSize = s.size;
-  terrain = new TerrainRenderer(s);
+  terrain = new TerrainRenderer(s, scena.ambiente);
   scene.add(terrain.group);
   erba = new Erba(terrain);
   scene.add(erba.mesh);
@@ -317,7 +317,7 @@ function start(s: FullState) {
   apriTerritorio();
   $("loading").style.display = "none";
   // solo per i controlli automatici: pagina aperta con #debug
-  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, get works() { return works; }, alberi, get abitanti() { return abitanti; }, camera, get animali() { return animali; }, get fauna() { return fauna; }, get edifici() { return edifici; }, get basamenti() { return basamenti; }, get erba() { return erba; }, get edificiLista() { return edificiLista; }, get campi() { return ultimiCampi; }, get campiR() { return campi; }, get recinti() { return recinti; }, get riquadri() { return riquadri; }, get territorio() { return territorio; }, get viaggiatori() { return viaggiatori; }, segui, get luci() { return luci; }, get evidenza() { return evidenza; }, get economia() { return ultimaEconomia; } };
+  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, renderer, scene, parti: frameParts, get works() { return works; }, alberi, get abitanti() { return abitanti; }, camera, get animali() { return animali; }, get fauna() { return fauna; }, get edifici() { return edifici; }, get basamenti() { return basamenti; }, get erba() { return erba; }, get edificiLista() { return edificiLista; }, get campi() { return ultimiCampi; }, get campiR() { return campi; }, get recinti() { return recinti; }, get riquadri() { return riquadri; }, get territorio() { return territorio; }, get viaggiatori() { return viaggiatori; }, segui, get luci() { return luci; }, get evidenza() { return evidenza; }, get economia() { return ultimaEconomia; } };
   requestAnimationFrame(frame);
 }
 
@@ -361,7 +361,7 @@ function updateStats(now: number) {
   $("fps").textContent = String(recent);
   if (telefono && now - dinUltimo > 2000 && frameTimes.length > 30) {
     const prima = dinScala;
-    if (recent < 27 && dinScala > 0.7) dinScala = Math.max(0.7, dinScala - 0.1);
+    if (recent < 27 && dinScala > 0.6) dinScala = Math.max(0.6, dinScala - 0.1);
     else if (recent > 40 && dinScala < 1) dinScala = Math.min(1, dinScala + 0.1);
     if (dinScala !== prima) { dinUltimo = now; dinCambia = true; }
   }

@@ -298,6 +298,21 @@ Decisione utente 2026-12-23: la giornata visibile resta di 3 minuti ma vale 7 gi
 - 284 test passano; 3 non eseguibili senza `recast-navigation`. Nei test sono cambiate le durate scritte in numero di passi.
 - Non ancora fatto: collegare i viaggi della parte strategica al calendario e rallentare il tempo mentre si segue una comitiva.
 
+## Versione 60 (2026-12-23) — telefono più leggero
+
+Misura dell'utente sulla versione 59: da 10 a 29 fps. Causa: il terreno, dal 40 al 95% del tempo di disegno, perché ogni pixel faceva una ventina di letture di texture, 17 letture d'ombra e il calcolo del cielo riflesso.
+
+| Cosa (solo telefono, salvo dove indicato) | Dove |
+| --- | --- |
+| Ombre con 4 letture invece di 17 | `scena.ts`, `ombreLeggere` |
+| Terreno con materiale semplice; luce del cielo in un colore solo, tarata sull'aspetto di prima | `terrain.ts`, `scena.ts` (`ambiente`) |
+| Grana e foto dell'erba lette solo dove si vedono (anche PC) | `terrain.ts` |
+| Terreno disegnato dopo alberi e case, cielo per ultimo: niente pixel calcolati due volte (anche PC) | `renderOrder` |
+| Semina dell'erba a pezzi invece che in un colpo (anche PC) | `erba.ts` |
+| Risoluzione dinamica fino al 60% invece del 70% | `main.ts` |
+
+Tempo di disegno misurato con rendering software a 412×915, prima e dopo (ms): Roma medio 1395/421, vicino 1231/505, lontano 923/311; strada vicino 1117/792, medio 856/256; Veio 663/156. Non sono i tempi del telefono, contano i rapporti. Processore seguendo la carovana a 40×: fotogramma peggiore da 64 a 9 ms. **Fps sul telefono: da rimisurare.**
+
 ## Prossimo passo: rilievi veri
 
 Vedi `docs/PASSAGGIO_ETRURIA.md`.

@@ -141,7 +141,7 @@ export class Riquadri {
     geo.boundingSphere = geo.boundingBox.getBoundingSphere(new THREE.Sphere());
     p.yMin = mn; p.yMax = mx;
     const m = new THREE.Mesh(geo, this.terrain.materiale);
-    m.matrixAutoUpdate = false; m.receiveShadow = true; m.castShadow = !telefono && p.liv >= 3; m.visible = false;
+    m.matrixAutoUpdate = false; m.renderOrder = 0.5; m.receiveShadow = true; m.castShadow = !telefono && p.liv >= 3; m.visible = false;
     p.mesh = m; this.group.add(m);
   }
 

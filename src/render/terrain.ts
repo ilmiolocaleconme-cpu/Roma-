@@ -48,7 +48,7 @@ export class TerrainRenderer {
   private chunks: Chunk[] = [];
   private n: number; // blocchi per lato
   private indexCache = new Map<number, THREE.BufferAttribute>();
-  private mat: THREE.MeshStandardMaterial;
+  private mat: THREE.MeshStandardMaterial | THREE.MeshLambertMaterial;
   private waterMat: THREE.MeshStandardMaterial;
   private cellM: number;
   private half: number;
@@ -67,7 +67,8 @@ export class TerrainRenderer {
     uCampiCresce: { value: new THREE.Vector2(0, 0) }, // crescita 0..1 di farro e fave nel giorno corrente
   };
 
-  constructor(private s: FullState) {
+  /** ambiente: luce del cielo per il materiale del telefono (scena.ts) */
+  constructor(private s: FullState, ambiente: { value: THREE.Color } = { value: new THREE.Color(0.4, 0.44, 0.5) }) {
     this.cellM = s.cellCm / 100;
     this.half = (s.size * this.cellM) / 2;
     this.n = Math.ceil(s.size / CHUNK);
@@ -75,14 +76,16 @@ export class TerrainRenderer {
     const det = suolo();
     if (typeof document !== "undefined")
       new THREE.TextureLoader().load(new URL("./terreno/prato.jpg", document.baseURI).href, (t) => {
-        t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+        t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = telefono ? 1 : 4;
         this.pratoU.value = t;
       });
-    this.mat = new THREE.MeshStandardMaterial({ vertexColors: true, map: det.map, normalMap: det.normal, normalScale: new THREE.Vector2(0.45, 0.45), roughness: 0.95, metalness: 0 });
+    // telefono: il terreno copre quasi tutto lo schermo, quindi luce semplice, senza rilievo finto né cielo riflesso
+    this.mat = telefono ? new THREE.MeshLambertMaterial({ vertexColors: true, map: det.map })
+      : new THREE.MeshStandardMaterial({ vertexColors: true, map: det.map, normalMap: det.normal, normalScale: new THREE.Vector2(0.45, 0.45), roughness: 0.95, metalness: 0 });
     // curve di livello: una linea ogni metro, più marcata ogni 5 m (si accendono e spengono)
     const contour = this.contour;
     this.mat.onBeforeCompile = (sh) => {
-      sh.uniforms.uContour = contour;
+      sh.uniforms.uContour = contour; sh.uniforms.uAmbiente = ambiente;
       sh.uniforms.uStagione = this.stagioneU;
       sh.uniforms.uPrato = this.pratoU;
       sh.uniforms.uChiome = this.chiome;
@@ -90,17 +93,21 @@ export class TerrainRenderer {
       // la grana si legge a due scale (6 m e ~35 m) per non far vedere la ripetizione
       // e svanisce con la distanza (oltre ~200 m conta solo il colore della griglia)
       sh.fragmentShader = sh.fragmentShader.replace("#include <map_fragment>", `
-float gFade = smoothstep(60.0, 220.0, length(vViewPosition));
-vec4 gA = texture2D(map, vMapUv);
-vec4 gB = texture2D(map, vMapUv * 0.171 + vec2(0.37, 0.61));
+// le letture di texture si fanno solo dove si vedono: lontano la grana vale la sua media
+float lontanoM = length(vViewPosition), gFade = smoothstep(60.0, 220.0, lontanoM);
+vec4 gA = vec4(0.6, 0.6, 0.58, 1.0), gB = gA;
+if (gFade < 1.0) gA = texture2D(map, vMapUv);
+if (lontanoM < 700.0) gB = texture2D(map, vMapUv * 0.171 + vec2(0.37, 0.61));
 diffuseColor.rgb *= mix(vec3(1.0), uStagione, vPrato);   // prato verde in primavera, paglia d'estate
 // prato: foto di erba vera (CC0, public/terreno/prato.jpg) letta a due scale e girata, al posto della grana generica
-vec3 pA = texture2D(uPrato, vMapUv * 3.1).rgb;
-vec3 pB = texture2D(uPrato, mat2(0.8, -0.6, 0.6, 0.8) * vMapUv * 1.27 + vec2(0.21, 0.73)).rgb;
-gA.rgb = mix(gA.rgb, (pA * 0.6 + pB * 0.4) * 0.93, vPrato * (1.0 - smoothstep(40.0, 160.0, length(vViewPosition))));
+if (lontanoM < 160.0 && vPrato > 0.02) {
+  vec3 pA = texture2D(uPrato, vMapUv * 3.1).rgb;
+  vec3 pB = texture2D(uPrato, mat2(0.8, -0.6, 0.6, 0.8) * vMapUv * 1.27 + vec2(0.21, 0.73)).rgb;
+  gA.rgb = mix(gA.rgb, (pA * 0.6 + pB * 0.4) * 0.93, vPrato * (1.0 - smoothstep(40.0, 160.0, lontanoM)));
+}
 // prato a chiazze di pochi metri: ciuffi più fitti e scuri, radure più secche e chiare (si vede anche da lontano)
-{
-  float m1 = texture2D(map, vMapUv * 0.63 + vec2(0.13, 0.41)).r, m2 = texture2D(map, vMapUv * 2.3 + vec2(0.57, 0.09)).r;
+if (vPrato > 0.02) {
+  float m1 = texture2D(map, vMapUv * 0.63 + vec2(0.13, 0.41)).r, m2 = lontanoM < 400.0 ? texture2D(map, vMapUv * 2.3 + vec2(0.57, 0.09)).r : 0.6;
   float ch = smoothstep(0.62, 0.95, m1 * 0.65 + m2 * 0.35);        // 0 fitto, 1 secco
   vec3 chiazza = mix(vec3(0.8, 0.86, 0.74), vec3(1.2, 1.1, 0.92), ch);
   diffuseColor.rgb *= mix(vec3(1.0), chiazza, vPrato);
@@ -204,7 +211,7 @@ if (vColtivo > 0.05) {
         .replace("#include <common>", "#include <common>\nvarying float vQuota;\nvarying vec2 vCampoXZ;\nattribute float aPrato;\nvarying float vPrato;\nattribute float aBosco;\nvarying float vBosco;\nattribute float aColtivo;\nvarying float vColtivo;")
         .replace("#include <begin_vertex>", "#include <begin_vertex>\nvQuota = (modelMatrix * vec4(transformed, 1.0)).y;\nvCampoXZ = (modelMatrix * vec4(transformed, 1.0)).xz;\nvPrato = aPrato;\nvBosco = aBosco;\nvColtivo = aColtivo;");
       sh.fragmentShader = sh.fragmentShader
-        .replace("#include <common>", "#include <common>\nvarying float vQuota;\nvarying float vPrato;\nvarying float vBosco;\nvarying float vColtivo;\nuniform sampler2D uVieA;\nuniform sampler2D uVieB;\nuniform vec4 uVieC;\nuniform vec3 uChiome;\nuniform vec3 uStagione;\nuniform sampler2D uPrato;\nuniform float uContour;\nvarying vec2 vCampoXZ;\nuniform sampler2D uCampi;\nuniform vec4 uCampiInfo;\nuniform float uCampiOn;\nuniform vec2 uCampiCresce;" + GLSL_APPEZZAMENTO)
+        .replace("#include <common>", "#include <common>\nvarying float vQuota;\nvarying float vPrato;\nvarying float vBosco;\nvarying float vColtivo;\nuniform vec3 uAmbiente;\nuniform sampler2D uVieA;\nuniform sampler2D uVieB;\nuniform vec4 uVieC;\nuniform vec3 uChiome;\nuniform vec3 uStagione;\nuniform sampler2D uPrato;\nuniform float uContour;\nvarying vec2 vCampoXZ;\nuniform sampler2D uCampi;\nuniform vec4 uCampiInfo;\nuniform float uCampiOn;\nuniform vec2 uCampiCresce;" + GLSL_APPEZZAMENTO)
         .replace("#include <dithering_fragment>", `#include <dithering_fragment>
 if (uContour > 0.5) {
   float f = vQuota;
@@ -213,6 +220,7 @@ if (uContour > 0.5) {
   float major = abs(mod(floor(f + 0.5), 5.0)) < 0.5 ? 1.0 : 0.0;
   gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.12, 0.08, 0.04), line * (0.3 + 0.45 * major));
 }`);
+      if (telefono) sh.fragmentShader = sh.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n  totalEmissiveRadiance = (diffuseColor.rgb + 0.075) * uAmbiente;");
       conFuochi(sh); // luce dei falò e delle fiaccole di notte (src/render/luci.ts)
     };
     // acqua: superficie liscia che riflette il cielo, increspature che scorrono; il colore dice la profondità reale
@@ -224,6 +232,7 @@ if (uContour > 0.5) {
         const waterMesh = new THREE.Mesh(undefined, this.waterMat);
         waterMesh.renderOrder = 1;
         mesh.castShadow = mesh.receiveShadow = true;
+        mesh.renderOrder = 0.5; // dopo alberi, case e gente: sotto le chiome il terreno non si calcola
         waterMesh.receiveShadow = !telefono; // telefono: acqua senza ombre (risparmio per pixel)
         mesh.matrixAutoUpdate = waterMesh.matrixAutoUpdate = false;
         mesh.visible = waterMesh.visible = false;
