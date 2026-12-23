@@ -1,0 +1,84 @@
+// "Segui": la vista accompagna una comitiva in viaggio, il Tevere o una strada attraverso i riquadri del territorio.
+// Solo telecamera e scritte: non manda comandi al nucleo.
+import * as THREE from "three";
+import { Percorso, Territorio } from "../core/territorio";
+import type { OrbitCam } from "../render/camera";
+import type { Comitiva, Viaggiatori } from "../render/viaggiatori";
+
+const LINEA_MS = 6; // m/s lungo un fiume o una strada a 1×
+type Meta = { nome: string; comitiva?: Comitiva; via?: Percorso };
+
+export function creaSegui() {
+  const $ = (id: string) => document.getElementById(id)!;
+  const btn = $("seguibtn"), menu = $("segui"), barra = $("seguibar"), cartelli = $("cartelli");
+  const velB = [...barra.querySelectorAll<HTMLButtonElement>("[data-v]")];
+  let T: Territorio | null = null, V: Viaggiatori | null = null, meta: Meta | null = null;
+  let s = 0, verso = 1, vel = 1, auto = true, tScritta = 0;
+  const segni: { el: HTMLElement; pos: () => { x: number; z: number }; fino: number; da: number; su: number }[] = [];
+  const p = { x: 0, z: 0, dir: 0 }, v3 = new THREE.Vector3();
+
+  const mostraVel = () => velB.forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.v! === vel)));
+  velB.forEach((b) => b.addEventListener("click", () => { vel = +b.dataset.v!; mostraVel(); }));
+  const lascia = () => { if (!meta) return; meta = null; vel = 1; barra.hidden = true; };
+  $("seguistop").addEventListener("click", lascia);
+  $("seguiverso").addEventListener("click", () => { auto = true; if (meta?.comitiva) { meta.comitiva.verso *= -1; meta.comitiva.sosta = 0; } else verso = -verso; });
+  const chiudi = () => { menu.hidden = true; btn.setAttribute("aria-expanded", "false"); };
+  btn.addEventListener("click", () => { menu.hidden = !menu.hidden; btn.setAttribute("aria-expanded", String(!menu.hidden)); });
+
+  let arrivo = false;
+  function scegli(m: Meta) {
+    meta = m; auto = true; arrivo = true; verso = 1; vel = 1;
+    if (m.via) s = 0;
+    $("seguinome").textContent = m.nome; barra.hidden = false; mostraVel(); chiudi(); tScritta = 0;
+  }
+
+  return {
+    get attivo() { return !!meta; },
+    /** quante volte più svelte vanno le comitive: si accelera solo mentre se ne segue una */
+    get ritmo() { return meta?.comitiva ? vel : 1; },
+    lascia, scegli,
+    giraAMano() { auto = false; },
+    apri(t: Territorio, vg: Viaggiatori) {
+      T = t; V = vg; btn.hidden = false;
+      const mete: Meta[] = [...vg.comitive.map((c) => ({ nome: c.nome, comitiva: c })),
+        { nome: "Tevere, verso monte", via: new Percorso("Tevere", inverti(t.fiumi[0].p)) }, { nome: t.strade[1].nome, via: t.strade[1] }];
+      for (const m of mete) { const b = document.createElement("button"); b.textContent = m.nome; b.addEventListener("click", () => scegli(m)); menu.append(b); }
+      const cartello = (testo: string, classe: string, pos: () => { x: number; z: number }, da: number, fino: number, su: number) => {
+        const el = document.createElement("div"); el.textContent = testo; el.className = classe; el.style.display = "none"; cartelli.append(el); segni.push({ el, pos, da, fino, su });
+      };
+      for (const c of vg.comitive) cartello(c.nome, "", () => c.pos, 60, 3500, 5);
+      for (const c of t.dati.citta) cartello(c.nome, "luogo", () => c, 250, 9000, 25);
+      cartello("Roma", "luogo", () => ({ x: 370, z: 0 }), 1200, 9000, 25);
+    },
+    passo(dt: number, orbit: OrbitCam) {
+      if (!T || !V) return;
+      if (meta) {
+        if (meta.comitiva) Object.assign(p, meta.comitiva.pos);
+        else { const L = meta.via!.lunghezza; s += LINEA_MS * vel * verso * dt; if (s < 0 || s > L) { s = Math.min(L, Math.max(0, s)); verso = -verso; } meta.via!.punto(s, p); if (verso < 0) p.dir += Math.PI; }
+        const lim = orbit.limiti, k = arrivo ? 1 : 1 - Math.exp(-dt * 6);
+        orbit.target.x += (Math.min(lim.x1, Math.max(lim.x0, p.x)) - orbit.target.x) * k; orbit.target.z += (Math.min(lim.z1, Math.max(lim.z0, p.z)) - orbit.target.z) * k;
+        if (arrivo) { arrivo = false; if (meta.comitiva) { orbit.dist = 60; orbit.vai("vicino"); } else orbit.vai("medio"); orbit.yaw = p.dir; }
+        // lo sguardo gira piano verso la direzione di marcia, finché non lo si gira a mano
+        if (auto) { let d = p.dir - orbit.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); orbit.yaw += d * (1 - Math.exp(-dt * 0.7)); }
+        if ((tScritta -= dt) <= 0) {
+          tScritta = 0.4; const l = T.luogo(orbit.target.x, orbit.target.z), [c, r] = Territorio.riquadro(orbit.target.x, orbit.target.z);
+          const dove = !c && !r ? "mappa di Roma" : `riquadro ${[r && `${Math.abs(r)} ${r > 0 ? "nord" : "sud"}`, c && `${Math.abs(c)} ${c > 0 ? "est" : "ovest"}`].filter(Boolean).join(", ")}`;
+          $("seguidove").textContent = `${l.km.toLocaleString("it-IT", { maximumFractionDigits: 1, minimumFractionDigits: 1 })} km da ${l.nome} · ${dove}`;
+        }
+      }
+      // cartelli: nomi delle comitive e dei villaggi, in coordinate di schermo
+      const cam = orbit.cam, W = innerWidth, H = innerHeight;
+      for (const g of segni) {
+        const q = g.pos(), d = Math.hypot(q.x - cam.position.x, q.z - cam.position.z, cam.position.y);
+        let vede = d > g.da && d < g.fino;
+        if (vede) {
+          v3.set(q.x, T.bordo && Territorio.dentro(q.x, q.z) ? T.bordo(q.x, q.z) : T.quota(q.x, q.z), q.z); v3.y += g.su; v3.project(cam);
+          vede = v3.z < 1 && Math.abs(v3.x) < 1 && Math.abs(v3.y) < 1;
+          if (vede) g.el.style.transform = `translate(${((v3.x + 1) / 2 * W).toFixed(1)}px,${((1 - v3.y) / 2 * H).toFixed(1)}px) translate(-50%,-100%)`;
+        }
+        g.el.style.display = vede ? "" : "none";
+      }
+    },
+  };
+}
+const inverti = (p: number[]) => { const o: number[] = []; for (let i = p.length - 2; i >= 0; i -= 2) o.push(p[i], p[i + 1]); return o; };

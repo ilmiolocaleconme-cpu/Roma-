@@ -1,0 +1,4 @@
+pagina/*.json
+pagina/*.jpg
+ant_*.png
+__pycache__/

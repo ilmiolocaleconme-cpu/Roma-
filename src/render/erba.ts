@@ -5,31 +5,62 @@ import * as THREE from "three";
 import { conFuochi } from "./fuochi_shader";
 import { telefono } from "./scena";
 import type { TerrainRenderer } from "./terrain";
+import { seccoVerde, tintaPrato, tintaStagione } from "./vegetazione_colore";
 
 const VEG = { prato: 1, macchia: 2, bosco: 3, canneto: 4 };
 const RAGGIO = 75; // metri intorno al punto osservato
 const DIST_MAX = 260; // oltre questa distanza della telecamera non si vede: non si disegna
 
+/**
+ * Ciuffo d'erba dipinto: molti fili sottili e affusolati, scuri alla base e chiari in punta,
+ * alcuni con spighe di graminacea e pochi fili secchi. Il colore vero lo dà la tinta per istanza.
+ */
 function texture(): THREE.CanvasTexture {
-  const cv = document.createElement("canvas"); cv.width = 128; cv.height = 128;
+  const W = 256, H = 256;
+  const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
   const g = cv.getContext("2d")!;
   let s = 5; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < 46; i++) {
-    const x = 10 + rnd() * 108, h = 50 + rnd() * 75, bend = (rnd() - 0.5) * 30;
-    const c = rnd(); g.strokeStyle = c < 0.4 ? "#6d7a3a" : c < 0.75 ? "#8c8a4c" : "#a59a5e";
-    g.lineWidth = 1.5 + rnd() * 2; g.beginPath(); g.moveTo(x, 128); g.quadraticCurveTo(x + bend * 0.3, 128 - h * 0.6, x + bend, 128 - h); g.stroke();
+  const filo = (x: number, h: number, bend: number, w: number, base: string, punta: string) => {
+    const gr = g.createLinearGradient(0, H, 0, H - h);
+    gr.addColorStop(0, base); gr.addColorStop(1, punta);
+    g.fillStyle = gr;
+    const tx = x + bend, ty = H - h, cx = x + bend * 0.25, cy = H - h * 0.55;
+    g.beginPath(); g.moveTo(x - w, H);
+    g.quadraticCurveTo(cx - w * 0.6, cy, tx, ty);         // lato sinistro fino alla punta
+    g.quadraticCurveTo(cx + w * 0.6, cy, x + w, H);       // e giù dall'altro lato
+    g.closePath(); g.fill();
+    return [tx, ty] as const;
+  };
+  // fili dietro più scuri, davanti più chiari: il ciuffo ha profondità anche se è piatto
+  for (let i = 0; i < 150; i++) {
+    const dietro = i < 60;
+    const x = 36 + rnd() * 184 + (rnd() - 0.5) * 30, h = (dietro ? 120 : 90) + rnd() * 120;
+    const bend = (x - 128) * (0.25 + rnd() * 0.5) + (rnd() - 0.5) * 40;
+    const c = rnd();
+    const secco = c > 0.9;
+    const base = dietro ? "#2c3a18" : "#3c4a20";
+    const punta = secco ? "#ad9d6c" : c < 0.45 ? "#76844a" : c < 0.8 ? "#8a9258" : "#9e9c6c";
+    const [tx, ty] = filo(x, h, bend, 1.4 + rnd() * 2.2, base, punta);
+    if (rnd() < 0.12 && !dietro) {
+      // spiga di graminacea: grani in fila lungo la punta
+      g.fillStyle = secco ? "#c9b57c" : "#b5ad72";
+      for (let k = 0; k < 7; k++) {
+        const t = k / 7, px = tx - bend * 0.08 * t, py = ty + 26 * t;
+        g.beginPath(); g.ellipse(px + (k % 2 ? 2.2 : -2.2), py, 1.9, 4, (k % 2 ? 0.5 : -0.5), 0, Math.PI * 2); g.fill();
+      }
+    }
   }
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
   return t;
 }
 
-/** due quadrati incrociati, base a quota 0, alti 1 (scalati per istanza) */
+/** tre quadrati incrociati a 60°, base a quota 0, alti 1 (scalati per istanza): pieno da ogni lato */
 function ciuffo(): THREE.BufferGeometry {
   const a = new THREE.PlaneGeometry(1, 1); a.translate(0, 0.5, 0);
-  const b = a.clone().rotateY(Math.PI / 2);
   const pos: number[] = [], uv: number[] = [], nor: number[] = [], idx: number[] = [];
   let off = 0;
-  for (const q of [a, b]) {
+  for (const q of [a, a.clone().rotateY(Math.PI / 3), a.clone().rotateY((2 * Math.PI) / 3)]) {
     pos.push(...(q.attributes.position.array as Float32Array)); uv.push(...(q.attributes.uv.array as Float32Array));
     for (let i = 0; i < q.attributes.position.count; i++) nor.push(0, 1, 0); // luce come il terreno sotto
     idx.push(...Array.from(q.index!.array as Uint16Array, (v) => v + off)); off += q.attributes.position.count;
@@ -45,16 +76,20 @@ export class Erba {
   private wind = { value: 0 };
   private center = new THREE.Vector2(1e9, 1e9);
   private lastScatter = -1e9;
-  private N = telefono ? 4500 : 9000;
+  private N = telefono ? 6000 : 14000;
   attiva = true;
+  private bozza: Float32Array | null = null; private bozzaC: Float32Array | null = null; // semina in preparazione
   /** celle fini dove non cresce l'erba alta (campi lavorati, da campi.ts) */
   escludi: ((ix: number, iy: number) => boolean) | null = null;
+
+  /** erba brucata: altezza dei ciuffi (0..1) nella cella fine (pascoli, da campi.ts) */
+  altezza: ((ix: number, iy: number) => number) | null = null;
 
   constructor(private terrain: TerrainRenderer) {
     // telefono: luce semplice (Lambert) e niente ombre ricevute; l'erba copre mezzo schermo e il costo è tutto per pixel
     const mat = telefono
       ? (() => { const t = texture(); return new THREE.MeshLambertMaterial({ map: t, emissiveMap: t, emissive: new THREE.Color(0.35, 0.35, 0.35), alphaTest: 0.45, alphaToCoverage: true, side: THREE.DoubleSide }); })()
-      : new THREE.MeshStandardMaterial({ map: texture(), alphaTest: 0.45, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 1, metalness: 0 });
+      : new THREE.MeshStandardMaterial({ map: texture(), alphaTest: 0.45, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 1, metalness: 0, envMapIntensity: 0.35 });
     const wind = this.wind;
     mat.onBeforeCompile = (sh) => {
       sh.uniforms.uWind = wind;
@@ -63,7 +98,11 @@ export class Erba {
       float sway = sin(uWind * 1.7 + wp.x * 0.35 + wp.z * 0.2) * 0.12 * position.y;
       transformed.x += sway; transformed.z += sway * 0.5;`);
       // normale verso l'alto anche sul retro: i ciuffi visti da dietro non diventano neri
-      sh.fragmentShader = sh.fragmentShader.replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\n  normal = normalize(vNormal);");
+      sh.fragmentShader = sh.fragmentShader.replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\n  normal = normalize(vNormal);")
+        // ombra tra i fili: in basso il ciuffo è scuro come l'erba fitta vera, la punta prende il sole
+        .replace("#include <map_fragment>", "#include <map_fragment>\n  diffuseColor.rgb *= mix(0.55, 1.15, smoothstep(0.0, 0.75, vMapUv.y)) * vec3(1.14, 1.0, 0.72);")
+        // telefono (Lambert): la luce ambiente finta segue il colore finale del ciuffo (tinta per istanza e ombra alla base)
+        .replace("#include <emissivemap_fragment>", telefono ? "#include <emissivemap_fragment>\n  totalEmissiveRadiance = diffuseColor.rgb * 0.35;" : "#include <emissivemap_fragment>");
       conFuochi(sh); // di notte l'erba vicino ai fuochi si accende di arancio
     };
     this.mesh = new THREE.InstancedMesh(ciuffo(), mat, this.N);
@@ -75,6 +114,7 @@ export class Erba {
   /** quota del terreno interpolata tra le quattro celle vicine (m) */
   private quota(x: number, z: number): number {
     const s = this.terrain.state, S = s.size, c = this.terrain.cellMeters, half = (S * c) / 2;
+    if (this.terrain.oltre && Math.max(Math.abs(x), Math.abs(z)) > half) return this.terrain.heightAt(x, z);
     const fx = (x + half) / c, fy = (half - z) / c;
     const x0 = Math.max(0, Math.min(S - 2, Math.floor(fx))), y0 = Math.max(0, Math.min(S - 2, Math.floor(fy)));
     const tx = Math.min(1, Math.max(0, fx - x0)), ty = Math.min(1, Math.max(0, fy - y0));
@@ -88,55 +128,80 @@ export class Erba {
     this.mesh.visible = this.attiva && dist < DIST_MAX;
     if (!this.mesh.visible) return;
     // si risemina quando il punto osservato si sposta o ogni 3 s (scavi, allagamenti)
+    // a pezzi, pochi millisecondi per fotogramma: finché la semina nuova non è pronta resta quella vecchia
+    if (this.lavoro) {
+      const fine = performance.now() + (telefono ? 2 : 4);
+      while (performance.now() < fine) if (this.lavoro.next().done) { this.lavoro = null; break; }
+      return;
+    }
     const moved = Math.hypot(target.x - this.center.x, target.z - this.center.y) > 15;
     if (!moved && tSec - this.lastScatter < 3) return;
     this.center.set(Math.round(target.x / 5) * 5, Math.round(target.z / 5) * 5);
     this.lastScatter = tSec;
-    this.scatter();
+    this.lavoro = this.scatter();
+  }
+  private lavoro: Generator<void> | null = null;
+
+  /** tinta di stagione (vegetazione_colore.ts); si risemina solo quando cambia davvero */
+  private stagione: [number, number, number] = [1, 1, 1];
+  giorno(g: number) {
+    const t = tintaStagione(g);
+    if (Math.abs(t[0] - this.stagione[0]) + Math.abs(t[1] - this.stagione[1]) + Math.abs(t[2] - this.stagione[2]) < 0.03) return;
+    this.stagione = t; this.rifai();
   }
 
   /** risemina subito (per esempio quando cambiano i campi) */
-  rifai() { this.lastScatter = -1e9; }
+  rifai() { this.lastScatter = -1e9; this.lavoro = null; }
 
-  private scatter() {
+  private *scatter(): Generator<void> {
+    const M = (this.bozza ??= new Float32Array(this.N * 16)), C = (this.bozzaC ??= new Float32Array(this.N * 3));
     const s = this.terrain.state;
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-    const col = new THREE.Color();
+    const col = new THREE.Color(), tp: [number, number, number] = [1, 1, 1];
     // posizioni stabili nel mondo: celle di 1,5 m con un ciuffo ciascuna, scelte da un hash della cella
-    const step = telefono ? 1.5 : 1.05;
+    const step = telefono ? 1.2 : 0.85;
     const cx = this.center.x, cz = this.center.y;
     let k = 0;
-    for (let gz = Math.floor((cz - RAGGIO) / step); gz <= (cz + RAGGIO) / step && k < this.N; gz++)
+    for (let gz = Math.floor((cz - RAGGIO) / step); gz <= (cz + RAGGIO) / step && k < this.N; gz++) {
+      yield;
       for (let gx = Math.floor((cx - RAGGIO) / step); gx <= (cx + RAGGIO) / step && k < this.N; gx++) {
         const h1 = hash(gx, gz), h2 = hash(gz + 77, gx - 31);
         const x = (gx + h1) * step, z = (gz + h2) * step;
         const d = Math.hypot(x - cx, z - cz);
         if (d > RAGGIO) continue;
         if (d > RAGGIO * 0.7 && hash(gx * 3, gz * 5) > (RAGGIO - d) / (RAGGIO * 0.3)) continue; // bordo sfumato
-        const [ix, iy] = this.terrain.toGrid(x, z);
-        if (ix < 0 || iy < 0 || ix >= s.size || iy >= s.size) continue;
-        const i = iy * s.size + ix;
-        const v = s.veg[i];
-        if (v === 0 || s.water[i] >= 50 || s.opera[i] !== 0) continue;
-        if (this.escludi?.(ix, iy)) continue;
-        // ciuffi a macchie: densità che cambia ogni ~8 m
+        // ciuffi a macchie: densità che cambia ogni ~8 m (prima di guardare il terreno, che costa di più)
         const fx = x / 8, fz = z / 8, ix0 = Math.floor(fx), iz0 = Math.floor(fz), tx = fx - ix0, tz = fz - iz0;
         const n00 = hash(ix0, iz0 + 500), n10 = hash(ix0 + 1, iz0 + 500), n01 = hash(ix0, iz0 + 501), n11 = hash(ix0 + 1, iz0 + 501);
         const dens = n00 + (n10 - n00) * tx + (n01 - n00) * tz + (n00 - n10 - n01 + n11) * tx * tz;
         if (hash(gx + 9, gz - 4) > dens * 1.5) continue;
+        const [ix, iy] = this.terrain.toGrid(x, z);
+        const fuori = ix < 0 || iy < 0 || ix >= s.size || iy >= s.size, i = iy * s.size + ix;
+        const v = this.terrain.veg(ix, iy);
+        if (v === 0 || (!fuori && (s.water[i] >= 50 || s.opera[i] !== 0)) || (this.terrain.oltre && this.terrain.oltre.strada(x, z) < 2.6)) continue;
+        if (this.escludi?.(ix, iy)) continue;
         const reed = v === VEG.canneto;
         if (v === VEG.bosco && h1 > 0.35) continue; // sotto il bosco poca erba
         if (v === VEG.macchia && h2 > 0.6) continue;
-        const sz = reed ? 1.4 + h2 * 1.1 : 0.5 + h2 * 0.45;
+        const sz = reed ? 1.4 + h2 * 1.1 : (0.32 + h2 * 0.38) * (this.altezza?.(ix, iy) ?? 1);
         q.setFromAxisAngle(up, h1 * Math.PI);
-        sc.set(reed ? 0.7 : sz * 2.2, sz, reed ? 0.7 : sz * 2.2);
+        sc.set(reed ? 0.7 : sz * 1.5, sz, reed ? 0.7 : sz * 1.5);
         m4.compose(p.set(x, this.quota(x, z) - 0.03, z), q, sc);
-        this.mesh.setMatrixAt(k, m4);
-        // tinte vicine al colore del prato sotto, con poca variazione
-        if (reed) col.setRGB(0.8, 0.8, 0.55); else if (v === VEG.macchia) col.setRGB(0.5, 0.58, 0.42); else col.setRGB(0.55 + h1 * 0.12, 0.66 + h2 * 0.1, 0.42);
-        this.mesh.setColorAt(k, col);
+        m4.toArray(M, k * 16);
+        // tinta: stessa macchia secca/verde del terreno sotto (vegetazione_colore.ts) + stagione + poca variazione per ciuffo
+        tintaPrato(seccoVerde(ix * this.terrain.cellMeters, iy * this.terrain.cellMeters), tp);
+        const st = this.stagione, vr = 0.9 + h1 * 0.2;
+        if (reed) col.setRGB(0.8 * st[0], 0.8 * st[1], 0.55 * st[2]);
+        else if (v === VEG.macchia) col.setRGB(0.74 * tp[0] * st[0] * vr, 0.86 * tp[1] * st[1] * vr, 0.7 * tp[2] * st[2] * vr);
+        else col.setRGB(0.74 * tp[0] * st[0] * vr, 0.76 * tp[1] * st[1] * (0.95 + h2 * 0.1), 0.66 * tp[2] * st[2] * vr);
+        col.toArray(C, k * 3);
         k++;
       }
+    }
+    yield;
+    (this.mesh.instanceMatrix.array as Float32Array).set(M.subarray(0, k * 16));
+    if (!this.mesh.instanceColor) this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(this.N * 3), 3);
+    (this.mesh.instanceColor.array as Float32Array).set(C.subarray(0, k * 3));
     this.mesh.count = k;
     this.mesh.instanceMatrix.needsUpdate = true;
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;

@@ -1,0 +1,21 @@
+{
+  "_nota": "Terra, contributo e granaio dell'età regia (piano 'Blocco 1', approvato dall'utente il 2026-12-22; DEC-REG-110, 113-116). Mezzo ettaro per famiglia = i due iugeri (heredium) della tradizione. Tutti gli altri numeri sono [Ipotesi] di gioco, da correggere con le misure: non sono dati storici.",
+  "campoFamigliaHa": 0.5,
+  "terraFamiglieInizioHa": 20,
+  "contributi": { "nessuno": 0, "leggero": 0.1, "medio": 0.2, "pesante": 0.3 },
+  "granaio": { "aperto": 1, "mezza": 0.5, "chiuso": 0 },
+  "inizio": { "contributo": "leggero", "granaio": "aperto" },
+  "_notaLavoro": "[Ipotesi] giornate che ogni adulto deve ogni anno alla comunità, senza compenso; oltre, il tesoro dà il cibo di un uomo per ogni giornata.",
+  "giornateDovuteAdultoAnno": 10,
+  "_notaDispensa": "[Ipotesi] con meno giorni di cibo in casa la famiglia va a lavorare prima delle altre.",
+  "giorniDispensaSicura": 90,
+  "malcontento": {
+    "_nota": "[Ipotesi] il malcontento va verso la somma delle cause, a questa velocità (parte della distanza per anno).",
+    "velocitaAnno": 2,
+    "contributo": { "nessuno": 0, "leggero": 10, "medio": 30, "pesante": 55 },
+    "fame": 150, "fameMax": 60,
+    "granaioChiuso": 25,
+    "lavoroNonPagato": 25
+  },
+  "partenze": { "_nota": "[Ipotesi] sopra la soglia per tante giornate simboliche di fila (30 all'anno), poi questa probabilità annua.", "soglia": 60, "passi": 15, "probAnno": 0.6 }
+}

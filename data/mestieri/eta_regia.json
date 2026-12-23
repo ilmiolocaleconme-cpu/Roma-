@@ -23,7 +23,7 @@
     "ferro":         { "nome": "ferro in barre (da Veio)",   "unita": "kg" },
     "bronzo":        { "nome": "bronzo in pani (da Veio)",   "unita": "kg" },
     "pelliBovine":   { "nome": "pelli di bue fresche", "unita": "kg" },
-    "pelliOvine":    { "nome": "pelli di pecora e capra fresche", "unita": "kg" },
+    "pelliOvine":    { "nome": "pelli piccole fresche (pecora, capra, maiale)", "unita": "kg" },
     "corteccia":     { "nome": "corteccia di quercia", "unita": "kg" },
     "cuoio":         { "nome": "cuoio",                "unita": "kg" },
     "calzari":       { "nome": "calzari (paia)",       "unita": "pezzi" },
@@ -36,7 +36,11 @@
     "fibula":        { "nome": "fibula di bronzo",     "unita": "pezzi" },
     "aratro":        { "nome": "aratro di legno",      "unita": "pezzi" },
     "giogo":         { "nome": "giogo",                "unita": "pezzi" },
-    "carro":         { "nome": "carro a due ruote",    "unita": "pezzi" }
+    "carro":         { "nome": "carro a due ruote",    "unita": "pezzi" },
+    "pietra":        { "nome": "pietra grezza",        "unita": "kg" },
+    "latte":         { "nome": "latte (litri)",        "unita": "kg" },
+    "formaggio":     { "nome": "formaggio",            "unita": "kg" },
+    "carne":         { "nome": "carne",                "unita": "kg" }
   },
   "mestieri": {
     "lavoroDiCasa": {
@@ -49,7 +53,21 @@
         "tessere":   { "nome": "Tessere al telaio",  "ingressi": { "filato": 1 },    "prodotti": { "tessuto": 1 },    "giornate": 6 },
         "macinare":  { "nome": "Macinare il farro",  "ingressi": { "farro": 1 },     "prodotti": { "farina": 0.95 }, "giornate": 0.2 },
         "vasiImpasto": { "nome": "Vasi d'impasto (cotti nel fuoco aperto)", "ingressi": { "argilla": 3, "legna": 2 }, "prodotti": { "vasiImpasto": 1 }, "giornate": 0.4, "attesaGiorni": 7 },
-        "cesti":     { "nome": "Cesti e stuoie",     "ingressi": { "canne": 1.5 },   "prodotti": { "cesti": 1 },      "giornate": 0.5 }
+        "cesti":     { "nome": "Cesti e stuoie",     "ingressi": { "canne": 1.5 },   "prodotti": { "cesti": 1 },      "giornate": 0.5 },
+        "formaggio": { "nome": "Fare il formaggio",  "ingressi": { "latte": 6 },     "prodotti": { "formaggio": 1 },  "giornate": 0.3 }
+      }
+    },
+    "raccoglitore": {
+      "nome": "Raccoglitori", "livello": 2, "chi": ["uomini", "donne", "anziani"],
+      "luogo": { "tipo": "zona", "zona": "dintorni" },
+      "certezza": "[Ipotesi] argilla, pietra, canne di palude, corteccia di quercia, robbia e guado selvatici raccolti nei dintorni e portati a spalla; argilla e pietra come nei cantieri (300 e 200 kg a giornata)",
+      "ricette": {
+        "argilla":   { "nome": "Scavare argilla",      "ingressi": {}, "prodotti": { "argilla": 300 },  "giornate": 1 },
+        "pietra":    { "nome": "Raccogliere pietra",   "ingressi": {}, "prodotti": { "pietra": 200 },   "giornate": 1 },
+        "canne":     { "nome": "Tagliare canne",       "ingressi": {}, "prodotti": { "canne": 60 },     "giornate": 1 },
+        "corteccia": { "nome": "Scortecciare querce",  "ingressi": {}, "prodotti": { "corteccia": 30 }, "giornate": 1 },
+        "robbia":    { "nome": "Raccogliere robbia",   "ingressi": {}, "prodotti": { "robbia": 4 },     "giornate": 1 },
+        "guado":     { "nome": "Raccogliere guado",    "ingressi": {}, "prodotti": { "guado": 20 },     "giornate": 1 }
       }
     },
     "carbonaio": {
@@ -128,7 +146,7 @@
   "attrezzi": {
     "_nota": "Gli attrezzi si consumano col lavoro (stato 1 = nuovo, 0 = inservibile). Sotto 1 il lavoro rende meno; il fabbro li riporta su. [Ipotesi]",
     "usuraPerGiornata": { "zappa": 0.003, "falce": 0.004, "ascia": 0.004, "vomere": 0.005 },
-    "usatoDa": { "zappa": ["campo"], "falce": ["campo"], "ascia": ["bosco", "carpentiere"], "vomere": ["campo"] },
+    "usatoDa": { "zappa": ["campo"], "falce": ["mietitura"], "ascia": ["bosco", "carpentiere"], "vomere": ["aratro"] },
     "efficienzaSenza": 0.5,
     "malusUsura": 0.4
   }

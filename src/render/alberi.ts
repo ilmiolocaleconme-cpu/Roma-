@@ -147,7 +147,8 @@ export class AlberiRenderer {
   }
 
   private preparaFoglie(m: Mat, sempre: boolean) {
-    m.alphaTest = 0.5; m.alphaToCoverage = true; m.transparent = false; m.side = THREE.DoubleSide;
+    if ((m as THREE.MeshStandardMaterial).isMeshStandardMaterial) { const f = m as THREE.MeshStandardMaterial; f.roughness = 1; f.metalness = 0; f.envMapIntensity = 0.12; } // foglie opache: il cielo riflesso le faceva azzurre
+    m.alphaTest = 0.4; m.alphaToCoverage = true; m.transparent = false; m.side = THREE.DoubleSide;
     const vento = this.vento;
     m.onBeforeCompile = (sh) => {
       sh.uniforms.uVento = vento;
@@ -156,6 +157,12 @@ export class AlberiRenderer {
         float k = 0.025 * max(position.y, 0.0);
         transformed.x += sin(uVento * 1.7 + wp.x * 0.35 + wp.z * 0.2) * k + sin(uVento * 4.3 + wp.z) * k * 0.3;
         transformed.z += cos(uVento * 1.3 + wp.z * 0.3) * k * 0.6;`);
+      // le foglie prendono la luce come una chioma, non come tante lastre: normale quasi verso l'alto, niente retro nero
+      // tinta più calda: le chiome del Lazio tirano all'oliva, non al verde azzurro della texture
+      sh.fragmentShader = sh.fragmentShader.replace("#include <map_fragment>",
+        "#include <map_fragment>\n  diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), diffuseColor.rgb, 0.85) * vec3(1.18, 1.0, 0.62);")
+        .replace("#include <normal_fragment_begin>",
+        "#include <normal_fragment_begin>\n  normal = normalize(vNormal * 0.45 + (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz * 0.85);");
     };
     this.fogliame.push({ mat: m, base: m.color.clone(), sempre });
   }
@@ -165,6 +172,9 @@ export class AlberiRenderer {
 
   /** nuovo stato dal nucleo (intero): si ridisegna al prossimo update */
   imposta(s: StatoBosco) { this.stato = s; this.sporco = true; }
+
+  /** dove finiscono gli alberi disegnati: centro e raggio (m); senza modelli o spenti non finiscono "da nessuna parte" */
+  anello(out: THREE.Vector3) { out.set(this.centroLontano.x, this.centroLontano.y, this.attivo && this.lontani.n ? RAGGIO_LONTANO : 0); }
 
   /** stagione dal giorno dell'anno (0 = 1 gennaio): 0 primavera, 1 estate, 2 autunno, 3 inverno */
   giorno(g: number) {
@@ -237,6 +247,13 @@ export class AlberiRenderer {
   }
 
   /** raccoglie gli alberi dentro il raggio (lavoro pesante: quote, acqua, celle), solo quando il centro cambia */
+  /** bosco fuori dalla mappa di gioco (src/core/territorio.ts), per la cella da 10 m (cx, cy) */
+  private fuori(cx: number, cy: number, a: number, b: number, cellaGriglia: number) {
+    const T = this.terrain.oltre; if (!T) return null;
+    const [x, z] = this.terrain.toScene((cx + a) * cellaGriglia, (cy + b) * cellaGriglia);
+    return T.albero(x, z, hash(cx * 31 + 7, cy), hash(cy * 17 + 3, cx));
+  }
+
   private raccogli() { for (const _ of this.raccogliPassi()) { /* tutto subito */ } }
 
   /** come raccogli(), a pezzi: si ferma a ogni fila di celle, così il lavoro si spalma su più fotogrammi */
@@ -261,10 +278,21 @@ export class AlberiRenderer {
     // celle del bosco dentro il raggio
     const [g0x, g0y] = t.toGrid(this.centro.x - RAGGIO, this.centro.y + RAGGIO);
     const [g1x, g1y] = t.toGrid(this.centro.x + RAGGIO, this.centro.y - RAGGIO);
-    const cx0 = Math.max(0, Math.floor(g0x / cellaGriglia)), cy0 = Math.max(0, Math.floor(g0y / cellaGriglia));
-    const cx1 = Math.min(s.nx - 1, Math.floor(g1x / cellaGriglia)), cy1 = Math.min(s.ny - 1, Math.floor(g1y / cellaGriglia));
+    const fin = (v: number, n: number) => (t.oltre ? v : Math.min(n, Math.max(0, v))); // col territorio il bosco continua oltre il bordo
+    const cx0 = fin(Math.floor(g0x / cellaGriglia), s.nx - 1), cy0 = fin(Math.floor(g0y / cellaGriglia), s.ny - 1);
+    const cx1 = fin(Math.floor(g1x / cellaGriglia), s.nx - 1), cy1 = fin(Math.floor(g1y / cellaGriglia), s.ny - 1);
     for (let cy = cy0; cy <= cy1; cy++) { yield; for (let cx = cx0; cx <= cx1; cx++) {
+      if (cx < 0 || cy < 0 || cx >= s.nx || cy >= s.ny) {
+        for (let q = 0; q < 3; q++) {
+          const a = hash(cx * 7 + q, cy * 13), b = hash(cy * 5 + q, cx * 11), f = this.fuori(cx, cy, a, b, cellaGriglia);
+          if (!f || q >= f.quanti) break;
+          const cespo = this.protos.has(`${f.specie}_cespo`);
+          metti(cespo ? `${f.specie}_cespo` : `${f.specie}_${FASI_CLASSE[f.classe]}`, (cx + a) * cellaGriglia, (cy + b) * cellaGriglia, a * 6.283, 0.85 + b * 0.3);
+        }
+        continue;
+      }
       const c = cy * s.nx + cx, si = s.specie[c];
+      if (t.oltre && si !== 255) { const [vx, vz] = t.toScene((cx + 0.5) * cellaGriglia, (cy + 0.5) * cellaGriglia); if (t.oltre.strada(vx, vz) < 7) continue; } // la strada resta sgombra
       const id = si === 255 ? null : s.specieIds[si];
       let k = 0;
       const punto = () => { const a = hash(c, k * 2), b = hash(c + 91, k * 2 + 1); k++; return [(cx + a) * cellaGriglia, (cy + b) * cellaGriglia, a, b] as const; };
@@ -313,13 +341,25 @@ export class AlberiRenderer {
     const cellaGriglia = (s.cellaM * 100) / st.cellCm;
     const [g0x, g0y] = t.toGrid(this.centroLontano.x - RAGGIO_LONTANO, this.centroLontano.y + RAGGIO_LONTANO);
     const [g1x, g1y] = t.toGrid(this.centroLontano.x + RAGGIO_LONTANO, this.centroLontano.y - RAGGIO_LONTANO);
-    const cx0 = Math.max(0, Math.floor(g0x / cellaGriglia)), cy0 = Math.max(0, Math.floor(g0y / cellaGriglia));
-    const cx1 = Math.min(s.nx - 1, Math.floor(g1x / cellaGriglia)), cy1 = Math.min(s.ny - 1, Math.floor(g1y / cellaGriglia));
+    const fin = (v: number, n: number) => (t.oltre ? v : Math.min(n, Math.max(0, v)));
+    const cx0 = fin(Math.floor(g0x / cellaGriglia), s.nx - 1), cy0 = fin(Math.floor(g0y / cellaGriglia), s.ny - 1);
+    const cx1 = fin(Math.floor(g1x / cellaGriglia), s.nx - 1), cy1 = fin(Math.floor(g1y / cellaGriglia), s.ny - 1);
     const max = (cx1 - cx0 + 1) * (cy1 - cy0 + 1);
     const L = { n: 0, mat: new Float32Array(max * 16), riga: new Int16Array(max), x: new Float32Array(max), z: new Float32Array(max) };
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
     const tipi = ["canna_palustre", "tifa", "giunco"];
     for (let cy = cy0; cy <= cy1; cy++) { yield; for (let cx = cx0; cx <= cx1; cx++) {
+      if (cx < 0 || cy < 0 || cx >= s.nx || cy >= s.ny) {
+        const a = hash(cx * 7, cy * 13), b = hash(cy * 5, cx * 11), gx = (cx + a) * cellaGriglia, gy = (cy + b) * cellaGriglia, [x, z] = t.toScene(gx, gy);
+        if (Math.hypot(x - this.centroLontano.x, z - this.centroLontano.y) > RAGGIO_LONTANO) continue;
+        const f = this.fuori(cx, cy, a, b, cellaGriglia); if (!f) continue;
+        const tipo = tipi.indexOf(f.specie), riga = tipo >= 0 ? -1 - tipo : imp.riga(`${f.specie}_${FASI_CLASSE[f.classe]}`);
+        if (tipo < 0 && riga < 0) continue;
+        q.setFromAxisAngle(up, a * 6.283); sc.setScalar((tipo >= 0 ? 2.2 : f.quanti > 1 ? 1.7 : 1.25) * (0.85 + b * 0.3));
+        m4.compose(p.set(x, t.heightAt(x, z) - 0.05, z), q, sc);
+        L.mat.set(m4.elements, L.n * 16); L.riga[L.n] = riga; L.x[L.n] = x; L.z[L.n] = z; L.n++;
+        continue;
+      }
       const c = cy * s.nx + cx, si = s.specie[c];
       if (si === 255) continue;
       const id = s.specieIds[si];
@@ -335,7 +375,7 @@ export class AlberiRenderer {
       } else {
         const classe = s.conta[2][c] ? 2 : s.conta[3][c] ? 3 : s.conta[1][c] ? 1 : -1;
         if (classe < 0) continue;
-        riga = imp.riga(`${id}_${FASI_CLASSE[classe]}`); scala = 1.35;
+        riga = imp.riga(`${id}_${FASI_CLASSE[classe]}`); scala = 1.7; // una fotografia per cella: più larga, così da lontano le chiome si toccano e il bosco è pieno
         if (riga < 0) continue;
         if (t.cell(gx, gy).w >= 300) continue; // niente alberi nell'acqua
       }
@@ -376,7 +416,7 @@ export class AlberiRenderer {
       if (lontano && (a.piccolo || a.h < 0.5)) continue;
       // oltre il dettaglio intermedio: fotografia dell'albero, se la specie e la fase ne hanno una
       const riga = lod === 2 && this.renderer ? imp.riga(a.nome) : -1;
-      if (riga >= 0) { m4.fromArray(M, i * 16); imp.aggiungi(riga, m4); this.triangoli += 2; continue; }
+      if (riga >= 0) { m4.fromArray(M, i * 16); if (lontano) { const e = m4.elements; for (const j of [0, 1, 2, 4, 5, 6, 8, 9, 10]) e[j] *= 1.35; } /* uno su due, ma più largo */ imp.aggiungi(riga, m4); this.triangoli += 2; continue; }
       let g = this.istanze.get(a.nome)!;
       if (g[lod][0] && g[lod][0].count >= g[lod][0].instanceMatrix.count) { this.cresci(a.nome, lod, g[lod][0].count + 1); g = this.istanze.get(a.nome)!; }
       const spoglio = inverno && !a.sempre;

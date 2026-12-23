@@ -57,11 +57,11 @@ describe("banco strategico 100 anni", () => {
 
   it("le merci viaggiano: una carovana parte, resta in viaggio e arriva dopo i giorni di cammino", () => {
     const S = crea(C, 1);
-    avanza(S, C, 133); // primo autunno: mercati
+    avanza(S, C, 134); // primo autunno: mercati
     const v = S.viaggi.find((x) => x.tipo === "carovana");
     expect(v).toBeDefined();
     const evento = S.coda.heap.find((e) => e.dati.k === "arrivo" && (e.dati as { viaggio: number }).viaggio === v!.id)!;
-    expect(evento.t).toBeGreaterThan(133);
+    expect(evento.t).toBeGreaterThan(134);
     avanza(S, C, evento.t);
     expect(S.viaggi.find((x) => x.id === v!.id)).toBeUndefined();
   });

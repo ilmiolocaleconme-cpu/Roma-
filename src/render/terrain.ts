@@ -6,6 +6,10 @@ import { conFuochi } from "./fuochi_shader";
 import { telefono } from "./scena";
 import type { FullState } from "../sim/protocol";
 import { onde, suolo } from "./texture";
+import type { Territorio } from "../core/territorio";
+import { CIGLIO_M, GLSL_APPEZZAMENTO } from "./particelle";
+import { VIE_LATI, type Vie } from "./vie";
+import { seccoVerde, tintaPrato, tintaStagione } from "./vegetazione_colore";
 
 export const CHUNK = 100;
 const LOD_STEPS = [1, 2, 4, 10, 20];
@@ -21,9 +25,9 @@ const SOIL_RGB: [number, number, number][] = [
 ];
 const VEG_RGB: ([number, number, number] | null)[] = [
   null,
-  [0.52, 0.55, 0.31], // prato (erba mediterranea, non da giardino)
+  [0.47, 0.51, 0.28], // prato (erba mediterranea, non da giardino)
   [0.38, 0.43, 0.26], // macchia
-  [0.25, 0.33, 0.19], // bosco
+  [0.2, 0.235, 0.125], // bosco: sottobosco in ombra, così da lontano il bosco si legge pieno
   [0.56, 0.56, 0.36], // canneto
 ];
 
@@ -37,15 +41,24 @@ interface Chunk {
 
 export class TerrainRenderer {
   readonly group = new THREE.Group();
+  /** tinta di stagione del prato (vegetazione_colore.ts), aggiornata da giorno() */
+  private stagioneU = { value: new THREE.Vector3(1, 1, 1) };
+  /** foto d'erba del prato: grigio medio finché non è caricata */
+  private pratoU: { value: THREE.Texture } = { value: (() => { const t = new THREE.DataTexture(new Uint8Array([219, 219, 219, 255]), 1, 1); t.needsUpdate = true; return t; })() };
   private chunks: Chunk[] = [];
   private n: number; // blocchi per lato
   private indexCache = new Map<number, THREE.BufferAttribute>();
-  private mat: THREE.MeshStandardMaterial;
+  private mat: THREE.MeshStandardMaterial | THREE.MeshLambertMaterial;
   private waterMat: THREE.MeshStandardMaterial;
   private cellM: number;
   private half: number;
   geometryBytes = 0;
+  /** il mondo fuori dalla mappa di gioco (src/core/territorio.ts): quote, acqua e piante oltre il bordo */
+  oltre: Territorio | null = null;
+  private vieU: Vie["uniforms"] = { uVieA: { value: null }, uVieB: { value: null }, uVieC: { value: new THREE.Vector4(1e9, 1e9, 1e9, 1e9) } };
   readonly contour = { value: 0 };
+  /** oltre l'anello degli alberi disegnati (centro x, z e raggio) il bosco è colore di chioma sul terreno, non terra nuda */
+  readonly chiome = { value: new THREE.Vector3(0, 0, 1e9) };
   /** campi visibili (src/render/campi.ts): un texel per cella da 10 m con lo stato del lavoro */
   private campiU = {
     uCampi: { value: new THREE.DataTexture(new Uint8Array(4), 1, 1) as THREE.Texture },
@@ -54,30 +67,76 @@ export class TerrainRenderer {
     uCampiCresce: { value: new THREE.Vector2(0, 0) }, // crescita 0..1 di farro e fave nel giorno corrente
   };
 
-  constructor(private s: FullState) {
+  /** ambiente: luce del cielo per il materiale del telefono (scena.ts) */
+  constructor(private s: FullState, ambiente: { value: THREE.Color } = { value: new THREE.Color(0.4, 0.44, 0.5) }) {
     this.cellM = s.cellCm / 100;
     this.half = (s.size * this.cellM) / 2;
     this.n = Math.ceil(s.size / CHUNK);
     // colori dalla griglia (suolo, vegetazione, opere) moltiplicati per una grana di dettaglio ripetuta ogni 6 m
     const det = suolo();
-    this.mat = new THREE.MeshStandardMaterial({ vertexColors: true, map: det.map, normalMap: det.normal, normalScale: new THREE.Vector2(0.45, 0.45), roughness: 0.95, metalness: 0 });
+    if (typeof document !== "undefined")
+      new THREE.TextureLoader().load(new URL("./terreno/prato.jpg", document.baseURI).href, (t) => {
+        t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = telefono ? 1 : 4;
+        this.pratoU.value = t;
+      });
+    // telefono: il terreno copre quasi tutto lo schermo, quindi luce semplice, senza rilievo finto né cielo riflesso
+    this.mat = telefono ? new THREE.MeshLambertMaterial({ vertexColors: true, map: det.map })
+      : new THREE.MeshStandardMaterial({ vertexColors: true, map: det.map, normalMap: det.normal, normalScale: new THREE.Vector2(0.45, 0.45), roughness: 0.95, metalness: 0 });
     // curve di livello: una linea ogni metro, più marcata ogni 5 m (si accendono e spengono)
     const contour = this.contour;
     this.mat.onBeforeCompile = (sh) => {
-      sh.uniforms.uContour = contour;
-      Object.assign(sh.uniforms, this.campiU);
+      sh.uniforms.uContour = contour; sh.uniforms.uAmbiente = ambiente;
+      sh.uniforms.uStagione = this.stagioneU;
+      sh.uniforms.uPrato = this.pratoU;
+      sh.uniforms.uChiome = this.chiome;
+      Object.assign(sh.uniforms, this.campiU, this.vieU);
       // la grana si legge a due scale (6 m e ~35 m) per non far vedere la ripetizione
       // e svanisce con la distanza (oltre ~200 m conta solo il colore della griglia)
       sh.fragmentShader = sh.fragmentShader.replace("#include <map_fragment>", `
-float gFade = smoothstep(60.0, 220.0, length(vViewPosition));
-vec4 gA = texture2D(map, vMapUv);
-vec4 gB = texture2D(map, vMapUv * 0.171 + vec2(0.37, 0.61));
+// le letture di texture si fanno solo dove si vedono: lontano la grana vale la sua media
+float lontanoM = length(vViewPosition), gFade = smoothstep(60.0, 220.0, lontanoM);
+vec4 gA = vec4(0.6, 0.6, 0.58, 1.0), gB = gA;
+if (gFade < 1.0) gA = texture2D(map, vMapUv);
+if (lontanoM < 700.0) gB = texture2D(map, vMapUv * 0.171 + vec2(0.37, 0.61));
+diffuseColor.rgb *= mix(vec3(1.0), uStagione, vPrato);   // prato verde in primavera, paglia d'estate
+// prato: foto di erba vera (CC0, public/terreno/prato.jpg) letta a due scale e girata, al posto della grana generica
+if (lontanoM < 160.0 && vPrato > 0.02) {
+  vec3 pA = texture2D(uPrato, vMapUv * 3.1).rgb;
+  vec3 pB = texture2D(uPrato, mat2(0.8, -0.6, 0.6, 0.8) * vMapUv * 1.27 + vec2(0.21, 0.73)).rgb;
+  gA.rgb = mix(gA.rgb, (pA * 0.6 + pB * 0.4) * 0.93, vPrato * (1.0 - smoothstep(40.0, 160.0, lontanoM)));
+}
+// prato a chiazze di pochi metri: ciuffi più fitti e scuri, radure più secche e chiare (si vede anche da lontano)
+if (vPrato > 0.02) {
+  float m1 = texture2D(map, vMapUv * 0.63 + vec2(0.13, 0.41)).r, m2 = lontanoM < 400.0 ? texture2D(map, vMapUv * 2.3 + vec2(0.57, 0.09)).r : 0.6;
+  float ch = smoothstep(0.62, 0.95, m1 * 0.65 + m2 * 0.35);        // 0 fitto, 1 secco
+  vec3 chiazza = mix(vec3(0.8, 0.86, 0.74), vec3(1.2, 1.1, 0.92), ch);
+  diffuseColor.rgb *= mix(vec3(1.0), chiazza, vPrato);
+  // chiazze grandi (60 e 220 m): il prato visto dall'alto non è una tinta sola ma verde fresco, paglia e terra magra
+  float g1 = texture2D(map, mat2(0.6, 0.8, -0.8, 0.6) * vMapUv * 0.083 + vec2(0.31, 0.77)).r, g2 = texture2D(map, mat2(0.92, -0.39, 0.39, 0.92) * vMapUv * 0.023 + vec2(0.83, 0.19)).r;
+  float gr = smoothstep(0.50, 0.70, g1 * 0.5 + g2 * 0.5 + (m1 - 0.6) * 0.3); // la grana in luce lineare sta intorno a 0,6
+  diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.74, 0.74, 0.62), vec3(1.50, 1.08, 1.0), gr), vPrato);
+}
+vec3 pratoNudo = diffuseColor.rgb;
 diffuseColor.rgb *= mix(gA.rgb * (0.72 + 0.4 * gB.r), vec3(0.8), gFade);
+{
+  float oltre = smoothstep(uChiome.z - 70.0, uChiome.z, distance(vCampoXZ, uChiome.xy)) * smoothstep(0.35, 0.65, vBosco);
+  if (oltre > 0.0) {
+    float c1 = texture2D(map, mat2(0.92, -0.39, 0.39, 0.92) * vCampoXZ / 210.0).r, c2 = texture2D(map, vCampoXZ / 47.0).r;
+    diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.130, 0.190, 0.045), vec3(0.420, 0.480, 0.115), smoothstep(0.48, 0.70, c1 * 0.4 + c2 * 0.6)) * mix(vec3(1.0), uStagione, 0.5), oltre);
+  }
+}
 if (uCampiOn > 0.5) {
   vec2 gm = vec2(vCampoXZ.x + uCampiInfo.z, uCampiInfo.z - vCampoXZ.y);   // metri dall'angolo nord-ovest
   vec2 tc = floor(gm / (uCampiInfo.w * uCampiInfo.y));
-  vec4 cc = texture2D(uCampi, (tc + 0.5) / uCampiInfo.x);
+  vec4 cc = min(tc.x, tc.y) < 0.0 || max(tc.x, tc.y) >= uCampiInfo.x ? vec4(0.0) : texture2D(uCampi, (tc + 0.5) / uCampiInfo.x); // fuori dalla mappa niente campi veri
   float st = floor(cc.r * 255.0 + 0.5);
+  if (st < 2.0 && cc.a > 0.3 && cc.a < 0.7) {
+    // pascolo: erba brucata, più chiara e uniforme, con la terra calpestata che affiora a chiazze
+    // due reticoli girati e di passo diverso: la ripetizione della texture non si vede
+    float p1 = texture2D(map, mat2(0.8, 0.6, -0.6, 0.8) * gm / 143.0).r, p2 = texture2D(map, mat2(0.28, -0.96, 0.96, 0.28) * gm / 37.0 + 0.4).r;
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.02, 1.16, 0.86), vPrato);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.27, 0.19, 0.105) * (0.8 + 0.35 * gA.g), smoothstep(0.64, 0.72, p1 * 0.55 + p2 * 0.45) * 0.7 * vPrato);
+  }
   if (st >= 2.0) {
     float grana = mix(0.72 + 0.4 * gB.r, 0.92, gFade) * (0.85 + 0.3 * gA.g);
     float tra = cc.b > 0.5 ? gm.y : gm.x;      // di traverso alle strisce del lavoro
@@ -105,15 +164,54 @@ if (uCampiOn > 0.5) {
     }
     else if (st < 8.5) col = vec3(0.66, 0.56, 0.33) * (0.9 + 0.1 * solco);                           // covoni: paglia mietuta
     else col = mix(vec3(0.58, 0.5, 0.32), terra, 0.25) * (0.88 + 0.14 * solco);                       // stoppie
-    if (cop > 0.5) diffuseColor.rgb = col * grana; else diffuseColor.rgb = col;
+    // appezzamenti: ogni striscia ha la sua tinta e una fascia d'erba intorno (src/render/particelle.ts)
+    vec2 ap = appezzamento(lungo, tra);
+    col *= mix(vec3(0.84, 0.90, 0.80), vec3(1.32, 1.18, 1.10), ap.y);
+    // bordo del campo: dove la cella accanto non è lavorata si entra nell'erba; gli scalini da 10 m diventano diagonali
+    float lc = uCampiInfo.w * uCampiInfo.y; vec2 f = (gm / lc - tc) * lc; vec2 lato = sign(f - lc * 0.5);
+    vec2 vic = min(f, lc - f), px = vec2(1.0 / uCampiInfo.x, 0.0);
+    bool fx = texture2D(uCampi, (tc + 0.5) * px.x + lato.x * px.xy).r * 255.0 < 1.5, fy = texture2D(uCampi, (tc + 0.5) * px.x + lato.y * px.yx).r * 255.0 < 1.5;
+    float fuori = fx && fy ? (vic.x + vic.y - lc * 0.5) * 0.7071 : fx ? vic.x : fy ? vic.y : 99.0;
+    float ir = (gB.r - 0.6) * 4.0 + (gA.r - 0.6) * 1.2, dolce = max(fwidth(tra) + fwidth(lungo), 0.25);
+    float dentro = smoothstep(${CIGLIO_M.toFixed(2)} - dolce, ${CIGLIO_M.toFixed(2)} + dolce, min(ap.x, fuori - 0.4) + ir * 0.35);
+    if (cop > 0.5) col *= grana;
+    diffuseColor.rgb = mix(pratoNudo * mix(gA.rgb * (0.72 + 0.4 * gB.r), vec3(0.8), gFade) * vec3(0.78, 0.86, 0.72), col, dentro);
+  }
+}
+if (vColtivo > 0.05) {
+  // campi degli altri villaggi, fuori dalla mappa di gioco: solo aspetto. Blocchi di strisce girati ognuno a modo suo.
+  vec2 w = vCampoXZ + 22.0 * sin(vCampoXZ.yx / 131.0), blocco = floor(w / 330.0), fb = fract(w / 330.0);
+  float caso = fract(sin(dot(blocco, vec2(12.9, 78.2))) * 437.5), an = caso * 3.1416;
+  vec2 r = mat2(cos(an), sin(an), -sin(an), cos(an)) * vCampoXZ;
+  vec2 ap = appezzamento(r.x, r.y);
+  float tipo = fract(ap.y * 7.31 + caso), c = smoothstep(0.20 + 0.32 * fract(ap.y * 3.7 + caso), 0.30 + 0.34 * fract(ap.y * 3.7 + caso), vColtivo);
+  float fw = max(fwidth(r.y), 1e-4), vis = 1.0 - smoothstep(0.12, 0.35, fw), solco = (0.5 + 0.5 * sin(r.y * 6.2832 / 0.6)) * vis;
+  float cr = tipo < 0.62 ? uCampiCresce.x : uCampiCresce.y, mat_ = smoothstep(0.72, 1.0, cr);
+  vec3 terra = vec3(0.4, 0.31, 0.21), verde = tipo < 0.62 ? mix(vec3(0.3, 0.42, 0.17), vec3(0.78, 0.66, 0.36), mat_) : mix(vec3(0.24, 0.36, 0.15), vec3(0.36, 0.28, 0.16), mat_);
+  vec3 col = tipo > 0.80 ? terra * (0.80 + 0.30 * solco) : mix(terra * 1.04, verde, smoothstep(0.03, 0.6, cr) * (0.82 + 0.18 * solco));
+  col *= mix(vec3(0.84, 0.90, 0.80), vec3(1.32, 1.18, 1.10), ap.y) * mix(0.72 + 0.4 * gB.r, 0.92, gFade) * (0.85 + 0.3 * gA.g);
+  float lato = min(min(fb.x, 1.0 - fb.x), min(fb.y, 1.0 - fb.y)) * 330.0, dolce = max(fwidth(r.x) + fwidth(r.y), 0.25);
+  float dentro = smoothstep(${CIGLIO_M.toFixed(2)} - dolce, ${CIGLIO_M.toFixed(2)} + dolce, min(ap.x, lato - 1.5) + ((gB.r - 0.6) * 4.0 + (gA.r - 0.6) * 1.2) * 0.35);
+  dentro = mix(dentro, 1.0, smoothstep(1.2, 4.0, dolce) * 0.8); // da lontano i cigli non diventano una rete di linee
+  diffuseColor.rgb = mix(diffuseColor.rgb, col, c * dentro);
+}
+{
+  // strada battuta: terra chiara al centro, carreggiate più nude, bordi mangiati dall'erba
+  vec2 a = abs(vCampoXZ - uVieC.xy) / ${VIE_LATI[0].toFixed(1)}, b = abs(vCampoXZ - uVieC.zw) / ${VIE_LATI[1].toFixed(1)};
+  float v = 0.0;
+  if (max(a.x, a.y) < 0.49) v = texture2D(uVieA, (vCampoXZ - uVieC.xy) / ${VIE_LATI[0].toFixed(1)} + 0.5).r;
+  else if (max(b.x, b.y) < 0.49) v = texture2D(uVieB, (vCampoXZ - uVieC.zw) / ${VIE_LATI[1].toFixed(1)} + 0.5).r;
+  if (v > 0.02) {
+    float bordoV = smoothstep(0.32, 0.62, v + (gA.r - 0.6) * 0.9 + (gB.r - 0.6) * 0.7);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.50, 0.385, 0.255) * (0.78 + 0.4 * gA.g) * mix(0.84, 1.06, smoothstep(0.55, 0.95, v)), bordoV * 0.92);
   }
 }`).replace("#include <normal_fragment_maps>",
         THREE.ShaderChunk.normal_fragment_maps.replace("mapN.xy *= normalScale;", "mapN.xy *= normalScale * (1.0 - gFade);"));
       sh.vertexShader = sh.vertexShader
-        .replace("#include <common>", "#include <common>\nvarying float vQuota;\nvarying vec2 vCampoXZ;")
-        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvQuota = (modelMatrix * vec4(transformed, 1.0)).y;\nvCampoXZ = (modelMatrix * vec4(transformed, 1.0)).xz;");
+        .replace("#include <common>", "#include <common>\nvarying float vQuota;\nvarying vec2 vCampoXZ;\nattribute float aPrato;\nvarying float vPrato;\nattribute float aBosco;\nvarying float vBosco;\nattribute float aColtivo;\nvarying float vColtivo;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvQuota = (modelMatrix * vec4(transformed, 1.0)).y;\nvCampoXZ = (modelMatrix * vec4(transformed, 1.0)).xz;\nvPrato = aPrato;\nvBosco = aBosco;\nvColtivo = aColtivo;");
       sh.fragmentShader = sh.fragmentShader
-        .replace("#include <common>", "#include <common>\nvarying float vQuota;\nuniform float uContour;\nvarying vec2 vCampoXZ;\nuniform sampler2D uCampi;\nuniform vec4 uCampiInfo;\nuniform float uCampiOn;\nuniform vec2 uCampiCresce;")
+        .replace("#include <common>", "#include <common>\nvarying float vQuota;\nvarying float vPrato;\nvarying float vBosco;\nvarying float vColtivo;\nuniform vec3 uAmbiente;\nuniform sampler2D uVieA;\nuniform sampler2D uVieB;\nuniform vec4 uVieC;\nuniform vec3 uChiome;\nuniform vec3 uStagione;\nuniform sampler2D uPrato;\nuniform float uContour;\nvarying vec2 vCampoXZ;\nuniform sampler2D uCampi;\nuniform vec4 uCampiInfo;\nuniform float uCampiOn;\nuniform vec2 uCampiCresce;" + GLSL_APPEZZAMENTO)
         .replace("#include <dithering_fragment>", `#include <dithering_fragment>
 if (uContour > 0.5) {
   float f = vQuota;
@@ -122,6 +220,7 @@ if (uContour > 0.5) {
   float major = abs(mod(floor(f + 0.5), 5.0)) < 0.5 ? 1.0 : 0.0;
   gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.12, 0.08, 0.04), line * (0.3 + 0.45 * major));
 }`);
+      if (telefono) sh.fragmentShader = sh.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n  totalEmissiveRadiance = (diffuseColor.rgb + 0.075) * uAmbiente;");
       conFuochi(sh); // luce dei falò e delle fiaccole di notte (src/render/luci.ts)
     };
     // acqua: superficie liscia che riflette il cielo, increspature che scorrono; il colore dice la profondità reale
@@ -133,6 +232,7 @@ if (uContour > 0.5) {
         const waterMesh = new THREE.Mesh(undefined, this.waterMat);
         waterMesh.renderOrder = 1;
         mesh.castShadow = mesh.receiveShadow = true;
+        mesh.renderOrder = 0.5; // dopo alberi, case e gente: sotto le chiome il terreno non si calcola
         waterMesh.receiveShadow = !telefono; // telefono: acqua senza ombre (risparmio per pixel)
         mesh.matrixAutoUpdate = waterMesh.matrixAutoUpdate = false;
         mesh.visible = waterMesh.visible = false;
@@ -215,12 +315,29 @@ if (uContour > 0.5) {
   /** quota del terreno (cm) e acqua (mm) di una cella della griglia */
   cell(gx: number, gy: number): { h: number; w: number } {
     const S = this.s.size;
+    if (this.oltre && (gx < 0 || gy < 0 || gx >= S || gy >= S)) {
+      const [x, z] = this.toScene(gx, gy);
+      return { h: Math.round(this.oltre.quota(x, z) * 100), w: Math.round(this.oltre.profondita(x, z) * 1000) };
+    }
     const i = Math.min(S - 1, Math.max(0, gy | 0)) * S + Math.min(S - 1, Math.max(0, gx | 0));
     return { h: this.s.height[i], w: this.s.water[i] };
   }
 
+  /** vegetazione di una cella, dentro o fuori dalla mappa (stessi numeri della griglia) */
+  veg(gx: number, gy: number): number {
+    const S = this.s.size;
+    if (gx >= 0 && gy >= 0 && gx < S && gy < S) return this.s.veg[gy * S + gx];
+    if (!this.oltre) return 0;
+    const [x, z] = this.toScene(gx, gy); return this.oltre.vegetazione(x, z);
+  }
+  get materiale(): THREE.Material { return this.mat; }
+  get materialeAcqua(): THREE.Material { return this.waterMat; }
+  /** strade da disegnare sul terreno (src/render/vie.ts); va dato prima del primo disegno */
+  usaVie(v: Vie) { for (const k of ["uVieA", "uVieB", "uVieC"] as const) this.vieU[k].value = v.uniforms[k].value as never; }
+
   heightAt(x: number, z: number): number {
     const S = this.s.size;
+    if (this.oltre && (x < -this.half || z > this.half || x > this.half || z < -this.half)) return this.oltre.quota(x, z);
     const gx = Math.min(S - 1, Math.max(0, Math.round((x + this.half) / this.cellM)));
     const gy = Math.min(S - 1, Math.max(0, Math.round((this.half - z) / this.cellM)));
     return this.s.height[gy * S + gx] / 100;
@@ -237,6 +354,7 @@ if (uContour > 0.5) {
       const [x, z] = this.toScene(c.cx * CHUNK + CHUNK / 2, c.cy * CHUNK + CHUNK / 2);
       const dy = Math.max(0, cam.y - c.maxY);
       const d = Math.hypot(cam.x - x, cam.z - z, dy) - (CHUNK * this.cellM) / 2;
+      if (this.oltre && d > 9000) { c.mesh.visible = c.waterMesh.visible = false; c.lod = -1; continue; } // lontano, seguendo una strada: è tutto foschia
       const want = d < 250 ? 0 : d < 600 ? 1 : d < 1200 ? 2 : d < 2200 ? 3 : 4;
       let use = want;
       if (!c.geos[want]) {
@@ -265,6 +383,9 @@ if (uContour > 0.5) {
     }
   }
 
+  /** giorno dell'anno (0 = 1 gennaio): il prato cambia colore con le stagioni */
+  giorno(g: number) { const t = tintaStagione(g); this.stagioneU.value.set(t[0], t[1], t[2]); }
+
   meshes(): THREE.Object3D[] { return this.chunks.map((c) => c.mesh); }
 
   private build(c: Chunk, step: number): THREE.BufferGeometry {
@@ -272,6 +393,9 @@ if (uContour > 0.5) {
     const g = CHUNK / step + 1;
     const vcount = g * g + 4 * g;
     const pos = new Float32Array(vcount * 3), nor = new Float32Array(vcount * 3), col = new Float32Array(vcount * 3), uv = new Float32Array(vcount * 2);
+    const bosco = new Float32Array(vcount); // quanto il vertice è bosco (0..1)
+    const prato = new Float32Array(vcount); // quanto il vertice è erba: riceve la tinta di stagione nello shader
+    const tp: [number, number, number] = [1, 1, 1];
     const gx0 = c.cx * CHUNK, gy0 = c.cy * CHUNK;
     const cl = (v: number) => (v < 0 ? 0 : v > S - 1 ? S - 1 : v);
     const hAt = (x: number, y: number) => H[cl(y) * S + cl(x)] / 100;
@@ -290,9 +414,24 @@ if (uContour > 0.5) {
         const nx = -dx, ny = 1, nz = dzN; const l = Math.hypot(nx, ny, nz);
         nor[k * 3] = nx / l; nor[k * 3 + 1] = ny / l; nor[k * 3 + 2] = nz / l;
         let [r, gg, b] = SOIL_RGB[So[idx]] ?? SOIL_RGB[0];
-        const v = VEG_RGB[V[idx]];
-        if (v) { r = r * 0.3 + v[0] * 0.7; gg = gg * 0.3 + v[1] * 0.7; b = b * 0.3 + v[2] * 0.7; }
-        if (W[idx] >= 50) { r *= 0.7; gg *= 0.75; b *= 0.7; }
+        // la vegetazione sta in celle da 10 m: il colore è la media di quattro punti intorno, spostati a caso di qualche
+        // metro, così il margine del bosco è frastagliato e sfumato e non a scalini
+        let vr = 0, vg = 0, vb = 0;
+        for (let q = 0; q < 4; q++) {
+          const a = h2(gx + q * 517, gy - q * 91) * 6.283, d = 1.5 + h2(gy + q * 37, gx + 11) * 4;
+          const iv = V[cl(gy + Math.round(Math.sin(a) * d)) * S + cl(gx + Math.round(Math.cos(a) * d))], v = VEG_RGB[iv];
+          if (iv === 3) bosco[k] += 0.25;
+          vr += v ? v[0] * 0.7 + r * 0.3 : r; vg += v ? v[1] * 0.7 + gg * 0.3 : gg; vb += v ? v[2] * 0.7 + b * 0.3 : b;
+        }
+        r = vr / 4; gg = vg / 4; b = vb / 4;
+        const vv = V[idx];
+        if (vv === 1 || vv === 2 || vv === 4) {
+          // macchie di prato più secco o più verde, uguali a quelle dell'erba sopra (vegetazione_colore.ts)
+          tintaPrato(seccoVerde((gx0 + i * step) * this.cellM, (gy0 + j * step) * this.cellM), tp);
+          r *= tp[0]; gg *= tp[1]; b *= tp[2];
+          prato[k] = vv === 1 ? 1 : 0.6;
+        }
+        if (W[idx] >= 50) { r *= 0.7; gg *= 0.75; b *= 0.7; prato[k] = 0; }
         const op = this.s.opera[idx];
         if (op === 1) { r = 0.62; gg = 0.5; b = 0.33; } // argine: terra battuta
         else if (op === 6) { r = 0.55; gg = 0.46; b = 0.3; } // diga: terra compattata
@@ -300,6 +439,7 @@ if (uContour > 0.5) {
         else if (op === 3 || op === 9 || op === 10) { r = 0.55; gg = 0.53; b = 0.49; } // pietra
         else if (op === 15) { r = 0.33; gg = 0.27; b = 0.2; } // canaletto: fondo scavato, terra bagnata
         else if (op === 13 || op === 14) { r = 0.62; gg = 0.5; b = 0.33; } // uscita della bocca: terra dell'argine
+        if (op !== 0) prato[k] = 0;
         const t = Math.min(1, Math.max(0, (y - 10) / 60)) * 0.12; // le alture un po' più chiare
         // i colori sono scritti in sRGB: il materiale li vuole lineari
         col[k * 3] = lin(r + t); col[k * 3 + 1] = lin(gg + t); col[k * 3 + 2] = lin(b + t * 0.7);
@@ -312,7 +452,7 @@ if (uContour > 0.5) {
     for (let j = g - 2; j >= 1; j--) border.push(j * g); // ovest
     for (const src of border) {
       pos[k * 3] = pos[src * 3]; pos[k * 3 + 1] = pos[src * 3 + 1] - SKIRT_M; pos[k * 3 + 2] = pos[src * 3 + 2];
-      nor.set(nor.subarray(src * 3, src * 3 + 3), k * 3); col.set(col.subarray(src * 3, src * 3 + 3), k * 3);
+      nor.set(nor.subarray(src * 3, src * 3 + 3), k * 3); col.set(col.subarray(src * 3, src * 3 + 3), k * 3); prato[k] = prato[src]; bosco[k] = bosco[src];
       uv.set(uv.subarray(src * 2, src * 2 + 2), k * 2);
       k++;
     }
@@ -321,6 +461,8 @@ if (uContour > 0.5) {
     geo.setAttribute("normal", new THREE.BufferAttribute(nor.subarray(0, k * 3), 3));
     geo.setAttribute("color", new THREE.BufferAttribute(col.subarray(0, k * 3), 3));
     geo.setAttribute("uv", new THREE.BufferAttribute(uv.subarray(0, k * 2), 2));
+    geo.setAttribute("aPrato", new THREE.BufferAttribute(prato.subarray(0, k), 1));
+    geo.setAttribute("aBosco", new THREE.BufferAttribute(bosco.subarray(0, k), 1));
     geo.setIndex(this.indexFor(g, border.length));
     this.setBounds(geo, c);
     this.geometryBytes += bytesOf(geo);
@@ -416,6 +558,11 @@ if (uContour > 0.5) {
     geo.boundingBox = new THREE.Box3(new THREE.Vector3(Math.min(x0, x1), c.minY, Math.min(z0, z1)), new THREE.Vector3(Math.max(x0, x1), c.maxY + 1, Math.max(z0, z1)));
     geo.boundingSphere = geo.boundingBox.getBoundingSphere(new THREE.Sphere());
   }
+}
+
+function h2(a: number, b: number): number {
+  let h = (a * 374761393 + b * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
 function lin(c: number): number { return Math.pow(Math.min(1, c), 2.2); }

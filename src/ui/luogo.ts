@@ -114,10 +114,12 @@ export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => v
     }
     if (cosa.kind === "posto") {
       const p = e.posti.find((q) => q.id === cosa!.id);
-      titolo.textContent = p?.tipo === "pascolo" ? "Pascolo" : p?.tipo === "fieno" ? "Prato da fieno" : p?.tipo === "coltura" ? (p.vigna?.pianta === "olivo" ? "Oliveto" : "Vigna") : "Posto di lavoro";
-      const rid = p && p.zona && (p.tipo === "campo" || p.tipo === "bosco" || p.tipo === "fieno")
+      titolo.textContent = p?.bottega ? p.bottega.nome : p?.tipo === "pascolo" ? "Pascolo" : p?.tipo === "fieno" ? "Prato da fieno" : p?.tipo === "coltura" ? (p.vigna?.pianta === "olivo" ? "Oliveto" : "Vigna") : "Posto di lavoro";
+      const rid = p && p.zona && (p.tipo === "campo" || p.tipo === "bosco" || p.tipo === "fieno" || p.tipo === "pascolo")
         ? `<div class="prow"><button data-a="ridisegna" data-id="${p.id}">Ridisegna la zona</button></div><p class="pnota">Disegni il contorno nuovo col dito: il lavoro già fatto resta sulla parte che rimane.${p.tipo === "campo" && e.posti.some((q) => q.perCampo === p.id) ? " Il disboscamento del campo segue la zona nuova." : ""}</p>` : "";
-      const disb = p?.perCampo !== undefined ? `<p>Disbosca per il campo ${p.perCampo}: il prato liberato si ara subito; a lavoro finito queste persone passano al campo.</p>` : "";
+      const pa = p?.pascolo;
+      const notte = pa ? `<p>Di notte: ${pa.riparo ? `${pa.riparo} a ${pa.riparoM} m dal centro del pascolo` : "recinto di frasche al margine del pascolo (nessuno stazzo o stalla costruito con posto)"}. I pastori ce le portano al tramonto e le riportano al pascolo all'alba.</p><p>${pa.allevamento}</p>` : "";
+      const disb = notte + (p?.perCampo !== undefined ? `<p>Disbosca per il campo ${p.perCampo}: il prato liberato si ara subito; a lavoro finito queste persone passano al campo.</p>` : "");
       body.innerHTML = p ? disb + bloccoPosto(p, e) + rid : "<p>Questo posto è stato chiuso.</p>";
       return;
     }
@@ -166,6 +168,7 @@ export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => v
         const tot = h.uomini + h.donne + h.anziani + h.bambini;
         casa = `<p>Ci abita una famiglia di ${tot} persone: ${h.uomini} uomini, ${h.donne} donne, ${h.anziani} anziani, ${h.bambini} bambini · posti ${h.personeMax}</p>`;
         if (h.dispensa) casa += `<p>In dispensa: farro ${kg(h.dispensa.farro)}, fave ${kg(h.dispensa.fave)}, legna ${kg(h.dispensa.legna)} · il cibo basta ${h.giorniCibo} giorni${(h.giorniCibo ?? 0) < 30 ? " (<b>poco</b>)" : ""}, la legna ${(h.giorniLegna ?? 0) >= 999 ? "per ora non serve" : `${h.giorniLegna} giorni`}${(h.giorniLegna ?? 999) < 15 ? " (<b>poca</b>: d'inverno si muore di freddo)" : ""}</p>`;
+        if (h.malcontento !== undefined) casa += `<p>Malcontento ${h.malcontento} su 100${h.causa && h.malcontento >= 20 ? `: ${esc(h.causa)}` : ""} · terra sua ${(h.terraHa ?? 0).toLocaleString("it-IT", { maximumFractionDigits: 2 })} ha · giornate per la comunità quest'anno ${h.giornate}, dovute ${h.dovute}</p>`;
         if (h.lavoro) casa += h.lavoro.length ? `<p>Al lavoro: ${h.lavoro.map((l) => `${l.n} a ${esc(l.nome)}, ${l.m.toLocaleString("it-IT")} m da casa`).join(" · ")}</p>` : `<p>Nessuno al lavoro adesso.</p>`;
         if (h.crescita) casa += `<p>${h.crescita === "dividersi" ? "Stanno stretti: una coppia può mettere su casa, se c'è una capanna libera." : h.crescita === "piena" ? "<b>Casa piena</b>: nascono meno bambini. Servono capanne nuove." : "C'è posto: la famiglia può crescere."}</p>`;
         if (h.stato !== undefined) casa += `<p class="pnota">Capanna ${h.stato >= 0.7 ? "in buono stato" : h.stato >= 0.3 ? "da riparare" : "cadente"} (${Math.round(h.stato * 100)}%). Con l'usura le famiglie la riparano sotto il 60%.</p>`;
@@ -179,7 +182,8 @@ export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => v
         <div class="prow"><button data-a="fuoco" data-id="${ed.id}" data-on="${f.spento ? 1 : 0}">${f.spento ? "Accendi" : "Spegni"}</button></div>
         <p class="pnota">Riacceso, riparte dalla prossima giornata se c'è legna.</p>`;
     }
-    body.innerHTML = `${casa}${fuoco}${dentro}${righe.length ? `<p>Capienza: ${righe.join(" · ")}</p>` : ""}${aia}${bloccoCampate(ed, e)}${!righe.length && !aia && !casa && !fuoco && !dentro && !d?.campata ? "<p>Finito.</p>" : ""}${demol}`;
+    const pb = e.posti.find((q) => q.bottega?.edificio === ed.id), bottega = pb ? bloccoPosto(pb, e) : "";
+    body.innerHTML = `${bottega}${casa}${fuoco}${dentro}${righe.length ? `<p>Capienza: ${righe.join(" · ")}</p>` : ""}${aia}${bloccoCampate(ed, e)}${!righe.length && !aia && !bottega && !casa && !fuoco && !dentro && !d?.campata ? "<p>Finito.</p>" : ""}${demol}`;
   }
 
   return {

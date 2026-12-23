@@ -140,7 +140,7 @@
         12.486
       ],
       "raggio_m": 8,
-      "mm_per_passo": 8,
+      "mm_per_passo": 4.6,
       "nota": "Portata scelta per pareggiare in un anno l'evaporazione della palude (circa 1 m d'acqua all'anno): palude stagionale, piena in inverno, bassa a fine estate. [Ipotesi]"
     }
   ],

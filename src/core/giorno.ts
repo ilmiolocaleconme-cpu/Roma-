@@ -1,6 +1,6 @@
 // Giorno e notte (thread casa, DECISO utente 2026-12-11 e 2026-12-15).
-// Una giornata simbolica (giorno + notte) dura quanto un passo dell'economia (~3 minuti reali, ~12 giorni di
-// calendario). La notte segue la stagione come a Roma: ~9 ore d'estate, ~15 d'inverno (su 3 minuti: ~1:10 e ~2:00).
+// Una giornata simbolica (giorno + notte) dura quanto un passo dell'economia (3 minuti reali, 7 giorni di
+// calendario; utente 2026-12-23). Comincia all'alba e finisce con la notte. La notte segue la stagione come a Roma: ~9 ore d'estate, ~15 d'inverno (su 3 minuti: ~1:10 e ~2:00).
 // Solo funzioni pure e intere dove servono al nucleo: stesso risultato su ogni dispositivo.
 // Chi le usa: il nucleo (ore di luce per il lavoro), la folla (rientro serale a casa), il disegno (luce del cielo).
 
@@ -32,29 +32,23 @@ export function albaTramonto(giorno: number, D: GiornoDati): { alba: number; tra
 }
 
 /**
- * Ora del giorno (0..24) a un certo tick dentro la giornata simbolica.
- * La giornata comincia a mezzanotte quando comincia il passo dell'economia: i lavori del passo si fanno di giorno,
- * la notte si dorme. tickNelPasso in [0, tickPerPasso).
+ * Ora del giorno (0..24) a un certo tick di una giornata che va da mezzanotte a mezzanotte (ere senza i dati del giorno). tickNelPasso in [0, tickPerPasso).
  */
 export function oraDelGiorno(tickNelPasso: number, tickPerPasso: number): number {
   return (24 * (((tickNelPasso % tickPerPasso) + tickPerPasso) % tickPerPasso)) / tickPerPasso;
 }
 
 /**
- * Come oraDelGiorno, ma le ore di notte (dal tramonto all'alba) passano `k` volte più in fretta: la notte dura meno
+ * Ora della giornata simbolica: comincia all'alba, quando comincia il passo dell'economia (i lavori del passo si fanno
+ * di giorno), e finisce con la notte. Le ore di notte (dal tramonto all'alba) passano `k` volte più in fretta: la notte dura meno
  * tempo vero e il giorno di più, alba e tramonto restano alle ore astronomiche. Solo orologio e disegno (nessuno stato).
  */
 export function oraDelGiornoNotteVeloce(tickNelPasso: number, tickPerPasso: number, giorno: number, D: GiornoDati): number {
   const k = Math.max(1, D.notteVeloce ?? 1);
   const f = (((tickNelPasso % tickPerPasso) + tickPerPasso) % tickPerPasso) / tickPerPasso;
-  if (k === 1) return 24 * f;
   const { alba, tramonto } = albaTramonto(giorno, D), L = tramonto - alba;
-  const W = alba / k + L + (24 - tramonto) / k;
-  let w = f * W;
-  if (w < alba / k) return w * k;
-  w -= alba / k;
-  if (w < L) return alba + w;
-  return tramonto + (w - L) * k;
+  const w = f * (L + (24 - L) / k);
+  return w < L ? alba + w : (tramonto + (w - L) * k) % 24;
 }
 
 export type Momento = "notte" | "alba" | "giorno" | "rientro" | "sera";

@@ -227,3 +227,94 @@ Versione 12 (stesso giorno): su indicazione del proprietario la botola sta sull'
 2026-12-22: Tevere come ostacolo con 5 guadi e un traghetto (piene da dicembre a maggio), ponti di legno costruiti da chi controlla il guado dove passa molto commercio, rete di percorsi a più tappe (Dijkstra) per merci, eserciti e migranti (`src/strategia/rete.ts`). 100 anni in ~0,6 s; ×10 luoghi 47 s (0,47 s per anno di gioco, contro 1,5 ore reali per anno: nessun problema in partita, ma da accelerare per i test in serie).
 
 Misure (server, Node): 100 anni con 86 luoghi in ~0,2 s (0,3 s con le opere); ×5 (430 luoghi) 2,2 s; ×10 (860 luoghi) 11,5 s. Il costo cresce col quadrato del numero di luoghi (commercio e vicinanze confrontano tutte le coppie): prima di allargare a tutta l'Italia serve un indice per vicinanza.
+
+## Versione 51 (2026-12-22) — filiera: materiali, botteghe, attrezzi, prodotti finiti, cibo
+- Prima: `src/core/mestieri.ts` era usato solo dai test; le botteghe non producevano; latte, lana, carne, vino e olio erano contati ma non usati; gli attrezzi non esistevano nel lavoro.
+- `src/core/filiera.ts` + `data/filiera/eta_regia.json` (numeri tutti [Ipotesi]): merci, attrezzi, beni in uso, merci in attesa (concia, carbonaia, fornace), scambi.
+- Lavoro: posto `bottega`, nasce da solo con l'edificio finito; raccoglitori e carbonai all'aperto; lavoro di casa con le braccia libere (macina, filato, tessuto, vasi, cesti, formaggio).
+- Attrezzi: zappa, falcetto, ascia, vomere cambiano la resa e si consumano; il fabbro li ripara e li rifà. Un aratro e un giogo per ogni coppia di buoi; il carro aumenta il trasporto coi buoi.
+- Consumi: vesti (freddo), calzari (lavoro), vasi e cesti (perdite in casa); latte, carne, formaggio, olio e vino fino al 30% del cibo.
+- Commercio: mercanti da Veio da aprile a ottobre, baratto, ferro (o attrezzi finiti se manca il fabbro). Vincoli di posa dei mestieri ora applicati.
+- Greggi: macellazione a comando, pelli. Cantieri: usano argilla e pietra già raccolte.
+- Salvataggio versione 10; i salvataggi vecchi si caricano e ricevono gli attrezzi di partenza.
+- Manca ancora: campo di lino; bronzo non comprato (fibule ferme); lance senza soldati che le usino; letame senza fertilità; manutenzione di granai e botteghe.
+- Problema precedente, non risolto: nel collaudo il grano non basta dal 2° anno (morti di fame anche su main) e il taglio 60×60 m si esaurisce nel primo anno.
+
+## Versione 56 (2026-12-22) — cavalli e pascoli di partenza
+- Cavalli (DECISO utente): 6 all'inizio, puledri solo con almeno 2 adulti, fieno prima a cavalli, buoi e asini, anche d'estate.
+- Difetto corretto: se il pascolo richiesto non entrava nel primo gruppo di prato libero, il gregge riceveva solo quel pezzo e gli altri andavano persi (pecore 6,9 ha invece di 15,9; cavalli 1,8 invece di 4,5). Ora una zona sola per gregge, nel gruppo più vicino che basta o nel più grande.
+- Pascoli misurati sull'erba di luglio-settembre (`mesiMagri`). Capre e asini partono nella macchia, maiali nel bosco [Ipotesi]: il prato resta a pecore, buoi e cavalli. Campi invariati.
+- Collaudo di 3 anni, 8 semi, contro la versione 54: pecore a fine prova 60 → 102 in media, cavalli 6 → 8,5; persone 208 e 208, morti di fame 35 e 35, di freddo 8 e 10 (la differenza sta nella variabilità fra semi).
+- Aperto: la fame delle persone non dipende dalle greggi. Il prato da fieno sta sulla stessa zona del pascolo delle pecore senza togliere erba (semplificazione precedente).
+
+## Versione 57 (2026-12-23) — tre altezze della vista, campi e pascoli rifiniti
+
+Richiesta utente 2026-12-23: vedere il gioco da lontano, medio e vicino, con campi e pascoli ben rifiniti come nella prova dell'Etruria. Solo aspetto: nucleo, salvataggi e regole non cambiano.
+
+| Cosa | Dove | Note |
+| --- | --- | --- |
+| Pulsanti Lontano, Medio, Vicino; l'inclinazione segue lo zoom | `src/render/altezze.ts`, `camera.ts` | 2300, 420 e 26 m [Ipotesi]. Se si inclina a mano, lo zoom non tocca più l'inclinazione fino al prossimo pulsante |
+| Terra oltre il bordo dei 3×3 km | `src/render/orizzonte.ts` | Quote vere al bordo, poi colline inventate [Ipotesi]; ~16.000 triangoli, 1 chiamata |
+| Campi divisi in appezzamenti con cigli d'erba | `src/render/particelle.ts`, `terrain.ts` | Disegno [Ipotesi]: non dice di quale famiglia è la striscia. Stessa formula in TypeScript e GLSL |
+| Pascoli brucati, terra calpestata, staccionata | `campi.ts`, `src/render/recinti.ts` | La staccionata non ferma nessuno; manca in acqua, bosco e opere; varco verso il villaggio |
+| Bosco pieno da lontano | `impostor.ts`, `alberi.ts`, `terrain.ts` | Fotografie più chiare e meno sforacchiate; oltre l'anello degli alberi il terreno prende il colore delle chiome |
+| Cielo e foschia | `scena.ts` | Cielo visibile meno abbagliante; nebbia da 1,1 a 8,5 km; di notte si spegne |
+
+**Verifiche.** 276 test passano; 3 (`nav`, `abitanti`, `lavori_visibili`) non eseguibili qui perché manca `recast-navigation`. Errori di tipo uguali a prima della modifica, controllati con un TypeScript diverso da quello del progetto. Gioco intero provato in Chromium con rendering software a 1200×675 e 412×915, anche con abitanti e tocchi.
+
+**Da fare prima di unire.** `npm run build`; misura degli fps sul telefono alle tre altezze (qui non c'è una scheda grafica).
+
+## Versione 58 (2026-12-23) — mondo continuo, prima prova da Roma a Veio
+
+Richiesta utente 2026-12-23: seguendo una strada, un fiume, una carovana o un esercito oltre il bordo di Roma, la mappa successiva deve essere già lì. Va bene un rilievo approssimato. Ramo `claude/mondo-continuo`, nato da `claude/grafica-altezze`; da unire tutto insieme quando l'utente lo chiede.
+
+| Cosa | Dove | Note |
+| --- | --- | --- |
+| Quote, fiumi, boschi, campi, strade e villaggi su 24×30 km | `src/core/territorio.ts`, `public/territorio/roma_veio.json` (1,3 MB) | Un punto ogni 30 m, le celle si calcolano sul telefono. Il Palatino è il riquadro (0,0) e resta quello vero |
+| Generatore dei dati | `tools/territorio/roma_veio.py` (numpy, scipy, numba) | **Rilievo non satellitare**: poche quote note [Probabile], valli scavate con un modello di erosione [Ipotesi] |
+| Terreno a riquadri da 3 km | `src/render/riquadri.ts` | Quattro pezzi per ogni pezzo vicino; si prepara in anticipo, 3-5 ms per fotogramma; quelli lontani si buttano |
+| Strade | `src/render/vie.ts`, `terrain.ts` | Disegnate per pixel, continue anche dentro il Palatino. Percorsi [Ipotesi] |
+| Alberi, erba, capanne oltre il bordo | `alberi.ts`, `erba.ts`, `main.ts` | Stessi modelli del gioco. Capanne e abitanti degli altri villaggi: solo aspetto [Ipotesi] |
+| Pulsante Segui | `src/ui/segui.ts`, `src/render/viaggiatori.ts` | Carovana, schiera di Veio, Tevere, via del sale; 1×, 10×, 40×. L'acceleratore vale solo per ciò che si segue |
+
+**Limiti.** Fuori dal Palatino non si costruisce e non c'è simulazione. Carovana e schiera vanno avanti e indietro: non portano merci, non combattono e non si salvano. `src/strategia` conta in giornate di viaggio (un giorno = 15 s reali), una camminata vera da Roma a Veio dura circa 4 ore: come far convivere i due tempi è una decisione dell'utente. Il guado e l'ansa del Tevere accanto all'angolo nord-ovest sono spostati di qualche centinaio di metri per combaciare con la mappa di gioco.
+
+**Verifiche.** 282 test passano (6 nuovi in `tests/territorio.test.ts`: bordo senza gradini, fiumi in discesa, strada percorribile, guado). 3 non eseguibili qui (manca `recast-navigation`). Nessun errore di tipo nuovo nel codice del gioco. Provato in Chromium con rendering software.
+
+**Da fare prima di unire.** `npm run build`; fps sul telefono fermi e seguendo la carovana a 40×.
+
+## Versione 59 (2026-12-23) — giornata di 7 giorni, si parte all'alba del 20 aprile
+
+Decisione utente 2026-12-23: la giornata visibile resta di 3 minuti ma vale 7 giorni di calendario invece di 12; la partita comincia all'alba del 20 aprile invece che a mezzanotte del 21.
+
+| Prima | Adesso |
+| --- | --- |
+| 148 tick (~15 s) per giorno di calendario | 257 tick (~26 s) |
+| 30 passi di economia l'anno | 52, uno a settimana |
+| Un anno = 1 ora e mezza | 2 ore e 36 minuti |
+| Giornata da mezzanotte a mezzanotte | Da un'alba alla successiva: la notte chiude la giornata |
+
+- Numeri per passo o per tick riportati allo stesso effetto nell'anno: esperienza (1,15 e 0,058), fuoco (64 tick), Fonte di Giuturna (4,6 mm). Il resto dell'economia era già calcolato in giorni.
+- Salvataggi versione 12. Quelli della 11 e precedenti si convertono: stessa data, si riprende dall'alba della giornata in cui cade.
+- Confronto con prima: 60 anni × 12 partite per 4 strategie, popolazione mediana finale 65/296/259/90 contro 69/296/247/86; collaudo di 3 anni 193 abitanti contro 196; palude del Foro a fine anno 4,6 ha contro 5,0.
+- 284 test passano; 3 non eseguibili senza `recast-navigation`. Nei test sono cambiate le durate scritte in numero di passi.
+- Non ancora fatto: collegare i viaggi della parte strategica al calendario e rallentare il tempo mentre si segue una comitiva.
+
+## Versione 60 (2026-12-23) — telefono più leggero
+
+Misura dell'utente sulla versione 59: da 10 a 29 fps. Causa: il terreno, dal 40 al 95% del tempo di disegno, perché ogni pixel faceva una ventina di letture di texture, 17 letture d'ombra e il calcolo del cielo riflesso.
+
+| Cosa (solo telefono, salvo dove indicato) | Dove |
+| --- | --- |
+| Ombre con 4 letture invece di 17 | `scena.ts`, `ombreLeggere` |
+| Terreno con materiale semplice; luce del cielo in un colore solo, tarata sull'aspetto di prima | `terrain.ts`, `scena.ts` (`ambiente`) |
+| Grana e foto dell'erba lette solo dove si vedono (anche PC) | `terrain.ts` |
+| Terreno disegnato dopo alberi e case, cielo per ultimo: niente pixel calcolati due volte (anche PC) | `renderOrder` |
+| Semina dell'erba a pezzi invece che in un colpo (anche PC) | `erba.ts` |
+| Risoluzione dinamica fino al 60% invece del 70% | `main.ts` |
+
+Tempo di disegno misurato con rendering software a 412×915, prima e dopo (ms): Roma medio 1395/421, vicino 1231/505, lontano 923/311; strada vicino 1117/792, medio 856/256; Veio 663/156. Non sono i tempi del telefono, contano i rapporti. Processore seguendo la carovana a 40×: fotogramma peggiore da 64 a 9 ms. **Fps sul telefono: da rimisurare.**
+
+## Prossimo passo: rilievi veri
+
+Vedi `docs/PASSAGGIO_ETRURIA.md`.

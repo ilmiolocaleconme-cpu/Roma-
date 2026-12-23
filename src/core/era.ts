@@ -17,13 +17,19 @@ import coltureEtaRegia from "../../data/colture/eta_regia.json";
 import type { DatiColture } from "./colture";
 import faunaEtaRegia from "../../data/fauna/eta_regia.json";
 import type { DatiFauna } from "./fauna";
+import mestieriEtaRegia from "../../data/mestieri/eta_regia.json";
+import type { MestieriDati } from "./mestieri";
+import filieraEtaRegia from "../../data/filiera/eta_regia.json";
+import type { FilieraDati } from "./filiera";
+import terraEtaRegia from "../../data/terra/eta_regia.json";
+import type { TerraDati } from "./terra";
 
 export interface EraData {
   id: string;
   nome: string;
   annoInizio: number; // negativo = a.C.
   tickPerSecondo: number;
-  tickPerGiorno: number; // 1 anno = 1,5 ore reali => ~15 s per giorno
+  tickPerGiorno: number; // ~26 s reali per giorno di calendario: 7 giorni = una giornata visibile di 3 minuti
   giorniPerAnno: number;
   /** giorno dell'anno (0 = 1 gennaio) in cui comincia la partita; deve coincidere con quello dell'economia */
   giornoInizio: number;
@@ -39,6 +45,11 @@ export interface EraData {
   fauna?: DatiFauna;
   /** vigne e oliveti piantati dal giocatore (colture.ts); assente = niente colture permanenti */
   colture?: DatiColture;
+  /** mestieri e filiera (merci, attrezzi, consumi, scambi); assenti = le botteghe non producono */
+  mestieri?: MestieriDati;
+  filiera?: FilieraDati;
+  /** campi di famiglia, contributo, granaio e malcontento (terra.ts); assente = tutto in comune */
+  terra?: TerraDati;
   /** edifici costruibili (capanne, granai…); assente = niente edifici */
   edifici?: EdificiDati;
   /** casa degli abitanti (thread casa): capanne per famiglia, nascite col tetto, divisioni, immigrati; assente = niente case */
@@ -61,9 +72,9 @@ export const ETA_REGIA: EraData = {
   nome: "Età regia",
   annoInizio: -753,
   tickPerSecondo: 10,
-  tickPerGiorno: 148, // 54.000 tick per anno (1,5 h a 10 tick/s) / 365 giorni
+  tickPerGiorno: 257, // 7 giorni in 1.799 tick = 3 minuti a 10 tick/s; un anno = 2 ore e 36 minuti (utente 2026-12-23)
   giorniPerAnno: 365,
-  giornoInizio: 110, // 21 aprile, Natale di Roma (data della tradizione)
+  giornoInizio: 109, // 20 aprile, all'alba (utente 2026-12-23): la vigilia del Natale di Roma
   economia: economiaEtaRegia as unknown as EconomiaDati,
   bosco: boscoEtaRegia as unknown as DatiBosco,
   fuoco: fuocoEtaRegia,
@@ -73,6 +84,9 @@ export const ETA_REGIA: EraData = {
   animaliLavoro: animaliLavoroEtaRegia as unknown as DatiAnimaliLavoro,
   colture: coltureEtaRegia as unknown as DatiColture,
   fauna: faunaEtaRegia as unknown as DatiFauna,
+  mestieri: mestieriEtaRegia as unknown as MestieriDati,
+  filiera: filieraEtaRegia as unknown as FilieraDati,
+  terra: terraEtaRegia as unknown as TerraDati,
   acqua: {
     tickPerPasso: 10,
     sottopassi: 8,

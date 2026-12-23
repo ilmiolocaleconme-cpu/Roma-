@@ -1,5 +1,6 @@
 // Pannello Magazzini (era Persone): scorte e capienze calcolate nel nucleo, avvisi, posti di lavoro (comandi nella scheda del tocco).
 // Non simula nulla: legge solo il riassunto che arriva con lo stato.
+import type { Contributo, RegolaGranaio } from "../core/terra";
 import type { EconomiaInfo, ToWorker } from "../sim/protocol";
 
 export const kg = (n: number) => n >= 10000 ? `${(n / 1000).toLocaleString("it-IT", { maximumFractionDigits: 1 })} t` : `${Math.round(n).toLocaleString("it-IT")} kg`;
@@ -13,7 +14,7 @@ const NOMI: Record<string, string> = { farro: "Campo di farro", fave: "Campo di 
 /** buoi sui campi (a coppie, per arare), buoi a strascico e asini col basto sui tagli di legna; niente nei cantieri e nel debbio */
 export function rigaAnimali(p: EconomiaInfo["posti"][number], e: EconomiaInfo): string {
   const A = e.animali;
-  if (!A || (p.tipo === "cantiere" && !p.edificio && !p.portaTerra) || p.demolizione || p.tipo === "pascolo" || p.tipo === "fieno" || p.tipo === "coltura" || (p.tipo === "bosco" && p.debbio)) return "";
+  if (!A || (p.tipo === "cantiere" && !p.edificio && !p.portaTerra) || p.demolizione || p.tipo === "pascolo" || p.tipo === "fieno" || p.tipo === "coltura" || p.tipo === "bottega" || (p.tipo === "bosco" && p.debbio)) return "";
   const liberi = (sp: "bue" | "asino" | "cavallo") => A.adulti[sp] - A.alLavoro[sp];
   const voce = (sp: "bue" | "asino" | "cavallo", passo: number, nome: string) =>
     `<button data-a="animale" data-sp="${sp}" data-d="${-passo}" data-id="${p.id}" aria-label="Meno ${nome}" ${p.animali[sp] <= 0 ? "disabled" : ""}>−${passo}</button><span>${p.animali[sp]} ${nome}</span><button data-a="animale" data-sp="${sp}" data-d="${passo}" data-id="${p.id}" aria-label="Più ${nome}" ${liberi(sp) < passo ? "disabled" : ""}>+${passo}</button>`;
@@ -27,7 +28,7 @@ export function rigaAnimali(p: EconomiaInfo["posti"][number], e: EconomiaInfo): 
 
 /** un posto di lavoro con i suoi comandi (persone, priorità, chiudi, animali): lo usa anche la scheda del tocco */
 /** di quante persone cambia un posto a ogni tocco: i pastori sono pochi */
-const passoPersone = (p: EconomiaInfo["posti"][number]) => (p.tipo === "pascolo" ? 1 : 5);
+const passoPersone = (p: EconomiaInfo["posti"][number]) => (p.tipo === "pascolo" || p.tipo === "bottega" ? 1 : 5);
 const SPECIE_PL: Record<string, string> = { pecora: "pecore", capra: "capre", maiale: "maiali", bue: "buoi", asino: "asini", cavallo: "cavalli" };
 /** riga di un pascolo: gregge, pastori al lavoro e consigliati, cibo */
 function rigaPascolo(p: EconomiaInfo["posti"][number]): string {
@@ -50,12 +51,26 @@ function rigaVigna(p: EconomiaInfo["posti"][number]): string {
   return `<b>${nome}</b> · ${ha(p.ettari)} · ${stato}${mese} · raccolta a ${v.mesiRaccolta.map((m) => MESI[m]).join(" e ")}: quel che resta sulla pianta si perde · ${dove(p)} · priorità ${p.priorita}`;
 }
 
+/** riga di una bottega: cosa ha fatto o perché è ferma, e la scelta di cosa fare */
+function rigaBottega(p: EconomiaInfo["posti"][number]): string {
+  const b = p.bottega;
+  if (!b) return "<b>Bottega</b>";
+  const stato = b.ferma ? `<b>ferma</b>: ${esc(b.ferma)}` : b.ultima ? `ultima giornata: ${esc(b.ultima)}` : p.voluti ? "nessuno al lavoro nell'ultima giornata" : "senza persone";
+  return `<b>${esc(b.nome)}</b> · ${stato}${b.max !== null ? ` · posti ${b.max}` : ""} · priorità ${p.priorita}`;
+}
+function sceltaBottega(p: EconomiaInfo["posti"][number]): string {
+  const b = p.bottega;
+  if (!b) return "";
+  const v = (id: string, nome: string, si: boolean) => `<button data-a="ricetta" data-id="${p.id}" data-r="${id}" aria-pressed="${si}" ${si ? "disabled" : ""}>${si ? "✓ " : ""}${esc(nome)}</button>`;
+  return `<div class="prow" style="flex-wrap:wrap">${v("", "Decide la bottega", b.ricetta === null)}${b.ricette.map((r) => v(r.id, r.nome, b.ricetta === r.id)).join("")}</div><p class="pnota">"Decide la bottega" fa quello che manca di più e si ferma quando le scorte bastano. Una ricetta scelta da te va avanti finché ci sono le materie.</p>`;
+}
+
 export function bloccoPosto(p: EconomiaInfo["posti"][number], e: EconomiaInfo): string {
   return `<div class="pposto">
-        <div>${p.tipo === "coltura" ? rigaVigna(p) : p.tipo === "pascolo" ? rigaPascolo(p) : p.tipo === "fieno" ? `<b>Prato da fieno</b> · ${ha(p.ettari)} di prato · falciati quest'anno ${ha(p.falciatoHa ?? 0)} (si falcia a maggio e giugno, ~1500 kg di fieno secco per ettaro [Ipotesi]) · ${dove(p)} · priorità ${p.priorita}` : p.cantiere ? `<b>Cantiere: ${esc(p.cantiere.nome)}</b> · fatto ${Math.round(p.cantiere.fatto * 100)}%${p.cantiere.strati > 1 ? ` · strato ${p.cantiere.strato} di ${p.cantiere.strati}` : ""} · mancano ${p.cantiere.restaGiornate.toLocaleString("it-IT")} giornate-uomo · ${dove(p)} · priorità ${p.priorita}</div>` : `<b>${p.tipo === "bosco" ? (p.disbosca ? (p.debbio ? "Debbio" : "Disboscamento") : "Taglio del bosco") : esc(NOMI[p.coltura ?? ""] ?? "Campo")}</b>${p.tipo === "campo" ? ` · ${ha(p.ettari)} · puliti ${ha(p.pulitoHa)}, arati ${ha(p.aratoHa)}${p.coltura === "farro" ? `, arati di traverso ${ha(p.arato2Ha)}` : ""}, erpicati ${ha(p.erpicatoHa)}, seminati ${ha(p.seminatoHa)}, sarchiati ${ha(p.sarchiatoHa)}${p.raccoltoHa ? `, mietuti ${ha(p.raccoltoHa)}` : ""}${p.covoniKg ? `, covoni ${kg(p.covoniKg)}` : ""}` : ` · ${ha(p.ettari)} di bosco${p.legnaRestaKg !== null ? ` · legna in piedi ${kg(p.legnaRestaKg)}` : ""}`} · ${dove(p)} · priorità ${p.priorita}</div>`}
+        <div>${p.tipo === "bottega" ? rigaBottega(p) : p.tipo === "coltura" ? rigaVigna(p) : p.tipo === "pascolo" ? rigaPascolo(p) : p.tipo === "fieno" ? `<b>Prato da fieno</b> · ${ha(p.ettari)} di prato · falciati quest'anno ${ha(p.falciatoHa ?? 0)} (si falcia a maggio e giugno, ~1500 kg di fieno secco per ettaro [Ipotesi]) · ${dove(p)} · priorità ${p.priorita}` : p.cantiere ? `<b>Cantiere: ${esc(p.cantiere.nome)}</b> · fatto ${Math.round(p.cantiere.fatto * 100)}%${p.cantiere.strati > 1 ? ` · strato ${p.cantiere.strato} di ${p.cantiere.strati}` : ""} · mancano ${p.cantiere.restaGiornate.toLocaleString("it-IT")} giornate-uomo · ${dove(p)} · priorità ${p.priorita}</div>` : `<b>${p.tipo === "bosco" ? (p.disbosca ? (p.debbio ? "Debbio" : "Disboscamento") : "Taglio del bosco") : esc(NOMI[p.coltura ?? ""] ?? "Campo")}</b>${p.tipo === "campo" ? ` · ${ha(p.ettari)} · puliti ${ha(p.pulitoHa)}, arati ${ha(p.aratoHa)}${p.coltura === "farro" ? `, arati di traverso ${ha(p.arato2Ha)}` : ""}, erpicati ${ha(p.erpicatoHa)}, seminati ${ha(p.seminatoHa)}, sarchiati ${ha(p.sarchiatoHa)}${p.raccoltoHa ? `, mietuti ${ha(p.raccoltoHa)}` : ""}${p.covoniKg ? `, covoni ${kg(p.covoniKg)}` : ""}` : ` · ${ha(p.ettari)} di bosco${p.legnaRestaKg !== null ? ` · legna in piedi ${kg(p.legnaRestaKg)}` : ""}`} · ${dove(p)} · priorità ${p.priorita}</div>`}
         <div class="prow"><button data-a="meno" data-id="${p.id}" data-passo="${passoPersone(p)}" aria-label="Meno persone">−${passoPersone(p)}</button><span>${p.voluti} ${p.tipo === "pascolo" ? "pastori" : "persone"}</span><button data-a="piu" data-id="${p.id}" data-passo="${passoPersone(p)}" aria-label="Più persone">+${passoPersone(p)}</button>
         <button data-a="su" data-id="${p.id}" aria-label="Priorità più alta">▲</button><button data-a="giu" data-id="${p.id}" aria-label="Priorità più bassa">▼</button>
-        ${p.tipo === "pascolo" ? "" : `<button data-a="chiudi" data-id="${p.id}">${p.tipo === "coltura" ? "Estirpa" : "Chiudi"}</button>`}</div>${p.tipo === "coltura" ? `<p class="pnota">Con 0 persone resta senza cura: rende meno e dopo 5 anni le piante cominciano a morire. Estirpa toglie le piante.</p>` : ""}${rigaAnimali(p, e)}</div>`;
+        ${p.tipo === "pascolo" || (p.bottega && p.bottega.edificio !== null) ? "" : `<button data-a="chiudi" data-id="${p.id}">${p.tipo === "coltura" ? "Estirpa" : "Chiudi"}</button>`}</div>${p.tipo === "coltura" ? `<p class="pnota">Con 0 persone resta senza cura: rende meno e dopo 5 anni le piante cominciano a morire. Estirpa toglie le piante.</p>` : ""}${p.tipo === "bottega" ? sceltaBottega(p) : ""}${p.pascolo && e.filiera ? `<div class="prow"><button data-a="macella" data-g="${p.pascolo.gregge}" data-n="1" ${p.pascolo.adulti < 1 ? "disabled" : ""}>Macella 1</button><button data-a="macella" data-g="${p.pascolo.gregge}" data-n="5" ${p.pascolo.adulti < 5 ? "disabled" : ""}>Macella 5</button></div><p class="pnota">Carne e pelli vanno subito in magazzino; la carne si guasta in un mese.</p>` : ""}${rigaTerra(p, e)}${rigaAnimali(p, e)}</div>`;
 }
 
 /** comandi dei pulsanti di bloccoPosto e degli animali dell'aia (data-ed) */
@@ -66,6 +81,13 @@ export function azionePosto(b: HTMLButtonElement, e: EconomiaInfo, send: (m: ToW
     case "meno": if (p) send({ t: "lavoro", op: { op: "lavoratori", id, n: Math.max(0, p.voluti - Number(b.dataset.passo ?? 5)) } }); return true;
     case "su": if (p) send({ t: "lavoro", op: { op: "priorita", id, p: p.priorita + 1 } }); return true;
     case "giu": if (p) send({ t: "lavoro", op: { op: "priorita", id, p: p.priorita - 1 } }); return true;
+    case "ricetta": if (p) send({ t: "lavoro", op: { op: "ricetta", id, ricetta: b.dataset.r || null } }); return true;
+    case "macella": send({ t: "lavoro", op: { op: "macella", gregge: Number(b.dataset.g), n: Number(b.dataset.n) } }); b.disabled = true; return true;
+    case "mestiere": send({ t: "lavoro", op: { op: "mestiere", mestiere: b.dataset.m!, lavoratori: 3 } }); b.disabled = true; return true;
+    case "contributo": send({ t: "lavoro", op: { op: "contributo", livello: b.dataset.v as Contributo } }); b.disabled = true; return true;
+    case "granaio": send({ t: "lavoro", op: { op: "granaio", regola: b.dataset.v as RegolaGranaio } }); b.disabled = true; return true;
+    case "assegnaTerra": send({ t: "lavoro", op: { op: "assegnaTerra", id } }); b.disabled = true; return true;
+    case "commercio": send({ t: "lavoro", op: { op: "commercio", attivo: b.dataset.on === "1" } }); b.disabled = true; return true;
     case "chiudi": if (p) send({ t: "lavoro", op: { op: "chiudi", id } }); return true;
     case "animale": {
       const sp = b.dataset.sp as "bue" | "asino" | "cavallo", d = Number(b.dataset.d);
@@ -77,6 +99,50 @@ export function azionePosto(b: HTMLButtonElement, e: EconomiaInfo, send: (m: ToW
     }
   }
   return false;
+}
+
+/** contributo, regola del granaio e malcontento: le due scelte del giocatore sul tesoro */
+const UMORE = (m: number, soglia: number) => (m < 20 ? "contente" : m < 40 ? "un po' scontente" : m < soglia ? "scontente" : "pronte a partire");
+const NOMI_CONTRIBUTO: Record<Contributo, string> = { nessuno: "Nessuno", leggero: "Leggero", medio: "Medio", pesante: "Pesante" };
+const NOMI_GRANAIO: Record<RegolaGranaio, string> = { aperto: "Aperto", mezza: "Mezza razione", chiuso: "Chiuso" };
+const ha2 = (n: number) => `${n.toLocaleString("it-IT", { maximumFractionDigits: 2 })} ha`;
+function bloccoTerra(e: EconomiaInfo): string {
+  const t = e.terra;
+  if (!t) return "";
+  const scelta = (a: string, v: string, nome: string, si: boolean) => `<button data-a="${a}" data-v="${v}" aria-pressed="${si}" ${si ? "disabled" : ""}>${si ? "✓ " : ""}${nome}</button>`;
+  return `<h3>Contributo e granaio</h3>
+      <p>Le famiglie sono <b>${UMORE(t.malcontento, t.soglia)}</b> (malcontento medio ${t.malcontento} su 100)${t.causa && t.malcontento >= 20 ? `: ${esc(t.causa)}` : ""}.${t.scontente ? ` <b>${t.scontente} ${t.scontente === 1 ? "famiglia può andarsene" : "famiglie possono andarsene"}.</b>` : ""}</p>
+      <p>Parte del raccolto versata al granaio comune:</p>
+      <div class="prow" style="flex-wrap:wrap">${(Object.keys(NOMI_CONTRIBUTO) as Contributo[]).map((k) => scelta("contributo", k, `${NOMI_CONTRIBUTO[k]} ${t.percento[k]}%`, k === t.contributo)).join("")}</div>
+      <p>Granaio comune, per chi ha finito le scorte:</p>
+      <div class="prow" style="flex-wrap:wrap">${(Object.keys(NOMI_GRANAIO) as RegolaGranaio[]).map((k) => scelta("granaio", k, NOMI_GRANAIO[k], k === t.granaio)).join("")}</div>
+      <p class="pnota">Terra delle famiglie ${ha(t.famiglieHa)}, terra comune ${ha(t.comuneHa)}${t.poveraDiTerra ? ` · ${t.poveraDiTerra} famiglie hanno meno di ${ha2(t.misuraHa)}: tocca un campo per dargliene` : ""}. Ogni adulto deve ${t.giornateDovute} giornate l'anno alla comunità (opere, legna, greggi, botteghe); quelle in più le paga il granaio in cibo. Percentuali e soglie sono [Ipotesi] di gioco.</p>`;
+}
+/** padroni di un campo e pulsante per dare terra comune a chi ne ha poca */
+function rigaTerra(p: EconomiaInfo["posti"][number], e: EconomiaInfo): string {
+  const t = p.terra;
+  if (!t || !e.terra) return "";
+  return `<p>Di chi è: ${t.famiglie ? `${ha(t.famiglieHa)} di ${t.famiglie} famiglie, ` : ""}${ha(t.comuneHa)} della comunità. Il raccolto delle strisce di famiglia va ai padroni, quello comune a chi ha lavorato il campo, meno il contributo.</p>${t.daDare && t.comuneHa > 0 ? `<div class="prow"><button data-a="assegnaTerra" data-id="${p.id}">Dai terra a chi ne ha poca</button></div><p class="pnota">${t.daDare} famiglie hanno meno di ${ha2(e.terra.misuraHa)}: ricevono da questo campo quello che manca, finché basta la terra comune.</p>` : ""}`;
+}
+
+/** merci, attrezzi, beni in uso e scambi con Veio */
+function bloccoFiliera(e: EconomiaInfo): string {
+  const f = e.filiera;
+  if (!f) return "";
+  const n = (x: number, u: string) => (u === "kg" ? kg(x) : Math.round(x).toLocaleString("it-IT")), pc = (x: number) => `${Math.round(x * 100)}%`;
+  return `<h3>Attrezzi</h3>
+      <table class="mtab"><tr><th></th><th>ci sono</th><th>servono</th><th>stato</th></tr>
+      ${f.attrezzi.map((a) => `<tr><td>${esc(a.nome)}</td><td>${a.n}</td><td>${a.servono}</td><td>${a.n ? pc(a.stato) : "—"}</td></tr>`).join("")}</table>
+      <p class="pnota">Senza attrezzo si lavora a metà. Li fa e li ripara il fabbro (fucina, ferro, carbone); senza fabbro si comprano dai mercanti, pochi e cari.</p>
+      <h3>Merci</h3>
+      <table class="mtab"><tr><th></th><th>c'è</th><th>in arrivo</th><th>obiettivo</th></tr>
+      ${f.merci.map((m) => `<tr><td>${esc(m.nome)}</td><td>${n(m.n, m.unita)}</td><td>${m.arrivo ? n(m.arrivo, m.unita) : "—"}</td><td>${m.obiettivo ? n(m.obiettivo, m.unita) : "—"}</td></tr>`).join("")}</table>
+      <h3>Vita di casa</h3>
+      <p>${f.uso.map((u) => `${esc(u.nome)} ${pc(u.copertura)}`).join(" · ")} · farro macinato ${pc(f.macinato)} · da latte, carne, formaggio, olio e vino ${pc(f.companatico)} del cibo</p>
+      <p class="pnota">In casa si lavora con le braccia che restano libere${f.casa ? `: ${esc(f.casa)}` : ""}. Poche vesti = più morti di freddo; scalzi si lavora peggio; senza vasi e cesti il cibo di casa si guasta di più.</p>
+      ${f.daAvviare.length ? `<div class="prow">${f.daAvviare.map((m) => `<button data-a="mestiere" data-m="${m.id}">+ ${esc(m.nome)}</button>`).join("")}</div>` : ""}
+      <div class="prow"><button data-a="commercio" data-on="${f.commercio ? 0 : 1}">${f.commercio ? "Ferma gli scambi con Veio" : "Riprendi gli scambi con Veio"}</button></div>
+      ${f.scambio ? `<p class="pnota">Ultimo mercante: ${esc(f.scambio)}.</p>` : ""}`;
 }
 
 /** Pannello Magazzini (era Persone): totali di scorte e capienze, avvisi, elenco dei posti con "Mostra" sulla mappa. */
@@ -121,8 +187,11 @@ export function creaPannelloPersone(send: (m: ToWorker) => void, mostra: (id: nu
     const affamate = (e.greggi ?? []).filter((g) => g.quotaCibo < 0.8);
     if (affamate.length) avvisi.push(`⚠ Greggi che non mangiano abbastanza (${affamate.map((g) => `${SPECIE_PL[g.specie] ?? g.specie} ${Math.round(g.quotaCibo * 100)}%`).join(", ")}): d'inverno l'erba non basta, serve fieno. Disegna un prato da fieno (Costruisci → Lavoro) e falcialo a maggio-giugno`);
     if (u && u.fuoriCapienzaKg > 0) avvisi.push(`⚠ Granaio pieno: buttati ${kg(u.fuoriCapienzaKg)}`);
+    for (const a of e.filiera?.attrezzi ?? []) if (a.servono && a.n * a.stato < a.servono * 0.5) avvisi.push(`⚠ Pochi attrezzi: ${a.nome} (${a.n} su ${a.servono}, stato ${Math.round(a.stato * 100)}%)`);
+    for (const u of e.filiera?.uso ?? []) if (u.copertura < 0.6) avvisi.push(`⚠ ${u.nome}: ce n'è per il ${Math.round(u.copertura * 100)}% della gente`);
+    if (e.terra?.scontente) avvisi.push(`⚠ ${e.terra.scontente === 1 ? "Una famiglia molto scontenta può andarsene" : `${e.terra.scontente} famiglie molto scontente possono andarsene`}${e.terra.causa ? `: ${e.terra.causa}` : ""}`);
     const M = e.magazzini, cap = (n: number) => (n < 0 ? "senza limite" : kg(n));
-    const nomePosto = (p: EconomiaInfo["posti"][number]) => p.cantiere ? `Cantiere: ${esc(p.cantiere.nome)}`
+    const nomePosto = (p: EconomiaInfo["posti"][number]) => p.bottega ? `${esc(p.bottega.nome)}${p.bottega.ferma ? " (ferma)" : ""}` : p.cantiere ? `Cantiere: ${esc(p.cantiere.nome)}`
       : p.tipo === "pascolo" ? "Pascolo" : p.tipo === "fieno" ? "Prato da fieno" : p.tipo === "coltura" ? (p.vigna?.pianta === "olivo" ? "Oliveto" : "Vigna")
       : p.tipo === "bosco" ? (p.disbosca ? (p.debbio ? "Debbio" : "Disboscamento") : "Taglio del bosco") : esc(NOMI[p.coltura ?? ""] ?? "Campo");
     body.innerHTML = `
@@ -143,6 +212,8 @@ export function creaPannelloPersone(send: (m: ToWorker) => void, mostra: (id: nu
       </table>
       <p class="pnota">Cibo per <b>${e.giorniDiCibo}</b> giorni. Oltre la capienza il cibo delle case va al granaio e oltre il granaio si butta; la legna oltre legnaie e catasta si rovina tre volte più in fretta [Ipotesi]. Per avere più posto costruisci granai e legnaie o allungali a campate.</p>
       ${u ? `<p class="pu">Ultima giornata (${e.giorniPasso} giorni): nati ${u.nati}, morti ${u.morti}${u.mortiFame ? ` (di fame ${u.mortiFame})` : ""}${u.mortiFreddo ? ` (di freddo ${u.mortiFreddo})` : ""}${u.aratoHa > 0.05 ? ` · arati ${ha(u.aratoHa)}` : ""}${u.seminatoHa > 0.05 ? ` · seminati ${ha(u.seminatoHa)}` : ""}${u.sarchiatoHa > 0.05 ? ` · sarchiati ${ha(u.sarchiatoHa)}` : ""}${u.raccoltoKg ? ` · mietuti ${kg(u.raccoltoKg)}` : ""}${u.trebbiatoKg ? ` · trebbiati ${kg(u.trebbiatoKg)}` : ""}${u.perditeKg ? ` · rovinati in magazzino ${kg(u.perditeKg)}` : ""}${u.legnaKg ? ` · legna ${kg(u.legnaKg)}` : ""}${u.camminoGiorni ? ` · ${u.camminoGiorni} giornate-uomo in cammino e trasporto` : ""}</p>` : "<p class=\"pu\">La prima giornata non è ancora finita.</p>"}
+      ${bloccoTerra(e)}
+      ${bloccoFiliera(e)}
       <h3>Posti di lavoro</h3>
       ${e.posti.length ? "" : "<p>Nessuno: tutti gli adulti restano a casa. Disegnane uno da Costruisci → Lavoro.</p>"}
       ${e.posti.map((p) => `<div class="prow"><button data-a="mostra" data-id="${p.id}" aria-label="Mostra sulla mappa">Mostra</button><span>${nomePosto(p)} · ${p.voluti} persone${p.animali.bue + p.animali.asino + p.animali.cavallo ? ` · ${p.animali.bue + p.animali.asino + p.animali.cavallo} animali` : ""}</span></div>`).join("")}
