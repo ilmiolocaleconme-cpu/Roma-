@@ -351,7 +351,7 @@ export class World {
     for (const g of this.greggi.greggi) {
       const z = zone.find((q) => q.coltura === String(g.id));
       if (z) this.greggi.impostaZona(g.id, z.zona);
-      // al via (21 aprile) le greggi stanno già al pascolo, se ne hanno uno
+      // al via (20 aprile) le greggi stanno già al pascolo, se ne hanno uno
       g.alPascolo = !!z && !D.mesiFieno.includes(this.greggiMese % 12);
     }
     // pastori (richiesta utente 2026-12-15: ogni zona ha le sue persone ±): un posto "pascolo" per gregge, quanti ne servono
@@ -827,7 +827,7 @@ export class World {
   /** giorni interi passati dall'inizio della partita */
   giorniPassati(): number { return Math.floor(this.tick / this.era.tickPerGiorno); }
 
-  /** Ora (0..24) della giornata simbolica: un passo dell'economia va da mezzanotte a mezzanotte (thread casa, giorno.ts). */
+  /** Ora (0..24) della giornata simbolica: un passo dell'economia va da un'alba alla successiva (thread casa, giorno.ts). */
   oraDelGiorno(): number {
     const e = this.economia;
     if (!e) return 12;
@@ -858,7 +858,7 @@ export class World {
     return Math.max(0, Math.floor(e.passo / P) * 365 + Math.floor((((e.passo % P) + 1) * 365) / P) - this.giorniPassati());
   }
 
-  /** Fa i passi di economia i cui giorni sono finiti (un passo = una giornata simbolica, ~12 giorni del calendario). */
+  /** Fa i passi di economia i cui giorni sono finiti (un passo = una giornata simbolica, 7 giorni del calendario). */
   private avanzaEconomia(): void {
     const e = this.economia;
     if (!e) return;

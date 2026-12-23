@@ -1,7 +1,7 @@
 {
   "_nota": "Età regia, primo giro. TUTTI i numeri sono [Ipotesi] di ordine di grandezza, da far controllare al ricercatore storico prima del bilanciamento finale.",
-  "passiPerAnno": 30,
-  "giornoInizio": 110,
+  "passiPerAnno": 52,
+  "giornoInizio": 109,
   "kcalGiorno": { "uomini": 2700, "donne": 2200, "anziani": 2000, "bambini": 1500 },
   "kcalKg": { "farro": 3350, "fave": 3400 },
   "quotaDieta": { "farro": 0.65, "fave": 0.35 },
@@ -32,8 +32,8 @@
     "giorniLavoroPerAdulto": 0.75,
     "efficienzaBase": 0.6,
     "efficienzaEsperto": 1.0,
-    "esperienzaGuadagnoPerPasso": 2.0,
-    "esperienzaPerditaPerPasso": 0.1,
+    "esperienzaGuadagnoPerPasso": 1.15,
+    "esperienzaPerditaPerPasso": 0.058,
     "colture": {
       "farro": {
         "semina": [

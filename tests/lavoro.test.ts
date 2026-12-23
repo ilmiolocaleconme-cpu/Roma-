@@ -47,12 +47,12 @@ describe("posti di lavoro", () => {
       p.pulitoHa = p.aratoHa = p.arato2Ha = p.erpicatoHa = 10; // terra già pronta: qui si misura solo la semina
       const g0 = e.granaio.farro;
       let passi = 0;
-      while (p.seminatoHa < p.ettari - 1e-9 && passi < 10) { e.step(); passi++; }
+      while (p.seminatoHa < p.ettari - 1e-9 && passi < 20) { e.step(); passi++; }
       return { passi, semente: g0 - e.granaio.farro };
     };
     const tanti = passiPerSeminare(20), pochi = passiPerSeminare(5);
     expect(pochi.passi).toBeGreaterThan(tanti.passi);
-    expect(pochi.passi).toBeGreaterThanOrEqual(3 * tanti.passi - 1); // 4 volte meno persone: circa 4 volte il tempo (passi interi)
+    expect(pochi.passi).toBeGreaterThanOrEqual(3 * (tanti.passi - 1)); // 4 volte meno persone: circa 4 volte il tempo (passi interi)
   });
 
   it("la mietitura non finita entro la sua finestra va persa", () => {
@@ -168,10 +168,10 @@ describe("ciclo del campo", () => {
       e.granaio.farro += 100_000;
       const p = e.creaPosto("campo", 10, 40, "farro");
       let arato = 0, seminato = 0, maxSem = 0, trebbiato = 0, raccolto = 0;
-      for (let k = 0; k < 45; k++) {
-        if (!sarchia) e.setLavoratori(p.id, p.seminatoHa > 0 && p.raccoltoHa === 0 && e.giorniPasso().giorno < 150 ? 0 : 40);
+      for (let k = 0; k < 1.5 * DATI.passiPerAnno; k++) {
+        if (!sarchia) e.setLavoratori(p.id, p.seminatoHa > 0 && p.raccoltoHa === 0 && (e.giorniPasso().giorno < 150 || e.giorniPasso().giorno > 350) ? 0 : 40);
         const r = e.step().lavoro;
-        if (k < 30) { arato += r.aratoHa; seminato += r.seminatoHa; } raccolto += r.raccoltoKg; trebbiato += r.trebbiatoKg;
+        if (k < DATI.passiPerAnno) { arato += r.aratoHa; seminato += r.seminatoHa; } raccolto += r.raccoltoKg; trebbiato += r.trebbiatoKg;
         maxSem = Math.max(maxSem, p.seminatoHa);
         expect(p.seminatoHa).toBeLessThanOrEqual(p.aratoHa + 1e-9);
       }

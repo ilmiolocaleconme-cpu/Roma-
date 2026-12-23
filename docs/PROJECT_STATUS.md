@@ -281,6 +281,23 @@ Richiesta utente 2026-12-23: seguendo una strada, un fiume, una carovana o un es
 
 **Da fare prima di unire.** `npm run build`; fps sul telefono fermi e seguendo la carovana a 40×.
 
+## Versione 59 (2026-12-23) — giornata di 7 giorni, si parte all'alba del 20 aprile
+
+Decisione utente 2026-12-23: la giornata visibile resta di 3 minuti ma vale 7 giorni di calendario invece di 12; la partita comincia all'alba del 20 aprile invece che a mezzanotte del 21.
+
+| Prima | Adesso |
+| --- | --- |
+| 148 tick (~15 s) per giorno di calendario | 257 tick (~26 s) |
+| 30 passi di economia l'anno | 52, uno a settimana |
+| Un anno = 1 ora e mezza | 2 ore e 36 minuti |
+| Giornata da mezzanotte a mezzanotte | Da un'alba alla successiva: la notte chiude la giornata |
+
+- Numeri per passo o per tick riportati allo stesso effetto nell'anno: esperienza (1,15 e 0,058), fuoco (64 tick), Fonte di Giuturna (4,6 mm). Il resto dell'economia era già calcolato in giorni.
+- Salvataggi versione 12. Quelli della 11 e precedenti si convertono: stessa data, si riprende dall'alba della giornata in cui cade.
+- Confronto con prima: 60 anni × 12 partite per 4 strategie, popolazione mediana finale 65/296/259/90 contro 69/296/247/86; collaudo di 3 anni 193 abitanti contro 196; palude del Foro a fine anno 4,6 ha contro 5,0.
+- 284 test passano; 3 non eseguibili senza `recast-navigation`. Nei test sono cambiate le durate scritte in numero di passi.
+- Non ancora fatto: collegare i viaggi della parte strategica al calendario e rallentare il tempo mentre si segue una comitiva.
+
 ## Prossimo passo: rilievi veri
 
 Vedi `docs/PASSAGGIO_ETRURIA.md`.
