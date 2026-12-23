@@ -66,7 +66,9 @@ export function campiIniziali(
       // quello che resta del gruppo, se è troppo piccolo, non serve più a nessuno
       const zona = contorno(presi, nb);
       if (!zona) { if (r.unita) break; continue; }
-      out.push({ coltura: r.coltura, zona, ettariLiberi: ha });
+      // vertici dentro la mappa, come li vuole controllaPoligono: così la zona si può ridisegnare o spostare senza cambiare forma
+      const m = size - 1;
+      out.push({ coltura: r.coltura, zona: zona.map(([x, y]) => [Math.min(m, x), Math.min(m, y)] as [number, number]), ettariLiberi: ha });
       manca -= ha;
       if (r.unita) break;
     }

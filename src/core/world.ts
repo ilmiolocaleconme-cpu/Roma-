@@ -343,7 +343,7 @@ export class World {
     for (let x = 0; x < S; x++) for (let y = 0; y < S; y++) if (riga[y * S + x]) for (let k = Math.max(0, y - R); k <= Math.min(S - 1, y + R); k++) occupato[k * S + x] = 1;
     const erbaMedia = D.pascoloKgHaGiorno.reduce((a, b) => a + b, 0) / 12;
     const richiesti = this.greggi.greggi.map((g) => ({ coltura: String(g.id), ettari: ((g.adulti + g.giovani * 0.5) * D.specie[g.specie].pascoloKgGiorno) / erbaMedia,
-      unita: g.specie === "cavallo" })); // un gregge ha una zona sola: ai cavalli, ultimi a scegliere, toccava solo il primo pezzo di prato
+      unita: true })); // un gregge ha una zona sola: se il prato fosse diviso in pezzi, conterebbe solo il primo
     const r = this.economia?.dati.inizio.raduraVillaggioM ?? 0;
     const zone = campiIniziali(this.size, this.cellCm, occupato, this.veg, this.water, v, richiesti, (r + 40) / m);
     for (const g of this.greggi.greggi) {

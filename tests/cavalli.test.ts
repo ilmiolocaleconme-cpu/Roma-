@@ -4,6 +4,7 @@ import { Greggi, type DatiGreggi, type TerrenoPascolo } from "../src/core/greggi
 import { campiIniziali } from "../src/core/campi_iniziali";
 import { expandBase, parseBase } from "../src/core/base";
 import { ETA_REGIA } from "../src/core/era";
+import { poligonoInCelle } from "../src/core/poligono";
 import { World } from "../src/core/world";
 import datiJson from "../data/greggi/eta_regia.json";
 
@@ -57,5 +58,16 @@ describe("allevamento dei cavalli (DECISO utente 2026-12-22)", () => {
     expect(c.quotaCibo).toBeCloseTo(1); expect(b.quotaCibo).toBeLessThan(1);
     interno.avanzaGreggi(); // febbraio
     expect(c.quotaCibo).toBeGreaterThan(0.85);
+  });
+  it("ogni gregge parte con almeno l'85% del pascolo che le serve, e i pascoli non si sovrappongono", () => {
+    const raw = readFileSync(new URL("../data/terrain/palatino_base.bin", import.meta.url));
+    const w = new World(expandBase(parseBase(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength)), 200), ETA_REGIA, 1);
+    const G = w.greggi!, T: TerrenoPascolo = { n: w.size, veg: w.veg, acquaMm: w.water };
+    const erbaMedia = G.dati.pascoloKgHaGiorno.reduce((a, b) => a + b, 0) / 12, prese = new Set<number>();
+    for (const g of G.greggi) {
+      const servono = ((g.adulti + g.giovani * 0.5) * G.dati.specie[g.specie].pascoloKgGiorno) / erbaMedia;
+      expect(G.ettariPascolo(g, T) / servono, g.specie).toBeGreaterThan(0.85);
+      for (const c of poligonoInCelle(g.zona!, w.size)) { if (prese.has(c)) throw new Error(`pascoli sovrapposti: ${g.specie}`); prese.add(c); }
+    }
   });
 });
