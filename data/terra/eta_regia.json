@@ -1,12 +1,16 @@
 {
   "_nota": "Terra, contributo e granaio dell'età regia (piano 'Blocco 1', approvato dall'utente il 2026-12-22; DEC-REG-110, 113-116). Mezzo ettaro per famiglia = i due iugeri (heredium) della tradizione. Tutti gli altri numeri sono [Ipotesi] di gioco, da correggere con le misure: non sono dati storici.",
   "campoFamigliaHa": 0.5,
+  "resaFamiglia": 2.4,
+  "lavoratoriHaFamiglia": 4,
+  "_lavoratoriHaFamiglia": "[Ipotesi] sulla loro terra le famiglie mandano fino a tante persone per ettaro (2 a famiglia), anche oltre il numero messo dal giocatore; con 0 persone il campo resta fermo.",
+  "_resaFamiglia": "DECISO utente 2026-12-22: mezzo ettaro deve sfamare quasi tutta la famiglia. Il campo di famiglia (zappato fitto, concimato, curato ogni giorno) rende tante volte quello comune. È una scelta di gioco, NON un dato storico: 2400 kg/ha è ben oltre le rese antiche.",
   "terraFamiglieInizioHa": 20,
   "contributi": { "nessuno": 0, "leggero": 0.1, "medio": 0.2, "pesante": 0.3 },
   "granaio": { "aperto": 1, "mezza": 0.5, "chiuso": 0 },
   "inizio": { "contributo": "leggero", "granaio": "aperto" },
-  "_notaLavoro": "[Ipotesi] giornate che ogni adulto deve ogni anno alla comunità, senza compenso; oltre, il tesoro dà il cibo di un uomo per ogni giornata.",
-  "giornateDovuteAdultoAnno": 10,
+  "_notaLavoro": "DECISO utente 2026-12-22: il lavoro fuori casa si paga tutto, in merci o prodotti (data/mercato); prima 10 giornate l'anno erano dovute. [Ipotesi] giornate che ogni adulto deve ogni anno alla comunità, senza compenso; oltre, il tesoro dà il cibo di un uomo per ogni giornata.",
+  "giornateDovuteAdultoAnno": 0,
   "_notaDispensa": "[Ipotesi] con meno giorni di cibo in casa la famiglia va a lavorare prima delle altre.",
   "giorniDispensaSicura": 90,
   "malcontento": {

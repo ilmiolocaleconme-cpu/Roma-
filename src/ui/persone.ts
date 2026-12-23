@@ -116,7 +116,16 @@ function bloccoTerra(e: EconomiaInfo): string {
       <div class="prow" style="flex-wrap:wrap">${(Object.keys(NOMI_CONTRIBUTO) as Contributo[]).map((k) => scelta("contributo", k, `${NOMI_CONTRIBUTO[k]} ${t.percento[k]}%`, k === t.contributo)).join("")}</div>
       <p>Granaio comune, per chi ha finito le scorte:</p>
       <div class="prow" style="flex-wrap:wrap">${(Object.keys(NOMI_GRANAIO) as RegolaGranaio[]).map((k) => scelta("granaio", k, NOMI_GRANAIO[k], k === t.granaio)).join("")}</div>
-      <p class="pnota">Terra delle famiglie ${ha(t.famiglieHa)}, terra comune ${ha(t.comuneHa)}${t.poveraDiTerra ? ` · ${t.poveraDiTerra} famiglie hanno meno di ${ha2(t.misuraHa)}: tocca un campo per dargliene` : ""}. Ogni adulto deve ${t.giornateDovute} giornate l'anno alla comunità (opere, legna, greggi, botteghe); quelle in più le paga il granaio in cibo. Percentuali e soglie sono [Ipotesi] di gioco.</p>`;
+      <p class="pnota">Terra delle famiglie ${ha(t.famiglieHa)}, terra comune ${ha(t.comuneHa)}${t.poveraDiTerra ? ` · ${t.poveraDiTerra} famiglie hanno meno di ${ha2(t.misuraHa)}: tocca un campo per dargliene` : ""}. ${t.giornateDovute ? `Ogni adulto deve ${t.giornateDovute} giornate l'anno alla comunità; quelle in più si pagano.` : "Il lavoro fuori casa si paga tutto."} Il mezzo ettaro di famiglia, curato ogni giorno, rende ${t.resaFamiglia.toLocaleString("it-IT")} volte la terra comune e dà circa l'80% del pane; sulla loro terra le famiglie mandano fino a 2 persone, anche oltre il numero che metti tu (con 0 il campo resta fermo). Percentuali e soglie sono [Ipotesi] di gioco.</p>`;
+}
+/** paga in merci, scambi del mese, come vivono le famiglie */
+function bloccoMercato(e: EconomiaInfo): string {
+  const m = e.mercato;
+  if (!m) return "";
+  return `<h3>Paga e mercato</h3>
+      <p>Tenore di vita medio <b>${m.tenore} su 100</b>: ${m.livelli.filter((l) => l.n).map((l) => `${l.n} ${l.n === 1 ? "famiglia" : "famiglie"} ${esc(l.n === 1 ? l.nome : l.nome.replace(/a$/, "e").replace(/te$/, "ti"))}`).join(", ")}.</p>
+      <p>Paga dell'ultima giornata: merci per ${kg(m.pagatoKg)} di farro. Ultimo mercato: ${m.scambi ? `passati di mano ${esc(m.scambi)}` : "nessuno scambio"}.</p>
+      <p class="pnota">Una giornata fuori casa vale ${m.valoreGiornata.toLocaleString("it-IT")} kg di farro [Ipotesi]: fino a metà in prodotti di quel lavoro, poi grano e fave, poi altre merci. Nei campi la paga è la parte di raccolto. Ogni mese chi ha merce in più la scambia. Chi vive meglio è più contento e ha più figli che crescono.</p>`;
 }
 /** padroni di un campo e pulsante per dare terra comune a chi ne ha poca */
 function rigaTerra(p: EconomiaInfo["posti"][number], e: EconomiaInfo): string {
@@ -212,7 +221,7 @@ export function creaPannelloPersone(send: (m: ToWorker) => void, mostra: (id: nu
       </table>
       <p class="pnota">Cibo per <b>${e.giorniDiCibo}</b> giorni. Oltre la capienza il cibo delle case va al granaio e oltre il granaio si butta; la legna oltre legnaie e catasta si rovina tre volte più in fretta [Ipotesi]. Per avere più posto costruisci granai e legnaie o allungali a campate.</p>
       ${u ? `<p class="pu">Ultima giornata (${e.giorniPasso} giorni): nati ${u.nati}, morti ${u.morti}${u.mortiFame ? ` (di fame ${u.mortiFame})` : ""}${u.mortiFreddo ? ` (di freddo ${u.mortiFreddo})` : ""}${u.aratoHa > 0.05 ? ` · arati ${ha(u.aratoHa)}` : ""}${u.seminatoHa > 0.05 ? ` · seminati ${ha(u.seminatoHa)}` : ""}${u.sarchiatoHa > 0.05 ? ` · sarchiati ${ha(u.sarchiatoHa)}` : ""}${u.raccoltoKg ? ` · mietuti ${kg(u.raccoltoKg)}` : ""}${u.trebbiatoKg ? ` · trebbiati ${kg(u.trebbiatoKg)}` : ""}${u.perditeKg ? ` · rovinati in magazzino ${kg(u.perditeKg)}` : ""}${u.legnaKg ? ` · legna ${kg(u.legnaKg)}` : ""}${u.camminoGiorni ? ` · ${u.camminoGiorni} giornate-uomo in cammino e trasporto` : ""}</p>` : "<p class=\"pu\">La prima giornata non è ancora finita.</p>"}
-      ${bloccoTerra(e)}
+      ${bloccoTerra(e)}${bloccoMercato(e)}
       ${bloccoFiliera(e)}
       <h3>Posti di lavoro</h3>
       ${e.posti.length ? "" : "<p>Nessuno: tutti gli adulti restano a casa. Disegnane uno da Costruisci → Lavoro.</p>"}

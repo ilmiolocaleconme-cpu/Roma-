@@ -107,7 +107,10 @@ export interface EconomiaInfo {
   /** contributo, granaio comune e malcontento (terra.ts); null = l'era non li ha */
   terra: null | { contributo: import("../core/terra").Contributo; granaio: import("../core/terra").RegolaGranaio; percento: Record<import("../core/terra").Contributo, number>; famiglieHa: number; comuneHa: number; misuraHa: number; poveraDiTerra: number;
     /** malcontento medio 0..100, famiglie molto scontente e soglia delle partenze, causa che pesa di più */
-    malcontento: number; scontente: number; soglia: number; causa: string | null; giornateDovute: number };
+    malcontento: number; scontente: number; soglia: number; causa: string | null; giornateDovute: number;
+    /** quante volte rende il campo di famiglia rispetto a quello comune */ resaFamiglia: number };
+  /** paga in merci, mercato del mese e tenore di vita delle famiglie (mercato.ts); null = l'era non li ha */
+  mercato: null | { scambi: string; pagatoKg: number; tenore: number; livelli: { nome: string; n: number }[]; valoreGiornata: number };
   /** merci, attrezzi, beni in uso e scambi; null = l'era non ha la filiera */
   filiera: null | {
     merci: { nome: string; n: number; unita: "kg" | "pezzi"; arrivo: number; obiettivo: number }[];

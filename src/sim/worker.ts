@@ -380,6 +380,11 @@ function sendFuochi() {
   post({ t: "fuochi", lista });
 }
 
+/** "12 kg di farro, 3 cesti": solo le quantità che si vedono */
+function elencoMerci(w: World, o: Record<string, number>): string {
+  const M = w.era.mestieri?.merci ?? {}, nome = (m: string) => (m === "fave" ? "fave" : (M[m]?.nome ?? m).replace(/ \(.*\)/, ""));
+  return Object.entries(o).filter(([, q]) => q >= 0.1).map(([m, q]) => `${(q < 10 ? Math.round(q * 10) / 10 : Math.round(q)).toLocaleString("it-IT")}${m === "latte" ? " litri di" : m === "calzari" ? " paia di" : M[m]?.unita === "pezzi" ? "" : " kg di"} ${nome(m)}`).join(", ");
+}
 /** scheda della capanna (richiesta utente 2026-12-15 "le case devono dare informazioni se cliccate") */
 function dettagliCase(w: World, lista: import("../core/edifici_mondo").EdificioInfo[]) {
   const e = w.economia, D = w.era.case, E = w.edifici;
@@ -396,6 +401,12 @@ function dettagliCase(w: World, lista: import("../core/edifici_mondo").EdificioI
     const T = e.terra, conto = T?.conti.get(f.id);
     if (T) { h.terraHa = Math.round(T.terraDi(f.id) / 100) / 100; h.malcontento = Math.round(conto?.malcontento ?? 0); h.giornate = Math.round(conto?.giornate ?? 0); h.dovute = T.giornateDovute(f);
       const k = conto && T.causaPrincipale(conto); h.causa = k ? CAUSA_TESTO[k] : null; }
+    const MK = e.mercato, cm = MK?.case.get(f.id);
+    if (MK && cm) {
+      const lotto = E.lista.find((q) => q.id === ed.id)?.lotto, v = (o: Record<string, number>) => elencoMerci(w, o);
+      h.orto = { m2: lotto ? Math.round(lotto[2] * lotto[3] * (w.cellCm / 100) ** 2) : 0, prodotto: cm.prodotto, prodotti: Object.entries(MK.dati.orto.prodotti).map(([id, p]) => ({ id, nome: p.nome })) };
+      h.beni = v(cm.beni); h.paga = v(cm.paga); h.preso = v(cm.preso); h.dato = v(cm.dato); h.tenore = Math.round(cm.tenore); h.livello = MK.livello(cm.tenore);
+    }
     h.giorniLegna = legnaGiorno > 0 ? Math.floor(f.scorte.legna / legnaGiorno) : 999;
     h.lavoro = e.assegnati.filter((a) => a.famiglia === f.id && a.n > 0).map((a) => {
       const p = e.posti.find((q) => q.id === a.posto);
@@ -552,7 +563,7 @@ function terraInfo(w: World): EconomiaInfo["terra"] {
   const causa = [...pesi].sort((a, b) => b[1] - a[1])[0];
   return { contributo: t.contributo, granaio: t.granaio, percento: Object.fromEntries(CONTRIBUTI.map((k) => [k, Math.round(D.contributi[k] * 100)])) as Record<Contributo, number>,
     famiglieHa: deci(fam / 10000), comuneHa: deci(e.posti.reduce((s, p) => s + t.comuneM2(p), 0) / 10000), misuraHa: D.campoFamigliaHa, poveraDiTerra: poche,
-    malcontento: Math.round(mal / Math.max(1, e.famiglie.length)), scontente, soglia: D.partenze.soglia, causa: causa && causa[1] > 0 ? CAUSA_TESTO[causa[0]] : null, giornateDovute: D.giornateDovuteAdultoAnno };
+    malcontento: Math.round(mal / Math.max(1, e.famiglie.length)), scontente, soglia: D.partenze.soglia, causa: causa && causa[1] > 0 ? CAUSA_TESTO[causa[0]] : null, giornateDovute: D.giornateDovuteAdultoAnno, resaFamiglia: D.resaFamiglia };
 }
 function economiaInfo(w: World): EconomiaInfo | null {
   const e = w.economia;
@@ -576,6 +587,11 @@ function economiaInfo(w: World): EconomiaInfo | null {
     })() : null,
     greggi: (w.greggi?.greggi ?? []).map((g) => ({ id: g.id, specie: g.specie, adulti: g.adulti, giovani: g.giovani, cani: g.cani, stazzoCapi: g.stazzoCapi, quotaCibo: g.quotaCibo, alPascolo: g.alPascolo })),
     filiera: filieraInfo(w),
+    mercato: e.mercato ? (() => {
+      const MK = e.mercato!, t = e.famiglie.map((f) => MK.casa(f.id).tenore);
+      return { scambi: elencoMerci(w, MK.ultimo), pagatoKg: Math.round(e.terra?.ultimo.pagatoKg ?? 0), tenore: Math.round(t.reduce((a, b) => a + b, 0) / Math.max(1, t.length)),
+        livelli: MK.dati.tenore.livelli.map((l) => ({ nome: l.nome, n: t.filter((x) => MK.livello(x) === l.nome).length })), valoreGiornata: MK.dati.paga.valoreGiornata };
+    })() : null,
     terra,
     fuoco: w.fuoco && w.bosco ? { accese: w.fuoco.inCorso(), fuoriZonaHa: (w.ultimoIncendio.fuoriZona * w.bosco.dati.cellaM ** 2) / 10000 } : null,
     popolazione: uomini + donne + anziani + bambini, famiglie: e.famiglie.length, adulti: uomini + donne, occupati: e.occupatiOra(),

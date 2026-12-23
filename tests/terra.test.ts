@@ -53,7 +53,7 @@ describe("raccolto e contributo", () => {
       expect(grano(e)).toBe(prima + 32000);
       expect(Math.abs(e.granaio.farro - g0 - 32000 * c)).toBeLessThan(e.famiglie.length + 1);
       const avuto = (k: number) => e.famiglie[k].scorte.farro - casa[k];
-      expect(avuto(5)).toBe(Math.floor(((32000 * 5000) / Math.round(p.ettari * 1e4)) * (1 - c) + 1e-9)); // non ha lavorato: solo il suo campo
+      expect(avuto(5)).toBe(Math.floor(((32000 * 5000 * TD.resaFamiglia) / (Math.round(p.ettari * 1e4) * t.fattoreResa(p))) * (1 - c) + 1e-9)); // non ha lavorato: solo il suo campo
       expect(Math.abs((avuto(1) - avuto(5)) / (avuto(0) - avuto(5)) - 3)).toBeLessThan(0.01); // il triplo del lavoro, il triplo del grano comune
     }
   });
@@ -71,6 +71,16 @@ describe("raccolto e contributo", () => {
       return racc;
     };
     expect(conto(true)).toBeGreaterThan(0); expect(conto(false)).toBeGreaterThan(0);
+  });
+});
+
+describe("mezzo ettaro che sfama la famiglia (DECISO utente 2026-12-22)", () => {
+  it("le strisce di famiglia rendono di più e il raccolto in più va ai padroni", () => {
+    const e = comunita(1), t = e.terra!, p = e.posti.find((q) => t.quote.get(q.id)?.size)!, F = t.dati.resaFamiglia, tot = p.ettari * 10000, sue = tot - t.comuneM2(p);
+    expect(t.fattoreResa(p)).toBeCloseTo(1 + (F - 1) * sue / tot, 6);
+    t.lavoro.clear(); t.diritti.farro.clear(); t.mietuto(p, 1000);
+    const [fam, m2] = [...t.quote.get(p.id)!][0]; let somma = 0; for (const v of t.diritti.farro.values()) somma += v;
+    expect(somma).toBeCloseTo(1000, 3); expect(t.diritti.farro.get(fam)!).toBeCloseTo(1000 * m2 * F / (sue * F + tot - sue), 3);
   });
 });
 
@@ -142,6 +152,11 @@ describe("nel mondo", () => {
   const raw = readFileSync(new URL("../data/terrain/palatino_base.bin", import.meta.url));
   const grid = expandBase(parseBase(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength)), 200);
   const giorni = (w: World, g: number) => { for (let i = 0; i < g * ETA_REGIA.tickPerGiorno; i++) w.step(); };
+  it("nel mondo ogni famiglia ha il mezzo ettaro, il campo si semina tutto e in due anni nessuno muore di fame", () => {
+    const w = new World(grid, ETA_REGIA, 1), e = w.economia!; let fame = 0;
+    while (e.passo < 104) { const k = e.passo; while (e.passo === k) w.step(); fame += w.ultimoEsito!.mortiFame; }
+    expect(fame).toBe(0); for (const f of e.famiglie) expect(e.terra!.terraDi(f.id)).toBeGreaterThanOrEqual(4999);
+  }, 120_000);
   it("comandi, salvataggio a metà e ripresa identica; un salvataggio vecchio si apre e riceve i campi", () => {
     const w = new World(grid, ETA_REGIA, 5), campo = w.economia!.posti.find((p) => p.tipo === "campo")!;
     expect(famiglieM2(w.economia!)).toBeGreaterThan(0);
@@ -154,7 +169,7 @@ describe("nel mondo", () => {
     expect(b.stateHash()).toBe(w.stateHash());
     giorni(w, 40); giorni(b, 40);
     expect(b.stateHash()).toBe(w.stateHash());
-    const v = JSON.parse(JSON.stringify(saveWorld(w, "t"))); v.versione = 10; delete v.economia.terra; v.improntaStato = w.stateHash(true, true, true, false);
+    const v = JSON.parse(JSON.stringify(saveWorld(w, "t"))); v.versione = 10; delete v.economia.terra; delete v.economia.mercato; v.improntaStato = w.stateHash(true, true, true, false, false);
     const o = loadWorld(v, grid, ETA_REGIA, "t");
     expect(famiglieM2(o.economia!)).toBeGreaterThan(0); expect(famiglieM2(o.economia!) + comuneM2(o.economia!)).toBe(campiM2(o.economia!));
   }, 60000);

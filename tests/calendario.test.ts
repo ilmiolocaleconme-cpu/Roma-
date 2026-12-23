@@ -25,7 +25,7 @@ describe("calendario a 7 giorni per giornata", () => {
   it("un salvataggio della versione 11 tiene la data e continua", () => {
     const w = new World(grid, ETA_REGIA, 2);
     while (w.tick < 148 * 30 + 9) w.step();
-    const s = JSON.parse(JSON.stringify(saveWorld(w, "b"))); s.versione = 11; // 30 giorni col vecchio passo: 21 maggio
+    const s = JSON.parse(JSON.stringify(saveWorld(w, "b"))); s.versione = 11; delete s.economia.mercato; s.improntaStato = w.stateHash(true, true, true, true, false); // 30 giorni col vecchio passo: 21 maggio
     const l = loadWorld(s, grid, ETA_REGIA, "b");
     const g = l.calendar().giorno; // si riprende dall'alba della giornata in cui cade
     expect(g).toBeGreaterThan(141 - 7); expect(g).toBeLessThanOrEqual(141);

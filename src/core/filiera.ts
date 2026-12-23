@@ -273,7 +273,7 @@ export class Filiera {
     const pop = e.popolazione();
     for (const [k, u] of this.voci()) {
       let ora = (this.uso[k] ?? 0) * (1 - Math.min(1, giorni / (365 * u.durataAnni)));
-      for (const b of u.beni) ora += this.prendi(e, b, u.perPersona * pop - ora);
+      for (const b of u.beni) if (!e.mercato?.agi.some(([m]) => m === b)) ora += /* i beni migliori vanno a chi li guadagna o li scambia (mercato.ts) */ this.prendi(e, b, u.perPersona * pop - ora);
       this.uso[k] = ora;
     }
     if (mese !== this.meseMercato) { this.meseMercato = mese; this.ultimoScambio = this.commercioAttivo && this.dati.commercio.mesi.includes(mese) ? this.mercato(e) : null; }

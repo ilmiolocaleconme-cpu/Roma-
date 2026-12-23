@@ -100,7 +100,7 @@ describe("salvataggio a delta", () => {
     const { bosco, ...resto } = s;
     // dal 2026-12-15 anche i posti "pascolo" (pastori) con la zona di ogni gregge
     // e le 40 capanne di partenza (thread casa)
-    expect(JSON.stringify(resto).length).toBeLessThan(30_000);
+    expect(JSON.stringify(resto).length).toBeLessThan(50_000);
     expect(bosco).toBeDefined();
   });
   it("rifiuta salvataggi danneggiati o di un altro terreno", () => {

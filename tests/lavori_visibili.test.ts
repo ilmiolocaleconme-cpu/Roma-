@@ -12,7 +12,7 @@ const raw = readFileSync(new URL("../data/terrain/palatino_base.bin", import.met
 const grid: Grid = expandBase(parseBase(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength)), 200);
 const PASSO = Math.ceil(365 / ETA_REGIA.economia!.passiPerAnno) * ETA_REGIA.tickPerGiorno;
 const VX = 935, VY = 750; // villaggio in celle da 2 m
-const BOSCO: [number, number][] = [[905, 655], [955, 655], [955, 705], [905, 705]];
+const BOSCO: [number, number][] = [[905, 640], [955, 640], [955, 690], [905, 690]];
 
 function mondo(seme: number) { const w = new World(grid, ETA_REGIA, seme); w.cantieriAttivi = true; w.step(); return w; } // al primo tick partono i pastori
 function argine(w: World) {

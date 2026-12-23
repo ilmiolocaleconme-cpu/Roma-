@@ -12,8 +12,8 @@ const raw = readFileSync(new URL("../data/terrain/palatino_base.bin", import.met
 const grid: Grid = expandBase(parseBase(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength)), 200);
 const DAY = ETA_REGIA.tickPerGiorno;
 const PASSO = Math.ceil(365 / ETA_REGIA.economia!.passiPerAnno) * DAY;
-// zona di taglio nel bosco a nord del villaggio, fuori dalla radura (celle 2 m)
-const X0 = 905, X1 = 955, Y0 = 655, Y1 = 705;
+// zona di taglio nel bosco a nord del villaggio, fuori dalla radura e dagli orti di casa (celle 2 m)
+const X0 = 905, X1 = 955, Y0 = 640, Y1 = 690;
 const ZONA: [number, number][] = [[X0, Y0], [X1, Y0], [X1, Y1], [X0, Y1]];
 
 function conTaglio(seed: number) {

@@ -15,6 +15,8 @@ import { AnimaliLavoro, SPECIE_LAVORO, type SpecieLavoro } from "./animali_lavor
 import { Colture, TIPI_COLTURA, type TipoColtura } from "./colture";
 import { Filiera } from "./filiera";
 import { vincoliPosto } from "./mestieri";
+import { Mercato } from "./mercato";
+import { celleLotto, posaConLotti, type Lotto } from "./orti";
 import { Fauna, type EsitoMeseFauna } from "./fauna";
 import { capienze, capiStazzo, contestoPosto, costoRiparazione, impronta, posaNelQuartiere, usura, type Rotazione } from "./edifici";
 import { assegnaCase, daRiparare, incendiFocolari } from "./case";
@@ -73,6 +75,8 @@ export type ComandoLavoro =
   /** cosa fa una bottega: una ricetta, oppure null = decide lei quello che manca di più */
   | { op: "ricetta"; id: number; ricetta: string | null }
   | { op: "commercio"; attivo: boolean }
+  /** cosa coltiva una famiglia nel suo orto (mercato.ts) */
+  | { op: "orto"; famiglia: number; prodotto: string }
   /** quanto versano le famiglie al tesoro, e quanto aiuta il granaio comune chi ha finito le scorte (terra.ts) */
   | { op: "contributo"; livello: Contributo }
   | { op: "granaio"; regola: RegolaGranaio }
@@ -206,6 +210,7 @@ export class World {
     this.collegaColture();
     this.nuovaFiliera();
     this.nuovaTerra();
+    this.nuovoMercato();
     if (this.economia?.filiera) {
       const n = this.era.filiera!.inizio.raccoglitori;
       if (n > 0) this.economia.creaPosto("bottega", 0, n).mestiere = "raccoglitore"; // qualcuno porta già argilla e canne
@@ -221,6 +226,17 @@ export class World {
   nuovaTerra(): void {
     const e = this.economia, D = this.era.terra;
     if (e && D) e.terra = Terra.nuova(D, e);
+  }
+  /** Orti, paga in merci e mercato (anche per i salvataggi fino alla versione 11, che non li avevano). */
+  nuovoMercato(): void {
+    const e = this.economia, D = this.era;
+    if (e && D.mercato && D.filiera && D.mestieri) e.mercato = Mercato.nuovo(D.mercato, D.filiera.commercio.valore, e);
+  }
+  /** Capanne senza orto (salvataggi vecchi): ne ricevono uno se accanto c'è posto. */
+  aggiungiOrti(): void {
+    const E = this.edifici; if (!E?.dati.quartiere.lotto) return;
+    const w = this.mondoEdifici();
+    for (const b of E.lista) if (!b.lotto && !b.cantiere) { const l = E.lottoPer(w, b.tipo, b.x, b.y, b.rot); if (l) { b.lotto = l; this.liberaTerra(l); } }
   }
   /** mestiere che si fa in un tipo di edificio */
   mestiereDiEdificio(tipo: string): string | undefined {
@@ -295,7 +311,7 @@ export class World {
       let persoHa = 0;
       for (const p of e.posti) {
         const pz = campiZona.get(p.id); if (!pz) continue;
-        const resa = e.dati.lavoro.colture[p.coltura!].resaKgHa;
+        const resa = e.dati.lavoro.colture[p.coltura!].resaKgHa * (e.terra?.fattoreResa(p) ?? 1);
         let kg = 0;
         for (let z = 0; z < Z; z++) if (pz[z] > 0 && campiHa[z] > 0) kg += r.dannoCampiKg[z] * Math.min(1, (pz[z] * (p.seminatoHa - p.raccoltoHa) / Math.max(1e-9, p.ettari)) / campiHa[z]);
         const ha = Math.min(p.seminatoHa - p.raccoltoHa, kg / resa);
@@ -338,7 +354,7 @@ export class World {
     this.greggiMese = this.meseAssoluto(0);
     // i campi non sono pascolo: si tolgono dalle celle libere prima di cercare
     // allargati di un blocco (19 celle): così nessun blocco di pascolo tocca un campo
-    const S = this.size, occupato = this.opera.slice(), campo = new Uint8Array(S * S), riga = new Uint8Array(S * S), R = 19;
+    const S = this.size, occupato = this.operaEOrti().slice(), campo = new Uint8Array(S * S), riga = new Uint8Array(S * S), R = 19;
     for (const p of this.economia?.posti ?? []) if (p.zona) for (const c of this.celleDelPosto(p)) campo[c] = 1;
     for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) if (campo[y * S + x]) for (let k = Math.max(0, x - R); k <= Math.min(S - 1, x + R); k++) riga[y * S + k] = 1;
     for (let x = 0; x < S; x++) for (let y = 0; y < S; y++) if (riga[y * S + x]) for (let k = Math.max(0, y - R); k <= Math.min(S - 1, y + R); k++) occupato[k * S + x] = 1;
@@ -492,7 +508,7 @@ export class World {
     const vecchi = e.posti.filter((p) => p.tipo === "campo" && !p.zona && p.coltura && I.campiSeminati![p.coltura]);
     if (!vecchi.length) return;
     const richiesti = vecchi.map((p) => ({ coltura: p.coltura!, ettari: p.seminatoHa }));
-    const zone = campiIniziali(this.size, this.cellCm, this.opera, this.veg, this.water, villaggio, richiesti, ((I.raduraVillaggioM ?? 0) + 40) / m);
+    const zone = campiIniziali(this.size, this.cellCm, this.operaEOrti(), this.veg, this.water, villaggio, richiesti, ((I.raduraVillaggioM ?? 0) + 40) / m);
     for (const v of vecchi) {
       const mie = zone.filter((z) => z.coltura === v.coltura);
       if (!mie.length) continue; // niente terra libera: resta il campo senza zona
@@ -522,17 +538,76 @@ export class World {
     if (!E || !e || !T || !r || !this.era.case) return;
     const m = this.cellCm / 100, half = (this.size * m) / 2, S = this.size;
     const vx = (T.villaggioM[0] + half) / m, vy = (half - T.villaggioM[1]) / m, rc = r / m;
-    // la radura è il primo quartiere: un poligono di 16 lati, così si tocca e si allarga come le zone disegnate
-    const poli: Poligono = [];
-    for (let k = 0; k < 16; k++) {
-      const a = (k / 16) * Math.PI * 2;
-      poli.push([Math.max(0, Math.min(S - 1, Math.round(vx + rc * Math.cos(a)))), Math.max(0, Math.min(S - 1, Math.round(vy + rc * Math.sin(a))))]);
+    const fam = [...e.famiglie].sort((a, b) => a.id - b.id), L = E.dati.quartiere.lotto;
+    // il primo quartiere è un poligono di 16 lati, così si tocca e si allarga come le zone disegnate
+    const cerchio = (raggio: number) => {
+      const poli: Poligono = [];
+      for (let k = 0; k < 16; k++) {
+        const a = (k / 16) * Math.PI * 2;
+        poli.push([Math.max(0, Math.min(S - 1, Math.round(vx + raggio * Math.cos(a)))), Math.max(0, Math.min(S - 1, Math.round(vy + raggio * Math.sin(a))))]);
+      }
+      return poli;
+    };
+    if (L) {
+      // ogni famiglia ha capanna e orto recintato (DECISO utente 2026-12-22), attorno allo spiazzo del mercato
+      const sp = (L.spiazzoM / m) ** 2, vicina = new Uint8Array(S * S), pila = [Math.round(vy) * S + Math.round(vx)]; vicina[pila[0]] = 1;
+      while (pila.length) { // solo terra raggiungibile a piedi dal centro senza attraversare acqua
+        const i = pila.pop()!, x = i % S, y = (i / S) | 0;
+        for (const [a, b] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) if (a >= 0 && b >= 0 && a < S && b < S && !vicina[b * S + a] && this.water[b * S + a] <= L.acquaMaxMm) { vicina[b * S + a] = 1; pila.push(b * S + a); }
+      }
+      const fuori = (i: number) => !vicina[i] || (i % S - vx) ** 2 + (Math.floor(i / S) - vy) ** 2 < sp;
+      let poli: Poligono = [], pose: ReturnType<typeof posaConLotti> = [];
+      for (let R = r; R <= 400; R += 10) {
+        poli = cerchio(R / m);
+        pose = posaConLotti(E.dati, L, poligonoInCelle(poli, S), fam.length, E.contesto(this.mondoEdifici()), this.cellCm, new Rng((this.seed ^ 0xca5e) >>> 0), { x: vx, y: vy }, fuori);
+        if (pose.length >= fam.length) break;
+      }
+      this.quartieri.push({ id: this.nextQuartiere++, zona: poli });
+      pose.forEach((q, k) => {
+        const ed = E.posaFinita(this.mondoEdifici(), q.tipo, q.x, q.y, q.rot, fam[k].id); if (!ed) return;
+        ed.lotto = q.lotto;
+        const im = impronta(E.dati.edifici[q.tipo], q.x, q.y, q.rot);
+        this.liberaTerra([im.x0 - 1, im.y0 - 1, im.w + 2, im.h + 2]); this.liberaTerra(q.lotto);
+      });
+      this.aggiornaCase();
+      return;
     }
+    const poli = cerchio(rc);
     this.quartieri.push({ id: this.nextQuartiere++, zona: poli });
-    const fam = [...e.famiglie].sort((a, b) => a.id - b.id);
     const pose = posaNelQuartiere(E.dati, poligonoInCelle(poli, S), fam.length, E.contesto(this.mondoEdifici()), new Rng((this.seed ^ 0xca5e) >>> 0));
     pose.forEach((q, k) => E.posaFinita(this.mondoEdifici(), q.tipo, q.x, q.y, q.rot, fam[k].id));
     this.aggiornaCase();
+  }
+
+  /** opere più i blocchi da 20 celle che contengono un orto: campi e pascoli di partenza ne stanno fuori */
+  private operaEOrti() {
+    const o = this.opera.slice(), S = this.size, B = 20;
+    for (const b of this.edifici?.lista ?? []) if (b.lotto) {
+      const [x0, y0, w, h] = b.lotto;
+      for (let y = Math.max(0, Math.floor((y0 - 2) / B) * B); y < Math.min(S, Math.ceil((y0 + h + 2) / B) * B); y++) for (let x = Math.max(0, Math.floor((x0 - 2) / B) * B); x < Math.min(S, Math.ceil((x0 + w + 2) / B) * B); x++) o[y * S + x] = 1;
+    }
+    return o;
+  }
+  /** toglie alberi e macchia da un rettangolo (terra già curata da chi ci abita) */
+  private liberaTerra([x0, y0, w, h]: Lotto): void {
+    const b = this.bosco; if (!b) return;
+    const k = Math.round((b.dati.cellaM * 100) / this.cellCm);
+    for (let cy = Math.floor(y0 / k); cy <= Math.floor((y0 + h - 1) / k); cy++) for (let cx = Math.floor(x0 / k); cx <= Math.floor((x0 + w - 1) / k); cx++) {
+      const c = cy * b.nx + cx;
+      if (!b.libera(c)) b.disbosca([c]);
+      this.liberaCelleFini(c);
+    }
+  }
+  /** Gli orti restano puliti (chi ci abita toglie le piantine) e ogni famiglia ha quello della sua capanna. */
+  private aggiornaOrti(): void {
+    const e = this.economia, E = this.edifici, m2 = (this.cellCm / 100) ** 2;
+    if (!e?.mercato || !E) return;
+    e.mercato.ortoM2.clear();
+    for (const b of E.lista) if (b.lotto && !b.cantiere && b.famiglia !== undefined && b.stato > 0) {
+      this.liberaTerra(b.lotto);
+      let asciutte = 0; for (const i of celleLotto(b.lotto, this.size)) if (this.opera[i] === 0 && this.water[i] <= E.dati.quartiere.lotto!.acquaMaxMm) asciutte++;
+      e.mercato.ortoM2.set(b.famiglia, asciutte * m2);
+    }
   }
 
   /** Prima del passo: riparo di ogni famiglia (buono, danneggiato, nessuno) e capanne da riparare (thread casa). */
@@ -626,9 +701,17 @@ export class World {
   }
 
   /** Dove possono andare `quante` capanne nuove nella zona (senza posarle). */
-  poseNelQuartiere(zona: Poligono, quante: number): { tipo: string; x: number; y: number; rot: Rotazione }[] {
-    const E = this.edifici;
+  poseNelQuartiere(zona: Poligono, quante: number): { tipo: string; x: number; y: number; rot: Rotazione; lotto?: Lotto }[] {
+    const E = this.edifici, L = E?.dati.quartiere.lotto;
     if (!E) return [];
+    if (L) {
+      const S = this.size, x = zona.reduce((t, p) => t + p[0], 0) / zona.length, y = zona.reduce((t, p) => t + p[1], 0) / zona.length;
+      // lo spiazzo al centro del villaggio resta libero anche per le capanne nuove
+      const T = this.economia?.dati.lavoro.trasporto, m = this.cellCm / 100, half = (S * m) / 2, sp = (L.spiazzoM / m) ** 2;
+      const vx = T ? (T.villaggioM[0] + half) / m : -1e9, vy = T ? (half - T.villaggioM[1]) / m : -1e9;
+      return posaConLotti(E.dati, L, poligonoInCelle(zona, S), quante, E.contesto(this.mondoEdifici()), this.cellCm, new Rng((this.seed ^ 0xca5e ^ this.tick) >>> 0), { x, y },
+        (i) => (i % S - vx) ** 2 + (Math.floor(i / S) - vy) ** 2 < sp, E.lista.filter((b) => b.lotto).map((b) => b.lotto!));
+    }
     return posaNelQuartiere(E.dati, poligonoInCelle(zona, this.size), quante, E.contesto(this.mondoEdifici()), new Rng((this.seed ^ 0xca5e ^ this.tick) >>> 0));
   }
   /** Zona per abitazioni valida: poligono come le altre zone. Si può disegnare sopra i campi, ma lì le capanne non vanno. */
@@ -651,7 +734,7 @@ export class World {
     if (!E) return;
     const posa = (zona: Poligono, n: number) => {
       let fatte = 0;
-      for (const q of this.poseNelQuartiere(zona, Math.max(0, Math.min(100, n | 0)))) if (E.posa(this.mondoEdifici(), q.tipo, q.x, q.y, q.rot).ok) fatte++;
+      for (const q of this.poseNelQuartiere(zona, Math.max(0, Math.min(100, n | 0)))) if (E.posa(this.mondoEdifici(), q.tipo, q.x, q.y, q.rot, q.lotto).ok) fatte++;
       return fatte;
     };
     if (op.op === "crea") {
@@ -871,6 +954,7 @@ export class World {
       if (this.edifici) { const c = this.edifici.capienze(); e.capienzaEdifici = { ciboKg: c.ciboKg, moltiplicatorePerditeCibo: c.moltiplicatorePerditeCibo, legnaKg: c.legnaKg, moltiplicatorePerditeLegna: c.moltiplicatorePerditeLegna }; }
       this.aggiornaPascoli();
       this.preparaEconomia();
+      this.aggiornaOrti();
       this.aggiornaBotteghe();
       const mercato = e.filiera?.meseMercato;
       this.ultimoEsito = e.step();
@@ -888,6 +972,8 @@ export class World {
         const nuove = e.caseDopoPasso(libere, this.ultimoEsito.giorni / 365, this.ultimoEsito.copertura);
         if (nuove.length) { this.aggiornaCase(); this.registro.push({ tick: this.tick, testo: `${nuove.length} famiglie nuove nelle capanne libere (coppie che si sposano o immigrati)` }); }
       }
+      // ogni famiglia ha il suo mezzo ettaro finché c'è terra comune (DECISO utente 2026-12-22): anche chi arriva o si sposa
+      e.terra?.assegna(e, e.posti.filter((p) => p.tipo === "campo"));
       // disboscamenti finiti: il posto si chiude da solo, la terra è libera per un campo
       for (const p of e.posti.filter((q) => q.finito)) {
         // disboscamento per un campo: le sue persone passano al campo
@@ -927,7 +1013,7 @@ export class World {
     const c = this.celleCampo(p), C = this.economia.dati.lavoro.colture[p.coltura];
     return { ...c, ...statiCelle(c, { pulitoHa: p.pulitoHa, aratoHa: p.aratoHa, arato2Ha: p.arato2Ha, erpicatoHa: p.erpicatoHa, seminatoHa: p.seminatoHa, sarchiatoHa: p.sarchiatoHa, raccoltoHa: p.raccoltoHa,
       // stessa resa della mietitura (cala sulla parte non sarchiata): così i covoni coprono la terra giusta
-      covoniKg: p.covoniKg, resaKgHa: C.resaKgHa * (1 - this.economia.dati.lavoro.malusSenzaSarchiatura * (1 - (p.seminatoHa > 0 ? Math.min(1, p.sarchiatoHa / p.seminatoHa) : 0))),
+      covoniKg: p.covoniKg, resaKgHa: C.resaKgHa * (this.economia.terra?.fattoreResa(p) ?? 1) * (1 - this.economia.dati.lavoro.malusSenzaSarchiatura * (1 - (p.seminatoHa > 0 ? Math.min(1, p.sarchiatoHa / p.seminatoHa) : 0))),
       stoppie: !!p.stoppie }) };
   }
   /** Celle fini della striscia in corso per la fase del campo (piano "Campi visibili", passo 3): le prossime celle da 10 m
@@ -1019,12 +1105,14 @@ export class World {
     if (!r.ok) throw new Error(r.motivo);
     // i pascoli no: per ora si possono sovrapporre (si ridisegnano più avanti)
     for (const p of posti) if (p.zona && p.tipo !== "pascolo" && celleSiToccano(r.celle, this.celleDelPosto(p))) throw new Error(`la zona tocca il posto ${p.id}`);
+    for (const b of this.edifici?.lista ?? []) if (b.lotto && celleSiToccano(r.celle, celleLotto(b.lotto, this.size))) throw new Error("la zona tocca l'orto di una capanna");
     return { zona: r.p, celle: r.celle };
   }
 
   /** Dopo aver ripristinato uno stato salvato. */
   afterLoad(attivi?: number[], giro?: number[]) {
     this.waterSim.setRiverLevelFor(this.calendar().giorno);
+    this.aggiornaCase(); // chi abita dove non è salvato: serve subito alle schede
     if (attivi) this.waterSim.setActive(attivi, giro ?? []); else this.waterSim.wakeAllWet();
   }
 
@@ -1076,6 +1164,7 @@ export class World {
         const out: Int32Array[] = [];
         for (const p of w.economia?.posti ?? []) if (p.tipo !== "cantiere" && p.tipo !== "pascolo" && p.zona) out.push(w.celleDelPosto(p));
         for (const k of w.cantieri.values()) out.push(Int32Array.from(k.celle).sort());
+        for (const b of w.edifici?.lista ?? []) if (b.lotto) out.push(celleLotto(b.lotto, w.size)); // orti di casa
         return out;
       },
       tagliaAlberi: (celle) => {
@@ -1577,6 +1666,11 @@ export class World {
           this.registro.push({ tick: this.tick, testo: `terra assegnata: ${(r.m2 / 10000).toFixed(1).replace(".", ",")} ha a ${r.famiglie} famiglie` });
           break;
         }
+        case "orto": {
+          if (!e.mercato || !e.famiglie.some((f) => f.id === o.famiglia)) throw new Error("famiglia inesistente");
+          if (!Object.hasOwn(e.mercato.dati.orto.prodotti, o.prodotto)) throw new Error("prodotto dell'orto sconosciuto");
+          e.mercato.casa(o.famiglia).prodotto = o.prodotto; break;
+        }
         case "commercio": if (!e.filiera) throw new Error("niente scambi in quest'era"); e.filiera.commercioAttivo = !!o.attivo; break;
         case "macella": {
           const g = this.greggi?.trova(o.gregge | 0), G = this.greggi;
@@ -1643,10 +1737,10 @@ export class World {
 
   /** Impronta dell'intero stato: uguale se e solo se (salvo collisioni) lo stato è uguale. */
   /** conGreggi = false: impronta dei salvataggi fino alla versione 7 (le greggi non c'erano) */
-  stateHash(conGreggi = true, conFauna = true, conFiliera = true, conTerra = true): string {
+  stateHash(conGreggi = true, conFauna = true, conFiliera = true, conTerra = true, conMercato = true): string {
     const w = this.worldHash();
     const parti = [parseInt(w, 16) >>> 0];
-    if (this.economia) parti.push(this.economia.stateHash(conFiliera, conTerra) >>> 0);
+    if (this.economia) parti.push(this.economia.stateHash(conFiliera, conTerra, conMercato) >>> 0);
     if (this.bosco) parti.push(parseInt(this.bosco.impronta(), 16) >>> 0, this.boscoMese, this.boscoParte);
     if (this.fuoco) parti.push(parseInt(this.fuoco.impronta(), 16) >>> 0);
     if (this.cantieriAttivi || this.cantieri.size) {
@@ -1665,7 +1759,7 @@ export class World {
   /** impronta dei salvataggi di versione 5 (mondo + economia, senza bosco) */
   stateHashV5(): string {
     const w = this.worldHash();
-    return this.economia ? hex(fnv1a([new Uint32Array([parseInt(w, 16) >>> 0, this.economia.stateHash(false, false) >>> 0])])) : w;
+    return this.economia ? hex(fnv1a([new Uint32Array([parseInt(w, 16) >>> 0, this.economia.stateHash(false, false, false) >>> 0])])) : w;
   }
 
   /** Impronta del solo mondo fisico (terreno, acqua, opere): quella dei salvataggi fino alla versione 4. */

@@ -1,0 +1,48 @@
+{
+  "_nota": "Orto di casa, paga in merci e mercato tra famiglie (DECISO utente 2026-12-22): ogni famiglia ha accanto alla capanna un piccolo orto e ne tiene il prodotto; il lavoro fuori casa si paga coi prodotti del lavoro o con merci; quello che avanza si scambia al mercato, prima della moneta. TUTTI i numeri sono [Ipotesi] di gioco. Valori in kg di farro (quelli che mancano qui stanno in data/filiera, commercio.valore).",
+  "orto": {
+    "_nota": "resa di un orto di 400 m² curato bene; quota del mese nella raccolta (somma 1)",
+    "misuraM2": 400, "giornateAnno": 20, "bracciaPiene": 1.5,
+    "prodotti": {
+      "ortaggi": { "nome": "Ortaggi", "merce": "ortaggi", "kgAnno": 700, "mesi": [0.04, 0.04, 0.06, 0.08, 0.1, 0.12, 0.13, 0.12, 0.1, 0.09, 0.07, 0.05] },
+      "legumi": { "nome": "Legumi", "merce": "fave", "kgAnno": 90, "mesi": [0, 0, 0, 0, 0.4, 0.4, 0.2, 0, 0, 0, 0, 0] },
+      "frutta": { "nome": "Frutta", "merce": "frutta", "kgAnno": 350, "mesi": [0, 0, 0, 0, 0, 0.1, 0.2, 0.25, 0.25, 0.15, 0.05, 0] },
+      "miele": { "nome": "Miele", "merce": "miele", "kgAnno": 30, "mesi": [0, 0, 0, 0, 0, 0.3, 0.3, 0.2, 0.2, 0, 0, 0] }
+    }
+  },
+  "paga": {
+    "_nota": "una giornata fuori casa vale tanti kg di farro; al massimo questa parte in prodotti del lavoro, poi cibo, poi altre merci",
+    "valoreGiornata": 1.6, "quotaProdotto": 0.5,
+    "prodotti": { "taglio": ["legna"], "pascolo": ["formaggio", "latte", "lana", "carne"], "raccoglitore": [] },
+    "altre": ["formaggio", "carne", "vasiTornio", "calzari", "tessutoTinto", "legna"]
+  },
+  "valore": { "fave": 1, "legna": 0.02, "latte": 0.3, "carne": 2, "ortaggi": 0.25, "frutta": 0.5, "miele": 5, "otri": 6 },
+  "cibi": {
+    "_nota": "cibi della dispensa oltre a farro e fave: kcal per kg, quota massima delle calorie, durata in giorni",
+    "ortaggi": { "kcal": 300, "quotaMax": 0.08, "vitaGiorni": 90 },
+    "frutta": { "kcal": 700, "quotaMax": 0.08, "vitaGiorni": 90 },
+    "miele": { "kcal": 3000, "quotaMax": 0.03, "vitaGiorni": 2000 },
+    "formaggio": { "kcal": 3500, "quotaMax": 0.08, "vitaGiorni": 300 },
+    "latte": { "kcal": 900, "quotaMax": 0.1, "vitaGiorni": 15 },
+    "carne": { "kcal": 2000, "quotaMax": 0.15, "vitaGiorni": 30 }
+  },
+  "quotaCibiMax": 0.3,
+  "agi": {
+    "_nota": "beni migliori, solo con la paga o al mercato: quanti a persona, durata, a quale bene in uso della filiera si aggiungono",
+    "calzari": { "perPersona": 0.5, "durataAnni": 2, "uso": "calzari" },
+    "vasiTornio": { "perPersona": 1, "durataAnni": 3, "uso": "recipienti" },
+    "tessutoTinto": { "perPersona": 0.3, "durataAnni": 3, "uso": "vesti" }
+  },
+  "mercato": {
+    "giorniCiboVuole": 60, "giorniCiboTiene": 180, "giorniCibiVari": 30,
+    "legnaVuoleKg": 150, "legnaTieneKg": 400,
+    "moneta": ["farro", "fave", "legna"], "_moneta": "merci che tutti accettano in cambio",
+    "tesoroGiorniCibo": 60, "tesoroObiettivo": 0.5
+  },
+  "tenore": {
+    "_nota": "tenore di vita 0..100: va verso la somma di dispensa, cibi vari e beni, a questa velocità (parte della distanza per anno)",
+    "velocitaAnno": 2, "pesoDispensa": 0.3, "giorniDispensa": 120, "pesoCibi": 0.3, "cibiVari": 3, "pesoAgi": 0.4,
+    "livelli": [{ "da": 0, "nome": "povera" }, { "da": 30, "nome": "modesta" }, { "da": 55, "nome": "agiata" }, { "da": 80, "nome": "benestante" }],
+    "calmaMax": 20, "nasciteMax": 0.15, "morteBambiniMax": 0.2
+  }
+}
