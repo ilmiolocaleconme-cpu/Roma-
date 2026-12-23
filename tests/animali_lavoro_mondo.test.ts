@@ -44,11 +44,16 @@ describe("animali da lavoro nel mondo", () => {
     const w = new World(grid, ETA_REGIA, 4);
     const porci = w.greggi!.greggi.find((g) => g.specie === "maiale")!;
     porci.adulti = 400; // come dopo qualche anno senza macellare
-    for (let t = 0; t < DAY * 225; t++) w.step(); // dal 21 aprile a dicembre
+    let piccoli = -1; // piccoli al momento della macellazione
+    for (let t = 0; t < DAY * 225; t++) { // dal 20 aprile a dicembre
+      w.step();
+      if (piccoli < 0 && w.registro.some((q) => q.testo.startsWith("maiali:"))) piccoli = porci.giovani;
+    }
     const r = w.registro.find((q) => q.testo.startsWith("maiali:"));
     expect(r).toBeDefined();
     const regge = Number(/ne regge (\d+)/.exec(r!.testo)![1]);
-    expect(porci.adulti).toBeLessThanOrEqual(regge + 5); // dopo novembre solo qualche nascita o morte
+    // conta il carico sul pascolo (un piccolo vale mezzo adulto): nel frattempo qualche piccolo è cresciuto
+    expect(porci.adulti + porci.giovani * 0.5).toBeLessThanOrEqual(regge + piccoli * 0.5 + 5);
     expect(w.prodottiGreggi.carne).toBeGreaterThan(0);
   }, 120_000);
 });

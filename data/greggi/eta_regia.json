@@ -4,6 +4,8 @@
   "_pascolo": "[Ipotesi] crescita dell'erba di un ettaro di prato/macchia del Lazio, kg di sostanza secca al giorno per mese: picco in primavera, secca d'estate, ripresa d'autunno",
   "mesiMagri": [6, 7, 8],
   "_mesiMagri": "[Ipotesi] luglio-settembre: i pascoli di partenza si misurano su questi mesi; anche l'inverno è magro, ma lì c'è il fieno",
+  "estateLibera": { "mesi": [5, 6, 7, 8], "quotaPascolo": 0.2 },
+  "_estateLibera": "DECISO utente 2026-12-22: da giugno a settembre le greggi mangiano e bevono liberamente. Al pascolo assegnato chiedono solo quotaPascolo del bisogno; il resto lo trovano in giro (stoppie, fronde, macchia, rive). La quota è [Ipotesi]. La sete non è simulata: l'acqua non manca mai",
   "mesiFieno": [0, 1, 11],
   "_mesiFieno": "mesi in cui il fieno integra il pascolo, se c'è una scorta; d'inverno si pascola comunque (erba scarsa)",
   "specie": {

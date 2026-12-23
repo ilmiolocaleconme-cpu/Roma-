@@ -327,6 +327,15 @@ Tempo di disegno misurato con rendering software a 412×915, prima e dopo (ms): 
 - Non risolto: senza un taglio del bosco ordinato dal giocatore si muore di freddo. Il granaio ora si riempie: forse serve abbassare la resa comune.
 - Unita alla versione 60: numeri rimisurati col calendario a 7 giorni, 3 anni su tre semi, 0 morti di fame. Da vedere sul telefono: disegno dei recinti degli orti (`src/render/recinti_orti.ts`).
 
+## Versione 62 (2026-12-23) — estate libera per le greggi, scorta di fieno per i cavalli
+
+Due regole rimaste solo nella richiesta #49 (versione 55, mai unita), portate qui su richiesta dell'utente. Del resto della #49 valgono le scelte della versione 56, compresi i pascoli di partenza misurati sui mesi magri.
+
+- **Estate libera** (DECISO utente 2026-12-22): da giugno a settembre le greggi mangiano anche fuori e al pascolo chiedono il 20% del bisogno. La quota è [Ipotesi]: `estateLibera` in `data/greggi/eta_regia.json`.
+- **Scorta per i cavalli**: da settembre si tiene da parte per loro il fieno che servirà fino a febbraio; poi buoi e asini, poi gli altri.
+
+Collaudo prima → dopo. Media di 4 semi a 4 anni: pecore 98 → 118, capre 74 → 87, maiali 95 → 93, buoi 12 → 10, cavalli 10 → 13; persone 235 → 239. Due semi a 25 anni: cavalli 8 → 18, il resto simile; la crescita si ferma da sola. I buoi calano un po' perché i cavalli hanno la precedenza sul fieno.
+
 ## Prossimo passo: rilievi veri
 
 Vedi `docs/PASSAGGIO_ETRURIA.md`.

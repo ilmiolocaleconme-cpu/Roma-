@@ -28,6 +28,29 @@ describe("allevamento dei cavalli (DECISO utente 2026-12-22)", () => {
     expect(dati_[p.id]).toBeUndefined();
     expect(c.quotaCibo).toBe(1);
   });
+  it("d'estate le greggi chiedono al pascolo meno che negli altri mesi, e bastano pochi ettari senza fieno", () => {
+    const L = dati.estateLibera!, G = new Greggi(dati, 3), c = G.aggiungi("cavallo", 6, 0, [5, 5]);
+    expect(G.fabbisognoKg(c, 6)).toBeCloseTo(G.fabbisognoKg(c, 3) * L.quotaPascolo);
+    G.impostaZona(c.id, [[0, 0], [80, 0], [80, 80], [0, 80]]); // 2,56 ha
+    for (const mese of L.mesi) {
+      const e = G.passoMese(mese, t, () => 1, (_g, kg) => kg);
+      expect(c.quotaCibo).toBe(1); expect(e.fienoUsatoKg).toBe(0);
+    }
+  });
+  it("d'inverno il fieno va prima ai cavalli, e a gennaio resta anche quello di febbraio", () => {
+    const raw = readFileSync(new URL("../data/terrain/palatino_base.bin", import.meta.url));
+    const w = new World(expandBase(parseBase(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength)), 200), ETA_REGIA, 1);
+    const G = w.greggi!, c = G.greggi.find((g) => g.specie === "cavallo")!;
+    const interno = w as unknown as { greggiMese: number; avanzaGreggi(): void };
+    // pascolo piccolo per tutti: d'inverno serve fieno, e quello che c'è non basta
+    for (const g of G.greggi) G.impostaZona(g.id, piccolo);
+    interno.greggiMese = -1; w.economia!.fienoKg = 6000;
+    interno.avanzaGreggi();
+    expect(c.quotaCibo).toBeGreaterThan(0.95);
+    expect(G.greggi.filter((g) => g !== c).some((g) => g.quotaCibo < 0.9)).toBe(true);
+    interno.avanzaGreggi(); // febbraio: altrove il fieno è finito, per i cavalli è rimasto
+    expect(c.quotaCibo).toBeGreaterThan(0.85);
+  });
   it("i pascoli di partenza bastano: buoi, cavalli, capre, maiali e asini hanno l'erba dei mesi magri, le pecore la media dell'anno quasi intera", () => {
     const raw = readFileSync(new URL("../data/terrain/palatino_base.bin", import.meta.url));
     const w = new World(expandBase(parseBase(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength)), 200), ETA_REGIA, 1);

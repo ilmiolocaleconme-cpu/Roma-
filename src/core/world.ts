@@ -446,20 +446,27 @@ export class World {
     const ec = this.economia;
     const pastori = (g: { id: number }) => ec ? ec.posti.reduce((n, p) => n + (p.tipo === "pascolo" && p.gregge === g.id ? p.pastori ?? 0 : 0), 0) : 0;
     // fieno dalla scorta comune, ai greggi in ordine, finché ce n'è (greggi.ts lo chiede solo d'inverno o senza erba)
-    // prima i capi grandi (cavalli, buoi, asini: allevamento deciso dall'utente 2026-12-22): per loro si tiene da parte il fieno
-    // del mese; pecore, capre e maiali prendono solo quello che avanza [Probabile: Catone 30 e 54, fieno e fronde ai buoi]
+    // ordine (allevamento deciso dall'utente 2026-12-22): prima i cavalli, che si tengono da parte il fieno fino a febbraio;
+    // poi buoi e asini, col fieno del mese; pecore, capre e maiali prendono quello che avanza
+    // [Probabile: Catone 30 e 54, fieno e fronde ai buoi]
     const GRANDI = FIENO_TUTTO_ANNO;
-    // quanto fieno mancherà a un gregge questo mese (stesso conto di greggi.ts: bisogno meno erba, solo d'inverno o senza erba)
-    const bisogno = (g: Gregge) => {
-      const erba = G.ettariPascolo(g, t) * G.dati.pascoloKgHaGiorno[mese] * 30;
-      return Math.max(0, Math.round((g.adulti + g.giovani * 0.5) * G.dati.specie[g.specie].pascoloKgGiorno * 30 + extra(g) - erba));
-    };
-    let riserva = G.greggi.reduce((a, g) => a + (GRANDI.includes(g.specie) ? bisogno(g) : 0), 0);
+    // quanto fieno mancherà a un gregge nel mese m (stesso conto di greggi.ts: bisogno meno erba)
+    const bisogno = (g: Gregge, m = mese) =>
+      Math.max(0, Math.round(G.fabbisognoKg(g, m, extra(g)) - G.ettariPascolo(g, t) * G.dati.pascoloKgHaGiorno[m] * 30));
+    // mesi da coprire coi cavalli: questo e, se si è già in autunno o inverno, anche i seguenti fino a febbraio
+    const mesiCavalli = [mese];
+    if (mese >= 8 || mese < 1) for (let m = mese; m !== 1;) { m = (m + 1) % 12; mesiCavalli.push(m); }
+    let perCavalli = 0, perGrandi = 0;
+    for (const g of G.greggi) {
+      if (g.specie === "cavallo") for (const m of mesiCavalli) perCavalli += bisogno(g, m);
+      else if (GRANDI.includes(g.specie)) perGrandi += bisogno(g);
+    }
     const fienoDato = (g: Gregge, kg: number) => {
       if (!ec) return 0;
-      const grande = GRANDI.includes(g.specie);
-      if (grande) riserva -= bisogno(g);
-      const d = Math.max(0, Math.min(Math.floor(kg), ec.fienoKg - (grande ? 0 : Math.max(0, riserva))));
+      const cavallo = g.specie === "cavallo", grande = GRANDI.includes(g.specie);
+      if (cavallo) perCavalli -= bisogno(g); else if (grande) perGrandi -= bisogno(g);
+      const daParte = cavallo ? 0 : Math.max(0, perCavalli) + (grande ? 0 : Math.max(0, perGrandi));
+      const d = Math.max(0, Math.min(Math.floor(kg), ec.fienoKg - daParte));
       ec.fienoKg -= d; return d;
     };
     // lupi: con la fauna vera passano solo in certi mesi (fattore 0 o più di 1, media 1); senza, media fissa 1
