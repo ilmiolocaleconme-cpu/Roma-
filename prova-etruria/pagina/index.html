@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Roma, mappa dell'Etruria</title>
+<meta name="claude:search" content="Mappa 3D dell'Etruria del 753 a.C. per il gioco Roma, navigabile a quattro altezze: regione, lontano, medio e vicino. Si vola dalla carta con mare, laghi e città fino al villaggio di Tarquinia con campi, pascoli, vigne, boschi, capanne, animali e persone. Prototipo grafico di gioco di strategia, city builder antico, zoom continuo.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@500;700&family=Alegreya+SC:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--t:#f3e6cc;--s:#2a1b12;--r:#b5482a;--o:#e2b566}
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#1b2a30;color:var(--t);font:500 16px/1.4 "Alegreya Sans",system-ui,sans-serif;overscroll-behavior:none;-webkit-user-select:none;user-select:none}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-action:manipulation}button:focus-visible{outline:3px solid var(--o);outline-offset:2px}[hidden]{display:none!important}
+#scena{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#velo{position:fixed;inset:0;background:#d9dfe0;opacity:0;pointer-events:none;transition:opacity .36s}#velo.su{opacity:1}
+#nomi{position:fixed;inset:0;overflow:hidden;pointer-events:none}#nomi>*{position:absolute;left:0;top:0;white-space:nowrap;text-shadow:0 1px 3px #000c,0 0 8px #0009}
+.nome{pointer-events:auto;font-weight:700;font-size:14px;padding:8px 5px 3px;opacity:.88}.nome.e{font-size:16px;opacity:1}.nome.q{background:var(--r);border-radius:4px;padding:4px 10px;text-shadow:none;font-size:17px}
+.acqua{font-size:13px;color:#bfe0e6;font-style:italic}.acqua.m{font-size:22px;opacity:.75}.borgo{font:700 17px "Alegreya SC",serif;padding-bottom:4px}
+#testa{position:fixed;left:14px;right:14px;top:calc(10px + env(safe-area-inset-top));display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;text-shadow:0 1px 4px #000b}
+h1{font:700 27px/1 "Alegreya SC",Georgia,serif;margin:0}#fps{font-size:13px;opacity:.85;font-variant-numeric:tabular-nums}
+#info{pointer-events:auto;width:44px;height:44px;border-radius:50%;background:#2a1b12d9;font:700 20px "Alegreya SC",serif}
+#note{position:fixed;right:12px;top:calc(64px + env(safe-area-inset-top));width:min(340px,calc(100% - 24px));background:#2a1b12f2;border-radius:8px;padding:14px 16px;font-size:15px}#note p{margin:0 0 8px}#note p:last-child{margin:0}
+#sotto{position:fixed;left:0;right:0;bottom:calc(12px + env(safe-area-inset-bottom));display:grid;gap:10px;justify-items:center;padding:0 12px;pointer-events:none}#sotto>*{pointer-events:auto}
+#livelli{display:grid;grid-template-columns:repeat(4,1fr);width:min(440px,100%);background:#2a1b12e8;border-radius:10px;padding:4px}#livelli button{height:46px;border-radius:7px;font-weight:700}#livelli button[aria-pressed=true]{background:var(--r)}
+.gira{position:fixed;top:50%;width:44px;height:52px;background:#2a1b12a8;border-radius:8px;font-size:22px}#giraS{left:8px}#giraD{right:8px}
+#scheda{width:min(440px,100%);background:#2a1b12f2;border-radius:10px;padding:12px 14px;display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:start}#scheda b{font:700 21px/1.2 "Alegreya SC",serif}#scheda p,#scheda small{grid-column:1/-1;margin:0;font-size:15px}#scheda small:empty{display:none}#scheda .vai{grid-column:1/-1;height:44px;background:var(--r);border-radius:7px;font-weight:700;margin-top:8px}.chiudi{width:44px;height:36px;font-size:20px;margin:-6px -8px 0 0}
+#carica{position:fixed;inset:0;background:#2a1b12;display:grid;place-content:center;gap:14px;text-align:center;padding:24px}#carica h2{font:700 38px/1 "Alegreya SC",Georgia,serif;margin:0}#pista{height:6px;width:240px;max-width:80vw;background:#0005;border-radius:3px;overflow:hidden;margin:auto}#barra{height:100%;width:0;background:var(--o)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<canvas id="scena" aria-label="Mappa 3D dell'Etruria"></canvas><div id="nomi"></div><div id="velo"></div>
+<div id="testa"><div><h1>Etruria, 753 a.C.</h1><span id="fps"></span></div><button id="info" aria-label="Cosa è vero e cosa è ipotesi" aria-expanded="false">i</button></div>
+<div id="note" hidden><p><b>[Probabile]</b> Costa, monti, fiumi, laghi e posizione delle città, disegnati a mano da coordinate note.</p><p><b>[Ipotesi]</b> Rilievo di dettaglio, abitanti, disposizione di Tarquinia, campi, vigne, strade e villaggi minori.</p><p>Un dito sposta, due dita ingrandiscono e girano. Capanne, alberi, persone e animali sono i modelli del gioco.</p></div>
+<button class="gira" id="giraS" aria-label="Gira a sinistra">↺</button><button class="gira" id="giraD" aria-label="Gira a destra">↻</button>
+<div id="sotto"><div id="scheda" hidden><b></b><button class="chiudi" aria-label="Chiudi">✕</button><p></p><small></small><button class="vai">Entra nel territorio</button></div>
+<div id="livelli" role="group" aria-label="Altezza della vista"><button>Etruria</button><button>Lontano</button><button>Medio</button><button>Vicino</button></div></div>
+<div id="carica"><h2>Etruria</h2><div id="pista"><div id="barra"></div></div><span id="carico">Carico rilievo e modelli</span></div>
+<script src="shader.js"></script><script src="motore.js"></script>
+</body></html>

@@ -12,9 +12,9 @@ const DAY = ETA_REGIA.tickPerGiorno;
 const PASSO = Math.ceil(365 / ETA_REGIA.economia!.passiPerAnno) * DAY; // tick di una giornata simbolica (per eccesso)
 
 describe("economia dentro il mondo", () => {
-  it("la partita comincia il 21 aprile 753 a.C. con i campi seminati", () => {
+  it("la partita comincia all'alba del 20 aprile 753 a.C. con i campi seminati", () => {
     const w = new World(grid, ETA_REGIA, 1);
-    expect(w.calendar()).toEqual({ anno: -753, giorno: 111 });
+    expect(w.calendar()).toEqual({ anno: -753, giorno: 110 });
     // campi di partenza sulla terra libera più vicina (DECISO utente 2026-12-14): tutti con una zona, 40 ha di farro e 20 di fave seminati
     const campi = w.economia!.posti.filter((p) => p.tipo === "campo");
     expect(campi.length).toBeGreaterThanOrEqual(2);
@@ -44,7 +44,7 @@ describe("economia dentro il mondo", () => {
     const b = new World(grid, ETA_REGIA, 3); b.enqueue(cmd);
     while (b.tick < PASSO + 333) b.step();
     const s = JSON.parse(JSON.stringify(saveWorld(b, BASE_ID)));
-    expect(s.versione).toBe(11);
+    expect(s.versione).toBe(12);
     expect(s.economia.posti.length).toBe(new World(grid, ETA_REGIA, 3).economia!.posti.length + 1);
     const c = loadWorld(s, grid, ETA_REGIA, BASE_ID);
     while (c.tick < fine) c.step();
@@ -61,6 +61,7 @@ describe("economia dentro il mondo", () => {
     s.versione = 4; delete s.economia; s.improntaStato = w.worldHash();
     const l = loadWorld(s, grid, ETA_REGIA, BASE_ID);
     expect(l.economia!.passo).toBe(0);
-    expect(l.stateHash()).toBe(w.stateHash());
+    expect(l.worldHash()).toBeDefined();
+    expect(l.calendar()).toEqual({ anno: -753, giorno: 110 }); // si riparte dall'alba della giornata in cui cade
   });
 });

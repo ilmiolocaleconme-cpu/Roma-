@@ -29,7 +29,7 @@ export interface EraData {
   nome: string;
   annoInizio: number; // negativo = a.C.
   tickPerSecondo: number;
-  tickPerGiorno: number; // 1 anno = 1,5 ore reali => ~15 s per giorno
+  tickPerGiorno: number; // ~26 s reali per giorno di calendario: 7 giorni = una giornata visibile di 3 minuti
   giorniPerAnno: number;
   /** giorno dell'anno (0 = 1 gennaio) in cui comincia la partita; deve coincidere con quello dell'economia */
   giornoInizio: number;
@@ -72,9 +72,9 @@ export const ETA_REGIA: EraData = {
   nome: "Età regia",
   annoInizio: -753,
   tickPerSecondo: 10,
-  tickPerGiorno: 148, // 54.000 tick per anno (1,5 h a 10 tick/s) / 365 giorni
+  tickPerGiorno: 257, // 7 giorni in 1.799 tick = 3 minuti a 10 tick/s; un anno = 2 ore e 36 minuti (utente 2026-12-23)
   giorniPerAnno: 365,
-  giornoInizio: 110, // 21 aprile, Natale di Roma (data della tradizione)
+  giornoInizio: 109, // 20 aprile, all'alba (utente 2026-12-23): la vigilia del Natale di Roma
   economia: economiaEtaRegia as unknown as EconomiaDati,
   bosco: boscoEtaRegia as unknown as DatiBosco,
   fuoco: fuocoEtaRegia,

@@ -3,6 +3,14 @@
 import * as THREE from "three";
 import { AgentsRenderer } from "./render/agents";
 import { OrbitCam } from "./render/camera";
+import { altezzaDi, type Altezza } from "./render/altezze";
+import { Orizzonte } from "./render/orizzonte";
+import { RecintiRenderer } from "./render/recinti";
+import { Territorio, type PaccoTerritorio } from "./core/territorio";
+import { Riquadri } from "./render/riquadri";
+import { Vie } from "./render/vie";
+import { Viaggiatori } from "./render/viaggiatori";
+import { creaSegui } from "./ui/segui";
 import { Erba } from "./render/erba";
 import { CampiRenderer } from "./render/campi";
 import { LuciRenderer, type FuocoDisegno } from "./render/luci";
@@ -17,7 +25,7 @@ import { creaSchedaAbitante } from "./ui/abitante";
 import { creaSchedaLuogo } from "./ui/luogo";
 import { EvidenziaZona } from "./render/evidenzia";
 import { creaBarra } from "./ui/barra";
-import { EdificiRenderer } from "./render/edifici";
+import { EdificiRenderer, ID_FUORI } from "./render/edifici";
 import { BasamentiRenderer } from "./render/basamenti";
 import { creaPannelloEdifici } from "./ui/edifici";
 import type { EdificioInfo } from "./core/edifici_mondo";
@@ -40,12 +48,12 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPrefere
 const dpr = window.devicePixelRatio || 1;
 const RES = [1, 1.5, 2].filter((r) => r <= Math.max(1, dpr));
 let resIdx = telefono ? 0 : Math.min(1, RES.length - 1); // telefono: 1× (1,5× costa 2,25 volte i pixel)
-// risoluzione dinamica sul telefono: sotto 27 fps si abbassa (fino al 70%), sopra 40 risale; il pulsante Risoluzione resta la base
+// risoluzione dinamica sul telefono: sotto 27 fps si abbassa (fino al 60%), sopra 40 risale; il pulsante Risoluzione resta la base
 let dinScala = 1, dinUltimo = 0, dinCambia = false; // il cambio si applica all'inizio del fotogramma: ridimensionare la tela dopo il disegno la lascia vuota (lampo chiaro)
 const applicaRes = () => renderer.setPixelRatio(RES[resIdx] * dinScala);
 applicaRes();
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(50, 1, 2, 6000);
+const camera = new THREE.PerspectiveCamera(50, 1, 2, 14000);
 let oraTesto = "";
 const MOMENTO: Record<string, string> = { notte: "notte", alba: "alba", giorno: "", rientro: "si torna a casa", sera: "sera" };
 const scena = new Scena(renderer, scene, camera); // cielo, luce, ombre, nebbia (src/render/scena.ts)
@@ -62,6 +70,8 @@ let ultimiAlLavoro: import("./sim/animali_lavoro_moto").AnimaleAlLavoro[] = []; 
 let ultimiGreggi: import("./sim/greggi_moto").StatoMotoGreggi | null = null; // ultime posizioni dei capi dal worker
 let campi: CampiRenderer | null = null; // terra dei campi per stato e colture che crescono (src/render/campi.ts)
 let ultimoGiorno = -1;
+let orizzonte: Orizzonte | null = null; // terra oltre il bordo dell'area (src/render/orizzonte.ts)
+let recinti: RecintiRenderer | null = null; // staccionate dei pascoli (src/render/recinti.ts)
 let luci: LuciRenderer | null = null; // fiamme e bagliore dei fuochi di notte (src/render/luci.ts)
 let ultimiFuochi: FuocoDisegno[] = [];
 let ultimoAnno = -753; // anno del calendario (negativo = a.C.), dal messaggio di stato
@@ -99,7 +109,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     case "greggi": ultimiGreggi = m.stato; animali?.imposta(ultimiGreggi); break;
     case "fauna": ultimaFauna = m.stato; fauna?.imposta(m.stato); break;
     case "fuochi": ultimiFuochi = m.lista; luci?.imposta(m.lista); break;
-    case "edifici": edificiLista = m.lista; edifici?.imposta(m.lista); basamenti?.imposta(m.lista); luogo.edifici(m.lista); break;
+    case "edifici": edificiLista = m.lista; mostraEdifici(); luogo.edifici(m.lista); break;
     case "edificioEsito": {
       if (m.prova) {
         if (mode !== "edifici" || !posaEdificio || posaEdificio.x !== m.x || posaEdificio.y !== m.y || pannelloEdifici.scelta().tipo !== m.tipo || pannelloEdifici.scelta().rot !== m.rot) break;
@@ -119,18 +129,23 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
       const anno = m.anno < 0 ? `${-m.anno} a.C.` : `${m.anno} d.C.`;
       $("date").textContent = `${dataDelGiorno(m.giorno)} ${anno}${oraTesto}${m.paused ? " ⏸" : ""}`;
       alberi?.giorno(m.giorno); // stagione delle foglie
-      terrain?.giorno(m.giorno); erba?.giorno(m.giorno); // prato verde in primavera, paglia d'estate
+      terrain?.giorno(m.giorno); erba?.giorno(m.giorno); orizzonte?.giorno(m.giorno); // prato verde in primavera, paglia d'estate
       ultimoGiorno = m.giorno; campi?.giorno(m.giorno); // crescita delle colture
       $("core").textContent = `${mb(coreMem)} · ${m.stepMs.toFixed(2)} ms/tick`;
       $("acqua").textContent = `${m.acquaMs.toFixed(1)} ms/tick (max ${m.acquaMax.toFixed(0)}) · ${m.zone} zone · ${m.tratti} tratti`
         + (m.acquaPersaM3 > 0 ? ` · ⚠ persi ${m.acquaPersaM3} m³ (celle piene oltre 65 m)` : "");
       $("foro").textContent = `Palude del Foro: ${num(m.foro.ora)} ha allagati (all'inizio ${num(m.foro.inizio)})`;
+      if (m.economia) {
+        const pas = m.economia.posti.filter((p) => p.tipo === "pascolo" && p.zona && p.zona.length > 2).map((p) => ({ id: p.id, zona: p.zona! }));
+        campi?.pascoli(pas); recinti?.imposta(pas);
+      }
       ultimaEconomia = m.economia; persone.aggiorna(m.economia); luogo.economia(m.economia);
       if (m.economia?.fuoco && m.economia.fuoco.fuoriZonaHa > fuocoVisto) {
         fuocoVisto = m.economia.fuoco.fuoriZonaHa;
         toast(`🔥 Il fuoco del debbio è uscito dalla zona: ${fuocoVisto.toLocaleString("it-IT", { maximumFractionDigits: 2 })} ha di bosco bruciati. D'estate e col vento il debbio è rischioso`, 7000);
       }
       disegnaPosti(m.economia);
+      if (tevere0 === null) tevere0 = m.tevereCm; riquadri?.livello((m.tevereCm - tevere0) / 100); // fuori dalla mappa il fiume sale e scende insieme
       $("tevere").textContent = `${(m.tevereCm / 100).toFixed(2).replace(".", ",")} m${m.speed > 1 ? ` · tempo ×${m.speed}` : ""}`;
       break;
     }
@@ -188,6 +203,43 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
 };
 worker.onerror = (e) => toast(`Errore nel nucleo: ${e.message}`, 8000);
 
+// ---------- mondo oltre la mappa del Palatino ----------
+let territorio: Territorio | null = null; // quote, fiumi, boschi, strade e villaggi (src/core/territorio.ts)
+let riquadri: Riquadri | null = null;     // terreno a riquadri da 3 km che si prepara mentre ci si muove (src/render/riquadri.ts)
+let vie: Vie | null = null;
+let viaggiatori: Viaggiatori | null = null;
+let tevere0: number | null = null;
+let caseFuori: EdificioInfo[] = [];
+function mostraEdifici() {
+  if (!edificiLista) return;
+  const tutti = caseFuori.length ? [...edificiLista, ...caseFuori] : edificiLista;
+  edifici?.imposta(tutti); basamenti?.imposta(tutti);
+}
+async function caricaTerritorio() {
+  const r = await fetch(new URL("./territorio/roma_veio.json", document.baseURI).href);
+  if (!r.ok) throw new Error(String(r.status));
+  territorio = await Territorio.leggi((await r.json()) as PaccoTerritorio);
+  apriTerritorio();
+}
+/** collega il territorio alla scena: serve sia il terreno di gioco sia il pacchetto, in qualunque ordine arrivino */
+function apriTerritorio() {
+  if (!territorio || !terrain || !orbit || riquadri) return;
+  const T = territorio, t = terrain;
+  T.bordo = (x, z) => t.heightAt(x, z);
+  t.oltre = T;
+  vie = new Vie(T.strade); t.usaVie(vie);
+  riquadri = new Riquadri(t, T); scene.add(riquadri.group);
+  if (orizzonte) { scene.remove(orizzonte.mesh); orizzonte.mesh.geometry.dispose(); orizzonte = null; }
+  orbit.limiti = T.limiti;
+  const modelli = ["capanna_ovale", "capanna_rettangolare", "capanna_grande"];
+  caseFuori = T.dati.case.map(([x, z, m, rot], i) => { const [gx, gy] = t.toGrid(x, z); return { id: ID_FUORI + i, tipo: modelli[m], x: gx, y: gy, rot: rot as EdificioInfo["rot"], cant: null }; });
+  mostraEdifici();
+  viaggiatori = new Viaggiatori(scene, t, T, new URL("./", document.baseURI).href);
+  if (boscoStato) alberi?.imposta(boscoStato); // il bosco si ridisegna anche oltre il bordo
+  segui.apri(T, viaggiatori);
+}
+caricaTerritorio().catch((err) => toast(`Territorio intorno a Roma non caricato: ${err.message}`, 6000));
+
 async function loadBase() {
   const url = new URL("./terrain/palatino_base.b64.txt", document.baseURI).href;
   const res = await fetch(url);
@@ -209,11 +261,14 @@ async function loadBase() {
 }
 loadBase().catch((err) => { $("loading").textContent = `Impossibile caricare il terreno: ${err.message}`; });
 
+/** il villaggio sul Palatino: circa 370 m a est del centro dell'area (metri di scena) */
+const VILLAGGIO = { x: 370, z: 0 };
+const segui = creaSegui(); // seguire carovana, schiera, fiume o strada (src/ui/segui.ts)
 let boscoStato: StatoBosco | null = null; // ultimo stato del bosco mandato dal nucleo (può arrivare prima della scena)
 
 function start(s: FullState) {
   gridSize = s.size;
-  terrain = new TerrainRenderer(s);
+  terrain = new TerrainRenderer(s, scena.ambiente);
   scene.add(terrain.group);
   erba = new Erba(terrain);
   scene.add(erba.mesh);
@@ -222,7 +277,9 @@ function start(s: FullState) {
   if (ultimiFuochi.length) luci.imposta(ultimiFuochi);
   campi = new CampiRenderer(terrain);
   scene.add(campi.group);
-  { const c = campi, e = erba; e.escludi = (ix, iy) => c.stato(ix, iy) >= 2; c.onCambio = () => e.rifai(); }
+  recinti = new RecintiRenderer(terrain, terrain.toGrid(VILLAGGIO.x, VILLAGGIO.z));
+  scene.add(recinti.mesh);
+  { const c = campi, e = erba; e.altezza = (ix, iy) => (c.pascolo(ix, iy) ? 0.5 : 1); e.escludi = (ix, iy) => c.stato(ix, iy) >= 2; c.onCambio = () => e.rifai(); }
   if (ultimiCampi) campi.imposta(ultimiCampi);
   if (ultimoGiorno >= 0) campi.giorno(ultimoGiorno);
   alberi = new AlberiRenderer(terrain);
@@ -253,13 +310,14 @@ function start(s: FullState) {
   works = new WorksRenderer(s, (x, y) => terrain!.toScene(x, y), terrain.cellMeters);
   scene.add(works.group);
   const half = (s.size * s.cellCm) / 200;
+  orizzonte = new Orizzonte(terrain, half); scene.add(orizzonte.mesh);
   orbit = new OrbitCam(camera, (x, z) => terrain!.heightAt(x, z), half);
-  // inquadra il Palatino: circa 370 m a est e 0 m a nord del centro dell'area
-  orbit.target.set(250, 0, 0);
-  orbit.dist = 1100;
+  orbit.target.set(VILLAGGIO.x, 0, VILLAGGIO.z);
+  orbit.dist = 1100; orbit.vai("medio");
+  apriTerritorio();
   $("loading").style.display = "none";
   // solo per i controlli automatici: pagina aperta con #debug
-  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, get works() { return works; }, alberi, get abitanti() { return abitanti; }, camera, get animali() { return animali; }, get fauna() { return fauna; }, get edifici() { return edifici; }, get basamenti() { return basamenti; }, get erba() { return erba; }, get edificiLista() { return edificiLista; }, get campi() { return ultimiCampi; }, get campiR() { return campi; }, get luci() { return luci; }, get evidenza() { return evidenza; }, get economia() { return ultimaEconomia; } };
+  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, renderer, scene, parti: frameParts, get works() { return works; }, alberi, get abitanti() { return abitanti; }, camera, get animali() { return animali; }, get fauna() { return fauna; }, get edifici() { return edifici; }, get basamenti() { return basamenti; }, get erba() { return erba; }, get edificiLista() { return edificiLista; }, get campi() { return ultimiCampi; }, get campiR() { return campi; }, get recinti() { return recinti; }, get riquadri() { return riquadri; }, get territorio() { return territorio; }, get viaggiatori() { return viaggiatori; }, segui, get luci() { return luci; }, get evidenza() { return evidenza; }, get economia() { return ultimaEconomia; } };
   requestAnimationFrame(frame);
 }
 
@@ -303,7 +361,7 @@ function updateStats(now: number) {
   $("fps").textContent = String(recent);
   if (telefono && now - dinUltimo > 2000 && frameTimes.length > 30) {
     const prima = dinScala;
-    if (recent < 27 && dinScala > 0.7) dinScala = Math.max(0.7, dinScala - 0.1);
+    if (recent < 27 && dinScala > 0.6) dinScala = Math.max(0.6, dinScala - 0.1);
     else if (recent > 40 && dinScala < 1) dinScala = Math.min(1, dinScala + 0.1);
     if (dinScala !== prima) { dinUltimo = now; dinCambia = true; }
   }
@@ -332,15 +390,22 @@ function frame(now: number) {
   const prevFrame = lastFrame; lastFrame = now;
   if (!orbit || !terrain) return;
   if (dinCambia) { dinCambia = false; applicaRes(); resize(); }
-  if (heldRot) orbit.rotate(heldRot[0], heldRot[1]);
+  if (heldRot) { if (heldRot[0]) segui.giraAMano(); orbit.rotate(heldRot[0], heldRot[1]); }
+  const dtV = Math.min(0.1, (now - prevFrame) / 1000);
+  viaggiatori?.aggiorna(dtV, camera, paused ? 0 : segui.ritmo);
+  segui.passo(dtV, orbit);
+  orbit.passo(dtV);
   orbit.apply();
+  segnaAltezza();
   let t0 = performance.now();
   const passo = (nome: string) => { const t = performance.now(); parts[nome] = (parts[nome] ?? 0) + t - t0; t0 = t; };
   terrain.update(camera.position); passo("terreno");
+  riquadri?.update(camera.position); vie?.update(orbit.target.x, orbit.target.z); passo("riquadri");
   terrain.animate(now / 1000); passo("acqua");
   scena.update(orbit.target, orbit.dist); passo("luce");
   erba?.update(orbit.target, orbit.dist, now / 1000); passo("erba");
   campi?.update(orbit.target, orbit.dist); passo("campi");
+  recinti?.update(camera.position); alberi?.impostori.luce(scena.luceGiorno); alberi?.anello(terrain.chiome.value);
   luci?.update(orbit.target, now / 1000, scena.luceGiorno); passo("luci");
   alberi?.update(camera, orbit.target, now / 1000); passo("alberi");
   const dtA = Math.min(0.1, (now - prevFrame) / 1000);
@@ -348,7 +413,7 @@ function frame(now: number) {
   animali?.aggiorna(camera, dtA);
   if (fauna) { fauna.ritmo = speed; fauna.aggiorna(camera, dtA); }
   // la selvaggina si muove intorno al punto guardato: si dice al worker quando ci si sposta di più di 100 m
-  if (terrain && Math.hypot(orbit.target.x - vistaMandata.x, orbit.target.z - vistaMandata.y) > 100) {
+  if (terrain && Territorio.dentro(orbit.target.x, orbit.target.z) && Math.hypot(orbit.target.x - vistaMandata.x, orbit.target.z - vistaMandata.y) > 100) {
     vistaMandata = { x: orbit.target.x, y: orbit.target.z };
     const [gx, gy] = terrain.toGrid(orbit.target.x, orbit.target.z); send({ t: "vista", x: gx, y: gy });
   }
@@ -917,16 +982,16 @@ canvas.addEventListener("pointermove", (e) => {
   const c = centroid();
   const dx = c.x - gesture.cx, dy = c.y - gesture.cy;
   switch (gesture.kind) {
-    case "pan": orbit.pan(dx, dy, window.innerHeight); break;
+    case "pan": segui.lascia(); orbit.pan(dx, dy, window.innerHeight); break;
     case "tool": useTool(e.clientX, e.clientY); break;
     case "pinch": {
       const d = spread();
       if (gesture.d > 0 && d > 0) orbit.zoom(gesture.d / d);
-      orbit.pan(dx, dy, window.innerHeight);
+      if (!segui.attivo) orbit.pan(dx, dy, window.innerHeight); // pizzicando mentre si segue qualcuno non lo si perde
       gesture.d = d;
       break;
     }
-    case "rotate": case "mouserot": orbit.rotate(-dx * 0.006, dy * 0.004); break;
+    case "rotate": case "mouserot": segui.giraAMano(); orbit.rotate(-dx * 0.006, dy * 0.004); break;
   }
   gesture.cx = c.x; gesture.cy = c.y;
 });
@@ -985,6 +1050,14 @@ function holdButton(id: string, rot: [number, number]) {
   const b = $(id);
   b.addEventListener("pointerdown", (e) => { e.preventDefault(); heldRot = rot; });
   for (const ev of ["pointerup", "pointerleave", "pointercancel"]) b.addEventListener(ev, () => (heldRot = null));
+}
+// le tre altezze della vista (src/render/altezze.ts)
+const bAlt = [...document.querySelectorAll<HTMLButtonElement>("#altezze [data-a]")];
+for (const b of bAlt) b.addEventListener("click", () => orbit?.vai(b.dataset.a as Altezza));
+let altezzaOra = "";
+function segnaAltezza() {
+  const a = altezzaDi(orbit!.dist); if (a === altezzaOra) return;
+  altezzaOra = a; for (const b of bAlt) b.setAttribute("aria-pressed", String(b.dataset.a === a));
 }
 holdButton("rotl", [0.025, 0]); holdButton("rotr", [-0.025, 0]);
 holdButton("tiltu", [0, 0.015]); holdButton("tiltd", [0, -0.015]);
