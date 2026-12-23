@@ -19,7 +19,8 @@ describe("pascoli spostabili e animali al riparo di notte (richiesta utente 2026
     // recinto dentro il pascolo (non più al villaggio lontano)
     expect(poligonoInCelle(g.zona!, w.size).includes(g.recinto[1] * w.size + g.recinto[0])).toBe(true);
     // un pascolo nuovo spostato di 60 m: accettato se ha erba e non tocca altri posti
-    const nuovo = g.zona!.map(([x, y]) => [x + 30, y] as [number, number]);
+    // (il pascolo delle pecore arriva al bordo della mappa: i vertici si fermano all'ultima cella)
+    const nuovo = g.zona!.map(([x, y]) => [Math.min(w.size - 1, x + 30), Math.min(w.size - 1, y)] as [number, number]);
     w.enqueue({ tick: w.tick + 1, kind: "lavoro", op: { op: "zona", id: p.id, zona: nuovo } }); w.step();
     const ok = w.registro.at(-1)!.testo;
     if (ok.startsWith("zona ridisegnata")) {

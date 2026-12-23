@@ -237,3 +237,10 @@ Misure (server, Node): 100 anni con 86 luoghi in ~0,2 s (0,3 s con le opere); ×
 - Salvataggio versione 10; i salvataggi vecchi si caricano e ricevono gli attrezzi di partenza.
 - Manca ancora: campo di lino; bronzo non comprato (fibule ferme); lance senza soldati che le usino; letame senza fertilità; manutenzione di granai e botteghe.
 - Problema precedente, non risolto: nel collaudo il grano non basta dal 2° anno (morti di fame anche su main) e il taglio 60×60 m si esaurisce nel primo anno.
+
+## Versione 56 (2026-12-22) — cavalli e pascoli di partenza
+- Cavalli (DECISO utente): 6 all'inizio, puledri solo con almeno 2 adulti, fieno prima a cavalli, buoi e asini, anche d'estate.
+- Difetto corretto: se il pascolo richiesto non entrava nel primo gruppo di prato libero, il gregge riceveva solo quel pezzo e gli altri andavano persi (pecore 6,9 ha invece di 15,9; cavalli 1,8 invece di 4,5). Ora una zona sola per gregge, nel gruppo più vicino che basta o nel più grande.
+- Pascoli misurati sull'erba di luglio-settembre (`mesiMagri`). Capre e asini partono nella macchia, maiali nel bosco [Ipotesi]: il prato resta a pecore, buoi e cavalli. Campi invariati.
+- Collaudo di 3 anni, 8 semi, contro la versione 54: pecore a fine prova 60 → 102 in media, cavalli 6 → 8,5; persone 208 e 208, morti di fame 35 e 35, di freddo 8 e 10 (la differenza sta nella variabilità fra semi).
+- Aperto: la fame delle persone non dipende dalle greggi. Il prato da fieno sta sulla stessa zona del pascolo delle pecore senza togliere erba (semplificazione precedente).
