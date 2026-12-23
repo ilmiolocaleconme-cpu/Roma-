@@ -1,59 +1,94 @@
-// Recinti degli orti di casa: un graticcio basso di pali e rami intrecciati lungo il bordo del lotto, con un varco verso la capanna.
-// Un nastro di riquadri verticali che segue il terreno, con una texture disegnata dal codice: una sola chiamata di disegno
-// per tutti i recinti, circa 40 triangoli l'uno. Nessuna regola qui: lotto e recinto li decide il nucleo.
+// Staccionate intorno ai pascoli: il gregge si legge da ogni altezza. Solo aspetto [Ipotesi]: non fermano nessuno, la zona
+// del pascolo e i capi li decide il nucleo. Mancano dove il giro passa in acqua, nel bosco o su un'opera, e c'è un varco
+// verso il villaggio. Non è la linea tolta il 2026-12-15 (quella segnava ogni zona dopo la conferma): è un oggetto.
 import * as THREE from "three";
+import { telefono } from "./scena";
 import type { TerrainRenderer } from "./terrain";
-import { AMBIENTE_LAMBERT } from "./alberi";
-import { conFuochi } from "./fuochi_shader";
-import { nastroRecinto, type LottoDisegno } from "./recinti_geo";
 
-/** graticcio: pali scuri ogni metro e rami orizzontali intrecciati; trasparente tra un ramo e l'altro */
-function texture(): THREE.Texture {
-  const c = document.createElement("canvas"); c.width = 128; c.height = 64;
-  const g = c.getContext("2d")!;
-  g.clearRect(0, 0, 128, 64);
-  for (let r = 0; r < 8; r++) {
-    g.strokeStyle = ["#8b6b45", "#765737", "#9a7a52"][r % 3]; g.lineWidth = 6;
-    g.beginPath();
-    for (let x = 0; x <= 128; x += 4) { const y = 14 + r * 6.6 + Math.sin((x / 32 + r) * Math.PI) * 1.6; if (x) g.lineTo(x, y); else g.moveTo(x, y); }
-    g.stroke();
+export interface PascoloDisegno { id: number; zona: [number, number][] }
+const PASSO_M = 2.4, VISTA_M = telefono ? 800 : 1500, VARCO_M = 5, MAX = 6000;
+
+/** taglia gli angoli due volte (Chaikin): i pascoli di partenza hanno il contorno a denti di sega, una staccionata no */
+export function smussa(z: [number, number][]): [number, number][] {
+  let p = z;
+  for (let r = 0; r < 2; r++) p = p.flatMap(([ax, ay], i): [number, number][] => {
+    const [bx, by] = p[(i + 1) % p.length];
+    return [[ax * 0.75 + bx * 0.25, ay * 0.75 + by * 0.25], [ax * 0.25 + bx * 0.75, ay * 0.25 + by * 0.75]];
+  });
+  return p;
+}
+
+/** pannelli lungo il giro della zona (celle): centro, direzione e lunghezza, senza quelli scartati da `ok` */
+export function pannelli(zona: [number, number][], cellaM: number, casa: [number, number], ok: (x: number, y: number) => boolean) {
+  const out: { x: number; y: number; dx: number; dy: number; m: number }[] = [];
+  for (let i = 0; i < zona.length; i++) {
+    const [ax, ay] = zona[i], [bx, by] = zona[(i + 1) % zona.length], m = Math.hypot(bx - ax, by - ay) * cellaM;
+    if (m < 0.5) continue;
+    const n = Math.max(1, Math.round(m / PASSO_M));
+    for (let k = 0; k < n; k++) {
+      const t = (k + 0.5) / n, x = ax + (bx - ax) * t, y = ay + (by - ay) * t;
+      if (ok(x, y)) out.push({ x, y, dx: (bx - ax) / n, dy: (by - ay) / n, m: m / n });
+    }
   }
-  g.fillStyle = "#54402a";
-  for (let x = 12; x < 128; x += 32) g.fillRect(x, 2, 7, 62);
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  return t;
+  if (!out.length) return out;
+  const v = out.reduce((a, b) => (Math.hypot(b.x - casa[0], b.y - casa[1]) < Math.hypot(a.x - casa[0], a.y - casa[1]) ? b : a));
+  return out.filter((p) => Math.hypot(p.x - v.x, p.y - v.y) * cellaM > VARCO_M / 2);
 }
 
 export class RecintiRenderer {
-  readonly mesh: THREE.Mesh;
-  private chiave = "";
-  triangoli = 0;
-  constructor(private terrain: TerrainRenderer) {
-    const map = texture();
-    const mat = new THREE.MeshLambertMaterial({ map, emissiveMap: map, emissive: new THREE.Color(1, 1, 1).multiplyScalar(AMBIENTE_LAMBERT), alphaTest: 0.4, side: THREE.DoubleSide });
-    mat.onBeforeCompile = (sh) => conFuochi(sh);
-    this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
-    this.mesh.frustumCulled = false; this.mesh.name = "recinti";
-  }
-  get group() { return this.mesh; }
+  readonly mesh: THREE.InstancedMesh;
+  private firma = "";
+  private zone: PascoloDisegno[] = [];
+  private centro = new THREE.Vector3(1e9, 0, 0);
+  private tutti: { m: THREE.Matrix4; x: number; z: number }[] = [];
 
-  imposta(lista: LottoDisegno[]) {
-    const T = this.terrain, vivi = lista.filter((e) => e.lotto && e.recinto);
-    // si rifà solo se cambiano i lotti o le quote agli angoli
-    const chiave = vivi.map((e) => { const [x, y, w, h] = e.lotto!; return `${e.id}:${e.lotto}:${T.cell(x, y).h},${T.cell(x + w - 1, y).h},${T.cell(x, y + h - 1).h},${T.cell(x + w - 1, y + h - 1).h}`; }).join("|");
-    if (chiave === this.chiave) return;
-    this.chiave = chiave;
-    const pos: number[] = [], uv: number[] = [];
-    const quota = (gx: number, gy: number) => {
-      const x0 = Math.floor(gx), y0 = Math.floor(gy), fx = gx - x0, fy = gy - y0, h = (a: number, b: number) => T.cell(a, b).h / 100;
-      return (h(x0, y0) * (1 - fx) + h(x0 + 1, y0) * fx) * (1 - fy) + (h(x0, y0 + 1) * (1 - fx) + h(x0 + 1, y0 + 1) * fx) * fy;
-    };
-    for (const e of vivi) nastroRecinto(e, quota, (x, y) => T.toScene(x, y), T.cellMeters, pos, uv);
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-    g.computeVertexNormals();
-    this.mesh.geometry.dispose(); this.mesh.geometry = g; this.triangoli = pos.length / 9;
+  constructor(private terrain: TerrainRenderer, private casa: [number, number]) {
+    this.mesh = new THREE.InstancedMesh(pannello(), new THREE.MeshLambertMaterial({ color: 0x6f5638, emissive: 0x1a140d }), MAX);
+    this.mesh.count = 0; this.mesh.frustumCulled = false; this.mesh.castShadow = !telefono; this.mesh.name = "recinti";
   }
+
+  imposta(zone: PascoloDisegno[]) {
+    const f = JSON.stringify(zone); if (f === this.firma) return;
+    this.firma = f; this.zone = zone; this.rifai();
+  }
+
+  private rifai() {
+    const t = this.terrain, s = t.state, S = s.size, c = t.cellMeters;
+    const ok = (x: number, y: number) => {
+      const ix = Math.round(x), iy = Math.round(y); if (ix < 0 || iy < 0 || ix >= S || iy >= S) return false;
+      const i = iy * S + ix; return s.water[i] < 50 && s.opera[i] === 0 && s.veg[i] !== 3 && s.veg[i] !== 4;
+    };
+    const p = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), e = new THREE.Euler();
+    this.tutti = [];
+    for (const z of this.zone) for (const a of pannelli(smussa(z.zona), c, this.casa, ok)) {
+      const [x, zz] = t.toScene(a.x, a.y), [x0, z0] = t.toScene(a.x - a.dx / 2, a.y - a.dy / 2), [x1, z1] = t.toScene(a.x + a.dx / 2, a.y + a.dy / 2);
+      const h0 = t.heightAt(x0, z0), h1 = t.heightAt(x1, z1);
+      e.set(0, Math.atan2(-(z1 - z0), x1 - x0), Math.atan2(h1 - h0, a.m), "YXZ"); q.setFromEuler(e);
+      this.tutti.push({ m: new THREE.Matrix4().compose(p.set(x, (h0 + h1) / 2, zz), q, sc.set(a.m / PASSO_M, 1, 1)), x, z: zz });
+    }
+    this.centro.set(1e9, 0, 0);
+  }
+
+  update(cam: THREE.Vector3) {
+    if (Math.hypot(cam.x - this.centro.x, cam.z - this.centro.z) < 40) return;
+    this.centro.copy(cam); let n = 0;
+    for (const a of this.tutti) if (n < MAX && Math.hypot(a.x - cam.x, a.z - cam.z) < VISTA_M) this.mesh.setMatrixAt(n++, a.m);
+    this.mesh.count = n; this.mesh.instanceMatrix.needsUpdate = true;
+  }
+}
+
+/** due pali e tre pertiche un po' storte, lungo x, base a quota 0 */
+function pannello(): THREE.BufferGeometry {
+  const pos: number[] = [], nor: number[] = [], idx: number[] = [];
+  const trave = (a: number[], b: number[], r: number) => {
+    const g = new THREE.CylinderGeometry(r * 0.85, r, 1, 5, 1), A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A);
+    g.applyMatrix4(new THREE.Matrix4().compose(A.clone().add(B).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize()), new THREE.Vector3(1, d.length(), 1)));
+    const o = pos.length / 3; pos.push(...(g.attributes.position.array as Float32Array)); nor.push(...(g.attributes.normal.array as Float32Array));
+    idx.push(...Array.from(g.index!.array, (v) => v + o)); g.dispose();
+  };
+  trave([-1.2, -0.4, 0], [-1.18, 1.25, 0.03], 0.065); trave([0.02, -0.4, 0], [-0.02, 1.1, -0.02], 0.05);
+  trave([-1.3, 0.42, 0.07], [1.32, 0.5, 0.06], 0.04); trave([-1.32, 0.76, -0.06], [1.3, 0.71, -0.05], 0.036); trave([-1.28, 1.02, 0.06], [1.32, 1.05, 0.07], 0.04);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx);
+  return g;
 }

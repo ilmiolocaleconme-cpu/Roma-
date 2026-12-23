@@ -1,7 +1,7 @@
 // Campi già seminati a inizio partita (DECISO utente 2026-12-14: sulla terra libera più vicina al villaggio).
 // Funzione pura: dalla mappa ricava zone disegnate (poligoni in celle) fatte di blocchi di terra libera,
 // i più vicini al villaggio, finché gli ettari bastano. Ogni gruppo di blocchi che si toccano diventa un campo.
-import { cellaAdatta } from "./area";
+import { ACQUA_MAX_CAMPO_MM, cellaAdatta } from "./area";
 import { MAX_VERTICI, Poligono, semplifica } from "./poligono";
 
 /** lato di un blocco in celle (20 celle da 2 m = 40 m) e parte di terra libera che un blocco deve avere */
@@ -9,23 +9,38 @@ const BLOCCO = 20, MIN_LIBERO = 0.6, MIN_CAMPO_HA = 1.5;
 
 export interface CampoIniziale { coltura: string; zona: Poligono; ettariLiberi: number }
 
+/** una zona da trovare; senza `veg` è un campo (prato libero e asciutto) */
+export interface ZonaRichiesta {
+  coltura: string; ettari: number;
+  /** pascoli: codici di vegetazione buoni per questa specie */ veg?: number[];
+  /** pascoli: una zona sola (il gregge ne ha una): il gruppo più vicino che basta, altrimenti il più grande */ unaZona?: boolean;
+}
+
 export function campiIniziali(
   size: number, cellCm: number, opera: ArrayLike<number>, veg: ArrayLike<number>, water: ArrayLike<number>,
-  villaggio: { gx: number; gy: number }, richiesti: { coltura: string; ettari: number }[],
+  villaggio: { gx: number; gy: number }, richiesti: ZonaRichiesta[],
   /** niente campi a meno di tante celle dal villaggio (radura delle capanne) */ escludiCelle = 0,
 ): CampoIniziale[] {
   const nb = Math.floor(size / BLOCCO), haCella = (cellCm / 100) ** 2 / 10000;
-  const libere = new Float64Array(nb * nb);
-  for (let by = 0; by < nb; by++)
-    for (let bx = 0; bx < nb; bx++) {
-      let n = 0;
-      for (let y = by * BLOCCO; y < (by + 1) * BLOCCO; y++)
-        for (let x = bx * BLOCCO, i = y * size + x; x < (bx + 1) * BLOCCO; x++, i++) if (cellaAdatta("campo", opera[i], veg[i], water[i])) n++;
-      libere[by * nb + bx] = n;
-    }
+  const preso = new Uint8Array(nb * nb); // blocchi già dati a una zona
+  /** celle buone per blocco, secondo la vegetazione cercata */
+  const conta = (buone?: number[]) => {
+    const libere = new Float64Array(nb * nb);
+    for (let by = 0; by < nb; by++)
+      for (let bx = 0; bx < nb; bx++) {
+        let n = 0;
+        for (let y = by * BLOCCO; y < (by + 1) * BLOCCO; y++)
+          for (let x = bx * BLOCCO, i = y * size + x; x < (bx + 1) * BLOCCO; x++, i++) if (buone ? opera[i] === 0 && water[i] < ACQUA_MAX_CAMPO_MM && buone.includes(veg[i]) : cellaAdatta("campo", opera[i], veg[i], water[i])) n++;
+        libere[by * nb + bx] = n;
+      }
+    return libere;
+  };
   const dist = (b: number) => Math.hypot((b % nb + 0.5) * BLOCCO - villaggio.gx, (Math.floor(b / nb) + 0.5) * BLOCCO - villaggio.gy);
-  const libero = new Uint8Array(nb * nb); // 1 = candidato non ancora preso
-  for (let b = 0; b < nb * nb; b++) if (libere[b] >= MIN_LIBERO * BLOCCO * BLOCCO && dist(b) > escludiCelle) libero[b] = 1;
+  let libere = new Float64Array(0), libero = new Uint8Array(0); // libero: 1 = candidato non ancora preso
+  const prepara = (buone?: number[]) => {
+    libere = conta(buone); libero = new Uint8Array(nb * nb);
+    for (let b = 0; b < nb * nb; b++) if (!preso[b] && libere[b] >= MIN_LIBERO * BLOCCO * BLOCCO && dist(b) > escludiCelle) libero[b] = 1;
+  };
   const vicini = (b: number) => {
     const bx = b % nb, by = Math.floor(b / nb), v: number[] = [];
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = bx + dx, y = by + dy; if (x >= 0 && y >= 0 && x < nb && y < nb) v.push(y * nb + x); }
@@ -49,8 +64,10 @@ export function campiIniziali(
   const out: CampoIniziale[] = [];
   for (const r of richiesti) {
     let manca = r.ettari;
+    prepara(r.veg);
     while (manca > 0.01) {
-      const g = gruppi()[0];
+      const tutti = gruppi();
+      const g = r.unaZona ? tutti.find((q) => q.ha >= manca) ?? tutti.reduce<(typeof tutti)[number] | undefined>((a, q) => (!a || q.ha > a.ha ? q : a), undefined) : tutti[0];
       if (!g) break;
       // dal blocco più vicino al villaggio si allarga il campo, sempre dal blocco libero più vicino che tocca quelli presi
       const dentro = new Set(g.blocchi), presi = new Set<number>();
@@ -60,13 +77,14 @@ export function campiIniziali(
         bordo.sort((a, b) => dist(a) - dist(b) || a - b);
         const b = bordo.shift()!;
         if (presi.has(b)) continue;
-        presi.add(b); libero[b] = 0; ha += libere[b] * haCella;
+        presi.add(b); libero[b] = 0; preso[b] = 1; ha += libere[b] * haCella;
         for (const c of vicini(b)) if (dentro.has(c) && !presi.has(c) && libero[c]) bordo.push(c);
       }
       // quello che resta del gruppo, se è troppo piccolo, non serve più a nessuno
       const zona = contorno(presi, nb);
       if (!zona) continue;
       out.push({ coltura: r.coltura, zona, ettariLiberi: ha });
+      if (r.unaZona) break;
       manca -= ha;
     }
   }

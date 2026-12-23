@@ -88,12 +88,12 @@ describe("paga e mercato", () => {
     expect(M.livello(M.casa(ricca.id).tenore)).toBe("benestante"); expect(M.livello(M.casa(povera.id).tenore)).toBe("povera");
     expect(M.calma(ricca.id)).toBeGreaterThan(M.calma(povera.id)); expect(M.nascite(ricca.id)).toBeGreaterThan(M.nascite(povera.id));
   });
-  it("si salva a metà e riprende identico; un salvataggio della versione 11 riceve orti e mercato", () => {
-    const w = new World(grid, ETA_REGIA, 2); fino(w, 8); w.step();
+  it("si salva a metà e riprende identico; un salvataggio della versione 12 riceve orti e mercato", () => {
+    const w = new World(grid, ETA_REGIA, 2); fino(w, 14); w.step();
     const b = loadWorld(JSON.parse(JSON.stringify(saveWorld(w, ID))), grid, ETA_REGIA, ID);
-    expect(b.stateHash()).toBe(w.stateHash()); fino(w, 14); fino(b, 14); expect(b.stateHash()).toBe(w.stateHash());
+    expect(b.stateHash()).toBe(w.stateHash()); fino(w, 24); fino(b, 24); expect(b.stateHash()).toBe(w.stateHash());
     for (const ed of w.edifici!.lista) delete ed.lotto;
-    const v = JSON.parse(JSON.stringify(saveWorld(w, ID))); v.versione = 11; delete v.economia.mercato; v.improntaStato = w.stateHash(true, true, true, true, false);
+    const v = JSON.parse(JSON.stringify(saveWorld(w, ID))); v.versione = 12; delete v.economia.mercato; v.improntaStato = w.stateHash(true, true, true, true, false);
     const o = loadWorld(v, grid, ETA_REGIA, ID);
     expect(o.economia!.mercato).not.toBeNull(); expect(o.edifici!.lista.filter((q) => q.lotto).length).toBeGreaterThan(10);
   }, 120_000);

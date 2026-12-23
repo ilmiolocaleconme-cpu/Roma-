@@ -7,6 +7,24 @@ import { albaTramonto, luce, type GiornoDati } from "../core/giorno";
 /** telefono o tablet: schermo piccolo o puntatore a dito */
 export const telefono = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || Math.min(screen.width, screen.height) < 820;
 
+/**
+ * Ombre sul telefono: 4 letture sfumate invece delle 17 di PCFShadowMap. Le legge ogni pixel di terreno, quindi contano
+ * più del numero di alberi. Va chiamata prima che si compili qualunque materiale.
+ */
+function ombreLeggere() {
+  const C = THREE.ShaderChunk as Record<string, string>, s = C.shadowmap_pars_fragment;
+  const a = s.indexOf("#if defined( SHADOWMAP_TYPE_PCF )"), b = s.indexOf("#elif defined( SHADOWMAP_TYPE_PCF_SOFT )");
+  if (a < 0 || b < a) return; // versione di three diversa: restano le ombre normali
+  C.shadowmap_pars_fragment = s.slice(0, a) + `#if defined( SHADOWMAP_TYPE_PCF )
+      vec2 texelSize = vec2( 1.0 ) / shadowMapSize;
+      vec2 uv = shadowCoord.xy - 0.5 * texelSize, f = fract( uv * shadowMapSize );
+      uv = ( floor( uv * shadowMapSize ) + 0.5 ) * texelSize;
+      shadow = mix(
+        mix( texture2DCompare( shadowMap, uv, shadowCoord.z ), texture2DCompare( shadowMap, uv + vec2( texelSize.x, 0.0 ), shadowCoord.z ), f.x ),
+        mix( texture2DCompare( shadowMap, uv + vec2( 0.0, texelSize.y ), shadowCoord.z ), texture2DCompare( shadowMap, uv + texelSize, shadowCoord.z ), f.x ), f.y );
+    ` + s.slice(b);
+}
+
 export class Scena {
   readonly sun: THREE.DirectionalLight;
   private hemi: THREE.HemisphereLight;
@@ -14,6 +32,8 @@ export class Scena {
   private pmrem: THREE.PMREMGenerator;
   private env: THREE.WebGLRenderTarget | null = null;
   private sunDir = new THREE.Vector3();
+  /** colore dell'aria lontana, condiviso da nebbia e cielo basso */
+  private foschia = new THREE.Color(0.5, 0.6, 0.68);
   private _ombre = true;
 
   private ombraChiave = "";
@@ -23,6 +43,7 @@ export class Scena {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 0.75;
     renderer.shadowMap.enabled = true;
+    if (telefono) ombreLeggere();
     // telefono: mappa delle ombre in cache, si ridisegna solo se la vista si sposta o ogni mezzo secondo (cose che si muovono)
     renderer.shadowMap.autoUpdate = !telefono;
     renderer.shadowMap.type = telefono ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap; // morbide costano troppo sul telefono
@@ -30,8 +51,15 @@ export class Scena {
     this.sky = new Sky();
     this.sky.scale.setScalar(4000); // la scatola segue la telecamera e resta dentro il piano lontano (6000 m)
     this.sky.frustumCulled = false;
+    this.sky.renderOrder = 0.9; // per ultimo fra le cose piene: si calcola solo dove il cielo si vede davvero
     const u = this.sky.material.uniforms;
     u.turbidity.value = 3; u.rayleigh.value = 2; u.mieCoefficient.value = 0.004; u.mieDirectionalG.value = 0.8;
+    // cielo che si vede: meno abbagliante e velato all'orizzonte, dello stesso colore della foschia. La luce ambiente usa il cielo intero.
+    this.sky.material.fragmentShader = "uniform vec3 uFoschia;\n" + this.sky.material.fragmentShader.replace("gl_FragColor = vec4( retColor, 1.0 );",
+      `float alto = normalize( vWorldPosition - cameraPosition ).y;
+      vec3 cielo = min( retColor * vec3( 0.50, 0.56, 0.66 ), vec3( 3.0 ) );
+      gl_FragColor = vec4( mix( uFoschia * clamp( dot( cielo, vec3( 0.33 ) ) * 1.9, 0.0, 1.0 ), cielo, smoothstep( 0.0, 0.22, alto ) ), 1.0 );`);
+    this.sky.material.uniforms.uFoschia = { value: this.foschia };
     scene.add(this.sky);
 
     this.hemi = new THREE.HemisphereLight(0xdfe8f0, 0x4a3c2a, 0.35); // per i materiali che non leggono la luce del cielo
@@ -44,7 +72,7 @@ export class Scena {
     this.sun.shadow.normalBias = 0.6;
     scene.add(this.sun, this.sun.target);
 
-    scene.fog = new THREE.Fog(0xb4c3cc, 1800, 6000);
+    scene.fog = new THREE.Fog(0xb4c3cc, 1100, 8500);
     this.pmrem = new THREE.PMREMGenerator(renderer);
     this.setSole(38, 215);
   }
@@ -60,7 +88,7 @@ export class Scena {
     // luce ambiente = il cielo stesso, calcolato una volta (non a ogni fotogramma)
     const solo = new THREE.Scene();
     const s2 = new Sky(); s2.scale.setScalar(1000);
-    for (const k of Object.keys(this.sky.material.uniforms)) s2.material.uniforms[k].value = this.sky.material.uniforms[k].value;
+    for (const k of Object.keys(s2.material.uniforms)) s2.material.uniforms[k].value = this.sky.material.uniforms[k].value;
     solo.add(s2);
     this.env?.dispose();
     this.env = this.pmrem.fromScene(solo, 0, 0.1, 2000);
@@ -76,6 +104,8 @@ export class Scena {
    */
   /** luce del giorno 0 (notte fonda) .. 1 (pieno giorno): la usano i fuochi per sapere quanto si vedono */
   luceGiorno = 1;
+  /** luce del cielo per i materiali semplici del telefono, che non leggono la mappa del cielo */
+  readonly ambiente = { value: new THREE.Color(0.45, 0.58, 0.68) };
   cielo(ora: number, giornoAnno: number, D: GiornoDati) {
     const { alba, tramonto } = albaTramonto(giornoAnno, D), l = luce(ora, giornoAnno, D);
     const decl = 23.44 * Math.sin((2 * Math.PI * (284 + giornoAnno + 1)) / 365), max = 90 - D.latitudine + decl;
@@ -89,6 +119,8 @@ export class Scena {
     this.hemi.intensity = 0.35 * (0.3 + 0.7 * l);
     this.hemi.color.setRGB(0.55 + 0.32 * l, 0.62 + 0.29 * l, 0.8 + 0.14 * l); // di notte più azzurra
     this.scene.environmentIntensity = 0.6 * (0.12 + 0.88 * l);
+    this.ambiente.value.setRGB(0.45, 0.58, 0.68).multiplyScalar((0.05 + 0.95 * l) * (0.3 + 0.7 * Math.min(1, Math.max(0, elev / 30)))); // tarato sul terreno disegnato col cielo intero
+    (this.scene.fog as THREE.Fog).color.copy(this.foschia).multiplyScalar(0.04 + 0.96 * l); // di notte la foschia non brilla
   }
 
   get ombre() { return this._ombre; }

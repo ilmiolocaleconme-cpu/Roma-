@@ -1,0 +1,55 @@
+// Territorio intorno al Palatino: il mondo deve essere continuo e le strade percorribili (src/core/territorio.ts).
+import { readFileSync } from "node:fs";
+import { beforeAll, describe, expect, it } from "vitest";
+import { LATO_RIQUADRO, Territorio, type PaccoTerritorio } from "../src/core/territorio";
+
+let T: Territorio;
+beforeAll(async () => { T = await Territorio.leggi(JSON.parse(readFileSync("public/territorio/roma_veio.json", "utf8")) as PaccoTerritorio); });
+
+describe("territorio a riquadri", () => {
+  it("il Palatino è il riquadro (0,0) e i vicini hanno lo stesso lato", () => {
+    expect(Territorio.riquadro(0, 0).map(Math.abs)).toEqual([0, 0]);
+    expect(Territorio.riquadro(LATO_RIQUADRO, 0)[0]).toBe(1);
+    expect(Territorio.riquadro(0, -LATO_RIQUADRO)[1]).toBe(1); // a nord
+    expect(Territorio.dentro(1499, -1499)).toBe(true);
+  });
+  it("al bordo del Palatino la quota è quella del gioco: nessun gradino", () => {
+    const finta = (x: number, z: number) => 30 + x / 100 + Math.sin(z / 200) * 9;
+    T.bordo = finta;
+    for (let v = -1490; v <= 1490; v += 35) {
+      expect(Math.abs(T.quota(-1500.01, v) - finta(-1500, v))).toBeLessThan(0.05);
+      expect(Math.abs(T.quota(v, 1500.01) - finta(v, 1500))).toBeLessThan(0.05);
+    }
+    T.bordo = null;
+  });
+  it("fra un riquadro e l'altro la quota è continua", () => {
+    for (const x of [-7500, -4500, 4500]) for (let z = -20000; z < 6000; z += 170) expect(Math.abs(T.quota(x - 0.01, z) - T.quota(x + 0.01, z))).toBeLessThan(0.05);
+  });
+  it("i fiumi scendono sempre e l'alveo sta sotto il pelo dell'acqua", () => {
+    for (const f of T.dati.fiumi) {
+      for (let i = 1; i < f.y.length; i++) expect(f.y[i]).toBeLessThanOrEqual(f.y[i - 1] + 0.02);
+      if (f.larghezza > 20) for (let i = 2; i < f.y.length - 2; i += 7) {
+        const x = f.p[i * 2], z = f.p[i * 2 + 1]; if (Territorio.dentro(x, z)) continue;
+        expect(T.quota(x, z)).toBeLessThan(f.y[i]);
+      }
+    }
+  });
+  it("la strada va da Roma a Veio senza salti e passa il Tevere solo al guado", () => {
+    const via = T.strade[0], a = via.punto(0), veio = T.dati.citta.find((c) => c.nome === "Veio")!;
+    expect(Territorio.dentro(a.x, a.z)).toBe(true);
+    const b = via.punto(via.lunghezza);
+    expect(Math.hypot(b.x - veio.x, b.z - veio.z)).toBeLessThan(60);
+    expect(via.lunghezza).toBeGreaterThan(14000);
+    let q0 = NaN;
+    for (let s = 0; s <= via.lunghezza; s += 5) {
+      const p = via.punto(s); if (Territorio.dentro(p.x, p.z)) continue;
+      expect(T.profondita(p.x, p.z)).toBeLessThan(0.8);
+      const q = T.quota(p.x, p.z); if (!Number.isNaN(q0)) expect(Math.abs(q - q0)).toBeLessThan(3.2);
+      q0 = q;
+    }
+  });
+  it("sulla strada non crescono alberi", () => {
+    const via = T.strade[0];
+    for (let s = 3000; s < via.lunghezza; s += 40) { const p = via.punto(s); for (const h of [0.001, 0.2, 0.9]) expect(T.albero(p.x, p.z, h, h)).toBeNull(); }
+  });
+});

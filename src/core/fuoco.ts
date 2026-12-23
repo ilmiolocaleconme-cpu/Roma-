@@ -6,7 +6,7 @@ import { Rng } from "./rng";
 import { fnv1a, hex } from "./hash";
 
 export interface DatiFuoco {
-  /** ogni quanti tick il fuoco fa un passo (37 tick ≈ 6 ore di gioco) */
+  /** ogni quanti tick il fuoco fa un passo (64 tick ≈ 6 ore di calendario) */
   tickPerPasso: number;
   /** per quanti passi brucia una cella accesa */
   durataPassi: number;

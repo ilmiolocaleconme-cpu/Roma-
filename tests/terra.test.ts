@@ -154,7 +154,7 @@ describe("nel mondo", () => {
   const giorni = (w: World, g: number) => { for (let i = 0; i < g * ETA_REGIA.tickPerGiorno; i++) w.step(); };
   it("nel mondo ogni famiglia ha il mezzo ettaro, il campo si semina tutto e in due anni nessuno muore di fame", () => {
     const w = new World(grid, ETA_REGIA, 1), e = w.economia!; let fame = 0;
-    while (e.passo < 60) { const k = e.passo; while (e.passo === k) w.step(); fame += w.ultimoEsito!.mortiFame; }
+    while (e.passo < 104) { const k = e.passo; while (e.passo === k) w.step(); fame += w.ultimoEsito!.mortiFame; }
     expect(fame).toBe(0); for (const f of e.famiglie) expect(e.terra!.terraDi(f.id)).toBeGreaterThanOrEqual(4999);
   }, 120_000);
   it("comandi, salvataggio a metà e ripresa identica; un salvataggio vecchio si apre e riceve i campi", () => {

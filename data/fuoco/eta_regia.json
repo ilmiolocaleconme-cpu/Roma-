@@ -1,6 +1,6 @@
 {
   "_nota": "[Ipotesi] tutti i numeri. Secchezza: estate romana secca (giugno-settembre), inverno umido. Vento: d'inverno tramontana/grecale da nord-est (soffia verso sud-ovest, 225°), d'estate ponentino da ovest-sudovest (soffia verso est-nordest, 20-30°). Da verificare con il ricercatore storico e da bilanciare: il debbio d'inverno deve restare quasi sicuro, d'estate rischioso.",
-  "tickPerPasso": 37,
+  "tickPerPasso": 64,
   "durataPassi": 2,
   "probBasePerMille": 120,
   "secchezzaMese": [0.15, 0.15, 0.2, 0.3, 0.45, 0.7, 0.9, 0.95, 0.7, 0.4, 0.2, 0.15],

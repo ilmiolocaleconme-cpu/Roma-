@@ -14,11 +14,13 @@ import { conFuochi } from "./fuochi_shader";
 import { telefono } from "./scena";
 import type { TerrainRenderer } from "./terrain";
 import type { CampoCelle } from "../sim/protocol";
+import { poligonoInCelle } from "../core/poligono";
+import { appezzamento, CIGLIO_M } from "./particelle";
 import economia from "../../data/economia/eta_regia.json";
 
 const COLTURE = ["farro", "fave"] as const;
 const RAGGIO = telefono ? 60 : 90;          // metri intorno al punto osservato con le piante
-const DIST_MAX = telefono ? 260 : 380;      // oltre, solo il colore del terreno
+const DIST_MAX = telefono ? 140 : 190;      // oltre, solo il colore del terreno
 const MAX = telefono ? 6000 : 14000;        // ciuffi al massimo per coltura
 const FILA_M = 1.2, PASSO_M = 0.9;          // file e passo dei ciuffi (una pianta disegnata vale un mazzo di piante)
 const ALTEZZA_M = { farro: 1.1, fave: 0.85 }; // [Probabile] farro antico alto, fava fino a ~1 m
@@ -87,9 +89,33 @@ export class CampiRenderer {
         this.dati[o] = s; this.dati[o + 1] = col; this.dati[o + 2] = lungoX; this.dati[o + 3] = 255;
       }
     }
+    this.segnaPascoli();
     this.tex.needsUpdate = true;
     this.sporco = true;
     this.onCambio?.();
+  }
+
+  private zonePascolo: { id: number; zona: [number, number][] }[] = [];
+  private firmaPascoli = "";
+  /** pascoli dal messaggio di stato: erba bassa e calpestata (canale A = 128, solo dove non c'è un campo) */
+  pascoli(zone: { id: number; zona: [number, number][] }[]) {
+    const f = JSON.stringify(zone); if (f === this.firmaPascoli) return;
+    this.firmaPascoli = f; this.zonePascolo = zone;
+    for (let o = 3; o < this.dati.length; o += 4) if (this.dati[o] === 128) this.dati[o] = 0;
+    this.segnaPascoli(); this.tex.needsUpdate = true; this.onCambio?.();
+  }
+  private segnaPascoli() {
+    const S = this.terrain.state.size, m = this.k >> 1;
+    for (const z of this.zonePascolo) if (z.zona.length > 2) for (const i of poligonoInCelle(z.zona, S)) {
+      const x = i % S, y = (i / S) | 0; if (x % this.k !== m || y % this.k !== m) continue; // la cella di mezzo decide per i 10 m
+      const o = (((y / this.k) | 0) * this.T + ((x / this.k) | 0)) * 4;
+      if (!this.dati[o]) this.dati[o + 3] = 128;
+    }
+  }
+  /** la cella fine sta in un pascolo? */
+  pascolo(ix: number, iy: number): boolean {
+    const tx = Math.floor(ix / this.k), ty = Math.floor(iy / this.k);
+    return tx >= 0 && ty >= 0 && tx < this.T && ty < this.T && this.dati[(ty * this.T + tx) * 4 + 3] === 128;
   }
 
   /** giorno dell'anno (0 = 1 gennaio) dal messaggio di stato */
@@ -140,12 +166,17 @@ export class CampiRenderer {
           const lx = (lungoX ? b : a) + (h1 - 0.5) * 0.25, ly = (lungoX ? a : b) + (h2 - 0.5) * 0.25;
           const gx = (tx * this.k) + lx / cellM, gy = (ty * this.k) + ly / cellM;
           const [x, z] = t.toScene(gx, gy);
-          if (Math.hypot(x - this.centro.x, z - this.centro.y) > RAGGIO) continue;
+          const dc = Math.hypot(x - this.centro.x, z - this.centro.y);
+          if (dc > RAGGIO) continue;
+          // stessi metri dello shader del terreno (dall'angolo nord-ovest): fra un appezzamento e l'altro resta l'erba
+          const mx = gx * cellM, my = gy * cellM;
+          if (appezzamento(lungoX ? mx : my, lungoX ? my : mx).bordo < CIGLIO_M + 0.25) continue;
+          const sfuma = Math.min(1, (RAGGIO - dc) / (RAGGIO * 0.35)); // si abbassano verso il bordo: niente cerchio netto
           const ix = Math.min(S - 1, Math.round(gx)), iy = Math.min(S - 1, Math.round(gy));
           if (acqua[iy * S + ix] >= 50) continue; // cella allagata: niente piante (come l'erba)
           q.setFromAxisAngle(up, h1 * Math.PI);
           const lar = 0.9 + h2 * 0.3;
-          sc.set(lar, alto * (0.85 + h1 * 0.3), lar);
+          sc.set(lar, alto * (0.85 + h1 * 0.3) * sfuma, lar);
           m4.compose(p.set(x, t.heightAt(x, z) - 0.02, z), q, sc);
           mesh.setMatrixAt(n[ci], m4); mesh.setColorAt(n[ci], col); n[ci]++;
         }

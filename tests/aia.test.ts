@@ -20,7 +20,7 @@ const statici = (): EconomiaDati => {
 };
 const A = DATI_GIOCO.lavoro.aia!;
 
-/** un campo di farro di 10 ha per 45 passi (oltre un raccolto); aiaM = null senza aia */
+/** un campo di farro di 10 ha per un anno e mezzo (oltre un raccolto); aiaM = null senza aia */
 function annata(aiaM: number | null, asini = 0) {
   const e = Economia.nuova(statici(), 30);
   if (asini) { const An = new AnimaliLavoro(datiAnimali as unknown as DatiAnimaliLavoro); An.assegna(-7, "asino", asini, asini); e.animali = An; }
@@ -28,7 +28,7 @@ function annata(aiaM: number | null, asini = 0) {
   const p = e.creaPosto("campo", 10, 40, "farro");
   if (aiaM !== null) { e.aie.push({ id: 7, covoni: { farro: 0, fave: 0 }, grano: { farro: 0, fave: 0 }, pagliaKg: 0 }); e.aiaDelPosto.set(p.id, { aia: 7, m: aiaM }); }
   let raccolto = 0, trebbiato = 0, perso = 0, cammino = 0, maxCovoniAia = 0, granoSullAia = 0, ok = true;
-  for (let k = 0; k < 45; k++) {
+  for (let k = 0; k < 1.5 * DATI_GIOCO.passiPerAnno; k++) {
     const g0 = e.granaio.farro + e.semente.farro;
     const r = e.step().lavoro;
     raccolto += r.raccoltoKg; trebbiato += r.trebbiatoKg; perso += r.persoSenzaAiaKg;
