@@ -1,0 +1,27 @@
+# A ogni modifica: tipi, test e compilazione. Non pubblica niente.
+name: Controllo
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: controllo-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  controllo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Tipi e compilazione
+        run: npm run build
+      - name: Test
+        if: ${{ !cancelled() }}
+        run: npm test
