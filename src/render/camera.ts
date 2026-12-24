@@ -2,6 +2,9 @@
 import * as THREE from "three";
 import { ALTEZZE, DIST_MAX, DIST_MIN, inclinazione, type Altezza } from "./altezze";
 
+/** dove spostare la vista mentre cambia altezza; dist al posto di quella dell'altezza */
+export interface Mossa { x: number; z: number; yaw: number; dist?: number }
+
 export class OrbitCam {
   target = new THREE.Vector3(0, 0, 0);
   yaw = 2.6; // radianti: direzione di sguardo (sin yaw, cos yaw) sul piano x-z
@@ -9,12 +12,13 @@ export class OrbitCam {
   dist = 700;
   /** l'inclinazione segue la distanza finché il giocatore non la cambia a mano */
   private seguiDistanza = true;
-  private volo: { t: number; d0: number; d1: number; p0: number; p1: number } | null = null;
+  private volo: { t: number; d0: number; d1: number; p0: number; p1: number; m: Mossa | null; x0: number; z0: number; y0: number } | null = null;
   constructor(public cam: THREE.PerspectiveCamera, private ground: (x: number, z: number) => number, half: number) { this.limiti = { x0: -half, x1: half, z0: -half, z1: half }; }
   /** fin dove si può spostare la vista (m di scena) */
   limiti: { x0: number; x1: number; z0: number; z1: number };
 
   pan(dxPx: number, dyPx: number, viewH: number) {
+    if (this.volo) this.volo.m = null; // il dito comanda
     const k = (2 * this.dist * Math.tan(THREE.MathUtils.degToRad(this.cam.fov / 2))) / viewH;
     const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw); // avanti sul piano
     const rx = -fz, rz = fx; // destra dello schermo
@@ -30,21 +34,28 @@ export class OrbitCam {
     this.dist = THREE.MathUtils.clamp(this.dist * f, DIST_MIN, DIST_MAX);
     if (this.seguiDistanza) this.pitch = THREE.MathUtils.clamp(this.pitch + inclinazione(this.dist) - prima, 0.12, 1.45);
   }
-  /** va a una delle tre altezze sopra il punto osservato, in poco più di un secondo */
-  vai(a: Altezza) {
+  /** va a una delle altezze sopra il punto osservato (o a quello di m), in poco più di un secondo */
+  vai(a: Altezza, m: Mossa | null = null) {
     this.seguiDistanza = true;
-    this.volo = { t: 0, d0: this.dist, d1: ALTEZZE[a].dist, p0: this.pitch, p1: ALTEZZE[a].pitch };
+    this.volo = { t: 0, d0: this.dist, d1: ALTEZZE[a].dist, p0: this.pitch, p1: ALTEZZE[a].pitch, m, x0: this.target.x, z0: this.target.z, y0: this.yaw };
+    if (m?.dist) this.volo.d1 = m.dist;
   }
   /** fa avanzare il volo (dt in secondi) */
   passo(dt: number) {
     const v = this.volo; if (!v) return;
-    v.t = Math.min(1, v.t + dt / 1.3);
+    v.t = Math.min(1, v.t + dt / (v.m ? 1.9 : 1.3));
     const e = v.t * v.t * (3 - 2 * v.t);
     this.dist = v.d0 * Math.pow(v.d1 / v.d0, e); // in proporzione: la velocità sembra costante
     this.pitch = v.p0 + (v.p1 - v.p0) * e;
+    if (v.m) {
+      // lo spostamento segue la distanza: da vicino quasi fermi, il tragitto si fa dall'alto
+      const k = Math.abs(v.d1 - v.d0) > 1 ? (this.dist - v.d0) / (v.d1 - v.d0) : e, giro = Math.atan2(Math.sin(v.m.yaw - v.y0), Math.cos(v.m.yaw - v.y0));
+      this.target.x = v.x0 + (v.m.x - v.x0) * k; this.target.z = v.z0 + (v.m.z - v.z0) * k; this.yaw = v.y0 + giro * e; this.clamp();
+    }
     if (v.t >= 1) this.volo = null;
   }
   rotate(dYaw: number, dPitch: number) {
+    if (this.volo) this.volo.m = null;
     this.yaw += dYaw;
     if (Math.abs(dPitch) > 1e-3) { this.seguiDistanza = false; this.volo = null; }
     this.pitch = THREE.MathUtils.clamp(this.pitch + dPitch, 0.12, 1.45);
@@ -64,8 +75,8 @@ export class OrbitCam {
     const floor = this.ground(p.x, p.z) + Math.min(3, 1.5 + this.dist * 0.02);
     if (p.y < floor) p.y = floor;
     // piano vicino proporzionato: da vicino non taglia persone e fili d'erba, da lontano le superfici non sfarfallano
-    const near = THREE.MathUtils.clamp(this.dist * 0.02, 0.4, 4);
-    if (Math.abs(near - this.cam.near) > near * 0.1) { this.cam.near = near; this.cam.updateProjectionMatrix(); }
+    const near = this.dist > 4000 ? 4 + (this.dist - 4000) * 0.05 : THREE.MathUtils.clamp(this.dist * 0.02, 0.4, 4), far = Math.max(14000, this.dist * 4);
+    if (Math.abs(near - this.cam.near) > near * 0.1 || Math.abs(far - this.cam.far) > far * 0.1) { this.cam.near = near; this.cam.far = far; this.cam.updateProjectionMatrix(); }
     this.cam.position.copy(p);
     this.cam.lookAt(this.target);
   }

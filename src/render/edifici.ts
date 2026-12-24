@@ -229,6 +229,9 @@ export class EdificiRenderer {
     return p;
   }
 
+  /** le parti del modello più semplice di un tipo, per chi lo disegna altrove (src/render/carta.ts) */
+  async modello(tipo: string): Promise<Parte[]> { await this.richiedi(tipo); return this.protos.get(tipo)?.at(-1) ?? []; }
+
   /** icone dei tipi (tipo → data URL), per il pannello di posa; vuoto finché carica() non ha finito */
   icone(): Record<string, string> { return { ...this.urlIcone }; }
 

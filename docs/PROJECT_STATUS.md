@@ -336,9 +336,22 @@ Due regole rimaste solo nella richiesta #49 (versione 55, mai unita), portate qu
 
 Collaudo prima → dopo. Media di 4 semi a 4 anni: pecore 98 → 118, capre 74 → 87, maiali 95 → 93, buoi 12 → 10, cavalli 10 → 13; persone 235 → 239. Due semi a 25 anni: cavalli 8 → 18, il resto simile; la crescita si ferma da sola. I buoi calano un po' perché i cavalli hanno la precedenza sul fieno.
 
-## Ponti, modulo BB-03: analisi del luogo (2026-12-24, ramo `claude/ponti-bb03-sito`)
+## Versione 63 (2026-12-24) — vista lontanissima da Roma a Veio
 
-Primo modulo del Bridge Builder (BB-001), adattato a TypeScript. Solo nucleo: nel gioco non si vede ancora niente, il pulsante Ponte resta spento e il salvataggio non cambia.
+Richiesta utente 2026-12-24: da Roma a Veio la mappa lontanissima deve essere come quella della prova dell'Etruria. Solo aspetto: nucleo, salvataggi e regole non cambiano.
+
+| Cosa | Dove | Note |
+| --- | --- | --- |
+| Quarta altezza, pulsante Lontanissimo o pizzicando | `src/render/altezze.ts`, `camera.ts` | Nord in su, Roma in basso e Veio in alto; 19-33 km secondo la forma dello schermo. Da lì Lontano, Medio e Vicino riportano dove si era |
+| Carta di tutto il territorio | `src/render/carta.ts` | Stessi dati dei riquadri e stessi colori di `prova-etruria`. Rilievo accentuato fino a 4 volte, alberi e capanne ingranditi [Ipotesi] |
+| Passaggio senza stacco | `carta.ts`, `main.ts` | Fra 3,1 e 5,2 km si sovrappone al gioco; oltre, il mondo vicino non si disegna |
+| Nomi di città e fiumi; toccando una città ci si scende sopra | `src/ui/segui.ts` | I nomi che si coprono spariscono, prima i meno importanti |
+
+**Limiti.** La carta copre i 24×30 km del pacchetto: non c'è ancora il mare né il resto dell'Etruria. Le capanne segnano la città, non il numero di case. I fps sul telefono sono da misurare.
+
+## Ponti, modulo BB-03: analisi del luogo (2026-12-24)
+
+Primo modulo del Bridge Builder (BB-001), adattato a TypeScript. Solo nucleo: da solo non si vede nel gioco.
 
 - `src/core/ponti_sito.ts`: `analizzaSito` legge la linea fra due punti e dice cosa si scavalca (fiume, altra acqua, fossato), larghezza, profondità in magra e in piena, suolo, quota minima del piano, rampe, mesi per piantare i pali, blocchi e avvisi con misura e soglia. Funzione pura, non cambia il mondo.
 - `data/ponti/eta_regia.json`: limiti e profondità dei pali, tutti [Ipotesi]. Ogni rapporto dice quali dati vengono dal gioco e quali sono provvisori.
@@ -347,7 +360,7 @@ Primo modulo del Bridge Builder (BB-001), adattato a TypeScript. Solo nucleo: ne
 - **Limiti:** linea larga una cella; suolo solo in superficie; niente corrente, erosione o piene fuori calendario.
 - **Test:** `tests/ponti_sito.test.ts`, 11 test.
 
-## Ponti, modulo BB-02: quanto regge (2026-12-24, stesso ramo)
+## Ponti, modulo BB-02: quanto regge (2026-12-24)
 
 Solo nucleo, niente di visibile. **Modello di gioco semplificato e prudenziale, non un calcolo per ponti veri.**
 
@@ -358,7 +371,7 @@ Solo nucleo, niente di visibile. **Modello di gioco semplificato e prudenziale, 
 - **Non verificati:** scalzamento dei pali (manca la corrente) e cedimento lento del terreno.
 - **Test:** `tests/ponti_solver.test.ts`, 12 test, con trave e palo confrontati col conto a mano (BB-T03, BB-T04, BB-T09).
 
-## Versione 63, prova: ponti di legno giocabili (2026-12-24, ramo `claude/ponti-bb03-sito`, non unita)
+## Versione 64 (2026-12-24) — ponti di legno
 
 Costruisci → Strade → Ponte di legno: si toccano due rive, il nucleo propone il ponte, il villaggio lo costruisce una campata alla volta, la gente lo attraversa.
 
@@ -369,7 +382,7 @@ Costruisci → Strade → Ponte di legno: si toccano due rive, il nucleo propone
 - **Disegno (BB-04):** `src/render/ponti.ts`. Il ponte non alza mai il terreno: il fiume non cambia.
 - **Salvataggio versione 14 (BB-09):** campo `ponti`; i salvataggi 13 si caricano senza ponti.
 - Prova nella partita simulata, passaggio diretto di 39 m, legna regalata: 6 campate, 40 t di legno, finito in 194 giorni con una sosta per la legna. All'inizio la scorta è di 13,5 t: senza un taglio del bosco il ponte non si finisce.
-- **Manca:** usura e riparazione, demolizione di un ponte finito, ponti militari, carri e bestiame che attraversano, legame col ponte della mappa strategica, scelta sulle `travi` e sulle tecniche imparate. **Fps sul telefono da misurare.**
+- **Manca:** usura e riparazione, demolizione di un ponte finito, ponti militari, carri e bestiame che attraversano, legame col ponte della mappa strategica, scelta sulle `travi` e sulle tecniche imparate. **Fps sul telefono da misurare.** Il seguito (mestieri e cantiere) è in `docs/PASSAGGIO_PONTI.md`.
 
 ## Prossimo passo: rilievi veri
 

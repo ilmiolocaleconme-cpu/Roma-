@@ -3,7 +3,8 @@
 import * as THREE from "three";
 import { AgentsRenderer } from "./render/agents";
 import { OrbitCam } from "./render/camera";
-import { altezzaDi, type Altezza } from "./render/altezze";
+import { Carta } from "./render/carta";
+import { altezzaDi, inquadraRegione, type Altezza } from "./render/altezze";
 import { Orizzonte } from "./render/orizzonte";
 import { RecintiOrti } from "./render/recinti_orti";
 import { Territorio, type PaccoTerritorio } from "./core/territorio";
@@ -225,6 +226,7 @@ worker.onerror = (e) => toast(`Errore nel nucleo: ${e.message}`, 8000);
 let territorio: Territorio | null = null; // quote, fiumi, boschi, strade e villaggi (src/core/territorio.ts)
 let riquadri: Riquadri | null = null;     // terreno a riquadri da 3 km che si prepara mentre ci si muove (src/render/riquadri.ts)
 let vie: Vie | null = null;
+let carta: Carta | null = null;           // vista lontanissima, tutto da Roma a Veio (src/render/carta.ts)
 let viaggiatori: Viaggiatori | null = null;
 let tevere0: number | null = null;
 let caseFuori: EdificioInfo[] = [];
@@ -255,6 +257,16 @@ function apriTerritorio() {
   viaggiatori = new Viaggiatori(scene, t, T, new URL("./", document.baseURI).href);
   if (boscoStato) alberi?.imposta(boscoStato); // il bosco si ridisegna anche oltre il bordo
   segui.apri(T, viaggiatori);
+  carta = new Carta(T); segui.onCitta = (x, z) => orbit?.vai("lontano", { x, z, yaw: orbit.yaw });
+  const c = carta; window.setTimeout(() => c.prepara(), 3000); // a partita avviata: così il primo volo non scatta
+  arredaCarta();
+}
+/** alberi e capanne della vista lontanissima: servono la carta e i modelli, in qualunque ordine arrivino */
+let alberiPronti = false, edificiPronti = false, cartaAlberi = false, cartaCitta = false;
+function arredaCarta() {
+  if (!carta) return;
+  if (alberiPronti && alberi && !cartaAlberi) { cartaAlberi = true; carta.alberi(alberi.impostori); }
+  if (edificiPronti && edifici && !cartaCitta) { cartaCitta = true; carta.citta(edifici).catch((err) => console.warn("carta:", err)); }
 }
 caricaTerritorio().catch((err) => toast(`Territorio intorno a Roma non caricato: ${err.message}`, 6000));
 
@@ -305,7 +317,7 @@ function start(s: FullState) {
   if (boscoStato) alberi.imposta(boscoStato);
   alberi.carica(new URL("./alberi/alberi.json", document.baseURI).href)
     // i programmi della scheda grafica si preparano tutti ora: compilarli quando un albero appare per la prima volta fa scattare il gioco
-    .then(() => { alberi!.cuoci(renderer, scene.environment); alberi!.preparaTutte(); return renderer.compileAsync(scene, camera); })
+    .then(() => { alberi!.cuoci(renderer, scene.environment); alberi!.preparaTutte(); alberiPronti = true; arredaCarta(); return renderer.compileAsync(scene, camera); })
     .catch((err) => toast(`Alberi non caricati: ${err.message}`, 6000));
   animali = new AnimaliRenderer(terrain);
   scene.add(animali.group);
@@ -327,7 +339,7 @@ function start(s: FullState) {
   recintiOrti = new RecintiOrti(terrain);
   scene.add(recintiOrti.group);
   if (edificiLista) recintiOrti.imposta(edificiLista);
-  edifici.carica(new URL("./edifici/edifici.json", document.baseURI).href).then(() => { pannelloEdifici.impostaIcone(edifici!.icone()); edifici!.raccolto(ultimiCampi); }).catch((err) => toast(`Edifici non caricati: ${err.message}`, 6000));
+  edifici.carica(new URL("./edifici/edifici.json", document.baseURI).href).then(() => { pannelloEdifici.impostaIcone(edifici!.icone()); edifici!.raccolto(ultimiCampi); edificiPronti = true; arredaCarta(); }).catch((err) => toast(`Edifici non caricati: ${err.message}`, 6000));
   works = new WorksRenderer(s, (x, y) => terrain!.toScene(x, y), terrain.cellMeters);
   scene.add(works.group);
   ponti = new PontiRenderer((x, y) => terrain!.toScene(x, y), (x, z) => terrain!.heightAt(x, z));
@@ -340,7 +352,7 @@ function start(s: FullState) {
   apriTerritorio();
   $("loading").style.display = "none";
   // solo per i controlli automatici: pagina aperta con #debug
-  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, renderer, scene, parti: frameParts, get works() { return works; }, get ponti() { return pontiLista; }, get pontiR() { return ponti; }, alberi, get abitanti() { return abitanti; }, camera, get animali() { return animali; }, get fauna() { return fauna; }, get edifici() { return edifici; }, get basamenti() { return basamenti; }, get erba() { return erba; }, get edificiLista() { return edificiLista; }, get campi() { return ultimiCampi; }, get campiR() { return campi; }, get recinti() { return recinti; }, get riquadri() { return riquadri; }, get territorio() { return territorio; }, get viaggiatori() { return viaggiatori; }, segui, get luci() { return luci; }, get evidenza() { return evidenza; }, get economia() { return ultimaEconomia; } };
+  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, renderer, scene, parti: frameParts, get works() { return works; }, get ponti() { return pontiLista; }, get pontiR() { return ponti; }, alberi, get abitanti() { return abitanti; }, camera, get animali() { return animali; }, get fauna() { return fauna; }, get edifici() { return edifici; }, get basamenti() { return basamenti; }, get erba() { return erba; }, get edificiLista() { return edificiLista; }, get campi() { return ultimiCampi; }, get campiR() { return campi; }, get recinti() { return recinti; }, get riquadri() { return riquadri; }, get carta() { return carta; }, get territorio() { return territorio; }, get viaggiatori() { return viaggiatori; }, segui, get luci() { return luci; }, get evidenza() { return evidenza; }, get economia() { return ultimaEconomia; } };
   requestAnimationFrame(frame);
 }
 
@@ -416,12 +428,17 @@ function frame(now: number) {
   if (heldRot) { if (heldRot[0]) segui.giraAMano(); orbit.rotate(heldRot[0], heldRot[1]); }
   const dtV = Math.min(0.1, (now - prevFrame) / 1000);
   viaggiatori?.aggiorna(dtV, camera, paused ? 0 : segui.ritmo);
+  if (carta) segui.rilievo = carta.rilievo;
   segui.passo(dtV, orbit);
   orbit.passo(dtV);
   orbit.apply();
   segnaAltezza();
   let t0 = performance.now();
   const passo = (nome: string) => { const t = performance.now(); parts[nome] = (parts[nome] ?? 0) + t - t0; t0 = t; };
+  carta?.update(orbit.dist, camera.fov, scena.luceGiorno, window.innerHeight);
+  if (carta?.piena) { // da lontanissimo si disegna solo la carta: il mondo vicino resta fermo dov'era, la partita va avanti
+    carta.disegna(renderer, camera); passo("disegno"); updateStats(now); return;
+  }
   terrain.update(camera.position); passo("terreno");
   riquadri?.update(camera.position); vie?.update(orbit.target.x, orbit.target.z); passo("riquadri");
   terrain.animate(now / 1000); passo("acqua");
@@ -445,7 +462,7 @@ function frame(now: number) {
   works?.update(); passo("opere");
   agents?.update(now); passo("soldati");
   abitanti.aggiorna(Math.min(0.1, (now - tAbitanti) / 1000), camera); tAbitanti = now; passo("abitanti");
-  renderer.render(scene, camera); passo("disegno");
+  renderer.render(scene, camera); if (carta && carta.alfa > 0) carta.disegna(renderer, camera); passo("disegno");
   updateStats(now);
 }
 void lastFrame;
@@ -1085,9 +1102,23 @@ function holdButton(id: string, rot: [number, number]) {
   b.addEventListener("pointerdown", (e) => { e.preventDefault(); heldRot = rot; });
   for (const ev of ["pointerup", "pointerleave", "pointercancel"]) b.addEventListener(ev, () => (heldRot = null));
 }
-// le tre altezze della vista (src/render/altezze.ts)
+// le altezze della vista (src/render/altezze.ts)
 const bAlt = [...document.querySelectorAll<HTMLButtonElement>("#altezze [data-a]")];
-for (const b of bAlt) b.addEventListener("click", () => orbit?.vai(b.dataset.a as Altezza));
+let daDove: { x: number; z: number; yaw: number } | null = null, regione = inquadraRegione(1); // dove si era prima di salire
+function vaiA(a: Altezza) {
+  if (!orbit) return;
+  const o = orbit, su = altezzaDi(o.dist) === "lontanissimo";
+  if (a === "lontanissimo") {
+    if (!carta) { toast("Il territorio fino a Veio non è ancora caricato"); return; }
+    segui.lascia(); if (!su) daDove = { x: o.target.x, z: o.target.z, yaw: o.yaw };
+    regione = inquadraRegione(camera.aspect); o.vai(a, regione);
+  } else {
+    // si torna dove si era, a meno che nel frattempo non si sia spostata la vista
+    const fermo = su && daDove && Math.hypot(o.target.x - regione.x, o.target.z - regione.z) < 300;
+    o.vai(a, fermo ? daDove : null); daDove = null;
+  }
+}
+for (const b of bAlt) b.addEventListener("click", () => vaiA(b.dataset.a as Altezza));
 let altezzaOra = "";
 function segnaAltezza() {
   const a = altezzaDi(orbit!.dist); if (a === altezzaOra) return;

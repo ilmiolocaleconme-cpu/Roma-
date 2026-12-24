@@ -2,6 +2,7 @@
 // Solo telecamera e scritte: non manda comandi al nucleo.
 import * as THREE from "three";
 import { Percorso, Territorio } from "../core/territorio";
+import { CARTA_PIENA } from "../render/carta";
 import type { OrbitCam } from "../render/camera";
 import type { Comitiva, Viaggiatori } from "../render/viaggiatori";
 
@@ -14,7 +15,8 @@ export function creaSegui() {
   const velB = [...barra.querySelectorAll<HTMLButtonElement>("[data-v]")];
   let T: Territorio | null = null, V: Viaggiatori | null = null, meta: Meta | null = null;
   let s = 0, verso = 1, vel = 1, auto = true, tScritta = 0;
-  const segni: { el: HTMLElement; pos: () => { x: number; z: number }; fino: number; da: number; su: number }[] = [];
+  const segni: { el: HTMLElement; pos: () => { x: number; z: number }; fino: number; da: number; su: number; tipo: string }[] = [];
+  let rilievo = 1, inCarta = false;
   const p = { x: 0, z: 0, dir: 0 }, v3 = new THREE.Vector3();
 
   const mostraVel = () => velB.forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.v! === vel)));
@@ -34,6 +36,10 @@ export function creaSegui() {
 
   return {
     get attivo() { return !!meta; },
+    /** di quanto la vista lontanissima accentua il rilievo (carta.ts) */
+    set rilievo(v: number) { rilievo = v; },
+    /** toccato il nome di una città nella vista lontanissima */
+    onCitta: null as ((x: number, z: number) => void) | null,
     /** quante volte più svelte vanno le comitive: si accelera solo mentre se ne segue una */
     get ritmo() { return meta?.comitiva ? vel : 1; },
     lascia, scegli,
@@ -44,11 +50,14 @@ export function creaSegui() {
         { nome: "Tevere, verso monte", via: new Percorso("Tevere", inverti(t.fiumi[0].p)) }, { nome: t.strade[1].nome, via: t.strade[1] }];
       for (const m of mete) { const b = document.createElement("button"); b.textContent = m.nome; b.addEventListener("click", () => scegli(m)); menu.append(b); }
       const cartello = (testo: string, classe: string, pos: () => { x: number; z: number }, da: number, fino: number, su: number) => {
-        const el = document.createElement("div"); el.textContent = testo; el.className = classe; el.style.display = "none"; cartelli.append(el); segni.push({ el, pos, da, fino, su });
+        const el = document.createElement("div"); el.textContent = testo; el.className = classe; el.style.display = "none"; cartelli.append(el); segni.push({ el, pos, da, fino, su, tipo: classe });
+        if (classe === "luogo") el.addEventListener("click", () => { if (inCarta) { const q = pos(); this.onCitta?.(q.x, q.z); } });
       };
-      for (const c of vg.comitive) cartello(c.nome, "", () => c.pos, 60, 3500, 5);
-      for (const c of t.dati.citta) cartello(c.nome, "luogo", () => c, 250, 9000, 25);
+      // in ordine d'importanza: nella vista lontanissima chi viene dopo sparisce se copre chi viene prima
       cartello("Roma", "luogo", () => ({ x: 370, z: 0 }), 1200, 9000, 25);
+      for (const c of t.dati.citta) cartello(c.nome, "luogo", () => c, 250, 9000, 25);
+      for (const c of vg.comitive) cartello(c.nome, "", () => c.pos, 60, 3500, 5);
+      for (const [nome, i, a] of [["Tevere", 0, 0.62], ["Aniene", 2, 0.55], ["Cremera", 3, 0.72]] as const) { const f = t.fiumi[i]; if (f) { const q = f.punto(f.lunghezza * a); cartello(nome, "fiume", () => q, 1e9, 1e9, 0); } }
     },
     passo(dt: number, orbit: OrbitCam) {
       if (!T || !V) return;
@@ -68,12 +77,18 @@ export function creaSegui() {
       }
       // cartelli: nomi delle comitive e dei villaggi, in coordinate di schermo
       const cam = orbit.cam, W = innerWidth, H = innerHeight;
+      const carta = orbit.dist >= CARTA_PIENA, presi: [number, number, number][] = [];
+      if (carta !== inCarta) { inCarta = carta; for (const g of segni) if (g.tipo === "luogo") g.el.classList.toggle("carta", carta); }
       for (const g of segni) {
         const q = g.pos(), d = Math.hypot(q.x - cam.position.x, q.z - cam.position.z, cam.position.y);
-        let vede = d > g.da && d < g.fino;
+        let vede = carta || (d > g.da && d < g.fino);
         if (vede) {
-          v3.set(q.x, T.bordo && Territorio.dentro(q.x, q.z) ? T.bordo(q.x, q.z) : T.quota(q.x, q.z), q.z); v3.y += g.su; v3.project(cam);
+          v3.set(q.x, T.bordo && Territorio.dentro(q.x, q.z) ? T.bordo(q.x, q.z) : T.quota(q.x, q.z), q.z); v3.y = carta ? v3.y * rilievo + (g.tipo === "luogo" ? orbit.dist * 0.012 : 0) : v3.y + g.su; v3.project(cam);
           vede = v3.z < 1 && Math.abs(v3.x) < 1 && Math.abs(v3.y) < 1;
+          if (vede && carta) {
+            const sx = (v3.x + 1) / 2 * W, sy = (1 - v3.y) / 2 * H, m = g.el.textContent!.length * 4 + 10;
+            vede = !presi.some((o) => Math.abs(o[0] - sx) < o[2] + m && Math.abs(o[1] - sy) < 26); if (vede) presi.push([sx, sy, m]);
+          }
           if (vede) g.el.style.transform = `translate(${((v3.x + 1) / 2 * W).toFixed(1)}px,${((1 - v3.y) / 2 * H).toFixed(1)}px) translate(-50%,-100%)`;
         }
         g.el.style.display = vede ? "" : "none";
