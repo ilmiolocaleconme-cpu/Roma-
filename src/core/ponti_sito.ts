@@ -17,7 +17,7 @@ export interface SitoPontiDati {
   /** quanto si pianta un palo (cm) per suolo; null = non si pianta, serve pietra */
   pali: Record<Suolo, number | null>;
 }
-export interface PontiDati { sito: SitoPontiDati }
+export interface PontiDati { sito: SitoPontiDati; calcolo: import("./ponti_solver").CalcoloPontiDati }
 
 /** Quello che l'analisi deve sapere del mondo. Array indicizzati y*size+x; y verso nord. */
 export interface ContestoSito {

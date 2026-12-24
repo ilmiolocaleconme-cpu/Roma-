@@ -18,5 +18,37 @@
       "fango": 600,
       "sabbia": 300
     }
+  },
+  "calcolo": {
+    "_nota": "BB-02: modello di gioco semplificato e prudenziale, NON un calcolo per ponti veri. U = carico / (portata / sicurezza): la sicurezza si conta una volta sola, dentro U. Oltre 1 si consuma il margine; quando il carico supera la portata intera il pezzo cede.",
+    "gravita": 9.81,
+    "soglie": { "stabile": 0.85, "limiti": 1 },
+    "sicurezza": { "legno": 1.5, "collegamenti": 2, "fondazioni": 2, "laterale": 1.25, "deformazione": 1 },
+    "legno": { "_nota": "tondame di quercia fresco", "densitaKgM3": 800, "flessioneMPa": 24, "compressioneMPa": 20, "elasticitaMPa": 10000 },
+    "collegamentoKN": 60,
+    "_collegamentoKN": "quanto tiene l'appoggio legato di una trave su una traversa",
+    "frecciaMaxSuLuce": 0.01,
+    "_frecciaMaxSuLuce": "il piano può abbassarsi al massimo di un centesimo della luce: oltre è scomodo e si allenta, ma non si spezza",
+    "tavolaLarghezzaCm": 30,
+    "spintaLaterale": 0.1,
+    "_spintaLaterale": "parte del carico mobile che spinge di lato (gente e animali che ondeggiano); la corrente del fiume non esiste nel gioco",
+    "controventoBraccio": 0.5,
+    "_controventoBraccio": "con le croci fra i pali la spinta di lato agisce su metà dell'altezza",
+    "resiAZero": 0.4,
+    "_resiAZero": "parte della portata che resta al legno con condizione 0; con 100 è intera",
+    "suoli": {
+      "_nota": "portata di un palo: attrito sul fianco e punta, in kPa. Il gioco conosce solo il suolo in superficie.",
+      "tufo": null,
+      "argilla": { "fiancoKPa": 30, "puntaKPa": 800 },
+      "alluvionale": { "fiancoKPa": 30, "puntaKPa": 1000 },
+      "fango": { "fiancoKPa": 8, "puntaKPa": 100 },
+      "sabbia": { "fiancoKPa": 40, "puntaKPa": 3000 }
+    },
+    "carichi": {
+      "aPiedi": { "nome": "poche persone", "kgM2": 150 },
+      "bestiame": { "nome": "greggi e animali da soma", "kgM2": 250 },
+      "carro": { "nome": "carro coi buoi", "kgInMezzo": 1600, "quotaTrave": 0.5, "kgRuota": 500 },
+      "colonna": { "nome": "colonna fitta", "kgM2": 400 }
+    }
   }
 }

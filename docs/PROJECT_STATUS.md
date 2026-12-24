@@ -347,6 +347,17 @@ Primo modulo del Bridge Builder (BB-001), adattato a TypeScript. Solo nucleo: ne
 - **Limiti:** linea larga una cella; suolo solo in superficie; niente corrente, erosione o piene fuori calendario.
 - **Test:** `tests/ponti_sito.test.ts`, 11 test.
 
+## Ponti, modulo BB-02: quanto regge (2026-12-24, stesso ramo)
+
+Solo nucleo, niente di visibile. **Modello di gioco semplificato e prudenziale, non un calcolo per ponti veri.**
+
+- `src/core/ponti_solver.ts`: `calcolaPonte` fa otto verifiche (travi, deformazione, tavole, traverse, appoggi legati, pali a compressione, portanza dei pali, ondeggiamento) per quattro passaggi: a piedi, bestiame, carro coi buoi, colonna fitta. Restituisce verdetto, punto più debole e motivo in parole, peso massimo a metà campata e folla massima. `luceMassimaCm` dice la campata più lunga che andrebbe bene.
+- U = carico / (portata / sicurezza): sicurezza contata una volta sola. Fino a 0,85 stabile, fino a 1 con limiti, oltre 1 a rischio; non regge quando il carico supera la portata intera. La deformazione limita ma non rompe.
+- Esempio, largo 4 m con quattro travi da 28 cm: 5-6 m reggono tutto, a 7 m la colonna passa con limiti, a 8 è a rischio, a 9 cede. Sul passaggio diretto del Tevere otto campate reggono tutti i passaggi.
+- Coefficienti in `data/ponti/eta_regia.json` → `calcolo`, tutti [Ipotesi].
+- **Non verificati:** scalzamento dei pali (manca la corrente) e cedimento lento del terreno.
+- **Test:** `tests/ponti_solver.test.ts`, 12 test, con trave e palo confrontati col conto a mano (BB-T03, BB-T04, BB-T09).
+
 ## Prossimo passo: rilievi veri
 
 Vedi `docs/PASSAGGIO_ETRURIA.md`.
