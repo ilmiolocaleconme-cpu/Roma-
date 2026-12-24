@@ -1005,7 +1005,7 @@ export class World {
   /** "12 kg di ferro, 3 cesti" */
   private vociMerci(o: Record<string, number>): string {
     const M = this.economia!.filiera!.mestieri.merci;
-    return Object.entries(o).map(([k, v]) => `${Math.round(v * 10) / 10} ${M[k].unita === "kg" ? "kg di " : ""}${M[k].nome}`).join(", ");
+    return Object.entries(o).map(([k, v]) => `${Math.round(v * 10) / 10} ${M[k].unita === "kg" ? "kg di " : ""}${M[k].nome.replace(/ \(.*\)/, "")}`).join(", ");
   }
   private partonoMercanti(): void {
     const f = this.economia!.filiera!;

@@ -399,6 +399,9 @@ Richiesta utente 2026-12-24. Ramo `claude/carovana-veio`, nato dalla versione 63
 - Salvataggio versione 15. I vecchi si caricano; se i mercanti di quel mese erano già passati non ripassano.
 - Equilibrio, `tools/collaudo.ts`, 4 anni, 12 partite (8 semi con botteghe, 4 senza), prima → dopo: persone 243,8 → 243,8, uguali in ogni partita; morti di fame 0 → 0, di freddo 16,2 → 16,2; scambi 20,4 → 20,4; farro dato 888 → 889 kg. Il collaudo ora stampa anche gli scambi.
 
+- **Da sapere:** senza una fucina, nel primo anno i mercanti vengono otto volte e non scambiano niente (seme 753): comprano attrezzi solo se scendono sotto il 60% del bisogno. È la regola di prima, ora si vede.
+- Lo stesso confronto rifatto sopra la versione 64 (ponti) dà gli stessi numeri.
+
 **Limiti.** A 10× un viaggio dura circa 24 minuti veri, a 40× circa 6. Quando non la si accompagna va a 600 m/s: da vicino è un lampo, si segue meglio da Lontanissimo col suo nome. Un viaggio al mese, cioè circa un minuto ogni 13. La schiera di Veio resta solo disegno. Il carico non conta quanti asini servono. Fps sul telefono da misurare.
 
 ## Prossimo passo: rilievi veri

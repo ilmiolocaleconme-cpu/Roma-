@@ -88,7 +88,7 @@ export function creaSegui(avvisa: (testo: string) => void = () => {}) {
           tScritta = 0.4; const l = T.luogo(orbit.target.x, orbit.target.z), [c, r] = Territorio.riquadro(orbit.target.x, orbit.target.z);
           const dove = !c && !r ? "mappa di Roma" : `riquadro ${[r && `${Math.abs(r)} ${r > 0 ? "nord" : "sud"}`, c && `${Math.abs(c)} ${c > 0 ? "est" : "ovest"}`].filter(Boolean).join(", ")}`;
           const i = eCarovana() ? V.carovana.info : null;
-          $("seguidove").textContent = i ? `${l.km.toLocaleString("it-IT", { maximumFractionDigits: 1, minimumFractionDigits: 1 })} km da ${l.nome} · ${prossimaTappa(i)}` : `${l.km.toLocaleString("it-IT", { maximumFractionDigits: 1, minimumFractionDigits: 1 })} km da ${l.nome} · ${dove}`;
+          $("seguidove").textContent = i ? `${l.km.toLocaleString("it-IT", { maximumFractionDigits: 1, minimumFractionDigits: 1 })} km da ${l.nome} · ${i.fase === "andata" ? "a Roma" : i.fase === "sosta" ? "riparte" : "a Veio"} ${traQuanto(i)}` : `${l.km.toLocaleString("it-IT", { maximumFractionDigits: 1, minimumFractionDigits: 1 })} km da ${l.nome} · ${dove}`;
         }
       }
       // cartelli: nomi delle comitive e dei villaggi, in coordinate di schermo
@@ -101,7 +101,7 @@ export function creaSegui(avvisa: (testo: string) => void = () => {}) {
         if (vede) {
           v3.set(q.x, T.bordo && Territorio.dentro(q.x, q.z) ? T.bordo(q.x, q.z) : T.quota(q.x, q.z), q.z); v3.y = carta ? v3.y * rilievo + (g.tipo === "luogo" ? orbit.dist * 0.012 : 0) : v3.y + g.su; v3.project(cam);
           vede = v3.z < 1 && Math.abs(v3.x) < 1 && Math.abs(v3.y) < 1;
-          if (vede && carta) {
+          if (vede && carta && g.tipo !== "carov") { // la carovana si muove: il suo nome si vede sempre
             const sx = (v3.x + 1) / 2 * W, sy = (1 - v3.y) / 2 * H, m = g.el.textContent!.length * 4 + 10;
             vede = !presi.some((o) => Math.abs(o[0] - sx) < o[2] + m && Math.abs(o[1] - sy) < 26); if (vede) presi.push([sx, sy, m]);
           }
@@ -112,11 +112,10 @@ export function creaSegui(avvisa: (testo: string) => void = () => {}) {
     },
   };
 }
-/** "arriva a Roma tra 3 min 10 s" */
-export function prossimaTappa(i: CarovanaInfo): string {
-  const cosa = i.fase === "andata" ? "a Roma" : i.fase === "sosta" ? "riparte" : "a Veio";
-  if (i.restaS === null) return `${cosa}: gioco in pausa`;
+/** "tra 3 min 10 s": alla fine della fase, al ritmo di adesso */
+export function traQuanto(i: CarovanaInfo): string {
+  if (i.restaS === null) return "gioco in pausa";
   const s = Math.max(0, Math.round(i.restaS)), m = Math.floor(s / 60);
-  return `${cosa} tra ${m ? `${m} min ` : ""}${s % 60} s`;
+  return `tra ${m ? `${m} min ` : ""}${s % 60} s`;
 }
 const inverti = (p: number[]) => { const o: number[] = []; for (let i = p.length - 2; i >= 0; i -= 2) o.push(p[i], p[i + 1]); return o; };
