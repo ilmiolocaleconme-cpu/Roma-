@@ -55,15 +55,23 @@ export function buildNavMesh(
   // ponti aperti: una striscia sopra l'acqua che entra un po' nelle rive (i riquadri di terreno finiscono prima della sponda)
   if (Array.isArray(pos)) for (const p of ponti) {
     const L = Math.hypot(p.bx - p.ax, p.bz - p.az), ux = (p.bx - p.ax) / L, uz = (p.bz - p.az) / L, w = Math.max(p.largM, LARGO_NAV_M) / 2;
-    const terra = (x: number, z: number) => { const gx = Math.round((x + half) / cellM), gy = Math.round((half - z) / cellM); return height[Math.max(0, Math.min(size - 1, gy)) * size + Math.max(0, Math.min(size - 1, gx))] / 100; };
-    const da = -Math.max(OLTRE_RIVA_M, p.rampeM[0]), a = L + Math.max(OLTRE_RIVA_M, p.rampeM[1]), passi = Math.ceil((a - da) / 2);
-    const base = pos.length / 3;
+    // quota del terreno fra le celle, senza gradini: Recast non sale scalini oltre 60 cm
+    const terra = (x: number, z: number) => {
+      const fx = Math.max(0, Math.min(size - 1.001, (x + half) / cellM)), fy = Math.max(0, Math.min(size - 1.001, (half - z) / cellM));
+      const i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j, o = j * size + i;
+      return ((height[o] * (1 - u) + height[o + 1] * u) * (1 - v) + (height[o + size] * (1 - u) + height[o + size + 1] * u) * v) / 100;
+    };
+    const da = -Math.max(OLTRE_RIVA_M, p.rampeM[0]), a = L + Math.max(OLTRE_RIVA_M, p.rampeM[1]), passi = Math.ceil((a - da) / 2), LATI = 5;
+    const qa = terra(p.ax, p.az), qb = terra(p.bx, p.bz), base = pos.length / 3;
     for (let k = 0; k <= passi; k++) {
-      const t = da + ((a - da) * k) / passi, fuori = t < 0 ? -t : t > L ? t - L : 0, x = p.ax + ux * t, z = p.az + uz * t;
-      // sul fiume il piano; oltre la riva si scende con la rampa fino a terra
-      const y = fuori ? Math.max(p.y - fuori / 8, terra(x, z) + 0.05) : p.y;
-      pos.push(x - uz * w, y, z + ux * w, x + uz * w, y, z - ux * w);
-      if (k) { const q = base + k * 2; idx.push(q - 2, q, q - 1, q - 1, q, q + 1); }
+      const t = da + ((a - da) * k) / passi;
+      for (let l = 0; l < LATI; l++) {
+        const s = (l / (LATI - 1) - 0.5) * 2 * w, x = p.ax + ux * t - uz * s, z = p.az + uz * t + ux * s;
+        // sul fiume il piano (se la riva è più alta ci si scende piano); oltre la riva la rampa, finché non incontra la terra
+        const y = t < 0 ? Math.max(p.y + t / 8, terra(x, z) + 0.05) : t > L ? Math.max(p.y - (t - L) / 8, terra(x, z) + 0.05) : Math.max(p.y, qa - t / 4, qb - (L - t) / 4);
+        pos.push(x, y, z);
+        if (k && l) { const q = base + k * LATI + l; idx.push(q - LATI - 1, q - 1, q - LATI, q - LATI, q - 1, q); }
+      }
     }
   }
   const ch = 0.2;

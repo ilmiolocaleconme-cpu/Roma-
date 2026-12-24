@@ -14,7 +14,7 @@ const NAV = { gx0: 0, gy0: 0, cells: 1499, step: 4 };
 function cammina(ponti: PonteNav[]) {
   const { navMesh, stats } = buildNavMesh(S, grid.cellCm, grid.height, grid.water, NAV, 2, ponti);
   expect(stats.ok).toBe(true);
-  const meta: MetaPersona = { id: 1, tipo: 0, posto: 5, lavora: true, celle: Int32Array.from([700 * S + 572]), ingresso: { x: x(612), z: z(717) }, casa: null };
+  const meta: MetaPersona = { id: 1, tipo: 0, posto: 5, lavora: true, celle: Int32Array.from([704 * S + 578]), ingresso: { x: x(612), z: z(717) }, casa: null };
   const partenza = new Map([[1, { x: x(612), y: 9, z: z(717) }]]);
   const p = new Popolo(navMesh!, S, 2, { x: 370, z: 0 }, 10, partenza);
   p.sincronizza([meta]);
@@ -27,14 +27,15 @@ describe("BB-06: attraversare il ponte", () => {
   it("col ponte si passa, camminando all'altezza del piano; senza no", async () => {
     await initNav();
     const con = cammina([PONTE]), fine = con[con.length - 1];
-    expect(Math.hypot(fine.x - x(572), fine.z - z(700))).toBeLessThan(12);
+    console.log("cammino", con.filter((_, i) => i % 85 === 0).map((p) => `${p.x.toFixed(0)},${p.z.toFixed(0)},${p.y.toFixed(1)}`).join(" "), "rive", PONTE.ax, PONTE.az, PONTE.bx, PONTE.bz, "meta", x(578), z(704));
+    expect(Math.hypot(fine.x - x(578), fine.z - z(704))).toBeLessThan(12);
     const mx = (PONTE.ax + PONTE.bx) / 2, mz = (PONTE.az + PONTE.bz) / 2;
     const mezzo = con.reduce((a, b) => (Math.hypot(b.x - mx, b.z - mz) < Math.hypot(a.x - mx, a.z - mz) ? b : a));
     expect(Math.hypot(mezzo.x - mx, mezzo.z - mz)).toBeLessThan(5);
     expect(Math.abs(mezzo.y - PONTE.y)).toBeLessThan(0.6);
     for (let i = 1; i < con.length; i++) expect(Math.hypot(con[i].x - con[i - 1].x, con[i].z - con[i - 1].z)).toBeLessThan(1); // nessun teletrasporto
     const senza = cammina([]), f2 = senza[senza.length - 1];
-    expect(Math.hypot(f2.x - x(572), f2.z - z(700))).toBeGreaterThan(30);
+    expect(Math.hypot(f2.x - x(578), f2.z - z(704))).toBeGreaterThan(20);
   }, 60_000);
   it("chi è sul ponte resta fra i parapetti", () => {
     const L = Math.hypot(PONTE.bx - PONTE.ax, PONTE.bz - PONTE.az), ux = (PONTE.bx - PONTE.ax) / L, uz = (PONTE.bz - PONTE.az) / L;

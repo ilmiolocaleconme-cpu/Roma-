@@ -20,13 +20,14 @@ export class PontiRenderer {
   constructor(private toScene: (gx: number, gy: number) => [number, number], private terra: (x: number, z: number) => number) {
     const legno = woodTexture(), pietra = stoneTexture();
     const mk = (geo: THREE.BufferGeometry, color: number, n: number, map: THREE.Texture | null, finto: boolean) => {
-      const o = finto ? { color, transparent: true, opacity: 0.62, depthWrite: false } : { color, map };
+      const o = finto ? { color, transparent: true, opacity: 0.8 } : { color, map };
       const m = new THREE.InstancedMesh(geo, telefono || finto ? new THREE.MeshLambertMaterial(o) : new THREE.MeshStandardMaterial({ ...o, roughness: 0.9, metalness: 0 }), n);
-      m.count = 0; m.frustumCulled = false; m.castShadow = !finto && !telefono; m.receiveShadow = !finto;
+      if (!finto && map === legno) (m.material as THREE.MeshLambertMaterial).color.setRGB(1.75, 1.75, 1.7); // la trama del legno è scura
+      m.count = 0; m.frustumCulled = false; m.castShadow = !finto && !telefono; m.receiveShadow = !finto; if (finto) m.renderOrder = 4; // sopra l'acqua, che è trasparente
       this.group.add(m); return m;
     };
     const tondo = new THREE.CylinderGeometry(0.5, 0.5, 1, telefono ? 6 : 8), cubo = new THREE.BoxGeometry(1, 1, 1);
-    this.veri = { tondo: mk(tondo, 0xc4a582, 6000, legno, false), tavola: mk(cubo, 0xd0b48e, 8000, legno, false), pietra: mk(cubo, 0xb5aea2, 400, pietra, false) };
+    this.veri = { tondo: mk(tondo, 0xffffff, 6000, legno, false), tavola: mk(cubo, 0xffffff, 8000, legno, false), pietra: mk(cubo, 0xb5aea2, 400, pietra, false) };
     this.prova = { tondo: mk(tondo, 0xffffff, 1500, null, true), tavola: mk(cubo, 0xffffff, 2000, null, true), pietra: mk(cubo, 0xffffff, 60, null, true) };
     this.segni = [0, 1].map(() => { const s = new THREE.Mesh(new THREE.SphereGeometry(1.1, 14, 10), new THREE.MeshBasicMaterial({ color: 0xffd34d, depthTest: false, transparent: true, opacity: 0.9, fog: false, toneMapped: false })); s.visible = false; s.renderOrder = 6; this.group.add(s); return s; });
   }
@@ -68,7 +69,7 @@ export class PontiRenderer {
       const larg = P.larghezzaCm / 100, y = P.pianoCm / 100, dt = P.travi.diametroCm / 100, dT = 0.3, sp = 0.1;
       const X = (t: number, l: number) => a[0] + ux * t - uz * l, Z = (t: number, l: number) => a[1] + uz * t + ux * l;
       const vario = (i: number) => 0.86 + (((i * 7919) % 97) / 97) * 0.28;
-      const toni = (i: number) => { const v = Math.min(255, Math.round(214 * vario(i))); return (v << 16) | (Math.round(v * 0.96) << 8) | Math.round(v * 0.9); };
+      const toni = (i: number) => { const v = Math.min(255, Math.round(228 * vario(i))); return (v << 16) | (Math.round(v * 0.98) << 8) | Math.round(v * 0.95); };
       /** tavola di traverso al ponte a distanza t, inclinata sulle rampe */
       const tavola = (t: number, yy: number, pend: number, i: number) => {
         base.makeBasis(d.set(ux * Math.cos(pend), Math.sin(pend), uz * Math.cos(pend)).clone(), new THREE.Vector3(-ux * Math.sin(pend), Math.cos(pend), -uz * Math.sin(pend)), new THREE.Vector3(-uz, 0, ux));
