@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { expandBase, parseBase } from "../src/core/base";
 import { NavMeshQuery } from "recast-navigation";
-import { buildNavMesh, initNav, Popolo, sulPiano, type MetaPersona, type PonteNav } from "../src/sim/nav";
+import { PROVA, buildNavMesh, initNav, Popolo, sulPiano, type MetaPersona, type PonteNav } from "../src/sim/nav";
 
 const raw = readFileSync(new URL("../data/terrain/palatino_base.bin", import.meta.url));
 const grid = expandBase(parseBase(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength)), 200);
@@ -24,6 +24,26 @@ function cammina(ponti: PonteNav[]) {
   p.destroy();
   return via;
 }
+describe("diagnosi", () => { it("varianti", async () => {
+  await initNav();
+  const R: string[] = [];
+  for (const clima of [1, 1, 0.6, 1]) {
+    PROVA.clima = clima;
+    const { navMesh } = buildNavMesh(S, grid.cellCm, grid.height, grid.water, NAV, 2, [PONTE]);
+    const q = new NavMeshQuery(navMesh!);
+    const meta: MetaPersona = { id: 1, tipo: 0, posto: 5, lavora: true, celle: Int32Array.from([704 * S + 578]), ingresso: { x: x(612), z: z(717) }, casa: null };
+    const p = new Popolo(navMesh!, S, 2, { x: 370, z: 0 }, 10, new Map([[1, { x: x(612), y: 9, z: z(717) }]]));
+    p.sincronizza([meta]); const P = (p as any).persone.get(1), f = (v: any) => `${v.x.toFixed(1)},${v.y.toFixed(1)},${v.z.toFixed(1)}`;
+    R.push(`clima ${clima} parte ${f(P.a.position())} meta ${f(P.a.target())}`);
+    const pa = q.computePath(P.a.position(), P.a.target()); R.push("  via " + pa.success + " " + pa.path.map(f).join(" > "));
+    const tr: string[] = []; for (let k = 0; k < 850; k++) { p.step(0.1); if (k % 60 === 0) { const a = P.a; tr.push(`${f(a.position())}/v${Math.hypot(a.velocity().x, a.velocity().z).toFixed(1)}/s${a.state?.()}/t${f(a.target())}`); } }
+    R.push("  " + tr.join(" ; "));
+    const v = (px: number, pz: number, ey: number) => q.findClosestPoint({ x: px, y: 9, z: pz }, { halfExtents: { x: 8, y: ey, z: 8 } });
+    for (const [n, px, pz] of [["cima", 370, 0], ["valle", x(650), z(720)], ["foro", x(700), z(740)]] as const) { const c = v(px, pz, 60), o = v(x(578), z(704), 60).point, r = q.computePath(c.point, o); R.push(`  ${n} ${c.success} ${c.polyRef} ${f(c.point)} -> ovest ${r.path.length} ${r.path.length ? f(r.path[r.path.length - 1]) : ""} vuole ${f(o)}`); }
+  }
+  PROVA.clima = 1;
+  console.log(R.map((r) => "DIAG " + r).join("\n"));
+}, 120_000); });
 describe("BB-06: attraversare il ponte", () => {
   it("col ponte si passa, camminando all'altezza del piano; senza no", async () => {
     await initNav();
