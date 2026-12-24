@@ -22,11 +22,6 @@ jobs:
       - run: npm ci
       - name: Tipi e compilazione
         run: npm run build
-      - name: Compilazione nel registro (temporaneo)
-        run: |
-          cd dist && (find . -type f | sort | xargs sha256sum | sed 's/^/IMPRONTA /')
-          tar cz index.html assets | tee /tmp/d.tgz | base64 -w 1000 | sed 's/^/PACCO /'
-          sha256sum /tmp/d.tgz | sed 's/^/TOTALE /'
       - name: Test
         if: ${{ !cancelled() }}
         run: npm test
