@@ -16,7 +16,7 @@ export function firmaMete(w: World): string {
   const e = w.economia!;
   let fronte = 0;
   for (const k of w.cantieri.values()) fronte += Math.floor(k.fatte / 100);
-  return `${e.passo}:${e.revisione}:${e.case.size}:${e.posti.length}:${[...e.diretti].join(",")}:${e.famiglie.length}:${fronte}`;
+  return `${w.ponti?.versione ?? 0}:${e.passo}:${e.revisione}:${e.case.size}:${e.posti.length}:${[...e.diretti].join(",")}:${e.famiglie.length}:${fronte}`;
 }
 
 /** cella dell'aia dove si batte il grano di questo campo, se l'aia ha già covoni */
@@ -67,6 +67,18 @@ export function meteAbitanti(w: World): MetaPersona[] {
   const e = w.economia!, posti = new Map(e.posti.map((p) => [p.id, p]));
   const half = (w.size * w.cellCm) / 200, cm = w.cellCm / 100;
   const casaDi = (fam: number) => { const c = e.case.get(fam); return c ? { x: (c.x + 0.5) * cm - half, z: half - (c.y + 0.5) * cm } : null; };
+  const scena = (c: [number, number]) => ({ x: (c[0] + 0.5) * cm - half, z: half - (c[1] + 0.5) * cm });
+  const ingressi = new Map<number, { x: number; z: number } | null>();
+  const ingressoDi = (p: Posto) => {
+    if (!p.extraPonteM || !p.zona?.length) return null;
+    let v = ingressi.get(p.id);
+    if (v === undefined) {
+      const x = p.zona.reduce((t, q) => t + q[0], 0) / p.zona.length, y = p.zona.reduce((t, q) => t + q[1], 0) / p.zona.length;
+      const r = w.camminoDalVillaggio([Math.floor(x), Math.floor(y)]);
+      ingressi.set(p.id, v = r?.ultimo ? scena(r.uscita === r.ultimo.a ? r.ultimo.b : r.ultimo.a) : null);
+    }
+    return v;
+  };
   // le celle si calcolano una volta per posto, non per persona
   const celle = new Map<number, { campo: Int32Array | null; aia: Int32Array | null }>();
   const celleDi = (p: Posto, fase: Fase | null) => {
@@ -81,6 +93,6 @@ export function meteAbitanti(w: World): MetaPersona[] {
     // trebbiatura con l'aia: finché ci sono covoni nel campo metà li porta, gli altri battono sull'aia
     const sullAia = !!c.aia && (p.covoniKg <= 0 || a.id % 2 === 0);
     return { id: a.id, tipo: a.tipo, posto: p.id, lavora: !!a.fase, celle: sullAia ? c.aia : c.campo, luogo: sullAia ? 1 : 0,
-      porta: a.fase === "taglio" && !(p.disbosca && p.debbio), casa, mestiere: MESTIERE[p.tipo], gesto: a.fase ? GESTO[a.fase] ?? 0 : 0 };
+      ...(p.extraPonteM ? { ingresso: ingressoDi(p) } : {}), porta: a.fase === "taglio" && !(p.disbosca && p.debbio), casa, mestiere: MESTIERE[p.tipo], gesto: a.fase ? GESTO[a.fase] ?? 0 : 0 };
   });
 }

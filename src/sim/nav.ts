@@ -9,17 +9,34 @@ export interface NavRegion { gx0: number; gy0: number; cells: number; step: numb
 
 export interface NavStats { buildMs: number; tris: number; tiles: number; ok: boolean; error?: string }
 
+/** Ponte aperto da percorrere (metri di scena): asse da a a b, quota del piano, larghezza, rampe oltre le due rive. */
+export interface PonteNav { ax: number; az: number; bx: number; bz: number; y: number; largM: number; rampeM: [number, number] }
+/** la striscia dei percorsi è più larga del ponte: Recast toglie un bordo largo una cella; chi cammina resta sul piano (sulPiano) */
+const LARGO_NAV_M = 8, OLTRE_RIVA_M = 16;
+
+/** Chi attraversa resta fra i parapetti: sposta di lato i punti (x, z a coppie) che cadono sul ponte. */
+export function sulPiano(xz: Float32Array, ponti: PonteNav[]): void {
+  for (const p of ponti) {
+    const L = Math.hypot(p.bx - p.ax, p.bz - p.az), ux = (p.bx - p.ax) / L, uz = (p.bz - p.az) / L, m = p.largM / 2 - 0.6;
+    for (let i = 0; i < xz.length; i += 2) {
+      const dx = xz[i] - p.ax, dz = xz[i + 1] - p.az, t = dx * ux + dz * uz, l = dx * -uz + dz * ux;
+      if (t < 0 || t > L || Math.abs(l) > LARGO_NAV_M || Math.abs(l) <= m) continue;
+      const k = Math.sign(l) * m; xz[i] = p.ax + ux * t - uz * k; xz[i + 1] = p.az + uz * t + ux * k;
+    }
+  }
+}
+
 let ready: Promise<void> | null = null;
 export const initNav = () => (ready ??= init());
 
 /** Costruisce la navmesh da una zona della griglia; l'acqua profonda più di 30 cm non è calpestabile. */
 export function buildNavMesh(
-  size: number, cellCm: number, height: Int32Array, water: Uint16Array, r: NavRegion, cs = 1.0,
+  size: number, cellCm: number, height: Int32Array, water: Uint16Array, r: NavRegion, cs = 1.0, ponti: PonteNav[] = [],
 ): { navMesh?: NavMesh; stats: NavStats } {
   const t0 = performance.now();
   const cellM = cellCm / 100, half = (size * cellM) / 2;
   const n = Math.floor(r.cells / r.step) + 1;
-  const pos = new Float32Array(n * n * 3);
+  const pos: number[] | Float32Array = ponti.length ? new Array<number>(n * n * 3).fill(0) : new Float32Array(n * n * 3);
   const wet = new Uint8Array(n * n);
   for (let j = 0, k = 0; j < n; j++)
     for (let i = 0; i < n; i++, k++) {
@@ -35,6 +52,20 @@ export function buildNavMesh(
       if (wet[a] | wet[b] | wet[c] | wet[d]) continue;
       idx.push(a, b, c, b, d, c);
     }
+  // ponti aperti: una striscia sopra l'acqua che entra un po' nelle rive (i riquadri di terreno finiscono prima della sponda)
+  if (Array.isArray(pos)) for (const p of ponti) {
+    const L = Math.hypot(p.bx - p.ax, p.bz - p.az), ux = (p.bx - p.ax) / L, uz = (p.bz - p.az) / L, w = Math.max(p.largM, LARGO_NAV_M) / 2;
+    const terra = (x: number, z: number) => { const gx = Math.round((x + half) / cellM), gy = Math.round((half - z) / cellM); return height[Math.max(0, Math.min(size - 1, gy)) * size + Math.max(0, Math.min(size - 1, gx))] / 100; };
+    const da = -Math.max(OLTRE_RIVA_M, p.rampeM[0]), a = L + Math.max(OLTRE_RIVA_M, p.rampeM[1]), passi = Math.ceil((a - da) / 2);
+    const base = pos.length / 3;
+    for (let k = 0; k <= passi; k++) {
+      const t = da + ((a - da) * k) / passi, fuori = t < 0 ? -t : t > L ? t - L : 0, x = p.ax + ux * t, z = p.az + uz * t;
+      // sul fiume il piano; oltre la riva si scende con la rampa fino a terra
+      const y = fuori ? Math.max(p.y - fuori / 8, terra(x, z) + 0.05) : p.y;
+      pos.push(x - uz * w, y, z + ux * w, x + uz * w, y, z - ux * w);
+      if (k) { const q = base + k * 2; idx.push(q - 2, q, q - 1, q - 1, q, q + 1); }
+    }
+  }
   const ch = 0.2;
   const res = generateTiledNavMesh(pos, idx, {
     cs, ch, tileSize: 64,
@@ -127,6 +158,8 @@ export interface MetaPersona { id: number; tipo: number; posto: number; lavora: 
   porta?: boolean;
   /** capanna della famiglia (metri di scena): ci si torna la sera e ci si dorme (thread casa, giorno e notte) */
   casa?: { x: number; z: number } | null;
+  /** posto oltre il fiume: da dove si entra sul ponte (metri di scena); la strada fino lì non si mostra */
+  ingresso?: { x: number; z: number } | null;
   /** ripara la capanna della famiglia: lavora lì intorno */
   ripara?: boolean;
   /** più luoghi nello stesso posto (campo 0, aia 1): se cambia, la persona si sposta */
@@ -248,7 +281,9 @@ export class Popolo {
     }
     if (!best) return;
     // di giorno, meta lontana: si salta la parte di strada che nessuna giornata lascerebbe finire
-    if (!this.aCasa && bd > LONTANO_M)
+    const ponte = !this.aCasa && !p.sulPosto && p.meta.ingresso && bd > LONTANO_M ? this.snap(p.meta.ingresso.x, p.meta.ingresso.z, 12) : null;
+    if (ponte) p.a.teleport(ponte); // va oltre il fiume: lo si vede attraversare il ponte
+    else if (!this.aCasa && bd > LONTANO_M)
       p.a.teleport(this.snap(best.x + ((q.x - best.x) / bd) * VISIBILE_M, best.z + ((q.z - best.z) / bd) * VISIBILE_M, 15) ?? best);
     this.parti(p, best);
   }

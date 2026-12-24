@@ -50,5 +50,28 @@
       "carro": { "nome": "carro coi buoi", "kgInMezzo": 1600, "quotaTrave": 0.5, "kgRuota": 500 },
       "colonna": { "nome": "colonna fitta", "kgM2": 400 }
     }
+  },
+  "progetto": {
+    "_nota": "BB-01 e BB-05: misure di partenza e lavoro del cantiere. Tutto legna e pietra, risorse che il gioco ha già.",
+    "larghezzeCm": [300, 400, 500],
+    "larghezzaCm": 400,
+    "luceMinCm": 300,
+    "luceMaxCm": 900,
+    "traveDiametroCm": 28,
+    "travePassoCm": 100,
+    "paloDiametroCm": 30,
+    "paliPassoCm": 200,
+    "traversaCm": 30,
+    "pianoCm": 10,
+    "quotaRifiniture": 0.12,
+    "_quotaRifiniture": "legno in più per croci e parapetti, sul totale di pali, travi e piano",
+    "rampaPianoCm": 10,
+    "pietraRivaKg": 1200,
+    "giornateRiva": 30,
+    "giornateCollaudo": 10,
+    "giornatePerTonnellata": { "pali": 60, "travi": 30, "piano": 30, "rifiniture": 30 },
+    "_giornatePerTonnellata": "gli edifici del gioco chiedono da 7 a 24 giornate per tonnellata di legno; nel fiume di più",
+    "lavoratori": 20,
+    "distanzaPontiM": 10
   }
 }

@@ -28,6 +28,8 @@ export interface MondoPerEdifici {
   /** il taglio dell'impronta toglie gli alberi veri; restituisce la legna (kg) o null se non c'è bosco */
   tagliaAlberi(celle: number[]): number | null;
   distanzaM(celle: number[]): number;
+  /** la terra è oltre il fiume e nessun ponte aperto ci arriva; null = si raggiunge */
+  oltreFiume?(celle: ArrayLike<number>): string | null;
   /** vincoli del mestiere della bottega (acqua, valle, distanza dalle case); null = va bene */
   vincoloBottega?(tipo: string, im: Impronta): string | null;
 }
@@ -100,7 +102,7 @@ export class EdificiMondo {
     if (!d) return { ok: false, motivo: `edificio sconosciuto: ${tipo}` };
     if (!w.economia?.dati.lavoro.cantieri) return { ok: false, motivo: "in questo mondo non ci sono persone per costruire" };
     const im = impronta(d, x, y, rot), es = puoPosare(this.dati, tipo, im, this.contesto(w));
-    const motivo = es.ok ? w.vincoloBottega?.(tipo, im) : null;
+    const motivo = es.ok ? w.oltreFiume?.(es.celle) ?? w.vincoloBottega?.(tipo, im) : null;
     if (motivo) return { ok: false, motivo };
     if (es.ok && this.lottoPer(w, tipo, x, y, rot) === null) return { ok: false, motivo: "accanto alla capanna serve posto per l'orto della famiglia (20×20 m): niente acqua, opere, edifici, campi o forti pendenze" };
     return es;

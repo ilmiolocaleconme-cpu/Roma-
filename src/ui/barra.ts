@@ -1,6 +1,6 @@
 // Pulsanti laterali (DECISO utente 2026-12-13, Soldati tolto e Persone → Magazzini il 2026-12-15): Guarda, Costruisci, Magazzini.
 // Costruisci apre i gruppi Acqua / Terra / Lavoro (campi e bosco sulla mappa) / Strade; ogni gruppo apre i suoi attrezzi.
-// Strade e ponti non esistono ancora nella simulazione: i pulsanti ci sono ma spenti ("non ancora").
+// Le strade non esistono ancora nella simulazione: il pulsante c'è ma è spento ("non ancora").
 const ico = (path: string) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
 const ICONE = {
   guarda: ico('<path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
@@ -18,7 +18,7 @@ const ICONE = {
 };
 
 export type Attrezzo =
-  | { mode: "guarda" | "scava" | "alza" | "fossato" | "botola" | "edifici" }
+  | { mode: "guarda" | "scava" | "alza" | "fossato" | "botola" | "edifici" | "ponte" }
   | { mode: "opere"; tipo: "argine" | "palizzata" | "muro" | "paratoia" | "diga" }
   | { mode: "lavoro"; tipo: "farro" | "fave" | "bosco" | "disbosca" | "debbio" | "case" | "fieno" | "vite" | "olivo" };
 
@@ -38,7 +38,7 @@ const GRUPPI: Record<"acqua" | "terra" | "lavoro" | "edifici" | "strade", { nome
     { nome: "Vigna", a: { mode: "lavoro", tipo: "vite" } }, { nome: "Oliveto", a: { mode: "lavoro", tipo: "olivo" } },
   ] },
   edifici: { nome: "Edifici", voci: [{ nome: "Zona per abitazioni", a: { mode: "lavoro", tipo: "case" } }, { nome: "Capanne, granai, legnaia, aia", a: { mode: "edifici" } }] },
-  strade: { nome: "Strade", voci: [{ nome: "Strada", a: null }, { nome: "Ponte", a: null }] },
+  strade: { nome: "Strade", voci: [{ nome: "Strada", a: null }, { nome: "Ponte di legno", a: { mode: "ponte" } }] },
 };
 
 export function creaBarra(scegli: (a: Attrezzo) => void, persone: () => void) {
@@ -64,7 +64,7 @@ export function creaBarra(scegli: (a: Attrezzo) => void, persone: () => void) {
     gruppo = g; r3.hidden = false;
     r3.innerHTML = `<div class="rtit">${GRUPPI[g].nome}</div>` + GRUPPI[g].voci.map((v, i) => v.a
       ? `<button data-i="${i}" aria-pressed="${String(chiave(v.a) === attivo)}">${v.nome}</button>`
-      : `<button disabled title="Non ancora: strade e ponti arriveranno più avanti">${v.nome}<small>non ancora</small></button>`).join("");
+      : `<button disabled title="Non ancora: le strade arriveranno più avanti">${v.nome}<small>non ancora</small></button>`).join("");
     segna();
   };
   const chiave = (a: Attrezzo) => a.mode === "opere" ? `opere:${a.tipo}` : a.mode === "lavoro" ? `lavoro:${a.tipo}` : a.mode;

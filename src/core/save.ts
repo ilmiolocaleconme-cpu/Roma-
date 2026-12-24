@@ -19,7 +19,7 @@ import { Terra } from "./terra";
 import { Mercato } from "./mercato";
 
 export const FORMATO = "roma-salvataggio";
-export const VERSIONE = 13; // 13: orto di casa, beni di ogni famiglia, paga in merci e mercato; 12: calendario a 7 giorni per giornata, dal 20 aprile; 11: campi di famiglia, contributo, granaio e malcontento; 10: filiera (merci, attrezzi, botteghe, scambi); 9: animali da lavoro sui posti; 8: edifici e loro cantieri, greggi; 7: abitanti in gestione diretta e ultima assegnazione dei posti; 6: bosco vero (alberi per cella di 10 m) e zone dei posti di lavoro; 5: economia (famiglie, scorte, posti di lavoro) e partenza al 21 aprile; 4: opere (argini, muri, paratoie); 2: acqua in mm (fase 1); 3: passo d'acqua diviso in giri (versione 6 della pagina)
+export const VERSIONE = 14; // 14: ponti e loro cantieri; 13: orto di casa, beni di ogni famiglia, paga in merci e mercato; 12: calendario a 7 giorni per giornata, dal 20 aprile; 11: campi di famiglia, contributo, granaio e malcontento; 10: filiera (merci, attrezzi, botteghe, scambi); 9: animali da lavoro sui posti; 8: edifici e loro cantieri, greggi; 7: abitanti in gestione diretta e ultima assegnazione dei posti; 6: bosco vero (alberi per cella di 10 m) e zone dei posti di lavoro; 5: economia (famiglie, scorte, posti di lavoro) e partenza al 21 aprile; 4: opere (argini, muri, paratoie); 2: acqua in mm (fase 1); 3: passo d'acqua diviso in giri (versione 6 della pagina)
 
 /** Sequenze di celle cambiate: [inizio, v1, v2, ...] con valori assoluti. */
 type Runs = number[][];
@@ -47,6 +47,8 @@ export interface SaveFile {
   cantieriAttivi?: boolean;
   cantieri?: import("./cantieri_terra").CantiereSalvato[];
   edifici?: import("./edifici_mondo").EdificiSalvati;
+  /** ponti (dalla versione 14; assente = nessuno) */
+  ponti?: import("./ponti").PontiSalvati;
   /** zone per abitazioni (salvataggi senza: nessuna) */
   quartieri?: { id: number; zona: [number, number][] }[]; nextQuartiere?: number;
   animali?: ReturnType<import("./animali_lavoro").AnimaliLavoro["serializza"]>;
@@ -118,6 +120,7 @@ export function saveWorld(w: World, baseId: string): SaveFile {
     ...(w.bosco ? { bosco: { stato: w.bosco.serializza(), mese: w.boscoMese, parte: w.boscoParte } } : {}),
     ...(w.fuoco ? { fuoco: w.fuoco.serializza() } : {}),
     ...(w.cantieriAttivi || w.cantieri.size ? { cantieriAttivi: w.cantieriAttivi, cantieri: [...w.cantieri.values()].map(salvaCantiere) } : {}),
+    ...(w.ponti && (w.ponti.lista.length || w.ponti.next > 1) ? { ponti: w.ponti.salva() } : {}),
     ...(w.greggi ? { greggi: { stato: w.greggi.serializza(), mese: w.greggiMese, prodotti: { ...w.prodottiGreggi } } } : {}),
     ...(w.fauna ? { fauna: { stato: w.fauna.serializza(), mese: w.faunaMese } } : {}),
     ...(w.colture?.colture.length ? { colture: { stato: w.colture.serializza(), mese: w.coltureMese, prodotti: { ...w.prodottiColture } } } : {}),
@@ -236,6 +239,11 @@ export function loadWorld(raw: unknown, base: Grid, era: EraData, baseId: string
     if (!w.edifici) throw new Error("Salvataggio con edifici in un'era senza edifici");
     w.edifici.carica(s.edifici, w.size);
     for (const p of w.edifici.posto.values()) if (!w.economia?.posti.some((q) => q.id === p && q.cantiere)) throw new Error("Salvataggio danneggiato: edificio senza posto di lavoro");
+  }
+  if (s.ponti) {
+    if (!w.ponti) throw new Error("Salvataggio con ponti in un'era senza ponti");
+    w.ponti.carica(s.ponti, w.size);
+    for (const p of w.ponti.posto.values()) if (!w.economia?.posti.some((q) => q.id === p && q.cantiere)) throw new Error("Salvataggio danneggiato: ponte senza posto di lavoro");
   }
   w.quartieri = []; w.nextQuartiere = 1;
   if (s.quartieri) {

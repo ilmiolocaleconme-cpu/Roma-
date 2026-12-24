@@ -16,7 +16,7 @@ function hash(i: number, k: number): number {
 }
 
 /** Venature del legno disegnate dal codice: righe verticali di toni diversi. */
-function woodTexture(): THREE.Texture {
+export function woodTexture(): THREE.Texture {
   const c = document.createElement("canvas"); c.width = 32; c.height = 128;
   const g = c.getContext("2d")!;
   g.fillStyle = "#8a6038"; g.fillRect(0, 0, 32, 128);
@@ -35,7 +35,7 @@ function woodTexture(): THREE.Texture {
 }
 
 /** Pietra grezza: macchie e piccole fessure, da tingere per ogni blocco. */
-function stoneTexture(): THREE.Texture {
+export function stoneTexture(): THREE.Texture {
   const c = document.createElement("canvas"); c.width = c.height = 64;
   const g = c.getContext("2d")!;
   g.fillStyle = "#d8d2c6"; g.fillRect(0, 0, 64, 64);

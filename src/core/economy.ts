@@ -160,6 +160,8 @@ export interface Posto {
   covoniKg: number;
   /** metri di cammino dal villaggio (0 = sul posto: campi iniziali senza posizione) */
   distanzaM: number;
+  /** posto oltre il fiume: metri di cammino in più per passare dal ponte (già dentro distanzaM); assente = stessa riva */
+  extraPonteM?: number;
   /** zona disegnata a mano sulla mappa (assente per i campi iniziali) */
   zona?: Poligono;
   /** solo bosco: disboscare (taglia tutto, cava i ceppi, lascia terra libera) invece di tagliare legna */
@@ -389,7 +391,7 @@ export class Economia {
   // ---------- passo ----------
   // ---------- posti di lavoro (decisi dal giocatore) ----------
   creaPosto(tipo: TipoPosto, ettari: number, lavoratoriVoluti: number, coltura?: Alimento, priorita = 0,
-    luogo?: { zona: Poligono; distanzaM: number }, disbosca: false | "porta" | "debbio" = false): Posto {
+    luogo?: { zona: Poligono; distanzaM: number; extraPonteM?: number }, disbosca: false | "porta" | "debbio" = false): Posto {
     if (tipo === "campo" && !coltura) throw new Error("Un campo ha bisogno di una coltura");
     if (!(ettari >= 0) || !Number.isInteger(lavoratoriVoluti) || lavoratoriVoluti < 0) throw new Error("Posto non valido");
     const p: Posto = { id: this.nextPosto++, tipo, coltura: tipo === "campo" ? coltura : undefined, ettari, lavoratoriVoluti,
@@ -397,6 +399,7 @@ export class Economia {
     if (luogo) {
       if (!(luogo.distanzaM >= 0)) throw new Error("Distanza non valida");
       p.distanzaM = luogo.distanzaM; p.zona = luogo.zona.map(([x, y]) => [x, y] as [number, number]);
+      if (luogo.extraPonteM) p.extraPonteM = luogo.extraPonteM;
     }
     if (disbosca && tipo === "bosco") { p.disbosca = true; p.debbio = disbosca === "debbio"; p.avanzoGiorni = 0; p.finito = false; }
     if (tipo === "cantiere") p.cantiere = { restaGiornate: 0, credito: 0, perGiorno: 0 };
@@ -543,7 +546,8 @@ export class Economia {
   distanzaDa(p: Posto, famiglia: number): number {
     const c = this.case.get(famiglia), T = this.dati.lavoro.trasporto;
     if (!c || !T || p.distanzaM <= 0) return p.distanzaM;
-    return distanzaCasaM(c, p.zona, this.cellM, T.fattorePercorso) ?? p.distanzaM;
+    const m = distanzaCasaM(c, p.zona, this.cellM, T.fattorePercorso);
+    return m === null || m === undefined ? p.distanzaM : m + (p.extraPonteM ?? 0);
   }
   /** legna portata al villaggio per giornata-uomo: tagliare + viaggi a spalla (andata e ritorno per ogni carico) */
   legnaPerGiorno(p: Posto): number {
@@ -1172,6 +1176,7 @@ export class Economia {
       v.push(p.id, p.tipo === "campo" ? 1 : p.tipo === "bosco" ? 2 : p.tipo === "cantiere" ? 3 : p.tipo === "fieno" ? 5 : p.tipo === "coltura" ? 6 : p.tipo === "bottega" ? 7 : 4, p.coltura ? ALIMENTI.indexOf(p.coltura) : -1, Math.round(p.ettari * 1e4), p.lavoratoriVoluti,
         p.priorita, Math.round(p.aratoHa * 1e6), Math.round(p.seminatoHa * 1e6), Math.round(p.sarchiatoHa * 1e6), Math.round(p.raccoltoHa * 1e6), p.covoniKg, p.fissate.length, ...p.fissate);
       if (p.zona) { v.push(-7, Math.round(p.distanzaM * 100), p.zona.length); for (const [x, y] of p.zona) v.push(x, y); }
+      if (p.extraPonteM) v.push(-19, Math.round(p.extraPonteM * 100));
       if (p.disbosca) v.push(-8, Math.round((p.avanzoGiorni ?? 0) * 1e6), p.finito ? 1 : 0, p.debbio ? 1 : 0);
       if (p.perCampo !== undefined) v.push(-21, p.perCampo);
       if (p.stoppie) v.push(-11);
@@ -1245,6 +1250,7 @@ export class Economia {
         seminatoHa: num(p.seminatoHa),
         sarchiatoHa: p.sarchiatoHa === undefined ? num(p.seminatoHa) : num(p.sarchiatoHa), raccoltoHa: num(p.raccoltoHa),
         covoniKg: p.covoniKg === undefined ? 0 : intero(p.covoniKg), distanzaM: p.distanzaM === undefined ? 0 : num(p.distanzaM),
+        ...(p.extraPonteM ? { extraPonteM: num(p.extraPonteM) } : {}),
         ...(p.zona ? { zona: p.zona.map((q) => { if (!Array.isArray(q)) throw new Error("Salvataggio economia non valido"); return [intero(q[0]), intero(q[1])] as [number, number]; }) } : {}),
         ...(p.tipo === "bosco" && p.disbosca ? { disbosca: true, debbio: !!p.debbio, avanzoGiorni: num(p.avanzoGiorni ?? 0), finito: !!p.finito } : {}),
         ...(p.tipo === "bosco" && p.disbosca && p.perCampo !== undefined ? { perCampo: intero(p.perCampo) } : {}),
