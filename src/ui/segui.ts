@@ -1,26 +1,29 @@
 // "Segui": la vista accompagna una comitiva in viaggio, il Tevere o una strada attraverso i riquadri del territorio.
-// Solo telecamera e scritte: non manda comandi al nucleo.
+// Accompagnando la carovana dei mercanti il tempo del gioco rallenta (tempo): il messaggio al nucleo lo manda main.ts.
 import * as THREE from "three";
 import { Percorso, Territorio } from "../core/territorio";
 import { CARTA_PIENA } from "../render/carta";
 import type { OrbitCam } from "../render/camera";
 import type { Comitiva, Viaggiatori } from "../render/viaggiatori";
+import type { CarovanaInfo } from "../sim/protocol";
+import { dataDelGiorno } from "./data";
 
 const LINEA_MS = 6; // m/s lungo un fiume o una strada a 1×
 type Meta = { nome: string; comitiva?: Comitiva; via?: Percorso };
 
-export function creaSegui() {
+export function creaSegui(avvisa: (testo: string) => void = () => {}) {
   const $ = (id: string) => document.getElementById(id)!;
   const btn = $("seguibtn"), menu = $("segui"), barra = $("seguibar"), cartelli = $("cartelli");
   const velB = [...barra.querySelectorAll<HTMLButtonElement>("[data-v]")];
   let T: Territorio | null = null, V: Viaggiatori | null = null, meta: Meta | null = null;
   let s = 0, verso = 1, vel = 1, auto = true, tScritta = 0;
-  const segni: { el: HTMLElement; pos: () => { x: number; z: number }; fino: number; da: number; su: number; tipo: string }[] = [];
+  const segni: { el: HTMLElement; pos: () => { x: number; z: number }; fino: number; da: number; su: number; tipo: string; attivo?: () => boolean }[] = [];
   let rilievo = 1, inCarta = false;
   const p = { x: 0, z: 0, dir: 0 }, v3 = new THREE.Vector3();
 
   const mostraVel = () => velB.forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.v! === vel)));
   velB.forEach((b) => b.addEventListener("click", () => { vel = +b.dataset.v!; mostraVel(); }));
+  const eCarovana = (m: Meta | null = meta) => !!m?.comitiva && m.comitiva === V?.carovana;
   const lascia = () => { if (!meta) return; meta = null; vel = 1; barra.hidden = true; };
   $("seguistop").addEventListener("click", lascia);
   $("seguiverso").addEventListener("click", () => { auto = true; if (meta?.comitiva) { meta.comitiva.verso *= -1; meta.comitiva.sosta = 0; } else verso = -verso; });
@@ -29,7 +32,11 @@ export function creaSegui() {
 
   let arrivo = false;
   function scegli(m: Meta) {
-    meta = m; auto = true; arrivo = true; verso = 1; vel = 1;
+    const c = eCarovana(m);
+    if (c && !m.comitiva!.attiva) { const g = V!.carovana.prossimaGiorno; chiudi(); avvisa(g ? `Nessun mercante in strada. I prossimi partono da Veio il ${dataDelGiorno(g)}` : "Gli scambi con Veio sono fermi: nessun mercante in viaggio"); return; }
+    meta = m; auto = true; arrivo = true; verso = 1; vel = c ? 10 : 1;
+    // la carovana la guida il nucleo: niente inversione, e a 1× ci vorrebbero 4 ore vere
+    $("seguiverso").hidden = c; velB[0].hidden = c;
     if (m.via) s = 0;
     $("seguinome").textContent = m.nome; barra.hidden = false; mostraVel(); chiudi(); tScritta = 0;
   }
@@ -42,6 +49,12 @@ export function creaSegui() {
     onCitta: null as ((x: number, z: number) => void) | null,
     /** quante volte più svelte vanno le comitive: si accelera solo mentre se ne segue una */
     get ritmo() { return meta?.comitiva ? vel : 1; },
+    /** quota del tempo normale mentre si accompagna la carovana, null = tempo normale */
+    get tempo(): number | null { return eCarovana() ? V!.carovana.ritmoTempo(vel) : null; },
+    get conCarovana() { return eCarovana(); },
+    seguiCarovana() { if (V) scegli({ nome: V.carovana.nome, comitiva: V.carovana }); },
+    /** toccato il nome della carovana sulla mappa */
+    onCarovana: null as (() => void) | null,
     lascia, scegli,
     giraAMano() { auto = false; },
     apri(t: Territorio, vg: Viaggiatori) {
@@ -56,11 +69,13 @@ export function creaSegui() {
       // in ordine d'importanza: nella vista lontanissima chi viene dopo sparisce se copre chi viene prima
       cartello("Roma", "luogo", () => ({ x: 370, z: 0 }), 1200, 9000, 25);
       for (const c of t.dati.citta) cartello(c.nome, "luogo", () => c, 250, 9000, 25);
-      for (const c of vg.comitive) cartello(c.nome, "", () => c.pos, 60, 3500, 5);
+      for (const c of vg.comitive) { cartello(c.nome, c === vg.carovana ? "carov" : "", () => c.pos, 60, 3500, 5); segni[segni.length - 1].attivo = () => c.attiva; }
+      segni.find((g) => g.tipo === "carov")!.el.addEventListener("click", () => this.onCarovana?.());
       for (const [nome, i, a] of [["Tevere", 0, 0.62], ["Aniene", 2, 0.55], ["Cremera", 3, 0.72]] as const) { const f = t.fiumi[i]; if (f) { const q = f.punto(f.lunghezza * a); cartello(nome, "fiume", () => q, 1e9, 1e9, 0); } }
     },
     passo(dt: number, orbit: OrbitCam) {
       if (!T || !V) return;
+      if (meta?.comitiva && !meta.comitiva.attiva) { lascia(); avvisa("I mercanti sono arrivati a Veio: il tempo torna normale"); }
       if (meta) {
         if (meta.comitiva) Object.assign(p, meta.comitiva.pos);
         else { const L = meta.via!.lunghezza; s += LINEA_MS * vel * verso * dt; if (s < 0 || s > L) { s = Math.min(L, Math.max(0, s)); verso = -verso; } meta.via!.punto(s, p); if (verso < 0) p.dir += Math.PI; }
@@ -72,7 +87,8 @@ export function creaSegui() {
         if ((tScritta -= dt) <= 0) {
           tScritta = 0.4; const l = T.luogo(orbit.target.x, orbit.target.z), [c, r] = Territorio.riquadro(orbit.target.x, orbit.target.z);
           const dove = !c && !r ? "mappa di Roma" : `riquadro ${[r && `${Math.abs(r)} ${r > 0 ? "nord" : "sud"}`, c && `${Math.abs(c)} ${c > 0 ? "est" : "ovest"}`].filter(Boolean).join(", ")}`;
-          $("seguidove").textContent = `${l.km.toLocaleString("it-IT", { maximumFractionDigits: 1, minimumFractionDigits: 1 })} km da ${l.nome} · ${dove}`;
+          const i = eCarovana() ? V.carovana.info : null;
+          $("seguidove").textContent = i ? `${l.km.toLocaleString("it-IT", { maximumFractionDigits: 1, minimumFractionDigits: 1 })} km da ${l.nome} · ${prossimaTappa(i)}` : `${l.km.toLocaleString("it-IT", { maximumFractionDigits: 1, minimumFractionDigits: 1 })} km da ${l.nome} · ${dove}`;
         }
       }
       // cartelli: nomi delle comitive e dei villaggi, in coordinate di schermo
@@ -81,7 +97,7 @@ export function creaSegui() {
       if (carta !== inCarta) { inCarta = carta; for (const g of segni) if (g.tipo === "luogo") g.el.classList.toggle("carta", carta); }
       for (const g of segni) {
         const q = g.pos(), d = Math.hypot(q.x - cam.position.x, q.z - cam.position.z, cam.position.y);
-        let vede = carta || (d > g.da && d < g.fino);
+        let vede = g.attivo?.() === false ? false : carta || (d > g.da && d < g.fino);
         if (vede) {
           v3.set(q.x, T.bordo && Territorio.dentro(q.x, q.z) ? T.bordo(q.x, q.z) : T.quota(q.x, q.z), q.z); v3.y = carta ? v3.y * rilievo + (g.tipo === "luogo" ? orbit.dist * 0.012 : 0) : v3.y + g.su; v3.project(cam);
           vede = v3.z < 1 && Math.abs(v3.x) < 1 && Math.abs(v3.y) < 1;
@@ -95,5 +111,12 @@ export function creaSegui() {
       }
     },
   };
+}
+/** "arriva a Roma tra 3 min 10 s" */
+export function prossimaTappa(i: CarovanaInfo): string {
+  const cosa = i.fase === "andata" ? "a Roma" : i.fase === "sosta" ? "riparte" : "a Veio";
+  if (i.restaS === null) return `${cosa}: gioco in pausa`;
+  const s = Math.max(0, Math.round(i.restaS)), m = Math.floor(s / 60);
+  return `${cosa} tra ${m ? `${m} min ` : ""}${s % 60} s`;
 }
 const inverti = (p: number[]) => { const o: number[] = []; for (let i = p.length - 2; i >= 0; i -= 2) o.push(p[i], p[i + 1]); return o; };

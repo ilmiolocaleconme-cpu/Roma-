@@ -12,6 +12,8 @@ export type ToWorker =
   | { t: "crowdGo"; x: number; z: number }
   | { t: "fossato"; punti: [number, number][]; larghezzaCm: number; profonditaCm: number; fondoInizioCm?: number; fondoFineCm?: number }
   | { t: "speed"; x: number }
+  /** si accompagna la carovana: ritmo = quota della velocità normale (0..1) finché è in cammino; null = tempo normale */
+  | { t: "segui"; ritmo: number | null }
   | { t: "opera"; punti: [number, number][]; tipo: "argine" | "palizzata" | "muro" | "paratoia" | "diga" | "chiavica"; altezzaCm: number; cimaCm?: number; boccaCm?: number }
   | { t: "paratoia"; x: number; y: number }
   | { t: "lavoro"; op: import("../core/world").ComandoLavoro }
@@ -150,7 +152,19 @@ export interface CampoCelle {
   stati: Uint8Array; covoniKg: Float32Array;
 }
 
+/** Carovana dei mercanti di Veio (src/core/carovana.ts): dov'è, cosa porta, quando arriva. */
+export interface CarovanaInfo {
+  fase: "andata" | "sosta" | "ritorno";
+  /** posto sulla strada (0 = Roma, 1 = Veio), quanto cambia al secondo vero, e quota di strada al secondo a 1× */
+  quota: number; velQuota: number; velNormale: number;
+  /** secondi veri alla fine della fase al ritmo di adesso (null = pausa) e giorno dell'anno (1..365) in cui finisce */
+  restaS: number | null; giornoFine: number;
+  carico: string; preso: string | null; dato: string | null;
+}
+
 export type FromWorker =
+  /** quando è in strada circa 10 volte al secondo; null = nessuno in viaggio, col giorno in cui parte la prossima */
+  | { t: "carovana"; stato: CarovanaInfo | null; prossimaGiorno: number | null }
   | ({ t: "ready" | "loaded" } & FullState)
   | { t: "patch"; x0: number; y0: number; w: number; h: number; height: Int32Array; water: Uint16Array; veg: Uint8Array; opera: Uint8Array }
   | { t: "water"; x0: number; y0: number; w: number; h: number; water: Uint16Array }

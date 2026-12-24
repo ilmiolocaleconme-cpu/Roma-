@@ -37,6 +37,11 @@ let timer: ReturnType<typeof setInterval> | null = null;
 let lastStatus = 0;
 let lastWater = 0;
 let speed = 1;
+/** si accompagna la carovana: quota della velocità normale; vale solo mentre cammina (carovana ferma o arrivata = tempo normale) */
+let ritmoSegui: number | null = null;
+let tickMsPrima = 100, motoAcc = 0;
+const accompagna = (w: World) => ritmoSegui !== null && !!w.carovana && w.carovana.fase !== "sosta";
+const tickAlSecondo = (w: World) => w.era.tickPerSecondo * (accompagna(w) ? ritmoSegui! : speed);
 let waterMsAvg = 0;
 let waterMsMax = 0;
 
@@ -367,7 +372,7 @@ let registroVisto = 0;
 function sendAvvisi() {
   const R = world?.registro;
   if (!R) return;
-  for (; registroVisto < R.length; registroVisto++) if (/rifiutat|nel bosco:|disboscamento finito|zona ridisegnata|se ne va|terra assegnata/.test(R[registroVisto].testo)) post({ t: "avviso", testo: R[registroVisto].testo });
+  for (; registroVisto < R.length; registroVisto++) if (/^mercanti in viaggio|rifiutat|nel bosco:|disboscamento finito|zona ridisegnata|se ne va|terra assegnata/.test(R[registroVisto].testo)) post({ t: "avviso", testo: R[registroVisto].testo });
 }
 
 /** falò e fiaccole per il disegno della luce di notte (thread animali): solo quando cambiano */
@@ -661,11 +666,49 @@ function sendBosco(forza = false) {
   post({ t: "bosco", stato }, [stato.specie.buffer, ...stato.conta.map((c) => c.buffer), stato.ceppi.buffer]);
 }
 
+/** carovana per il disegno e la scheda: posizione con la frazione di tick, così a tempo rallentato non va a scatti */
+let ultimaCarovana = 0, carovanaVista = "";
+function sendCarovana(now: number, forza = false) {
+  const w = world; if (!w) return;
+  const c = w.carovana;
+  if (!c) {
+    const p = w.prossimaCarovana(), firma = `-${p}`;
+    if (!forza && firma === carovanaVista) return;
+    carovanaVista = firma;
+    post({ t: "carovana", stato: null, prossimaGiorno: p === null ? null : giornoAnno(w, p) }); return;
+  }
+  const firma = `${c.fase}${paused}${accompagna(w)}${speed}`;
+  if (!forza && firma === carovanaVista && now - ultimaCarovana < 100) return;
+  carovanaVista = firma; ultimaCarovana = now;
+  const tps = paused ? 0 : tickAlSecondo(w), verso = c.fase === "andata" ? -1 : c.fase === "ritorno" ? 1 : 0, q = 1 / c.durata();
+  const fraz = Math.min(1, acc / tickMsPrima);
+  post({ t: "carovana", prossimaGiorno: null, stato: { fase: c.fase, quota: Math.min(1, Math.max(0, c.quota() + verso * q * fraz)), velQuota: verso * q * tps, velNormale: q * w.era.tickPerSecondo,
+    restaS: tps > 0 ? (c.resta() - fraz) / tps : null, giornoFine: giornoAnno(w, w.tick + c.resta()),
+    carico: elencoMerci(w, c.carico), preso: c.scambio && elencoMerci(w, c.scambio.comprato), dato: c.scambio && elencoMerci(w, c.scambio.venduto) } });
+}
+const giornoAnno = (w: World, tick: number) => (Math.floor(tick / w.era.tickPerGiorno) + w.era.giornoInizio) % w.era.giorniPerAnno + 1;
+
+/** persone, greggi e selvaggina che si muovono per il disegno: un decimo di secondo di movimento (niente stato del nucleo) */
+function muovi(w: World) {
+  if (popolo) popolo.step(1 / w.era.tickPerSecondo);
+  if (w.fauna) { if (!motoFauna) aggiornaFauna(); tickFaunaMoto(); }
+  if (moto) { moto.tick(notteGreggi(w)); motoLavoro?.tick(); if (++tickGreggi % 10 === 0) { aggiornaGreggi(); sendGreggi(); } }
+  if (crowd) {
+    crowd.step(1 / w.era.tickPerSecondo);
+    const data = crowd.snapshot();
+    post({ t: "agents", data, count: crowd.agents.length }, [data.buffer]);
+  }
+}
+
 function loop() {
   const w = world;
   if (!w) return;
   const now = performance.now();
-  const tickMs = 1000 / (w.era.tickPerSecondo * speed);
+  const lento = accompagna(w), tickMs = 1000 / tickAlSecondo(w);
+  // cambia il ritmo: la parte di tick già passata resta la stessa, così la carovana non salta
+  if (tickMs !== tickMsPrima) { acc *= tickMs / tickMsPrima; tickMsPrima = tickMs; }
+  // col tempo rallentato la gente e le bestie continuano a muoversi al loro passo: rallentano solo giorni, lavori e acqua
+  if (lento && !paused) { motoAcc = Math.min(500, motoAcc + now - last); while (motoAcc >= 100) { muovi(w); motoAcc -= 100; } } else motoAcc = 0;
   if (!paused) {
     acc += now - last;
     let n = 0;
@@ -675,19 +718,12 @@ function loop() {
       w.step();
       waterMsAvg = waterMsAvg * 0.95 + w.waterSim.tickMs * 0.05;
       if (w.waterSim.tickMs > waterMsMax) waterMsMax = w.waterSim.tickMs;
-      if (w.tick % 10 === 0) {
+      if (lento || w.tick % 10 === 0) {
         const md = w.momentoDelGiorno();
         if (md) { popolo?.momento(md.momento); post({ t: "giorno", ora: md.ora, giornoAnno: w.calendar().giorno, momento: md.momento }); }
       }
-      if (popolo) popolo.step(1 / w.era.tickPerSecondo);
-      if (w.tick % w.era.tickPerGiorno === 0) sendCampi();
-      if (w.fauna) { if (!motoFauna) aggiornaFauna(); tickFaunaMoto(); }
-      if (moto) { if (w.tick % w.era.tickPerGiorno === 0) aggiornaGreggi(); moto.tick(notteGreggi(w)); motoLavoro?.tick(); if (++tickGreggi % 10 === 0) { aggiornaGreggi(); sendGreggi(); } }
-      if (crowd) {
-        crowd.step(1 / w.era.tickPerSecondo);
-        const data = crowd.snapshot();
-        post({ t: "agents", data, count: crowd.agents.length }, [data.buffer]);
-      }
+      if (w.tick % w.era.tickPerGiorno === 0) { sendCampi(); if (moto) aggiornaGreggi(); }
+      if (!lento) muovi(w);
       stepMsAvg = stepMsAvg * 0.95 + (performance.now() - t0) * 0.05;
       acc -= tickMs; n++;
     }
@@ -703,6 +739,7 @@ function loop() {
     if (now - ultimoAbitanti > 200) { ultimoAbitanti = now; sendAbitanti(); }
   }
   sendAvvisi();
+  sendCarovana(now);
   if (now - lastWater > 400) { lastWater = now; flushWater(); }
   if (now - lastStatus > 500) {
     lastStatus = now;
@@ -729,6 +766,7 @@ ctx.onmessage = (e) => {
         aggiornaGreggi(true); sendGreggi(); aggiornaFauna(true);
         sendCampi(true);
         sendEdifici(true);
+        sendCarovana(performance.now(), true);
         avviaPopolo().catch((err) => post({ t: "error", msg: `Abitanti: ${err instanceof Error ? err.message : String(err)}` }));
         last = performance.now();
         if (!timer) timer = setInterval(loop, 25);
@@ -786,8 +824,9 @@ ctx.onmessage = (e) => {
         sincronizzaPopolo(); sendEdifici();
         break;
       }
-      case "speed": speed = m.x === 5 ? 5 : 1; acc = 0; break;
-      case "pause": paused = m.paused; last = performance.now(); acc = 0; break;
+      case "speed": speed = m.x === 5 ? 5 : 1; break; // il tick in corso si riscala nel ciclo
+      case "segui": ritmoSegui = typeof m.ritmo === "number" && m.ritmo > 0 && m.ritmo <= 1 ? m.ritmo : null; break;
+      case "pause": paused = m.paused; last = performance.now(); break;
       case "save": {
         if (!world) return;
         const json = JSON.stringify(saveWorld(world, BASE_ID));
@@ -805,6 +844,7 @@ ctx.onmessage = (e) => {
         aggiornaGreggi(true); sendGreggi(); aggiornaFauna(true);
         sendCampi(true);
         sendEdifici(true);
+        sendCarovana(performance.now(), true);
         popolo?.destroy(); popolo = null; navMappa?.destroy(); navMappa = null;
         avviaPopolo().catch((err) => post({ t: "error", msg: `Abitanti: ${err instanceof Error ? err.message : String(err)}` }));
         break;
