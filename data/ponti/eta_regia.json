@@ -1,0 +1,22 @@
+{
+  "_nota": "Ponti dell'età regia (BB-001). Modulo BB-03: analisi del luogo. TUTTI i numeri sono [Ipotesi] di gioco, non dati storici né geologici.",
+  "sito": {
+    "_nota": "lunghezzaMaxM: oltre non si propone un ponte. francoCm: quanto il piano sta sopra il livello più alto dell'acqua. rampaPendenza: metri in piano per ogni metro di dislivello (8 = pendenza 1 a 8). acquaMinMm: sotto è solo terra umida. scavoMinCm: un fossato conta se è almeno così più basso del terreno naturale. rivaVicinaM: oltre questa distanza dalla sponda il punto toccato è troppo lontano.",
+    "lunghezzaMaxM": 200,
+    "francoCm": 150,
+    "rampaPendenza": 8,
+    "acquaMinMm": 30,
+    "scavoMinCm": 50,
+    "rivaVicinaM": 20,
+    "livelloMaxPaliCm": 640,
+    "_livelloMaxPaliCm": "i pali nel fiume si piantano solo nei mesi in cui il livello non supera questa quota: con i livelli attuali da aprile a ottobre",
+    "pali": {
+      "_nota": "quanto si pianta un palo in ogni suolo (cm); null = non si pianta, serve un appoggio di pietra. Il gioco conosce solo il suolo in superficie.",
+      "tufo": null,
+      "argilla": 350,
+      "alluvionale": 350,
+      "fango": 600,
+      "sabbia": 300
+    }
+  }
+}

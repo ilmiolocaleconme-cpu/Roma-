@@ -336,6 +336,17 @@ Due regole rimaste solo nella richiesta #49 (versione 55, mai unita), portate qu
 
 Collaudo prima → dopo. Media di 4 semi a 4 anni: pecore 98 → 118, capre 74 → 87, maiali 95 → 93, buoi 12 → 10, cavalli 10 → 13; persone 235 → 239. Due semi a 25 anni: cavalli 8 → 18, il resto simile; la crescita si ferma da sola. I buoi calano un po' perché i cavalli hanno la precedenza sul fieno.
 
+## Ponti, modulo BB-03: analisi del luogo (2026-12-24, ramo `claude/ponti-bb03-sito`)
+
+Primo modulo del Bridge Builder (BB-001), adattato a TypeScript. Solo nucleo: nel gioco non si vede ancora niente, il pulsante Ponte resta spento e il salvataggio non cambia.
+
+- `src/core/ponti_sito.ts`: `analizzaSito` legge la linea fra due punti e dice cosa si scavalca (fiume, altra acqua, fossato), larghezza, profondità in magra e in piena, suolo, quota minima del piano, rampe, mesi per piantare i pali, blocchi e avvisi con misura e soglia. Funzione pura, non cambia il mondo.
+- `data/ponti/eta_regia.json`: limiti e profondità dei pali, tutti [Ipotesi]. Ogni rapporto dice quali dati vengono dal gioco e quali sono provvisori.
+- **Isola Tiberina:** nel gioco è tutta fra 5,8 e 6,4 m, sotto il livello invernale del Tevere (fino a 7 m). Prova con un anno d'acqua: coperta per oltre il 75% da novembre ad aprile. Un ponte che finisce lì va usato d'estate, oppure si alza la riva.
+- **Passaggio diretto** fra riva est e riva ovest, celle 604,712 → 587,702: circa 39 m, rive asciutte tutto l'anno. La strettoia può essere un difetto del rilievo: da guardare a schermo.
+- **Limiti:** linea larga una cella; suolo solo in superficie; niente corrente, erosione o piene fuori calendario.
+- **Test:** `tests/ponti_sito.test.ts`, 11 test.
+
 ## Prossimo passo: rilievi veri
 
 Vedi `docs/PASSAGGIO_ETRURIA.md`.
