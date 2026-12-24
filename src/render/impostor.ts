@@ -145,6 +145,13 @@ export class Impostori {
     this.mat.uniforms.uRighe.value = nomi.length;
   }
 
+  /** per chi usa le stesse fotografie altrove (src/render/carta.ts): riga, lato e centro del riquadro di un prototipo */
+  foto(nome: string): { riga: number; lato: number; cy: number } | null { const r = this.riga(nome); return r < 0 ? null : { riga: r, ...this.dim[r] }; }
+  get atlante() { return { tAtlas: this.mat.uniforms.tAtlas, uRighe: this.mat.uniforms.uRighe }; }
+  readonly colonne = LATI * ALTEZZE.length;
+  /** prima colonna delle fotografie prese dall'alto */
+  readonly colonnaAlta = LATI;
+
   /** luce del giorno 0..1 (scena.ts): le fotografie sono di giorno, di notte si scuriscono */
   luce(l: number) { this.mat.uniforms.uLuce.value = 0.05 + 0.95 * l; }
 

@@ -132,6 +132,8 @@ export class Scena {
   /** da chiamare a ogni fotogramma: il cielo segue la telecamera, le ombre coprono ciò che si guarda */
   update(target: THREE.Vector3, dist: number) {
     this.sky.position.copy(this.camera.position);
+    // salendo oltre i 3 km la foschia si allontana, sennò coprirebbe la terra sotto (poi subentra carta.ts)
+    const f = this.scene.fog as THREE.Fog, k = Math.max(1, dist / 3000); f.near = 1100 * k; f.far = 8500 * k;
     // riquadro delle ombre proporzionato alla distanza: dettaglio fine da vicino, colline intere da lontano
     const half = THREE.MathUtils.clamp(dist * 0.9, 40, 1100);
     const c = this.sun.shadow.camera;

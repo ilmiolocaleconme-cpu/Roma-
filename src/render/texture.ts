@@ -69,3 +69,16 @@ export function onde(): THREE.DataTexture {
   const S = 256;
   return normalFrom(heightField(S, [[4, 0.5], [8, 0.3], [16, 0.2], [32, 0.1]], 99), S, 9);
 }
+
+/** Quattro rumori indipendenti (0..1, uno per canale) per la vista lontanissima (carta.ts). */
+export function rumoreCarta(): THREE.DataTexture {
+  const S = 256, d = new Uint8Array(S * S * 4);
+  for (let c = 0; c < 4; c++) {
+    const h = heightField(S, [[8, 1], [16, 0.56], [32, 0.31], [64, 0.18], [128, 0.1]], 101 + c * 17);
+    let mn = 1e9, mx = -1e9; for (const v of h) { if (v < mn) mn = v; if (v > mx) mx = v; }
+    for (let i = 0; i < h.length; i++) d[i * 4 + c] = ((h[i] - mn) / (mx - mn)) * 255;
+  }
+  const t = new THREE.DataTexture(d, S, S);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
+  return t;
+}
