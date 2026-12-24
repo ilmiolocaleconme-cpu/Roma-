@@ -70,7 +70,7 @@ export function buildNavMesh(
         // sul fiume il piano (se la riva è più alta ci si scende piano); oltre la riva la rampa, finché non incontra la terra
         const y = t < 0 ? Math.max(p.y + t / 8, terra(x, z) + 0.05) : t > L ? Math.max(p.y - (t - L) / 8, terra(x, z) + 0.05) : Math.max(p.y, qa - t / 4, qb - (L - t) / 4);
         pos.push(x, y, z);
-        if (k && l) { const q = base + k * LATI + l; idx.push(q - LATI - 1, q - 1, q - LATI, q - LATI, q - 1, q); }
+        if (k && l) { const q = base + k * LATI + l; idx.push(q - LATI - 1, q - LATI, q - 1, q - LATI, q, q - 1); }
       }
     }
   }
