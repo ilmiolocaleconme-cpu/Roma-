@@ -1224,6 +1224,13 @@ $("foroBtn").addEventListener("click", () => {
   const [x, z] = terrain.toScene(874, 883); // fonte di Giuturna, nel Foro
   orbit.target.set(x - 250, 0, z + 120); orbit.dist = 1000; orbit.pitch = 1.15; // Foro, Velabro e Tevere insieme
 });
+$("ponteBtn").addEventListener("click", () => {
+  if (!orbit || !terrain) return;
+  const p = pontiLista[0], c = p ? [(p.a[0] + p.b[0]) / 2, (p.a[1] + p.b[1]) / 2] : [596, 707]; // senza ponti: la stretta del Tevere a valle dell'isola
+  const [x, z] = terrain.toScene(c[0], c[1]);
+  orbit.target.set(x, 0, z); orbit.dist = 90;
+  if (!p) toast("Nessun ponte ancora: qui il Tevere è stretto. Costruisci → Strade → Ponte di legno", 6000);
+});
 let speed = 1;
 $("speed").addEventListener("click", () => {
   speed = speed === 1 ? 5 : 1;
