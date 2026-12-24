@@ -12,7 +12,6 @@ export interface NavStats { buildMs: number; tris: number; tiles: number; ok: bo
 /** Ponte aperto da percorrere (metri di scena): asse da a a b, quota del piano, larghezza, rampe oltre le due rive. */
 export interface PonteNav { ax: number; az: number; bx: number; bz: number; y: number; largM: number; rampeM: [number, number] }
 /** la striscia dei percorsi è più larga del ponte: Recast toglie un bordo largo una cella; chi cammina resta sul piano (sulPiano) */
-export const PROVA = { clima: 2.4, mr: 0 };
 const LARGO_NAV_M = 8, OLTRE_RIVA_M = 16;
 
 /** Chi attraversa resta fra i parapetti: sposta di lato i punti (x, z a coppie) che cadono sul ponte. */
@@ -80,8 +79,9 @@ export function buildNavMesh(
     cs, ch, tileSize: 64,
     walkableSlopeAngle: 40,
     walkableHeight: Math.ceil(1.8 / ch),
-    // coi ponti si sale fino a 1 m per cella: con 0,6 le rive ripide in fondo al ponte restano staccate (misurato: 14 m dalla meta)
-    walkableClimb: ponti.length ? Math.round(PROVA.clima / ch) : Math.floor(0.6 / ch),
+    // Con caselle da 2 m questo limite è di fatto una pendenza: 0,4-0,6 m scambia per gradini anche salite dolci e la riva
+    // in fondo al ponte resta staccata. Con un ponte si usa 1,8 m; senza ponti resta il valore di sempre (0,4 per arrotondamento).
+    walkableClimb: ponti.length ? Math.round(1.8 / ch) : Math.floor(0.6 / ch),
     walkableRadius: Math.max(1, Math.ceil(0.4 / cs)),
     maxEdgeLen: 12, maxSimplificationError: 1.3,
     minRegionArea: 8, mergeRegionArea: 20,
@@ -206,7 +206,7 @@ interface Persona { a: CrowdAgent; meta: MetaPersona; conta: number; attesa: num
  *  Le posizioni non entrano nel salvataggio: al caricamento ognuno riparte dal suo posto. */
 export class Popolo {
   readonly crowd: Crowd;
-  persone = new Map<number, Persona>();
+  private persone = new Map<number, Persona>();
   stepMs = 0;
   /** sera e notte: chi ha una casa ci torna; di notte chi è arrivato è dentro (non si disegna) */
   private aCasa = false;
