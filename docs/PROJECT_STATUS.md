@@ -339,3 +339,5 @@ Collaudo prima → dopo. Media di 4 semi a 4 anni: pecore 98 → 118, capre 74 �
 ## Prossimo passo: rilievi veri
 
 Vedi `docs/PASSAGGIO_ETRURIA.md`.
+
+2026-12-23: tecniche dall'uso per popolo (`Popolo.tecniche`, salvataggio v4). Catena: giornate sulle palizzate e terrapieni → carpenteria (300.000 giornate [Ipotesi]); chi la sa squadra travi dalla legna (2 kg di legna per 1 kg di trave, scarti persi, merce nuova `travi`); le giornate dei carpentieri insegnano il ponte di legno (100.000 [Ipotesi]); ogni inverno le tecniche passano ai vicini in pace (+1,5% per vicino). Il ponte costa 40 t di travi + 20 t di legna, riservate all'avvio. 2026-12-24 (utente): carpentieri e botteghe del carpentiere. Le travi si squadrano solo nelle botteghe (3 carpentieri ciascuna, 60 giornate e 1,8 t di legna come l'edificio del Palatino, usura 10%/anno e riparazione); chi sa la carpenteria ne apre quante ne servono ai suoi carpentieri (0,4% degli uomini) [Ipotesi]. Su 6 semi: Latini carpenteria ~728, ponte ~699 a.C.; Romani ~660 o dopo; primo ponte 693–661 a.C. o nessuno in 100 anni. Ancora un po' prima del Sublicio (~640 a.C.).

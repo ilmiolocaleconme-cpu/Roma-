@@ -7,10 +7,10 @@ Banco di prova strategico senza grafica (seme 1). **Questa è una storia simulat
 | Misura | Valore |
 | --- | --- |
 | Popoli / luoghi (insediamenti + siti liberi) | 13 / 86 |
-| Tempo per 100 anni (Node, server) | 438 ms (4.38 ms per anno) |
-| Memoria heap usata dalla corsa | 14.9 MB (indicativa, il garbage collector non è forzato) |
-| Salvataggio a fine corsa (JSON, cronaca compresa) | 186 kB |
-| Determinismo: due corse con lo stesso seme | identiche (impronta 76d5d5a0) |
+| Tempo per 100 anni (Node, server) | 408 ms (4.08 ms per anno) |
+| Memoria heap usata dalla corsa | 11.8 MB (indicativa, il garbage collector non è forzato) |
+| Salvataggio a fine corsa (JSON, cronaca compresa) | 274 kB |
+| Determinismo: due corse con lo stesso seme | identiche (impronta 4b057cd1) |
 | Determinismo: salva a metà, ricarica, riprendi | identico alla corsa intera |
 | Coerenza (merci, persone, soldati) controllata a ogni stagione | 400 stagioni, nessun errore |
 
@@ -18,19 +18,19 @@ Banco di prova strategico senza grafica (seme 1). **Questa è una storia simulat
 
 | Popolo | 753 a.C. | 743 a.C. | 733 a.C. | 723 a.C. | 713 a.C. | 703 a.C. | 693 a.C. | 683 a.C. | 673 a.C. | 663 a.C. | 654 a.C. |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Romani | 806 (1) | 888 (1) | 942 (1) | 982 (1) | 1024 (1) | 1071 (1) | 1121 (1) | 1155 (1) | 1219 (1) | 1278 (1) | 1329 (1) |
-| Latini | 17988 (29) | 17890 (29) | 18633 (30) | 19011 (30) | 19384 (30) | 19713 (30) | 20083 (30) | 19493 (29) | 19831 (29) | 20152 (29) | 20522 (29) |
-| Sabini | 4639 (6) | 4819 (6) | 4832 (6) | 4779 (6) | 4724 (6) | 4687 (6) | 4638 (6) | 4608 (6) | 4586 (6) | 4535 (6) | 4483 (6) |
-| Veienti (Etruschi di Veio) | 4182 (2) | 4543 (2) | 4574 (1) | 4807 (1) | 4873 (1) | 4913 (1) | 4960 (1) | 4898 (1) | 4830 (1) | 4743 (1) | 4645 (1) |
-| Etruschi del sud | 22187 (10) | 23698 (10) | 24336 (10) | 24699 (10) | 25049 (10) | 25349 (10) | 25647 (10) | 25907 (10) | 26630 (10) | 27183 (10) | 27629 (10) |
-| Falisci e Capenati | 3124 (4) | 3325 (4) | 3385 (4) | 3405 (4) | 3378 (4) | 3360 (4) | 3347 (4) | 3299 (4) | 3219 (4) | 3150 (4) | 3082 (4) |
-| Volsci | 2016 (3) | 2197 (3) | 2323 (3) | 2419 (3) | 2526 (3) | 2607 (3) | 2693 (3) | 2753 (3) | 2839 (3) | 2895 (3) | 2958 (3) |
-| Equi | 1615 (3) | 1661 (3) | 1626 (3) | 1610 (3) | 1584 (3) | 1553 (3) | 1526 (3) | 1534 (3) | 1517 (3) | 1527 (3) | 1500 (3) |
-| Ernici | 3326 (4) | 3416 (4) | 3387 (4) | 3319 (4) | 3237 (4) | 3139 (4) | 3059 (4) | 3013 (4) | 2982 (4) | 2912 (4) | 2879 (4) |
-| Sanniti | 4234 (5) | 4622 (5) | 4689 (5) | 4732 (5) | 4781 (5) | 4810 (5) | 4882 (5) | 4959 (5) | 5061 (5) | 5140 (5) | 5221 (5) |
-| Greci d'Eubea | 605 (1) | 663 (1) | 603 (1) | 617 (1) | 651 (1) | 669 (1) | 710 (1) | 747 (1) | 763 (1) | 786 (1) | 820 (1) |
-| Opici e Ausoni | 4741 (4) | 4905 (4) | 5186 (4) | 5146 (4) | 5073 (4) | 4983 (4) | 4903 (4) | 4836 (4) | 4759 (4) | 4681 (4) | 4618 (4) |
-| Umbri | 2011 (3) | 2079 (3) | 2065 (3) | 2038 (3) | 2006 (3) | 1956 (3) | 1931 (3) | 2003 (3) | 2011 (3) | 1943 (3) | 1893 (3) |
+| Romani | 806 (1) | 888 (1) | 949 (1) | 997 (1) | 1048 (1) | 1094 (1) | 1139 (1) | 1192 (1) | 1246 (1) | 1285 (1) | 1336 (1) |
+| Latini | 17988 (29) | 17890 (29) | 18616 (30) | 19062 (30) | 19377 (30) | 20026 (31) | 20286 (31) | 20656 (31) | 21021 (31) | 21409 (31) | 21721 (31) |
+| Sabini | 4639 (6) | 4819 (6) | 4826 (6) | 4764 (6) | 4706 (6) | 4652 (6) | 4597 (6) | 4550 (6) | 4481 (6) | 4407 (6) | 4342 (6) |
+| Veienti (Etruschi di Veio) | 4182 (2) | 4543 (2) | 4580 (1) | 4774 (1) | 4899 (1) | 4936 (1) | 4936 (1) | 4838 (1) | 4741 (1) | 4642 (1) | 4558 (1) |
+| Etruschi del sud | 22187 (10) | 23698 (10) | 24323 (10) | 24693 (10) | 24970 (10) | 25203 (10) | 25475 (10) | 25763 (10) | 26043 (10) | 26362 (10) | 26656 (10) |
+| Falisci e Capenati | 3124 (4) | 3325 (4) | 3379 (4) | 3382 (4) | 3364 (4) | 3368 (4) | 3372 (4) | 3378 (4) | 3375 (4) | 3371 (4) | 3396 (4) |
+| Volsci | 2016 (3) | 2197 (3) | 2317 (3) | 2429 (3) | 2554 (3) | 2625 (3) | 2704 (3) | 2790 (3) | 2836 (3) | 2882 (3) | 2937 (3) |
+| Equi | 1615 (3) | 1661 (3) | 1638 (3) | 1629 (3) | 1585 (3) | 1106 (2) | 1084 (2) | 1070 (2) | 1051 (2) | 1027 (2) | 1012 (2) |
+| Ernici | 3326 (4) | 3416 (4) | 3383 (4) | 3321 (4) | 3249 (4) | 3178 (4) | 3108 (4) | 3026 (4) | 2962 (4) | 2906 (4) | 2848 (4) |
+| Sanniti | 4234 (5) | 4622 (5) | 4678 (5) | 4641 (5) | 4717 (5) | 4787 (5) | 4873 (5) | 4949 (5) | 5043 (5) | 5136 (5) | 5205 (5) |
+| Greci d'Eubea | 605 (1) | 663 (1) | 604 (1) | 644 (1) | 661 (1) | 688 (1) | 710 (1) | 741 (1) | 765 (1) | 792 (1) | 805 (1) |
+| Opici e Ausoni | 4741 (4) | 4905 (4) | 5158 (5) | 5183 (5) | 5140 (5) | 5068 (5) | 4962 (5) | 4875 (5) | 4802 (5) | 4751 (5) | 4693 (5) |
+| Umbri | 2011 (3) | 2079 (3) | 2064 (3) | 2032 (3) | 2002 (3) | 1971 (3) | 1935 (3) | 1913 (3) | 1871 (3) | 1854 (3) | 1850 (3) |
 
 Tra parentesi il numero di insediamenti. Comprende i soldati in campagna.
 
@@ -41,17 +41,17 @@ Fortificazioni dell'età regia: palizzata, fossato, terrapieno (le mura in pietr
 | Popolo | Insediamenti | Palizzata | Fossato | Terrapieno | Strade aperte |
 | --- | --- | --- | --- | --- | --- |
 | Romani | 1 | 1 | 1 | 1 | 0 |
-| Latini | 29 | 29 | 29 | 29 | 4 |
+| Latini | 31 | 31 | 31 | 31 | 4 |
 | Sabini | 6 | 0 | 0 | 0 | 0 |
 | Veienti (Etruschi di Veio) | 1 | 1 | 1 | 1 | 1 |
-| Etruschi del sud | 10 | 0 | 10 | 10 | 4 |
+| Etruschi del sud | 10 | 0 | 0 | 0 | 4 |
 | Falisci e Capenati | 4 | 0 | 0 | 0 | 2 |
 | Volsci | 3 | 0 | 0 | 0 | 0 |
-| Equi | 3 | 3 | 3 | 3 | 0 |
+| Equi | 2 | 2 | 2 | 2 | 0 |
 | Ernici | 4 | 0 | 0 | 0 | 0 |
 | Sanniti | 5 | 5 | 5 | 5 | 0 |
-| Greci d'Eubea | 1 | 0 | 0 | 0 | 0 |
-| Opici e Ausoni | 4 | 4 | 4 | 4 | 0 |
+| Greci d'Eubea | 1 | 0 | 1 | 1 | 0 |
+| Opici e Ausoni | 5 | 5 | 5 | 5 | 0 |
 | Umbri | 3 | 0 | 0 | 0 | 0 |
 
 Strade battute aperte: 11, in tutto 287 km.
@@ -66,17 +66,17 @@ Strade battute aperte: 11, in tutto 287 km.
 - 750 a.C.: Caere – Capena, 40 km (Falisci e Capenati)
 - 749 a.C.: Caere – Narce, 36 km (Etruschi del sud)
 - 749 a.C.: Caere – Nepet, 33 km (Falisci e Capenati)
-- 711 a.C.: Tellenae – Saline della foce (riva sinistra), 19 km (Latini)
+- 715 a.C.: Tellenae – Saline della foce (riva sinistra), 19 km (Latini)
 
 ### Passaggi sul Tevere
 
 | Passaggio | Tipo | Ponte alla fine | Primo ponte |
 | --- | --- | --- | --- |
 | Guado dell'Isola Tiberina | guado | no | — |
-| Guado di Fidene | guado | sì (64%) | 749 a.C. |
-| Guado di Lucus Feroniae | guado | sì (64%) | 749 a.C. |
+| Guado di Fidene | guado | no | — |
+| Guado di Lucus Feroniae | guado | no | — |
 | Guado di Orte | guado | no | — |
-| Guado di Todi | guado | sì (85%) | 686 a.C. |
+| Guado di Todi | guado | no | — |
 | Traghetto della foce | traghetto | no | — |
 
 Il fiume si passa solo a guadi, traghetti e ponti; da dicembre a maggio i guadi in piena costano giorni. La tradizione pone il primo ponte di Roma, il Sublicio, sotto Anco Marzio verso il 640 a.C. [Probabile]: un ponte molto più antico qui è un segnale che le regole lo rendono troppo facile.
@@ -138,8 +138,6 @@ Sono riportati gli eventi principali (guerre, conquiste, alleanze, tregue, colon
 - **750 a.C.** — Veio (Veienti (Etruschi di Veio)) completa il terrapieno (2795 m di cinta, 11123 giornate di lavoro).
 - **750 a.C.** — Bovianum (Sanniti) completa il terrapieno (1718 m di cinta, 6835 giornate di lavoro).
 - **750 a.C.** — Capua (Opici e Ausoni) completa il terrapieno (2200 m di cinta, 8782 giornate di lavoro).
-- **749 a.C.** — I Latini costruiscono un ponte di legno su pali sul Tevere presso il Guado di Fidene (12000 giornate di lavoro, 60 t di legna).
-- **749 a.C.** — I Falisci e Capenati costruiscono un ponte di legno su pali sul Tevere presso il Guado di Lucus Feroniae (12000 giornate di lavoro, 60 t di legna).
 - **749 a.C.** — Lavinium (Latini) completa il terrapieno (1404 m di cinta, 5574 giornate di lavoro).
 - **749 a.C.** — Ardea (Latini) completa il terrapieno (1403 m di cinta, 5571 giornate di lavoro).
 - **749 a.C.** — Tibur (Latini) completa il terrapieno (1408 m di cinta, 5579 giornate di lavoro).
@@ -192,6 +190,8 @@ Sono riportati gli eventi principali (guerre, conquiste, alleanze, tregue, colon
 - **740 a.C.** — Clusium (Etruschi del sud) completa il terrapieno (2227 m di cinta, 8901 giornate di lavoro).
 - **740 a.C.** — Rusellae (Etruschi del sud) completa il terrapieno (1718 m di cinta, 6866 giornate di lavoro).
 - **740 a.C.** — Volaterrae (Etruschi del sud) completa il terrapieno (1979 m di cinta, 7917 giornate di lavoro).
+- **737 a.C.** — Opici e Ausoni dichiarano guerra ai Greci d'Eubea (motivi: sale).
+- **736 a.C.** — Gli Opici e Ausoni (544 uomini) conquistano Cuma ai Greci d'Eubea; caduti 49 e 34. Gli abitanti restano e si integrano.
 - **736 a.C.** — Lavinium (Latini) ripara la palizzata.
 - **736 a.C.** — Ardea (Latini) ripara la palizzata.
 - **736 a.C.** — Tibur (Latini) ripara la palizzata.
@@ -199,39 +199,32 @@ Sono riportati gli eventi principali (guerre, conquiste, alleanze, tregue, colon
 - **736 a.C.** — Veio (Veienti (Etruschi di Veio)) ripara la palizzata.
 - **736 a.C.** — Bovianum (Sanniti) ripara la palizzata.
 - **736 a.C.** — Capua (Opici e Ausoni) ripara la palizzata.
-- **736 a.C.** — Opici e Ausoni dichiarano guerra ai Greci d'Eubea (motivi: sale).
-- **735 a.C.** — Gli Opici e Ausoni (540 uomini) vincono presso Cuma, la distruggono e trasferiscono 316 abitanti a Capua; caduti 28 e 23.
-- **734 a.C.** — Tarquinia (Etruschi del sud) ripara la palizzata.
-- **734 a.C.** — Caere (Etruschi del sud) ripara la palizzata.
-- **734 a.C.** — Vulci (Etruschi del sud) ripara la palizzata.
-- **734 a.C.** — Volsinii (Etruschi del sud) ripara la palizzata.
-- **734 a.C.** — Vetulonia (Etruschi del sud) ripara la palizzata.
-- **734 a.C.** — Populonia (Etruschi del sud) ripara la palizzata.
-- **734 a.C.** — Clusium (Etruschi del sud) ripara la palizzata.
-- **734 a.C.** — Rusellae (Etruschi del sud) ripara la palizzata.
-- **734 a.C.** — Volaterrae (Etruschi del sud) ripara la palizzata.
-- Inoltre: 72 fortificazioni di villaggi minori completate o riparate, 2 riparazioni di ponti.
-- Fine decennio: 76461 abitanti in tutto, 3 guerre in corso, scambi dell'ultimo anno per un valore di 1087840 (unità di farro).
+- **735 a.C.** — Prima carovana tra Opici e Ausoni e Sanniti: 77 kg di sale da Cuma a Bovianum (6 giorni), pagati con 616 kg di cibo.
+- **735 a.C.** — Tregua di 23 anni tra Etruschi del sud e Veienti (Etruschi di Veio) dopo 8 anni di guerra (caduti: 0 e 0).
+- Inoltre: 73 fortificazioni di villaggi minori completate o riparate.
+- Fine decennio: 76391 abitanti in tutto, 2 guerre in corso, scambi dell'ultimo anno per un valore di 963808 (unità di farro).
 
 ### 733 a.C. – 724 a.C.
 
-- **731 a.C.** — Tregua di 20 anni tra Etruschi del sud e Veienti (Etruschi di Veio) dopo 12 anni di guerra (caduti: 0 e 0).
-- **731 a.C.** — Tregua di 16 anni tra Latini e Veienti (Etruschi di Veio) dopo 10 anni di guerra (caduti: 63 e 67).
-- **730 a.C.** — Prima carovana tra Latini e Veienti (Etruschi di Veio): 16649 kg di sale da Saline della foce (riva destra) a Veio (2 giorni), pagati con 133192 kg di cibo.
+- **731 a.C.** — Tregua di 19 anni tra Latini e Veienti (Etruschi di Veio) dopo 10 anni di guerra (caduti: 63 e 67).
+- **730 a.C.** — Prima carovana tra Latini e Veienti (Etruschi di Veio): 24765 kg di sale da Saline della foce (riva destra) a Veio (2 giorni), pagati con 198120 kg di cibo.
 - **728 a.C.** — Alba Longa (Latini) ripara la palizzata.
 - **728 a.C.** — Lavinium (Latini) ripara la palizzata.
 - **728 a.C.** — Ardea (Latini) ripara la palizzata.
 - **728 a.C.** — Tibur (Latini) ripara la palizzata.
+- **728 a.C.** — I Latini imparano la carpenteria (travi squadrate) (dall'esperienza delle palizzate).
 - **728 a.C.** — Gabii (Latini) ripara la palizzata.
 - **728 a.C.** — Veio (Veienti (Etruschi di Veio)) ripara la palizzata.
 - **728 a.C.** — Bovianum (Sanniti) ripara la palizzata.
 - **728 a.C.** — Capua (Opici e Ausoni) ripara la palizzata.
-- **728 a.C.** — Tregua di 21 anni tra Opici e Ausoni e Greci d'Eubea dopo 8 anni di guerra (caduti: 28 e 23).
-- Inoltre: 38 fortificazioni di villaggi minori completate o riparate.
-- Fine decennio: 77492 abitanti in tutto, 0 guerre in corso, scambi dell'ultimo anno per un valore di 1244128 (unità di farro).
+- **727 a.C.** — Alba Longa (Latini) apre la prima bottega del carpentiere (60 giornate, 1,8 t di legna).
+- **726 a.C.** — Tregua di 19 anni tra Opici e Ausoni e Greci d'Eubea dopo 11 anni di guerra (caduti: 49 e 34).
+- Inoltre: 41 fortificazioni di villaggi minori completate o riparate, 27 botteghe del carpentiere aperte o riparate.
+- Fine decennio: 77407 abitanti in tutto, 0 guerre in corso, scambi dell'ultimo anno per un valore di 1823504 (unità di farro).
 
 ### 723 a.C. – 714 a.C.
 
+- **720 a.C.** — Roma (Romani) ripara la palizzata.
 - **720 a.C.** — Alba Longa (Latini) ripara la palizzata.
 - **720 a.C.** — Lavinium (Latini) ripara la palizzata.
 - **720 a.C.** — Ardea (Latini) ripara la palizzata.
@@ -240,8 +233,9 @@ Sono riportati gli eventi principali (guerre, conquiste, alleanze, tregue, colon
 - **720 a.C.** — Veio (Veienti (Etruschi di Veio)) ripara la palizzata.
 - **720 a.C.** — Bovianum (Sanniti) ripara la palizzata.
 - **720 a.C.** — Capua (Opici e Ausoni) ripara la palizzata.
-- Inoltre: 2 riparazioni di ponti, 36 fortificazioni di villaggi minori completate o riparate, 1 battaglia respinta.
-- Fine decennio: 78237 abitanti in tutto, 0 guerre in corso, scambi dell'ultimo anno per un valore di 1210096 (unità di farro).
+- **715 a.C.** — I Latini aprono una strada battuta tra Tellenae e Saline della foce (riva sinistra) (19 km): il viaggio passa da 2 giorni a 1 giorno.
+- Inoltre: 55 botteghe del carpentiere aperte o riparate, 36 fortificazioni di villaggi minori completate o riparate.
+- Fine decennio: 78221 abitanti in tutto, 0 guerre in corso, scambi dell'ultimo anno per un valore di 1198616 (unità di farro).
 
 ### 713 a.C. – 704 a.C.
 
@@ -255,6 +249,7 @@ Sono riportati gli eventi principali (guerre, conquiste, alleanze, tregue, colon
 - **712 a.C.** — Veio (Veienti (Etruschi di Veio)) ripara la palizzata.
 - **712 a.C.** — Bovianum (Sanniti) ripara la palizzata.
 - **712 a.C.** — Capua (Opici e Ausoni) ripara la palizzata.
+- **712 a.C.** — Latini dichiarano guerra agli Equi (motivi: sale, vecchie ostilità).
 - **711 a.C.** — Roma (Romani) ripara il fossato.
 - **711 a.C.** — Alba Longa (Latini) ripara il fossato.
 - **711 a.C.** — Lavinium (Latini) ripara il fossato.
@@ -265,12 +260,12 @@ Sono riportati gli eventi principali (guerre, conquiste, alleanze, tregue, colon
 - **711 a.C.** — Veio (Veienti (Etruschi di Veio)) ripara il fossato.
 - **711 a.C.** — Bovianum (Sanniti) ripara il fossato.
 - **711 a.C.** — Capua (Opici e Ausoni) ripara il fossato.
-- **711 a.C.** — I Latini aprono una strada battuta tra Tellenae e Saline della foce (riva sinistra) (19 km): il viaggio passa da 2 giorni a 1 giorno.
-- **710 a.C.** — Praeneste (Latini) ripara il terrapieno.
+- **710 a.C.** — I Latini (852 uomini) conquistano Varia agli Equi; caduti 49 e 27. Gli abitanti restano e si integrano.
 - **710 a.C.** — Gabii (Latini) ripara il terrapieno.
 - **710 a.C.** — Veio (Veienti (Etruschi di Veio)) ripara il terrapieno.
 - **710 a.C.** — Bovianum (Sanniti) ripara il terrapieno.
 - **710 a.C.** — Capua (Opici e Ausoni) ripara il terrapieno.
+- **710 a.C.** — Tregua di 21 anni tra Latini e Equi dopo 2 anni di guerra (caduti: 108 e 49).
 - **709 a.C.** — Roma (Romani) ripara il terrapieno.
 - **709 a.C.** — Alba Longa (Latini) ripara il terrapieno.
 - **709 a.C.** — Lavinium (Latini) ripara il terrapieno.
@@ -288,12 +283,15 @@ Sono riportati gli eventi principali (guerre, conquiste, alleanze, tregue, colon
 - **704 a.C.** — Veio (Veienti (Etruschi di Veio)) ripara la palizzata.
 - **704 a.C.** — Bovianum (Sanniti) ripara la palizzata.
 - **704 a.C.** — Capua (Opici e Ausoni) ripara la palizzata.
-- Inoltre: 1 razzia, 104 fortificazioni di villaggi minori completate o riparate, 2 riparazioni di ponti, 2 battaglie respinte.
-- Fine decennio: 78742 abitanti in tutto, 0 guerre in corso, scambi dell'ultimo anno per un valore di 1204184 (unità di farro).
+- **704 a.C.** — Opici e Ausoni dichiarano guerra ai Greci d'Eubea (motivi: sale).
+- Inoltre: 50 botteghe del carpentiere aperte o riparate, 106 fortificazioni di villaggi minori completate o riparate, 1 razzia.
+- Fine decennio: 78649 abitanti in tutto, 1 guerre in corso, scambi dell'ultimo anno per un valore di 1179984 (unità di farro).
 
 ### 703 a.C. – 694 a.C.
 
-- **701 a.C.** — Latini dichiarano guerra ai Veienti (Etruschi di Veio) (motivi: sale, vecchie ostilità).
+- **701 a.C.** — Gli Etruschi del sud imparano la carpenteria (travi squadrate) (dai vicini: Latini).
+- **700 a.C.** — Tarquinia (Etruschi del sud) apre la prima bottega del carpentiere (60 giornate, 1,8 t di legna).
+- **699 a.C.** — I Latini imparano a costruire il ponte di legno su pali (dall'esperienza dei carpentieri).
 - **696 a.C.** — Roma (Romani) ripara la palizzata.
 - **696 a.C.** — Alba Longa (Latini) ripara la palizzata.
 - **696 a.C.** — Lavinium (Latini) ripara la palizzata.
@@ -305,41 +303,14 @@ Sono riportati gli eventi principali (guerre, conquiste, alleanze, tregue, colon
 - **696 a.C.** — Veio (Veienti (Etruschi di Veio)) ripara la palizzata.
 - **696 a.C.** — Bovianum (Sanniti) ripara la palizzata.
 - **696 a.C.** — Capua (Opici e Ausoni) ripara la palizzata.
-- Inoltre: 62 fortificazioni di villaggi minori completate o riparate.
-- Fine decennio: 79459 abitanti in tutto, 1 guerre in corso, scambi dell'ultimo anno per un valore di 1124456 (unità di farro).
+- **695 a.C.** — Tregua di 20 anni tra Opici e Ausoni e Greci d'Eubea dopo 9 anni di guerra (caduti: 0 e 0).
+- **695 a.C.** — I Veienti (Etruschi di Veio) imparano la carpenteria (travi squadrate) (dai vicini: Latini, Etruschi del sud).
+- **694 a.C.** — Veio (Veienti (Etruschi di Veio)) apre la prima bottega del carpentiere (60 giornate, 1,8 t di legna).
+- Inoltre: 67 fortificazioni di villaggi minori completate o riparate, 84 botteghe del carpentiere aperte o riparate.
+- Fine decennio: 79159 abitanti in tutto, 0 guerre in corso, scambi dell'ultimo anno per un valore di 1162856 (unità di farro).
 
 ### 693 a.C. – 684 a.C.
 
-- **693 a.C.** — Tregua di 29 anni tra Latini e Veienti (Etruschi di Veio) dopo 8 anni di guerra (caduti: 0 e 0).
-- **692 a.C.** — Etruschi del sud dichiarano guerra ai Latini (motivi: sale).
-- **691 a.C.** — Tarquinia (Etruschi del sud) ripara il fossato.
-- **691 a.C.** — Caere (Etruschi del sud) ripara il fossato.
-- **691 a.C.** — Vulci (Etruschi del sud) ripara il fossato.
-- **691 a.C.** — Volsinii (Etruschi del sud) ripara il fossato.
-- **691 a.C.** — Vetulonia (Etruschi del sud) ripara il fossato.
-- **691 a.C.** — Populonia (Etruschi del sud) ripara il fossato.
-- **691 a.C.** — Clusium (Etruschi del sud) ripara il fossato.
-- **691 a.C.** — Rusellae (Etruschi del sud) ripara il fossato.
-- **691 a.C.** — Volaterrae (Etruschi del sud) ripara il fossato.
-- **690 a.C.** — Gli Etruschi del sud (936 uomini) vincono presso Saline della foce (riva destra), la distruggono e trasferiscono 205 abitanti a Tarquinia; caduti 73 e 99.
-- **690 a.C.** — Tarquinia (Etruschi del sud) ripara il terrapieno.
-- **690 a.C.** — Caere (Etruschi del sud) ripara il terrapieno.
-- **690 a.C.** — Vulci (Etruschi del sud) ripara il terrapieno.
-- **690 a.C.** — Volsinii (Etruschi del sud) ripara il terrapieno.
-- **690 a.C.** — Vetulonia (Etruschi del sud) ripara il terrapieno.
-- **690 a.C.** — Clusium (Etruschi del sud) ripara il terrapieno.
-- **690 a.C.** — Rusellae (Etruschi del sud) ripara il terrapieno.
-- **690 a.C.** — Volaterrae (Etruschi del sud) ripara il terrapieno.
-- **690 a.C.** — Populonia (Etruschi del sud) ripara il terrapieno.
-- **689 a.C.** — Tarquinia (Etruschi del sud) completa la palizzata (3043 m di cinta, 3045 giornate di lavoro).
-- **689 a.C.** — Caere (Etruschi del sud) completa la palizzata (2518 m di cinta, 2516 giornate di lavoro).
-- **689 a.C.** — Vulci (Etruschi del sud) completa la palizzata (2819 m di cinta, 2817 giornate di lavoro).
-- **689 a.C.** — Volsinii (Etruschi del sud) completa la palizzata (2258 m di cinta, 2255 giornate di lavoro).
-- **689 a.C.** — Vetulonia (Etruschi del sud) completa la palizzata (2191 m di cinta, 2190 giornate di lavoro).
-- **689 a.C.** — Populonia (Etruschi del sud) completa la palizzata (1586 m di cinta, 1585 giornate di lavoro).
-- **689 a.C.** — Clusium (Etruschi del sud) completa la palizzata (2167 m di cinta, 2164 giornate di lavoro).
-- **689 a.C.** — Rusellae (Etruschi del sud) completa la palizzata (1639 m di cinta, 1636 giornate di lavoro).
-- **689 a.C.** — Volaterrae (Etruschi del sud) completa la palizzata (1898 m di cinta, 1898 giornate di lavoro).
 - **688 a.C.** — Roma (Romani) ripara la palizzata.
 - **688 a.C.** — Alba Longa (Latini) ripara la palizzata.
 - **688 a.C.** — Lavinium (Latini) ripara la palizzata.
@@ -351,13 +322,18 @@ Sono riportati gli eventi principali (guerre, conquiste, alleanze, tregue, colon
 - **688 a.C.** — Veio (Veienti (Etruschi di Veio)) ripara la palizzata.
 - **688 a.C.** — Bovianum (Sanniti) ripara la palizzata.
 - **688 a.C.** — Capua (Opici e Ausoni) ripara la palizzata.
-- **686 a.C.** — Gli Umbri costruiscono un ponte di legno su pali sul Tevere presso il Guado di Todi (12000 giornate di lavoro, 60 t di legna).
-- **685 a.C.** — Tregua di 19 anni tra Etruschi del sud e Latini dopo 7 anni di guerra (caduti: 896 e 708).
-- Inoltre: 2 riparazioni di ponti, 3 battaglie respinte, 35 fortificazioni di villaggi minori completate o riparate, 3 razzie.
-- Fine decennio: 79055 abitanti in tutto, 0 guerre in corso, scambi dell'ultimo anno per un valore di 2047888 (unità di farro).
+- **688 a.C.** — I Romani imparano la carpenteria (travi squadrate) (dai vicini: Latini, Veienti (Etruschi di Veio), Etruschi del sud).
+- **687 a.C.** — Roma (Romani) apre la prima bottega del carpentiere (60 giornate, 1,8 t di legna).
+- **686 a.C.** — I Falisci e Capenati imparano la carpenteria (travi squadrate) (dai vicini: Romani, Latini, Veienti (Etruschi di Veio), Etruschi del sud).
+- **685 a.C.** — Falerii (Falisci e Capenati) apre la prima bottega del carpentiere (60 giornate, 1,8 t di legna).
+- Inoltre: 107 botteghe del carpentiere aperte o riparate, 36 fortificazioni di villaggi minori completate o riparate.
+- Fine decennio: 79673 abitanti in tutto, 0 guerre in corso, scambi dell'ultimo anno per un valore di 1146552 (unità di farro).
 
 ### 683 a.C. – 674 a.C.
 
+- **682 a.C.** — I Sabini imparano la carpenteria (travi squadrate) (dai vicini: Romani, Latini, Veienti (Etruschi di Veio), Falisci e Capenati).
+- **681 a.C.** — Gli Etruschi del sud imparano a costruire il ponte di legno su pali (dall'esperienza dei carpentieri).
+- **681 a.C.** — Cures (Sabini) apre la prima bottega del carpentiere (60 giornate, 1,8 t di legna).
 - **680 a.C.** — Roma (Romani) ripara la palizzata.
 - **680 a.C.** — Alba Longa (Latini) ripara la palizzata.
 - **680 a.C.** — Lavinium (Latini) ripara la palizzata.
@@ -369,8 +345,12 @@ Sono riportati gli eventi principali (guerre, conquiste, alleanze, tregue, colon
 - **680 a.C.** — Veio (Veienti (Etruschi di Veio)) ripara la palizzata.
 - **680 a.C.** — Bovianum (Sanniti) ripara la palizzata.
 - **680 a.C.** — Capua (Opici e Ausoni) ripara la palizzata.
-- Inoltre: 33 fortificazioni di villaggi minori completate o riparate, 2 riparazioni di ponti.
-- Fine decennio: 80145 abitanti in tutto, 0 guerre in corso, scambi dell'ultimo anno per un valore di 1045336 (unità di farro).
+- **679 a.C.** — Aricia (Latini) ripara la palizzata.
+- **677 a.C.** — Gli Equi imparano la carpenteria (travi squadrate) (dai vicini: Latini, Sabini).
+- **676 a.C.** — Carsioli (Equi) apre la prima bottega del carpentiere (60 giornate, 1,8 t di legna).
+- **675 a.C.** — Opici e Ausoni dichiarano guerra ai Greci d'Eubea (motivi: sale).
+- Inoltre: 127 botteghe del carpentiere aperte o riparate, 34 fortificazioni di villaggi minori completate o riparate.
+- Fine decennio: 80190 abitanti in tutto, 1 guerre in corso, scambi dell'ultimo anno per un valore di 1147984 (unità di farro).
 
 ### 673 a.C. – 664 a.C.
 
@@ -393,11 +373,13 @@ Sono riportati gli eventi principali (guerre, conquiste, alleanze, tregue, colon
 - **671 a.C.** — Praeneste (Latini) ripara il fossato.
 - **671 a.C.** — Tibur (Latini) ripara il fossato.
 - **671 a.C.** — Gabii (Latini) ripara il fossato.
+- **671 a.C.** — Aricia (Latini) ripara la palizzata.
 - **671 a.C.** — Veio (Veienti (Etruschi di Veio)) ripara il fossato.
 - **671 a.C.** — Bovianum (Sanniti) ripara il fossato.
 - **671 a.C.** — Capua (Opici e Ausoni) ripara il fossato.
 - **670 a.C.** — Praeneste (Latini) ripara il terrapieno.
 - **670 a.C.** — Gabii (Latini) ripara il terrapieno.
+- **670 a.C.** — Aricia (Latini) ripara il fossato.
 - **670 a.C.** — Veio (Veienti (Etruschi di Veio)) ripara il terrapieno.
 - **670 a.C.** — Bovianum (Sanniti) ripara il terrapieno.
 - **670 a.C.** — Capua (Opici e Ausoni) ripara il terrapieno.
@@ -407,6 +389,10 @@ Sono riportati gli eventi principali (guerre, conquiste, alleanze, tregue, colon
 - **669 a.C.** — Ardea (Latini) ripara il terrapieno.
 - **669 a.C.** — Tusculum (Latini) ripara il terrapieno.
 - **669 a.C.** — Tibur (Latini) ripara il terrapieno.
+- **668 a.C.** — Aricia (Latini) ripara il terrapieno.
+- **667 a.C.** — Gli Umbri imparano la carpenteria (travi squadrate) (dai vicini: Sabini, Etruschi del sud, Falisci e Capenati).
+- **666 a.C.** — Tuder (Umbri) apre la prima bottega del carpentiere (60 giornate, 1,8 t di legna).
+- **666 a.C.** — Tregua di 17 anni tra Opici e Ausoni e Greci d'Eubea dopo 9 anni di guerra (caduti: 0 e 0).
 - **664 a.C.** — Roma (Romani) ripara la palizzata.
 - **664 a.C.** — Alba Longa (Latini) ripara la palizzata.
 - **664 a.C.** — Lavinium (Latini) ripara la palizzata.
@@ -418,12 +404,17 @@ Sono riportati gli eventi principali (guerre, conquiste, alleanze, tregue, colon
 - **664 a.C.** — Veio (Veienti (Etruschi di Veio)) ripara la palizzata.
 - **664 a.C.** — Bovianum (Sanniti) ripara la palizzata.
 - **664 a.C.** — Capua (Opici e Ausoni) ripara la palizzata.
-- Inoltre: 99 fortificazioni di villaggi minori completate o riparate, 3 riparazioni di ponti.
-- Fine decennio: 80916 abitanti in tutto, 0 guerre in corso, scambi dell'ultimo anno per un valore di 1084480 (unità di farro).
+- Inoltre: 134 botteghe del carpentiere aperte o riparate, 102 fortificazioni di villaggi minori completate o riparate.
+- Fine decennio: 80777 abitanti in tutto, 0 guerre in corso, scambi dell'ultimo anno per un valore di 1187808 (unità di farro).
 
 ### 663 a.C. – 654 a.C.
 
 - **663 a.C.** — Aricia (Latini) ripara la palizzata.
+- **662 a.C.** — Gli Ernici imparano la carpenteria (travi squadrate) (dai vicini: Latini).
+- **661 a.C.** — Anagnia (Ernici) apre la prima bottega del carpentiere (60 giornate, 1,8 t di legna).
+- **661 a.C.** — I Veienti (Etruschi di Veio) imparano a costruire il ponte di legno su pali (dai vicini: Latini, Etruschi del sud).
+- **658 a.C.** — I Falisci e Capenati imparano a costruire il ponte di legno su pali (dai vicini: Latini, Veienti (Etruschi di Veio), Etruschi del sud).
+- **657 a.C.** — I Romani imparano a costruire il ponte di legno su pali (dai vicini: Latini, Veienti (Etruschi di Veio), Etruschi del sud, Falisci e Capenati).
 - **656 a.C.** — Roma (Romani) ripara la palizzata.
 - **656 a.C.** — Alba Longa (Latini) ripara la palizzata.
 - **656 a.C.** — Lavinium (Latini) ripara la palizzata.
@@ -434,18 +425,17 @@ Sono riportati gli eventi principali (guerre, conquiste, alleanze, tregue, colon
 - **656 a.C.** — Gabii (Latini) ripara la palizzata.
 - **656 a.C.** — Veio (Veienti (Etruschi di Veio)) ripara la palizzata.
 - **656 a.C.** — Bovianum (Sanniti) ripara la palizzata.
-- **656 a.C.** — Aesernia (Sanniti) ripara la palizzata.
 - **656 a.C.** — Capua (Opici e Ausoni) ripara la palizzata.
-- **656 a.C.** — Latini dichiarano guerra ai Veienti (Etruschi di Veio) (motivi: sale, vecchie ostilità).
 - **655 a.C.** — Aricia (Latini) ripara la palizzata.
-- Inoltre: 1 razzia, 56 fortificazioni di villaggi minori completate o riparate, 1 riparazione di un ponte, 1 battaglia respinta.
-- Fine decennio: 81579 abitanti in tutto, 1 guerre in corso, scambi dell'ultimo anno per un valore di 1115488 (unità di farro).
+- **655 a.C.** — Lanuvium (Latini) ripara la palizzata.
+- Inoltre: 147 botteghe del carpentiere aperte o riparate, 62 fortificazioni di villaggi minori completate o riparate.
+- Fine decennio: 81359 abitanti in tutto, 0 guerre in corso, scambi dell'ultimo anno per un valore di 1231184 (unità di farro).
 
 ## Confronto con la tradizione (solo come controllo di plausibilità)
 
 La tradizione liviana per questo secolo racconta: Romolo in guerra con Caenina, Antemnae e Crustumerium, poi con i Sabini di Tito Tazio (che si fondono con i Romani), poi con Fidene e Veio; Numa in pace; Tullo Ostilio che distrugge Alba Longa e ne porta gli abitanti a Roma (metà del VII secolo); Cuma fondata dai Greci intorno al 740-725 a.C. [Probabile per Cuma; la tradizione su Roma è leggenda con un fondo storico incerto]. Il banco non contiene nessuno di questi eventi tranne la fondazione di Cuma: se eventi simili emergono, le regole producono il tipo giusto di storia; se non emergono, non è un errore, ma va guardato perché.
 
-Eventi che toccano Roma in questa corsa (commercio escluso): 20.
+Eventi che toccano Roma in questa corsa (commercio escluso): 31.
 
 - 752 a.C.: Roma (Romani) completa la palizzata (1240 m di cinta, 1233 giornate di lavoro).
 - 752 a.C.: Romani e Latini si alleano contro la minaccia dei Veienti (Etruschi di Veio).
@@ -461,17 +451,28 @@ Eventi che toccano Roma in questa corsa (commercio escluso): 20.
 - 704 a.C.: Roma (Romani) ripara la palizzata.
 - 696 a.C.: Roma (Romani) ripara la palizzata.
 - 688 a.C.: Roma (Romani) ripara la palizzata.
+- 688 a.C.: I Romani imparano la carpenteria (travi squadrate) (dai vicini: Latini, Veienti (Etruschi di Veio), Etruschi del sud).
+- 687 a.C.: Roma (Romani) apre la prima bottega del carpentiere (60 giornate, 1,8 t di legna).
+- 686 a.C.: I Falisci e Capenati imparano la carpenteria (travi squadrate) (dai vicini: Romani, Latini, Veienti (Etruschi di Veio), Etruschi del sud).
+- 682 a.C.: Roma (Romani) ripara la bottega del carpentiere.
+- 682 a.C.: I Sabini imparano la carpenteria (travi squadrate) (dai vicini: Romani, Latini, Veienti (Etruschi di Veio), Falisci e Capenati).
 - 680 a.C.: Roma (Romani) ripara la palizzata.
+- 677 a.C.: Roma (Romani) ripara la bottega del carpentiere.
+- 672 a.C.: Roma (Romani) ripara la bottega del carpentiere.
 - 672 a.C.: Roma (Romani) ripara la palizzata.
 - 671 a.C.: Roma (Romani) ripara il fossato.
 - 669 a.C.: Roma (Romani) ripara il terrapieno.
+- 667 a.C.: Roma (Romani) ripara la bottega del carpentiere.
 - 664 a.C.: Roma (Romani) ripara la palizzata.
-- 656 a.C.: Roma (Romani) ripara la palizzata.
+- 662 a.C.: Roma (Romani) ripara la bottega del carpentiere.
+- 657 a.C.: Roma (Romani) ripara la bottega del carpentiere.
+- 657 a.C.: I Romani imparano a costruire il ponte di legno su pali (dai vicini: Latini, Veienti (Etruschi di Veio), Etruschi del sud, Falisci e Capenati).
 
 ## Limiti noti di questa versione
 
 - Solo il Tevere è un ostacolo (Aniene e gli altri fiumi no); i ponti non si distruggono in guerra; i nemici non bloccano i passaggi.
 - La legna serve solo alle opere; quella dei focolari è data per raccolta a parte. Il bosco non si consuma.
+- Tecniche dall'uso: palizzate → carpenteria → travi squadrate → ponte di legno; soglie di esperienza e diffusione ai vicini sono [Ipotesi], tarate sul Sublicio (~640 a.C.).
 - Territori fissi: ogni insediamento ha la terra di un cerchio grande metà della distanza dal vicino più vicino; non si disbosca e i confini non si spostano.
 - Le leghe (Latini, Etruschi del sud) sono trattate come un solo popolo; in realtà erano città indipendenti [Probabile].
 - Niente rivolte interne, personaggi, religione, malattie; il commercio non rivende merci comprate altrove.
