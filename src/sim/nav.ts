@@ -12,7 +12,7 @@ export interface NavStats { buildMs: number; tris: number; tiles: number; ok: bo
 /** Ponte aperto da percorrere (metri di scena): asse da a a b, quota del piano, larghezza, rampe oltre le due rive. */
 export interface PonteNav { ax: number; az: number; bx: number; bz: number; y: number; largM: number; rampeM: [number, number] }
 /** la striscia dei percorsi è più larga del ponte: Recast toglie un bordo largo una cella; chi cammina resta sul piano (sulPiano) */
-export const PROVA = { clima: 1, mr: 0 };
+export const PROVA = { clima: 2.4, mr: 0 };
 const LARGO_NAV_M = 8, OLTRE_RIVA_M = 16;
 
 /** Chi attraversa resta fra i parapetti: sposta di lato i punti (x, z a coppie) che cadono sul ponte. */
