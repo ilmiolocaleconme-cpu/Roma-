@@ -76,7 +76,8 @@
       "sale": 8,
       "metallo": 40,
       "bestiame": 60,
-      "legna": 0.3
+      "legna": 0.3,
+      "travi": 1
     },
     "obiettivoAnni": {
       "cibo": 1.0,
@@ -249,11 +250,52 @@
     "ponte": {
       "_nota": "Ponte di legno su pali come il Sublicio (tradizione: Anco Marzio, ~640 a.C.) [Probabile]; costi [Ipotesi]",
       "giornate": 12000,
-      "legnaKg": 60000,
+      "legnaKg": 20000,
       "sogliaTraffico": 40000,
       "controlloKm": 6,
       "minimoAbitanti": 500,
-      "usuraAnnua": 0.03
+      "usuraAnnua": 0.03,
+      "traviKg": 40000
+    }
+  },
+  "tecniche": {
+    "_nota": "Tecniche imparate con l'uso (decisione del progetto: sblocco dall'uso) e dai vicini in pace. Catena: palizzate → carpenteria (squadrare travi) → ponte di legno. Numeri [Ipotesi], tarati sul Sublicio (~640 a.C. per la tradizione).",
+    "carpenteria": {
+      "nome": "carpenteria (travi squadrate)",
+      "fonti": [
+        "palizzata",
+        "terrapieno"
+      ],
+      "richiede": [],
+      "giornate": 300000,
+      "diffusioneAnnua": 0.015
+    },
+    "ponteLegno": {
+      "nome": "ponte di legno su pali",
+      "fonti": [
+        "travi"
+      ],
+      "richiede": [
+        "carpenteria"
+      ],
+      "giornate": 100000,
+      "diffusioneAnnua": 0.015
+    }
+  },
+  "travi": {
+    "_nota": "Travi squadrate d'ascia da tronchi d'alto fusto, solo per chi sa la carpenteria e ha una bottega del carpentiere. Numeri [Ipotesi].",
+    "quotaCarpentieri": 0.004,
+    "kgAddettoAnno": 3000,
+    "giornateAddettoAnno": 200,
+    "legnaPerKg": 2,
+    "kgHaAnno": 40,
+    "bottega": {
+      "_nota": "Bottega del carpentiere: tettoia aperta con banco e cavalletti (stessi materiali dell'edificio del Palatino, data/edifici bottega_carpentiere: 1200 kg legno duro + 600 tenero). Giornate e posti [Ipotesi].",
+      "giornate": 60,
+      "legnaKg": 1800,
+      "carpentieri": 3,
+      "minimoAbitanti": 300,
+      "usuraAnnua": 0.1
     }
   }
 }

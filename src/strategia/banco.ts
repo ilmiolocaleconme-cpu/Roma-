@@ -149,6 +149,7 @@ export function cronologiaMd(r: Risultato): string {
   out.push("## Limiti noti di questa versione", "");
   out.push("- Solo il Tevere è un ostacolo (Aniene e gli altri fiumi no); i ponti non si distruggono in guerra; i nemici non bloccano i passaggi.");
   out.push("- La legna serve solo alle opere; quella dei focolari è data per raccolta a parte. Il bosco non si consuma.");
+  out.push("- Tecniche dall'uso: palizzate → carpenteria → travi squadrate → ponte di legno; soglie di esperienza e diffusione ai vicini sono [Ipotesi], tarate sul Sublicio (~640 a.C.).");
   out.push("- Territori fissi: ogni insediamento ha la terra di un cerchio grande metà della distanza dal vicino più vicino; non si disbosca e i confini non si spostano.");
   out.push("- Le leghe (Latini, Etruschi del sud) sono trattate come un solo popolo; in realtà erano città indipendenti [Probabile].");
   out.push("- Niente rivolte interne, personaggi, religione, malattie; il commercio non rivende merci comprate altrove.");
@@ -156,5 +157,6 @@ export function cronologiaMd(r: Risultato): string {
   out.push("");
   return out.join("\n");
 }
-const nomeTipo = (k: string, n: number) => ({ battaglia: n > 1 ? "battaglie respinte" : "battaglia respinta", razzia: n > 1 ? "razzie" : "razzia", carestia: n > 1 ? "carestie locali" : "carestia locale", ponte: n > 1 ? "riparazioni di ponti" : "riparazione di un ponte", difesa: n > 1 ? "fortificazioni di villaggi minori completate o riparate" : "fortificazione di un villaggio minore", sequestro: n > 1 ? "carovane sequestrate" : "carovana sequestrata", migrazione: n > 1 ? "migrazioni interne" : "migrazione interna", capitale: "cambi di capitale", abbandono: "abbandoni" } as Record<string, string>)[k] ?? k;
+const nomeTipo = (k: string, n: number) => ({ battaglia: n > 1 ? "battaglie respinte" : "battaglia respinta", razzia: n > 1 ? "razzie" : "razzia", carestia: n > 1 ? "carestie locali" : "carestia locale", ponte: n > 1 ? "riparazioni di ponti" : "riparazione di un ponte", difesa: n > 1 ? "fortificazioni di villaggi minori completate o riparate" : "fortificazione di un villaggio minore",
+  bottega: n > 1 ? "botteghe del carpentiere aperte o riparate" : "bottega del carpentiere aperta o riparata", sequestro: n > 1 ? "carovane sequestrate" : "carovana sequestrata", migrazione: n > 1 ? "migrazioni interne" : "migrazione interna", capitale: "cambi di capitale", abbandono: "abbandoni" } as Record<string, string>)[k] ?? k;
 export { totG };

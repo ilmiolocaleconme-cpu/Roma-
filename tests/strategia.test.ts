@@ -126,4 +126,31 @@ describe("rete: Tevere, guadi e ponti", () => {
     S.reteVersione++;
     expect(giorniRete(S, C, roma, veio, km)).toBeLessThan(piena);
   });
+  it("il ponte è una tecnica: palizzate → carpenteria → travi → ponte, e si diffonde ai vicini", () => {
+    const S0 = crea(C, 1);
+    expect(S0.popoli.every((p) => !(p.tecniche.ponteLegno >= 1))).toBe(true);
+    const r = esegui({ anni: 100, seme: 2 });
+    const sanno = r.S.popoli.filter((p) => p.tecniche.ponteLegno >= 1);
+    expect(sanno.length).toBeGreaterThan(1);
+    const testo = r.S.cronaca.map((e) => e.testo).join("\n");
+    expect(testo).toMatch(/dall'esperienza delle palizzate/);
+    expect(testo).toMatch(/dai vicini/);
+    expect(testo).toMatch(/dall'esperienza dei carpentieri/);
+    // prima la carpenteria, poi il ponte, per ogni popolo
+    for (const p of sanno) {
+      const t = (re: RegExp) => r.S.cronaca.find((x) => re.test(x.testo) && x.testo.includes(p.nome))?.t ?? Infinity;
+      expect(t(/imparano la carpenteria/)).toBeLessThan(t(/imparano a costruire il ponte/));
+    }
+    expect(r.S.conti.prodotto.travi).toBeGreaterThan(0);
+    // le travi si squadrano solo nelle botteghe del carpentiere
+    expect(r.S.ins.some((i) => i.botteghe.length > 0)).toBe(true);
+    for (const i of r.S.ins) if (i.botteghe.length) expect(r.S.popoli.some((p) => p.tecniche.carpenteria >= 1)).toBe(true);
+    expect(testo).toMatch(/apre la prima bottega del carpentiere/);
+    // ogni ponte è stato costruito da chi sapeva già farlo
+    for (const e of r.S.cronaca.filter((e) => /costruiscono un ponte/.test(e.testo))) {
+      const chi = r.S.popoli.find((p) => e.testo.includes(p.nome))!;
+      const imparato = r.S.cronaca.find((x) => /imparano a costruire il ponte/.test(x.testo) && x.testo.includes(chi.nome));
+      expect(imparato && imparato.t <= e.t).toBe(true);
+    }
+  });
 });
