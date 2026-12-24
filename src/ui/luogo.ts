@@ -5,6 +5,9 @@ import datiEdifici from "../../data/edifici/eta_regia.json";
 import { capienzaEdificio, type EdificiDati, type Edificio, type Rotazione } from "../core/edifici";
 import type { EdificioInfo } from "../core/edifici_mondo";
 import type { EconomiaInfo, ToWorker } from "../sim/protocol";
+import type { PonteInfo } from "../core/ponti";
+import datiPonti from "../../data/ponti/eta_regia.json";
+import { testoPonte } from "./ponti";
 import { azionePosto, bloccoPosto, esc, kg } from "./persone";
 
 const DATI = datiEdifici as unknown as EdificiDati;
@@ -19,8 +22,8 @@ export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => v
   const panel = document.getElementById("luogo")!;
   const body = document.getElementById("luogobody")!;
   const titolo = document.getElementById("luogotitolo")!;
-  let cosa: null | { kind: "edificio" | "posto" | "gregge" | "quartiere"; id: number } = null;
-  let eco: EconomiaInfo | null = null, edifici: EdificioInfo[] = [];
+  let cosa: null | { kind: "edificio" | "posto" | "gregge" | "quartiere" | "ponte"; id: number } = null;
+  let eco: EconomiaInfo | null = null, edifici: EdificioInfo[] = [], ponti: PonteInfo[] = [];
   let firma = "", firmaProva = "", confermaDemol = 0;
   /** risposta del nucleo alla prova di ampliamento, per edificio */
   let amplia: null | { id: number; ok: boolean; motivo?: string } = null;
@@ -93,6 +96,13 @@ export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => v
     firmaProva = fp;
     firma = f;
     if (!e) { body.innerHTML = "<p>Questa era non ha ancora l'economia.</p>"; return; }
+    if (cosa.kind === "ponte") {
+      const id = cosa.id, p = ponti.find((q) => q.id === id);
+      if (!p) { chiudi(); return; }
+      titolo.textContent = "Ponte di legno";
+      body.innerHTML = testoPonte(p, Object.fromEntries(Object.entries(datiPonti.calcolo.carichi).map(([k, v]) => [k, v.nome])));
+      return;
+    }
     if (cosa.kind === "gregge") {
       const g = e.greggi?.find((q) => q.id === cosa!.id);
       titolo.textContent = "Pascolo";
@@ -191,7 +201,7 @@ export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => v
 
   return {
     /** risposta del nucleo al tocco */
-    apri(c: null | { kind: "edificio" | "posto" | "gregge" | "quartiere"; id: number }) {
+    apri(c: null | { kind: "edificio" | "posto" | "gregge" | "quartiere" | "ponte"; id: number }) {
       if (!c) return false;
       if (c.kind !== cosa?.kind || c.id !== cosa?.id) nCapanne = 0;
       cosa = c; firma = ""; firmaProva = ""; confermaDemol = 0; panel.hidden = false; disegna();
@@ -199,6 +209,7 @@ export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => v
     },
     economia(e: EconomiaInfo | null) { eco = e; disegna(); },
     edifici(l: EdificioInfo[]) { edifici = l; disegna(); },
+    ponti(l: PonteInfo[]) { ponti = l; if (cosa?.kind === "ponte") disegna(); },
     /** esito della prova (o del comando) di ampliamento */
     esitoDemolisci(m: { id: number; ok: boolean; motivo?: string }) { if (!m.ok) { amplia = null; firma = ""; } disegna(); },
     esitoAmplia(m: { id: number; ok: boolean; motivo?: string; prova: boolean }) {

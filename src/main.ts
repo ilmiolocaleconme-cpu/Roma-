@@ -32,6 +32,9 @@ import { EdificiRenderer, ID_FUORI } from "./render/edifici";
 import { BasamentiRenderer } from "./render/basamenti";
 import { RecintiRenderer } from "./render/recinti";
 import { creaPannelloEdifici } from "./ui/edifici";
+import { creaPannelloPonti } from "./ui/ponti";
+import { PontiRenderer } from "./render/ponti";
+import type { PonteInfo } from "./core/ponti";
 import type { EdificioInfo } from "./core/edifici_mondo";
 import type { EconomiaInfo, FromWorker, FullState, ToWorker } from "./sim/protocol";
 import { distanzaCelle, ettariCelle, MAX_LATO_AREA, MIN_CELLE_ZONA } from "./core/area";
@@ -63,6 +66,8 @@ const MOMENTO: Record<string, string> = { notte: "notte", alba: "alba", giorno: 
 const scena = new Scena(renderer, scene, camera); // cielo, luce, ombre, nebbia (src/render/scena.ts)
 let edifici: EdificiRenderer | null = null; // capanne, granai… e loro cantieri (src/render/edifici.ts), stato dal nucleo
 let edificiLista: EdificioInfo[] | null = null;
+let ponti: PontiRenderer | null = null; // ponti di legno (src/render/ponti.ts), stato dal nucleo
+let pontiLista: PonteInfo[] = [];
 let recintiOrti: RecintiOrti | null = null; // graticci attorno agli orti di casa
 let basamenti: BasamentiRenderer | null = null; // pietre a secco ai bordi degli edifici spianati sui pendii
 let alberi: AlberiRenderer | null = null; // alberi e canneti del bosco (src/render/alberi.ts), stato dal nucleo
@@ -115,6 +120,17 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     case "fauna": ultimaFauna = m.stato; fauna?.imposta(m.stato); break;
     case "fuochi": ultimiFuochi = m.lista; luci?.imposta(m.lista); break;
     case "edifici": edificiLista = m.lista; mostraEdifici(); recintiOrti?.imposta(m.lista); luogo.edifici(m.lista); break;
+    case "ponti": pontiLista = m.lista; ponti?.imposta(m.lista); luogo.ponti(m.lista); break;
+    case "ponteEsito": {
+      if (m.prova) {
+        if (mode !== "ponte" || rive.length < 2) break;
+        pannelloPonti.esito(m.scheda); ponti?.anteprima(m.scheda.disegno ?? null, m.scheda.ok);
+      } else if (m.scheda.ok) {
+        toast("Cantiere del ponte aperto: 20 persone, una campata alla volta. Tocca il ponte per cambiare le persone. Serve molta legna: apri un taglio del bosco", 8000);
+        barra.attivo({ mode: "guarda" }); setMode("guarda");
+      } else pannelloPonti.esito(m.scheda);
+      break;
+    }
     case "edificioEsito": {
       if (m.prova) {
         if (mode !== "edifici" || !posaEdificio || posaEdificio.x !== m.x || posaEdificio.y !== m.y || pannelloEdifici.scelta().tipo !== m.tipo || pannelloEdifici.scelta().rot !== m.rot) break;
@@ -335,6 +351,8 @@ function start(s: FullState) {
   edifici.carica(new URL("./edifici/edifici.json", document.baseURI).href).then(() => { pannelloEdifici.impostaIcone(edifici!.icone()); edifici!.raccolto(ultimiCampi); edificiPronti = true; arredaCarta(); }).catch((err) => toast(`Edifici non caricati: ${err.message}`, 6000));
   works = new WorksRenderer(s, (x, y) => terrain!.toScene(x, y), terrain.cellMeters);
   scene.add(works.group);
+  ponti = new PontiRenderer((x, y) => terrain!.toScene(x, y), (x, z) => terrain!.heightAt(x, z));
+  scene.add(ponti.group); ponti.imposta(pontiLista);
   const half = (s.size * s.cellCm) / 200;
   orizzonte = new Orizzonte(terrain, half); scene.add(orizzonte.mesh);
   orbit = new OrbitCam(camera, (x, z) => terrain!.heightAt(x, z), half);
@@ -343,7 +361,7 @@ function start(s: FullState) {
   apriTerritorio();
   $("loading").style.display = "none";
   // solo per i controlli automatici: pagina aperta con #debug
-  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, renderer, scene, parti: frameParts, get works() { return works; }, alberi, get abitanti() { return abitanti; }, camera, get animali() { return animali; }, get fauna() { return fauna; }, get edifici() { return edifici; }, get basamenti() { return basamenti; }, get erba() { return erba; }, get edificiLista() { return edificiLista; }, get campi() { return ultimiCampi; }, get campiR() { return campi; }, get recinti() { return recinti; }, get riquadri() { return riquadri; }, get carta() { return carta; }, get territorio() { return territorio; }, get viaggiatori() { return viaggiatori; }, segui, get luci() { return luci; }, get evidenza() { return evidenza; }, get economia() { return ultimaEconomia; } };
+  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, renderer, scene, parti: frameParts, get works() { return works; }, get ponti() { return pontiLista; }, get pontiR() { return ponti; }, alberi, get abitanti() { return abitanti; }, camera, get animali() { return animali; }, get fauna() { return fauna; }, get edifici() { return edifici; }, get basamenti() { return basamenti; }, get erba() { return erba; }, get edificiLista() { return edificiLista; }, get campi() { return ultimiCampi; }, get campiR() { return campi; }, get recinti() { return recinti; }, get riquadri() { return riquadri; }, get carta() { return carta; }, get territorio() { return territorio; }, get viaggiatori() { return viaggiatori; }, segui, get luci() { return luci; }, get evidenza() { return evidenza; }, get economia() { return ultimaEconomia; } };
   requestAnimationFrame(frame);
 }
 
@@ -463,7 +481,7 @@ function frame(now: number) {
 void lastFrame;
 
 // ---------- input: mouse e dita ----------
-type Mode = "guarda" | "scava" | "alza" | "fossato" | "opere" | "botola" | "lavoro" | "edifici";
+type Mode = "guarda" | "scava" | "alza" | "fossato" | "opere" | "botola" | "lavoro" | "edifici" | "ponte";
 let mode: Mode = "guarda";
 const pts = new Map<number, { x: number; y: number }>();
 let gesture: { kind: "none" | "pan" | "tool" | "pinch" | "rotate" | "mouserot"; cx: number; cy: number; d: number; lastTool: number } =
@@ -968,6 +986,7 @@ function useTool(px: number, py: number) {
   if (!terrain || mode === "guarda") return;
   if (mode === "fossato" || mode === "opere") { ditchPoint(px, py, false); return; }
   if (mode === "botola") { hatchPlace(px, py); return; }
+  if (mode === "ponte") return; // le rive si scelgono al rilascio del tocco
   if (mode === "edifici") return; // l'edificio si posa al rilascio del tocco
   if (mode === "lavoro") {
     const g = groundAt(px, py), l = lavTratto[lavTratto.length - 1];
@@ -996,7 +1015,7 @@ canvas.addEventListener("pointerdown", (e) => {
   if (gesture.kind === "tool") {
     if (mode === "fossato" || mode === "opere") { tapStart = { x: e.clientX, y: e.clientY }; ditchPoint(e.clientX, e.clientY, true); }
     else if (mode === "botola") { tapStart = { x: e.clientX, y: e.clientY }; hatchPlace(e.clientX, e.clientY); }
-    else if (mode === "edifici") tapStart = { x: e.clientX, y: e.clientY };
+    else if (mode === "edifici" || mode === "ponte") tapStart = { x: e.clientX, y: e.clientY };
     else if (mode === "lavoro") { const g = groundAt(e.clientX, e.clientY); lavTratto = g ? [g] : []; lavZona = null; $("lavbar").hidden = true; drawLav(); }
     else useTool(e.clientX, e.clientY);
   }
@@ -1059,6 +1078,16 @@ const up = (e: PointerEvent) => {
     else if (hatch) $("hatchbar").hidden = false;
   }
   if (wasTool && mode === "lavoro") chiudiTratto();
+  if (wasTool && mode === "ponte" && tapStart && Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y) < 14) {
+    const g = groundAt(tapStart.x, tapStart.y);
+    if (!g) toast("Tocca il terreno");
+    else {
+      if (rive.length !== 1) { rive = []; ponti?.anteprima(null); }
+      rive.push(g); ponti?.punti(rive);
+      if (rive.length === 1) pannelloPonti.messaggio("Ora tocca la riva di fronte.");
+      else send({ t: "ponte", prova: true, a: rive[0], b: rive[1] });
+    }
+  }
   if (wasTool && mode === "edifici") {
     // tocco: la cella toccata è il centro dell'edificio (niente spostamenti automatici)
     const g = tapStart ? groundAt(tapStart.x, tapStart.y) : null, sc = pannelloEdifici.scelta();
@@ -1113,7 +1142,15 @@ function segnaAltezza() {
 holdButton("rotl", [0.025, 0]); holdButton("rotr", [-0.025, 0]);
 holdButton("tiltu", [0, 0.015]); holdButton("tiltd", [0, -0.015]);
 
+/** rive toccate per il ponte (celle) */
+let rive: [number, number][] = [];
+const pannelloPonti = creaPannelloPonti((campate, larghezzaCm) => { if (rive.length === 2) send({ t: "ponte", prova: true, a: rive[0], b: rive[1], campate, larghezzaCm }); },
+  (campate, larghezzaCm) => { if (rive.length === 2) send({ t: "ponte", prova: false, a: rive[0], b: rive[1], campate, larghezzaCm }); },
+  () => { barra.attivo({ mode: "guarda" }); setMode("guarda"); });
+
 function setMode(m: Mode) {
+    rive = []; ponti?.punti([]); ponti?.anteprima(null);
+    if (m === "ponte") pannelloPonti.apri(); else pannelloPonti.chiudi();
     if (m === "edifici") pannelloEdifici.apri();
     else if (mode === "edifici") { pannelloEdifici.chiudi(); edifici?.anteprima(null); posaEdificio = null; }
     mode = m;
@@ -1233,6 +1270,13 @@ $("foroBtn").addEventListener("click", () => {
   const [x, z] = terrain.toScene(874, 883); // fonte di Giuturna, nel Foro
   orbit.target.set(x - 250, 0, z + 120); orbit.dist = 1000; orbit.pitch = 1.15; // Foro, Velabro e Tevere insieme
 });
+$("ponteBtn").addEventListener("click", () => {
+  if (!orbit || !terrain) return;
+  const p = pontiLista[0], c = p ? [(p.a[0] + p.b[0]) / 2, (p.a[1] + p.b[1]) / 2] : [596, 707]; // senza ponti: la stretta del Tevere a valle dell'isola
+  const [x, z] = terrain.toScene(c[0], c[1]);
+  orbit.target.set(x, 0, z); orbit.dist = 90;
+  if (!p) toast("Nessun ponte ancora: qui il Tevere è stretto. Costruisci → Strade → Ponte di legno", 6000);
+});
 let speed = 1;
 $("speed").addEventListener("click", () => {
   speed = speed === 1 ? 5 : 1;
@@ -1342,7 +1386,7 @@ const persone = creaPannelloPersone(send, (id) => {
 // ---------- abitanti del villaggio (solo disegno: src/render/abitanti.ts) ----------
 // Posizioni, stato e tipo arrivano dal nucleo col messaggio "abitanti" (5 Hz): il blocco messaggi chiama abitanti.imposta(m),
 // il blocco tocco sceglie l'abitante e chiama abitanti.evidenzia(id). Qui solo istanza e caricamento dei modelli.
-const abitanti = new AbitantiRenderer(scene, (x, z) => (terrain ? terrain.heightAt(x, z) : 0));
+const abitanti = new AbitantiRenderer(scene, (x, z) => (terrain ? Math.max(terrain.heightAt(x, z), ponti?.quota(x, z) ?? -Infinity) : 0));
 let tAbitanti = performance.now();
 abitanti.carica(new URL("./persone/persone.json", document.baseURI).href)
   .catch((err) => toast(`Abitanti non caricati: ${err.message}`, 6000));

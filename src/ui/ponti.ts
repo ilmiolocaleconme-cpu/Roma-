@@ -1,0 +1,65 @@
+// Pannello del ponte (BB-01): due tocchi sulle rive, proposta del nucleo, piccole modifiche, Costruisci.
+// Non calcola niente: mostra la scheda che arriva dal nucleo (PonteScheda) e rimanda le scelte del giocatore.
+import type { PonteInfo, PonteScheda } from "../core/ponti";
+
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+const t = (kg: number) => `${(kg / 1000).toLocaleString("it-IT", { maximumFractionDigits: 1 })} t`;
+const COLORE = { stabile: "#cfe8b8", conLimiti: "#f0d890", aRischio: "#f2b27a", nonRegge: "#f2a08f" };
+const CSS = `
+#ponti{position:fixed;left:76px;right:8px;bottom:max(8px,env(safe-area-inset-bottom));z-index:20;pointer-events:none;font:12px/1.4 system-ui,sans-serif;color:#f2ead8}
+#ponti .str{pointer-events:auto;background:rgba(28,24,18,.8);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border:1px solid rgba(138,117,86,.55);border-radius:12px;padding:8px;max-width:560px;margin:0 auto}
+#ponti button{font:inherit;color:inherit;background:rgba(40,34,26,.7);border:1px solid rgba(138,117,86,.7);border-radius:9px;min-width:40px;min-height:40px;padding:3px 9px;touch-action:manipulation}
+#ponti button:disabled{opacity:.4}
+#ponti .on{background:#8a5a2b;border-color:#c89a62}
+#ponti .r{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px}
+#ponti b{font-size:13px}
+#ponti ul{list-style:none;margin:4px 0 0;padding:0}
+#ponti .av{color:#f0d890;margin-top:4px}
+#ponti .sp{flex:1}
+`;
+
+export interface PannelloPonti { apri(): void; chiudi(): void; esito(s: PonteScheda): void; messaggio(t: string): void }
+
+/** @param chiedi nuova proposta con altre campate o larghezza; @param costruisci conferma; @param chiuso torna a Guarda */
+export function creaPannelloPonti(chiedi: (campate: number | undefined, larghezzaCm: number) => void, costruisci: (campate: number, larghezzaCm: number) => void, chiuso: () => void): PannelloPonti {
+  const st = document.createElement("style"); st.textContent = CSS; document.head.appendChild(st);
+  const el = document.createElement("div"); el.id = "ponti"; el.hidden = true; document.body.appendChild(el);
+  let s: PonteScheda | null = null, msg = "";
+  const disegna = () => {
+    let h = `<div class="str">`;
+    if (!s || !s.campate) h += `<div>${esc(s?.motivo ? `Qui non si può: ${s.motivo}. Tocca di nuovo la prima riva.` : msg)}</div><div class="r"><span class="sp"></span><button data-a="x" aria-label="Chiudi">✕</button></div>`;
+    else {
+      const giorni = Math.ceil(s.giornate / (20 * 0.75));
+      h += `<b>Ponte di ${s.lunghezzaM.toLocaleString("it-IT")} m</b><div>${s.campate} campate da ${s.luceM.toLocaleString("it-IT")} m · ${t(s.legnoKg)} di legno · ${t(s.pietraKg)} di pietra · ${s.giornate.toLocaleString("it-IT")} giornate (circa ${giorni} giorni con 20 persone esperte)</div>`;
+      h += `<ul>${s.classi.map((c) => `<li>${esc(c.nome[0].toUpperCase() + c.nome.slice(1))}: <span style="color:${COLORE[c.verdetto]}">${c.testo}</span>${c.verdetto === "stabile" ? "" : ` · ${esc(c.causa)}`}</li>`).join("")}</ul>`;
+      if (s.mesiPali !== "tutto l'anno") h += `<div>Pali nel fiume: ${esc(s.mesiPali)}</div>`;
+      for (const a of s.avvisi) h += `<div class="av">${esc(a[0].toUpperCase() + a.slice(1))}</div>`;
+      if (!s.ok && s.motivo) h += `<div style="color:${COLORE.nonRegge}">Non si può costruire: ${esc(s.motivo)}</div>`;
+      h += `<div class="r"><span>Campate</span><button data-a="meno" aria-label="Meno campate" ${s.campate <= s.campateMin ? "disabled" : ""}>−</button><button data-a="piu" aria-label="Più campate" ${s.campate >= s.campateMax ? "disabled" : ""}>+</button>` +
+        [300, 400, 500].map((l) => `<button data-a="larg" data-l="${l}" class="${s!.larghezzaCm === l ? "on" : ""}" aria-label="Largo ${l / 100} metri">${l / 100} m</button>`).join("") +
+        `<span class="sp"></span><button data-a="ok" class="on" ${s.ok ? "" : "disabled"}>Costruisci</button><button data-a="x" aria-label="Chiudi">✕</button></div><div>Modello di gioco, non un calcolo per ponti veri. Numeri [Ipotesi].</div>`;
+    }
+    el.innerHTML = h + "</div>";
+  };
+  el.addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest("button"); if (!b || b.disabled) return;
+    if (b.dataset.a === "x") { api.chiudi(); chiuso(); return; }
+    if (!s) return;
+    if (b.dataset.a === "meno" || b.dataset.a === "piu") chiedi(s.campate + (b.dataset.a === "piu" ? 1 : -1), s.larghezzaCm);
+    else if (b.dataset.a === "larg") chiedi(undefined, Number(b.dataset.l));
+    else if (b.dataset.a === "ok") costruisci(s.campate, s.larghezzaCm);
+  });
+  const api: PannelloPonti = {
+    apri() { s = null; msg = "Tocca la prima riva, sulla terra asciutta vicino all'acqua."; el.hidden = false; disegna(); },
+    chiudi() { el.hidden = true; s = null; },
+    esito(x) { s = x; if (!el.hidden) disegna(); },
+    messaggio(x) { s = null; msg = x; if (!el.hidden) disegna(); },
+  };
+  return api;
+}
+
+/** scheda di un ponte finito, per il riquadro del luogo toccato */
+export function testoPonte(p: PonteInfo, nomi: Record<string, string>): string {
+  return `<p>${Math.round(p.lunghezzaCm / 100)} m, ${p.campateCm.length} campate, largo ${p.larghezzaCm / 100} m.</p><p>Passano: ${p.ammesse.map((c) => esc(nomi[c] ?? c)).join(", ") || "nessuno"}.</p>
+    <p class="pnota">La riva di là ora si può lavorare: disegna campi, tagli e pascoli. Il cammino passa dal ponte e toglie ore di lavoro. Il ponte non si consuma ancora (prototipo).</p>`;
+}

@@ -32,6 +32,8 @@ export type ToWorker =
   /** il giocatore spegne (acceso false) o riaccende un falò o una fiaccola */
   | { t: "fuoco"; id: number; acceso: boolean }
   /** zona per abitazioni: prova = quante capanne ci stanno (non cambia nulla) */
+  /** ponte fra due rive (celle toccate): prova = proposta da mostrare (non cambia nulla); senza campate sceglie il nucleo */
+  | { t: "ponte"; prova: boolean; a: [number, number]; b: [number, number]; campate?: number; larghezzaCm?: number }
   | { t: "quartiere"; op: import("../core/world").ComandoQuartiere | { op: "prova"; zona: [number, number][] } };
 
 /** Scheda di un abitante (solo lettura). */
@@ -186,6 +188,9 @@ export type FromWorker =
   /** risposta a edificio (posa accettata o motivo del rifiuto) e a edificioProva */
   | { t: "edificioEsito"; prova: boolean; tipo: string; x: number; y: number; rot: number; ok: boolean; motivo?: string }
   | { t: "ampliaEsito"; id: number; prova: boolean; ok: boolean; motivo?: string }
+  /** ponti finiti e in cantiere, quando cambia qualcosa; e risposta a "ponte" */
+  | { t: "ponti"; lista: import("../core/ponti").PonteInfo[] }
+  | { t: "ponteEsito"; prova: boolean; scheda: import("../core/ponti").PonteScheda }
   /** un comando che il nucleo ha rifiutato, col motivo (dal registro) */
   | { t: "avviso"; testo: string }
   | { t: "demolisciEsito"; id: number; ok: boolean; motivo?: string }
@@ -206,4 +211,4 @@ export type FromWorker =
   | { t: "abitanteInfo"; info: AbitanteInfo | null }
   /** risposta a "tocca": edificio (id) o posto di lavoro (id) nella cella toccata, null = niente */
   /** celle (indici size×size) da evidenziare: solo al tocco o quando la zona sotto il mouse cambia */
-  | { t: "toccato"; cosa: null | { kind: "edificio" | "posto" | "gregge" | "quartiere"; id: number }; hover?: boolean; celle?: Int32Array; size?: number };
+  | { t: "toccato"; cosa: null | { kind: "edificio" | "posto" | "gregge" | "quartiere" | "ponte"; id: number }; hover?: boolean; celle?: Int32Array; size?: number };
