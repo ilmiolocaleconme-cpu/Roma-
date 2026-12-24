@@ -22,6 +22,11 @@ jobs:
       - run: npm ci
       - name: Tipi e compilazione
         run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist
+          retention-days: 1
       - name: Test
         if: ${{ !cancelled() }}
         run: npm test
