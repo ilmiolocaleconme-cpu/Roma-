@@ -1,23 +1,31 @@
-// Le tre altezze della vista (richiesta utente 2026-12-23): lontano, medio, vicino.
+// Le altezze della vista (richieste utente 2026-12-23 e 2026-12-24): lontanissimo (tutto da Roma a Veio), lontano, medio, vicino.
 // Sono punti di arrivo comodi, non scatti: pizzicando si passa da una all'altra senza salti, e l'inclinazione segue la
 // distanza (radente da vicino, più dall'alto da lontano) finché il giocatore non la cambia a mano. Numeri [Ipotesi].
-export type Altezza = "lontano" | "medio" | "vicino";
+export type Altezza = "lontanissimo" | "lontano" | "medio" | "vicino";
 export const ALTEZZE: Record<Altezza, { dist: number; pitch: number }> = {
+  lontanissimo: { dist: 19000, pitch: 1.15 }, // la distanza vera dipende dalla forma dello schermo: vedi inquadraRegione
   lontano: { dist: 2300, pitch: 0.5 },
   medio: { dist: 420, pitch: 0.48 },
   vicino: { dist: 26, pitch: 0.2 },
 };
-export const DIST_MIN = 10, DIST_MAX = 3500;
+export const DIST_MIN = 10, DIST_MAX = 38000;
 
-/** inclinazione naturale a una distanza: interpolata fra le tre altezze sul logaritmo della distanza */
+/** inclinazione naturale a una distanza: interpolata fra le altezze sul logaritmo della distanza */
 export function inclinazione(dist: number): number {
-  const { vicino: v, medio: m, lontano: l } = ALTEZZE;
-  const t = (a: number, b: number) => Math.min(1, Math.max(0, Math.log(dist / a) / Math.log(b / a)));
-  return dist <= m.dist ? v.pitch + (m.pitch - v.pitch) * t(v.dist, m.dist) : m.pitch + (l.pitch - m.pitch) * t(m.dist, l.dist);
+  const { vicino: v, medio: m, lontano: l, lontanissimo: r } = ALTEZZE;
+  const fra = (a: { dist: number; pitch: number }, b: typeof a) => a.pitch + (b.pitch - a.pitch) * Math.min(1, Math.max(0, Math.log(dist / a.dist) / Math.log(b.dist / a.dist)));
+  return dist <= m.dist ? fra(v, m) : dist <= l.dist ? fra(m, l) : fra(l, r);
 }
 
 /** in quale altezza ci si trova: il confine è a metà strada (in proporzione) fra due punti di arrivo */
 export function altezzaDi(dist: number): Altezza {
   if (dist < Math.sqrt(ALTEZZE.vicino.dist * ALTEZZE.medio.dist)) return "vicino";
-  return dist < Math.sqrt(ALTEZZE.medio.dist * ALTEZZE.lontano.dist) ? "medio" : "lontano";
+  if (dist < Math.sqrt(ALTEZZE.medio.dist * ALTEZZE.lontano.dist)) return "medio";
+  return dist < Math.sqrt(ALTEZZE.lontano.dist * ALTEZZE.lontanissimo.dist) ? "lontano" : "lontanissimo";
+}
+
+/** dove guardare per avere Roma in basso e Veio in alto, col nord in su: con lo schermo stretto ci si allontana di più */
+export function inquadraRegione(aspetto: number): { x: number; z: number; yaw: number; dist: number } {
+  const larga = 7000 / (0.466 * aspetto); // 0,466 = tangente di mezzo campo visivo verticale (50 gradi)
+  return { x: aspetto < 1 ? -2300 : -4600, z: aspetto < 1 ? -9000 : -7300, yaw: Math.PI, dist: Math.min(DIST_MAX, Math.max(ALTEZZE.lontanissimo.dist, larga)) };
 }

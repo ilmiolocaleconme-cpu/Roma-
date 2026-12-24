@@ -137,6 +137,11 @@ export class Territorio {
   /** limiti entro cui si può spostare la vista: un margine prima della fine dei dati */
   get limiti() { const d = this.dati, m = 1500; return { x0: d.x0 + m, x1: d.x0 + (d.nx - 1) * d.passo - m, z0: d.z0 + m, z1: d.z0 + (d.nz - 1) * d.passo - m }; }
 
+  /** le griglie del pacchetto così come sono (quote in decimetri), per chi disegna tutto insieme (src/render/carta.ts) */
+  get griglie() { return { H: this.H, B: this.B, C: this.C, U: this.U }; }
+  /** quota del pacchetto (m) senza alvei né rugosità: basta per la vista lontanissima */
+  rilievo(x: number, z: number): number { return this.grezza(x, z); }
+
   /** quota del pacchetto, curva morbida fra i punti a 30 m (oltre il bordo dei dati resta quella del bordo) */
   private grezza(x: number, z: number): number {
     const { x0, z0, passo, nx, nz } = this.dati, H = this.H;

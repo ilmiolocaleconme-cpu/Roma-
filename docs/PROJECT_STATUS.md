@@ -336,6 +336,19 @@ Due regole rimaste solo nella richiesta #49 (versione 55, mai unita), portate qu
 
 Collaudo prima → dopo. Media di 4 semi a 4 anni: pecore 98 → 118, capre 74 → 87, maiali 95 → 93, buoi 12 → 10, cavalli 10 → 13; persone 235 → 239. Due semi a 25 anni: cavalli 8 → 18, il resto simile; la crescita si ferma da sola. I buoi calano un po' perché i cavalli hanno la precedenza sul fieno.
 
+## Versione 63 (2026-12-24) — vista lontanissima da Roma a Veio
+
+Richiesta utente 2026-12-24: da Roma a Veio la mappa lontanissima deve essere come quella della prova dell'Etruria. Solo aspetto: nucleo, salvataggi e regole non cambiano.
+
+| Cosa | Dove | Note |
+| --- | --- | --- |
+| Quarta altezza, pulsante Lontanissimo o pizzicando | `src/render/altezze.ts`, `camera.ts` | Nord in su, Roma in basso e Veio in alto; 19-33 km secondo la forma dello schermo. Da lì Lontano, Medio e Vicino riportano dove si era |
+| Carta di tutto il territorio | `src/render/carta.ts` | Stessi dati dei riquadri e stessi colori di `prova-etruria`. Rilievo accentuato fino a 4 volte, alberi e capanne ingranditi [Ipotesi] |
+| Passaggio senza stacco | `carta.ts`, `main.ts` | Fra 3,1 e 5,2 km si sovrappone al gioco; oltre, il mondo vicino non si disegna |
+| Nomi di città e fiumi; toccando una città ci si scende sopra | `src/ui/segui.ts` | I nomi che si coprono spariscono, prima i meno importanti |
+
+**Limiti.** La carta copre i 24×30 km del pacchetto: non c'è ancora il mare né il resto dell'Etruria. Le capanne segnano la città, non il numero di case. I fps sul telefono sono da misurare.
+
 ## Prossimo passo: rilievi veri
 
 Vedi `docs/PASSAGGIO_ETRURIA.md`.
