@@ -10,7 +10,7 @@ Chi costruisce il ponte deve contare. Oggi venti persone qualsiasi fanno tutto. 
 
 | Cosa | Dove | Stato |
 | --- | --- | --- |
-| Fasi del ponte: rive, poi pali, travi e piano per ogni campata, parapetti, collaudo | `src/core/ponti.ts`, `preventivo` e `giorno` | Funziona |
+| Fasi del ponte: rive, poi pali, travi e piano per ogni campata, parapetti, collaudo | `src/core/ponti.ts`, `preventivoPonte` e `giorno` | Funziona |
 | Avanzamento a giornate, materiali, attese, stagioni | `src/core/edifici.ts`, `avanza` | Comune a edifici e ponti |
 | Posto di lavoro del cantiere | `economy.ts`, `creaPosto("cantiere")`, 20 lavoratori | Funziona |
 | Mestiere dei cantieri | `data/economia/eta_regia.json`, `cantieri.mestiere` = `costruttore` | Generico: uguale per capanne e ponti |
