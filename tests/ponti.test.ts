@@ -1,0 +1,157 @@
+// BB-01, BB-05, BB-06, BB-09 (Bridge Builder): proposta, cantiere, passaggio del fiume e salvataggio dei ponti.
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { expandBase, parseBase } from "../src/core/base";
+import { ETA_REGIA } from "../src/core/era";
+import { partiPonte, Sponde } from "../src/core/ponti";
+import { loadWorld, saveWorld } from "../src/core/save";
+import { World } from "../src/core/world";
+
+const raw = readFileSync(new URL("../data/terrain/palatino_base.bin", import.meta.url));
+const grid = expandBase(parseBase(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength)), 200);
+const DAY = ETA_REGIA.tickPerGiorno, ID = "p";
+/** passaggio diretto fra le rive (vedi ponti_sito.test.ts): est è la riva del villaggio */
+const EST: [number, number] = [604, 712], OVEST: [number, number] = [587, 702];
+const ZONA: [number, number][] = [[560, 690], [580, 690], [580, 720], [560, 720]]; // bosco e macchia sulla riva ovest
+const nuovo = () => { const w = new World(grid, ETA_REGIA, 753); w.cantieriAttivi = true; return w; };
+const giorni = (w: World, n: number) => { for (let k = 0; k < n * DAY; k++) w.step(); };
+const legna = (w: World, kg: number) => { w.economia!.granaio.legna = kg; };
+const testi = (w: World) => w.registro.map((r) => r.testo).join("\n");
+/** porta avanti il cantiere giorno per giorno, senza il resto del mondo (veloce): 20 giornate al giorno e legna a volontà */
+function costruisci(w: World, finoA = Infinity, giorno = 120, legnaKg = 1e6) {
+  const P = w.ponti!, e = w.economia!;
+  for (let d = 0; d < 400 && P.posto.size; d++) {
+    const p = P.lista[P.lista.length - 1]; if ((p.cantiere?.fase ?? 0) >= finoA) return;
+    const q = e.posti.find((x) => x.id === P.posto.get(p.id))!; q.cantiere!.credito = 20; q.cantiere!.perGiorno = 20;
+    legna(w, legnaKg); P.giorno(w.mondoPonti(), giorno);
+  }
+}
+const posa = (w: World, altro = {}) => { w.enqueue({ tick: w.tick + 1, kind: "ponte", a: EST, b: OVEST, ...altro }); w.step(); };
+
+describe("BB-01: proposta del ponte", () => {
+  it("sceglie il ponte con meno pali che regge tutti i passaggi; stesso posto, stessa proposta", () => {
+    const w = nuovo(), P = w.ponti!, r = P.prova(w.mondoPonti(), EST, OVEST);
+    expect(r.ok).toBe(true);
+    expect(r.esito!.ammesse).toHaveLength(4);
+    const n = r.progetto!.campateCm.length;
+    expect(P.prova(w.mondoPonti(), EST, OVEST, { campate: n - 1 }).esito!.ammesse.length).toBeLessThan(4);
+    expect(P.prova(w.mondoPonti(), EST, OVEST)).toEqual(r);
+    expect(r.progetto!.campateCm.reduce((a, b) => a + b, 0)).toBeCloseTo(r.lunghezzaCm, 6);
+  });
+  it("si parte dalla riva del villaggio, qualunque si tocchi per prima", () => {
+    const w = nuovo(), r = w.ponti!.prova(w.mondoPonti(), OVEST, EST);
+    expect([r.a, r.b]).toEqual([EST, OVEST]);
+  });
+  it("materiali in pari con le fasi, che vanno da ciò che regge a ciò che poggia", () => {
+    const w = nuovo(), r = w.ponti!.prova(w.mondoPonti(), EST, OVEST), f = r.preventivo!.fasi, parti = partiPonte(r.progetto!.campateCm.length);
+    expect(f).toHaveLength(parti.length);
+    expect(f.reduce((a, x) => a + (x.materiali.legnoDuro ?? 0), 0)).toBe(r.legnoKg);
+    const dove = (t: string, k: number) => parti.findIndex((p) => p.tipo === t && "k" in p && p.k === k);
+    for (let k = 0; k < r.progetto!.campateCm.length; k++) {
+      expect(dove("travi", k)).toBeLessThan(dove("piano", k));
+      if (k < r.progetto!.campateCm.length - 1) { expect(dove("pali", k)).toBeLessThan(dove("travi", k)); expect(dove("piano", k)).toBeLessThan(dove("travi", k + 1)); }
+    }
+    expect(f.filter((x) => x.vietata).every((x) => x.nome.startsWith("pali"))).toBe(true);
+  });
+  it("rifiuta con un motivo: niente fiume, ponte vicino, rive non raggiungibili", () => {
+    const w = nuovo(), M = w.mondoPonti(), P = w.ponti!;
+    expect(P.prova(M, [700, 700], [720, 700]).motivo).toContain("non c'è acqua");
+    expect(P.prova(M, [502, 798], [502, 760]).motivo).toContain("nessuna delle due rive"); // isola - riva ovest
+    posa(w);
+    expect(P.prova(M, EST, OVEST).motivo).toContain("già un ponte");
+  });
+});
+
+describe("BB-06: il Tevere ferma chi lavora", () => {
+  it("riva est, riva ovest e isola sono terre diverse, unite solo dai ponti", () => {
+    const w = nuovo(), s = new Sponde(w.waterSim.river, w.size), ponte = { a: EST, b: OVEST };
+    expect(new Set([s.di(EST), s.di(OVEST), s.di([507, 820])]).size).toBe(3);
+    expect(s.cammino([935, 750], [570, 700], [])).toBeNull();
+    const r = s.cammino([935, 750], [570, 700], [ponte])!;
+    expect(r.uscita).toEqual(OVEST);
+    expect(r.celle).toBeGreaterThanOrEqual(Math.hypot(935 - 570, 50));
+    expect(s.cammino([935, 750], [507, 820], [ponte])).toBeNull();
+  });
+  it("oltre il fiume non si lavora senza ponte; a ponte finito sì, con la strada più lunga", () => {
+    const w = nuovo(), crea = () => { w.enqueue({ tick: w.tick + 1, kind: "lavoro", op: { op: "crea", tipo: "bosco", lavoratori: 3, zona: ZONA } }); w.step(); };
+    crea();
+    expect(testi(w)).toContain("oltre il Tevere");
+    const n = w.economia!.posti.length;
+    posa(w); costruisci(w, 10); crea();
+    expect(w.economia!.posti).toHaveLength(n + 1); // solo il cantiere: ponte non finito, la zona resta vietata
+    costruisci(w); crea();
+    const p = w.economia!.posti[w.economia!.posti.length - 1];
+    expect(p.tipo).toBe("bosco");
+    expect(p.extraPonteM).toBeGreaterThan(0);
+    expect(w.oltreFiume([700 * w.size + 570])).toBeNull();
+  });
+});
+
+describe("BB-05: cantiere", () => {
+  it("il ponte non tocca né il terreno né l'acqua (non fa da diga) e consuma il legno previsto", () => {
+    const w = nuovo(), h = w.height.slice(), a = w.water.slice(), o = w.opera.slice(), P = w.ponti!, e = w.economia!;
+    const r = P.posa(w.mondoPonti(), EST, OVEST);
+    const q = e.posti.find((x) => x.id === P.posto.get(1))!, inizio = 1e6; legna(w, inizio);
+    for (let d = 0; d < 400 && P.posto.size; d++) { q.cantiere!.credito = 20; q.cantiere!.perGiorno = 20; P.giorno(w.mondoPonti(), 120); }
+    expect(P.aperti()).toHaveLength(1);
+    expect(inizio - e.granaio.legna).toBe(r.legnoKg);
+    expect(w.height).toEqual(h); expect(w.water).toEqual(a); expect(w.opera).toEqual(o);
+    expect(e.posti.some((x) => x.id === q.id)).toBe(false);
+  });
+  it("BB-T07: senza legna si ferma, non perde niente e non tocca la riserva delle famiglie", () => {
+    const w = nuovo(), e = w.economia!, riserva = e.filiera!.dati.riservaLegnaKgFamiglia * e.famiglie.length;
+    posa(w); costruisci(w, 4);
+    const prima = structuredClone(w.ponti!.lista[0].cantiere);
+    const q = e.posti.find((x) => x.id === w.ponti!.posto.get(1))!;
+    for (let d = 0; d < 30; d++) { legna(w, riserva + 100); q.cantiere!.credito = 20; q.cantiere!.perGiorno = 20; w.ponti!.giorno(w.mondoPonti(), 130); expect(e.granaio.legna).toBe(riserva + 100); }
+    expect(w.ponti!.lista[0].cantiere).toEqual(prima);
+    expect(w.ponti!.info()[0].fermo[0]).toContain("legna");
+    expect(q.cantiere!.restaGiornate).toBe(0); // la gente va a lavorare altrove
+    costruisci(w);
+    expect(w.ponti!.aperti()).toHaveLength(1);
+  });
+  it("col fiume alto i pali aspettano, e a primavera si riprende", () => {
+    const w = nuovo(); posa(w); costruisci(w, 1);
+    const f = w.ponti!.lista[0].cantiere!;
+    expect(f.fase).toBe(1); // pali della prima fila
+    costruisci(w, 2, 20); // gennaio
+    expect(w.ponti!.lista[0].cantiere!.fase).toBe(1);
+    expect(w.ponti!.info()[0].fermo[0]).toContain("fiume è alto");
+    costruisci(w, 2, 100); // aprile
+    expect(w.ponti!.lista[0].cantiere!.fase).toBe(2);
+  });
+  it("chiudere il posto smonta il ponte non finito", () => {
+    const w = nuovo(); posa(w); costruisci(w, 5);
+    w.enqueue({ tick: w.tick + 1, kind: "lavoro", op: { op: "chiudi", id: w.ponti!.posto.get(1)! } }); w.step();
+    expect(w.ponti!.lista).toHaveLength(0);
+  });
+});
+
+describe("BB-09: salvataggio", () => {
+  it("BB-T14: a metà cantiere si salva, si ricarica e continua identico", () => {
+    const a = nuovo(); posa(a); legna(a, 60000); giorni(a, 12);
+    expect(a.ponti!.lista[0].cantiere!.fase).toBeGreaterThan(0);
+    const b = loadWorld(JSON.parse(JSON.stringify(saveWorld(a, ID))), grid, ETA_REGIA, ID);
+    expect(b.stateHash()).toBe(a.stateHash());
+    giorni(a, 8); giorni(b, 8);
+    expect(b.stateHash()).toBe(a.stateHash());
+    expect(b.ponti!.info()).toEqual(a.ponti!.info());
+  }, 120000);
+  it("ponte finito: si ricarica aperto; dati rotti rifiutati", () => {
+    const a = nuovo(); posa(a); costruisci(a);
+    const s = JSON.parse(JSON.stringify(saveWorld(a, ID))), b = loadWorld(s, grid, ETA_REGIA, ID);
+    expect(b.ponti!.aperti()).toHaveLength(1);
+    expect(b.oltreFiume([700 * b.size + 570])).toBeNull();
+    s.ponti.lista[0].progetto.campateCm = [];
+    expect(() => loadWorld(s, grid, ETA_REGIA, ID)).toThrow("progetto del ponte");
+  });
+  it("un salvataggio della versione 13 si carica senza ponti", () => {
+    const a = nuovo(); a.step();
+    const s = JSON.parse(JSON.stringify(saveWorld(a, ID)));
+    expect(s.ponti).toBeUndefined();
+    s.versione = 13;
+    const b = loadWorld(s, grid, ETA_REGIA, ID);
+    expect(b.ponti!.lista).toHaveLength(0);
+    expect(b.stateHash()).toBe(a.stateHash());
+  });
+});

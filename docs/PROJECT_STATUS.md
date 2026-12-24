@@ -349,6 +349,41 @@ Richiesta utente 2026-12-24: da Roma a Veio la mappa lontanissima deve essere co
 
 **Limiti.** La carta copre i 24×30 km del pacchetto: non c'è ancora il mare né il resto dell'Etruria. Le capanne segnano la città, non il numero di case. I fps sul telefono sono da misurare.
 
+## Ponti, modulo BB-03: analisi del luogo (2026-12-24)
+
+Primo modulo del Bridge Builder (BB-001), adattato a TypeScript. Solo nucleo: da solo non si vede nel gioco.
+
+- `src/core/ponti_sito.ts`: `analizzaSito` legge la linea fra due punti e dice cosa si scavalca (fiume, altra acqua, fossato), larghezza, profondità in magra e in piena, suolo, quota minima del piano, rampe, mesi per piantare i pali, blocchi e avvisi con misura e soglia. Funzione pura, non cambia il mondo.
+- `data/ponti/eta_regia.json`: limiti e profondità dei pali, tutti [Ipotesi]. Ogni rapporto dice quali dati vengono dal gioco e quali sono provvisori.
+- **Isola Tiberina:** nel gioco è tutta fra 5,8 e 6,4 m, sotto il livello invernale del Tevere (fino a 7 m). Prova con un anno d'acqua: coperta per oltre il 75% da novembre ad aprile. Un ponte che finisce lì va usato d'estate, oppure si alza la riva.
+- **Passaggio diretto** fra riva est e riva ovest, celle 604,712 → 587,702: circa 39 m, rive asciutte tutto l'anno. La strettoia può essere un difetto del rilievo: da guardare a schermo.
+- **Limiti:** linea larga una cella; suolo solo in superficie; niente corrente, erosione o piene fuori calendario.
+- **Test:** `tests/ponti_sito.test.ts`, 11 test.
+
+## Ponti, modulo BB-02: quanto regge (2026-12-24)
+
+Solo nucleo, niente di visibile. **Modello di gioco semplificato e prudenziale, non un calcolo per ponti veri.**
+
+- `src/core/ponti_solver.ts`: `calcolaPonte` fa otto verifiche (travi, deformazione, tavole, traverse, appoggi legati, pali a compressione, portanza dei pali, ondeggiamento) per quattro passaggi: a piedi, bestiame, carro coi buoi, colonna fitta. Restituisce verdetto, punto più debole e motivo in parole, peso massimo a metà campata e folla massima. `luceMassimaCm` dice la campata più lunga che andrebbe bene.
+- U = carico / (portata / sicurezza): sicurezza contata una volta sola. Fino a 0,85 stabile, fino a 1 con limiti, oltre 1 a rischio; non regge quando il carico supera la portata intera. La deformazione limita ma non rompe.
+- Esempio, largo 4 m con quattro travi da 28 cm: 5-6 m reggono tutto, a 7 m la colonna passa con limiti, a 8 è a rischio, a 9 cede. Sul passaggio diretto del Tevere otto campate reggono tutti i passaggi.
+- Coefficienti in `data/ponti/eta_regia.json` → `calcolo`, tutti [Ipotesi].
+- **Non verificati:** scalzamento dei pali (manca la corrente) e cedimento lento del terreno.
+- **Test:** `tests/ponti_solver.test.ts`, 12 test, con trave e palo confrontati col conto a mano (BB-T03, BB-T04, BB-T09).
+
+## Versione 64 (2026-12-24) — ponti di legno
+
+Costruisci → Strade → Ponte di legno: si toccano due rive, il nucleo propone il ponte, il villaggio lo costruisce una campata alla volta, la gente lo attraversa.
+
+- **Proposta (BB-01):** `src/core/ponti.ts`, `proponiPonte`. Il ponte con meno pali che regge tutti i passaggi; campate e larghezza (3, 4, 5 m) si cambiano dal pannello `src/ui/ponti.ts`.
+- **Cantiere (BB-05):** stesse regole degli edifici (`avanza`). Rive, poi per ogni campata pali, travi e piano, poi parapetti e collaudo. Pali nel fiume solo da aprile a ottobre. Legno dalla legna comune, mai dalla riserva delle famiglie; se manca, il cantiere si ferma e libera le persone.
+- **Il Tevere ferma chi lavora (BB-06):** campi, tagli, pascoli, edifici e zone per abitazioni oltre il fiume si accettano solo con un ponte finito. La distanza di lavoro passa dal ponte (`extraPonteM`). I posti già presenti nei salvataggi vecchi restano. Scavi e riporti di terra restano permessi ovunque.
+- **Percorsi:** `buildNavMesh` riceve i ponti aperti e ci stende una striscia percorribile; con almeno un ponte il limite di salita per casella passa da 0,4 a 1,8 m (è una pendenza, le caselle sono da 2 m). **Difetto già presente senza ponti, non corretto:** col valore di sempre, fra 44 punti attorno al villaggio 41 raggiungibili e cammino medio di 273 m; con 1,8 m 55 su 55 e 173 m.
+- **Disegno (BB-04):** `src/render/ponti.ts`. Il ponte non alza mai il terreno: il fiume non cambia.
+- **Salvataggio versione 14 (BB-09):** campo `ponti`; i salvataggi 13 si caricano senza ponti.
+- Prova nella partita simulata, passaggio diretto di 39 m, legna regalata: 6 campate, 40 t di legno, finito in 194 giorni con una sosta per la legna. All'inizio la scorta è di 13,5 t: senza un taglio del bosco il ponte non si finisce.
+- **Manca:** usura e riparazione, demolizione di un ponte finito, ponti militari, carri e bestiame che attraversano, legame col ponte della mappa strategica, scelta sulle `travi` e sulle tecniche imparate. **Fps sul telefono da misurare.** Il seguito (mestieri e cantiere) è in `docs/PASSAGGIO_PONTI.md`.
+
 ## Prossimo passo: rilievi veri
 
 Vedi `docs/PASSAGGIO_ETRURIA.md`.
