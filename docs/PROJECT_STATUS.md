@@ -358,6 +358,19 @@ Solo nucleo, niente di visibile. **Modello di gioco semplificato e prudenziale, 
 - **Non verificati:** scalzamento dei pali (manca la corrente) e cedimento lento del terreno.
 - **Test:** `tests/ponti_solver.test.ts`, 12 test, con trave e palo confrontati col conto a mano (BB-T03, BB-T04, BB-T09).
 
+## Versione 63, prova: ponti di legno giocabili (2026-12-24, ramo `claude/ponti-bb03-sito`, non unita)
+
+Costruisci → Strade → Ponte di legno: si toccano due rive, il nucleo propone il ponte, il villaggio lo costruisce una campata alla volta, la gente lo attraversa.
+
+- **Proposta (BB-01):** `src/core/ponti.ts`, `proponiPonte`. Il ponte con meno pali che regge tutti i passaggi; campate e larghezza (3, 4, 5 m) si cambiano dal pannello `src/ui/ponti.ts`.
+- **Cantiere (BB-05):** stesse regole degli edifici (`avanza`). Rive, poi per ogni campata pali, travi e piano, poi parapetti e collaudo. Pali nel fiume solo da aprile a ottobre. Legno dalla legna comune, mai dalla riserva delle famiglie; se manca, il cantiere si ferma e libera le persone.
+- **Il Tevere ferma chi lavora (BB-06):** campi, tagli, pascoli, edifici e zone per abitazioni oltre il fiume si accettano solo con un ponte finito. La distanza di lavoro passa dal ponte (`extraPonteM`). I posti già presenti nei salvataggi vecchi restano. Scavi e riporti di terra restano permessi ovunque.
+- **Percorsi:** `buildNavMesh` riceve i ponti aperti e ci stende una striscia percorribile; con almeno un ponte si salgono gradini di 1 m per cella invece di 60 cm.
+- **Disegno (BB-04):** `src/render/ponti.ts`. Il ponte non alza mai il terreno: il fiume non cambia.
+- **Salvataggio versione 14 (BB-09):** campo `ponti`; i salvataggi 13 si caricano senza ponti.
+- Prova nella partita simulata, passaggio diretto di 39 m, legna regalata: 6 campate, 40 t di legno, finito in 194 giorni con una sosta per la legna. All'inizio la scorta è di 13,5 t: senza un taglio del bosco il ponte non si finisce.
+- **Manca:** usura e riparazione, demolizione di un ponte finito, ponti militari, carri e bestiame che attraversano, legame col ponte della mappa strategica, scelta sulle `travi` e sulle tecniche imparate. **Fps sul telefono da misurare.**
+
 ## Prossimo passo: rilievi veri
 
 Vedi `docs/PASSAGGIO_ETRURIA.md`.

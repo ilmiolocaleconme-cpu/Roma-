@@ -12,8 +12,7 @@ export interface NavStats { buildMs: number; tris: number; tiles: number; ok: bo
 /** Ponte aperto da percorrere (metri di scena): asse da a a b, quota del piano, larghezza, rampe oltre le due rive. */
 export interface PonteNav { ax: number; az: number; bx: number; bz: number; y: number; largM: number; rampeM: [number, number] }
 /** la striscia dei percorsi è più larga del ponte: Recast toglie un bordo largo una cella; chi cammina resta sul piano (sulPiano) */
-export const PROVA = { largo: 8, oltre: 16, su: 0.05, clima: 0.6 };
-const LARGO_NAV_M = 8;
+const LARGO_NAV_M = 8, OLTRE_RIVA_M = 16;
 
 /** Chi attraversa resta fra i parapetti: sposta di lato i punti (x, z a coppie) che cadono sul ponte. */
 export function sulPiano(xz: Float32Array, ponti: PonteNav[]): void {
@@ -55,21 +54,21 @@ export function buildNavMesh(
     }
   // ponti aperti: una striscia sopra l'acqua che entra un po' nelle rive (i riquadri di terreno finiscono prima della sponda)
   if (Array.isArray(pos)) for (const p of ponti) {
-    const L = Math.hypot(p.bx - p.ax, p.bz - p.az), ux = (p.bx - p.ax) / L, uz = (p.bz - p.az) / L, w = Math.max(p.largM, PROVA.largo) / 2;
+    const L = Math.hypot(p.bx - p.ax, p.bz - p.az), ux = (p.bx - p.ax) / L, uz = (p.bz - p.az) / L, w = Math.max(p.largM, LARGO_NAV_M) / 2;
     // quota del terreno fra le celle, senza gradini: Recast non sale scalini oltre 60 cm
     const terra = (x: number, z: number) => {
       const fx = Math.max(0, Math.min(size - 1.001, (x + half) / cellM)), fy = Math.max(0, Math.min(size - 1.001, (half - z) / cellM));
       const i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j, o = j * size + i;
       return ((height[o] * (1 - u) + height[o + 1] * u) * (1 - v) + (height[o + size] * (1 - u) + height[o + size + 1] * u) * v) / 100;
     };
-    const da = -Math.max(PROVA.oltre, p.rampeM[0]), a = L + Math.max(PROVA.oltre, p.rampeM[1]), passi = Math.ceil((a - da) / 2), LATI = 5;
+    const da = -Math.max(OLTRE_RIVA_M, p.rampeM[0]), a = L + Math.max(OLTRE_RIVA_M, p.rampeM[1]), passi = Math.ceil((a - da) / 2), LATI = 5;
     const qa = terra(p.ax, p.az), qb = terra(p.bx, p.bz), base = pos.length / 3;
     for (let k = 0; k <= passi; k++) {
       const t = da + ((a - da) * k) / passi;
       for (let l = 0; l < LATI; l++) {
         const s = (l / (LATI - 1) - 0.5) * 2 * w, x = p.ax + ux * t - uz * s, z = p.az + uz * t + ux * s;
         // sul fiume il piano (se la riva è più alta ci si scende piano); oltre la riva la rampa, finché non incontra la terra
-        const y = t < 0 ? Math.max(p.y + t / 8, terra(x, z) + PROVA.su) : t > L ? Math.max(p.y - (t - L) / 8, terra(x, z) + PROVA.su) : Math.max(p.y, qa - t / 4, qb - (L - t) / 4);
+        const y = t < 0 ? Math.max(p.y + t / 8, terra(x, z) + 0.05) : t > L ? Math.max(p.y - (t - L) / 8, terra(x, z) + 0.05) : Math.max(p.y, qa - t / 4, qb - (L - t) / 4);
         pos.push(x, y, z);
         if (k && l) { const q = base + k * LATI + l; idx.push(q - LATI - 1, q - LATI, q - 1, q - LATI, q, q - 1); }
       }
@@ -80,7 +79,8 @@ export function buildNavMesh(
     cs, ch, tileSize: 64,
     walkableSlopeAngle: 40,
     walkableHeight: Math.ceil(1.8 / ch),
-    walkableClimb: Math.round(PROVA.clima / ch),
+    // coi ponti si sale fino a 1 m per cella: con 0,6 le rive ripide in fondo al ponte restano staccate (misurato: 14 m dalla meta)
+    walkableClimb: ponti.length ? Math.round(1 / ch) : Math.floor(0.6 / ch),
     walkableRadius: Math.max(1, Math.ceil(0.4 / cs)),
     maxEdgeLen: 12, maxSimplificationError: 1.3,
     minRegionArea: 8, mergeRegionArea: 20,
