@@ -8,7 +8,7 @@ export const ALTEZZE: Record<Altezza, { dist: number; pitch: number }> = {
   medio: { dist: 420, pitch: 0.48 },
   vicino: { dist: 26, pitch: 0.2 },
 };
-export const DIST_MIN = 10, DIST_MAX = 38000;
+export const DIST_MIN = 10, DIST_MAX = 120000;
 
 /** inclinazione naturale a una distanza: interpolata fra le altezze sul logaritmo della distanza */
 export function inclinazione(dist: number): number {
@@ -27,5 +27,11 @@ export function altezzaDi(dist: number): Altezza {
 /** dove guardare per avere Roma in basso e Veio in alto, col nord in su: con lo schermo stretto ci si allontana di più */
 export function inquadraRegione(aspetto: number): { x: number; z: number; yaw: number; dist: number } {
   const larga = 7000 / (0.466 * aspetto); // 0,466 = tangente di mezzo campo visivo verticale (50 gradi)
-  return { x: aspetto < 1 ? -2300 : -4600, z: aspetto < 1 ? -9000 : -7300, yaw: Math.PI, dist: Math.min(DIST_MAX, Math.max(ALTEZZE.lontanissimo.dist, larga)) };
+  return { x: aspetto < 1 ? -2300 : -4600, z: aspetto < 1 ? -9000 : -7300, yaw: Math.PI, dist: Math.min(38000, Math.max(ALTEZZE.lontanissimo.dist, larga)) };
 }
+
+/** tutto il territorio: dal mare alle miniere. In piedi si guarda verso nord-ovest, così Roma sta in basso e la Tolfa in alto */
+export function inquadraTutto(aspetto: number): { x: number; z: number; yaw: number; dist: number } {
+  return aspetto < 1 ? { x: -20500, z: -13800, yaw: Math.atan2(-48.5, -30), dist: Math.min(110000, 19000 / (0.466 * aspetto)) } : { x: -25500, z: -9000, yaw: Math.PI, dist: Math.min(110000, Math.max(62000, 34000 / (0.466 * aspetto))) };
+}
+

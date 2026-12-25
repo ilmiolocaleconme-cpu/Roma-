@@ -4,15 +4,16 @@ import * as THREE from "three";
 import { AgentsRenderer } from "./render/agents";
 import { OrbitCam } from "./render/camera";
 import { Carta } from "./render/carta";
-import { altezzaDi, inquadraRegione, type Altezza } from "./render/altezze";
+import { ALTEZZE, altezzaDi, inquadraRegione, inquadraTutto, type Altezza } from "./render/altezze";
 import { Orizzonte } from "./render/orizzonte";
 import { PoderiRenderer } from "./render/poderi";
 import { OfficineRenderer } from "./render/officine";
 import { TIPI_NUOVI } from "./render/officine_geo";
-import { Territorio, type PaccoTerritorio } from "./core/territorio";
+import { Territorio, type PaccoLargo, type PaccoTerritorio } from "./core/territorio";
 import { Riquadri } from "./render/riquadri";
 import { Vie } from "./render/vie";
 import { Viaggiatori } from "./render/viaggiatori";
+import { creaAvvio } from "./ui/avvio";
 import { creaSegui } from "./ui/segui";
 import { creaSchedaCarovana } from "./ui/carovana";
 import { dataDelGiorno } from "./ui/data";
@@ -50,6 +51,8 @@ function toast(msg: string, ms = 2600) {
   toastEl.textContent = msg; toastEl.style.display = "block";
   clearTimeout(toastTimer); toastTimer = window.setTimeout(() => (toastEl.style.display = "none"), ms);
 }
+
+const avvio = creaAvvio($("loading"), $("loadinfo"), $("loadbar")); // barra del caricamento iniziale (src/ui/avvio.ts)
 
 // ---------- scena ----------
 const canvas = $<HTMLCanvasElement>("scene");
@@ -114,7 +117,7 @@ let idAbitanti: Uint32Array = new Uint32Array(0); // id dell'ultimo messaggio "a
 worker.onmessage = (e: MessageEvent<FromWorker>) => {
   const m = e.data;
   switch (m.t) {
-    case "ready": start(m); break;
+    case "ready": avvio.segna("terreno"); start(m); break;
     case "loaded": terrain?.setState(m); works?.setState(m); toast("Salvataggio caricato"); break;
     case "patch": terrain?.patch(m.x0, m.y0, m.w, m.h, m.height, m.water, m.veg, m.opera); works?.patch(m.x0, m.y0, m.w, m.h); break;
     case "bosco": boscoStato = m.stato; alberi?.imposta(m.stato); break;
@@ -212,11 +215,12 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
       luogo.esitoAmplia(m);
       if (!m.prova) toast(m.ok ? "Campata in cantiere: le persone del posto la costruiscono un pezzo alla volta" : `Ampliamento rifiutato: ${m.motivo ?? ""}`);
       break;
-    case "info": toast(m.msg, 3000); break;
+    case "info": if (m.msg.startsWith("Abitanti: percorsi")) avvio.segna("percorsi"); if (!avvio.attivo) toast(m.msg, 3000); break;
     case "giorno": {
       // giorno e notte (thread casa): cielo e luce seguono l'ora della giornata simbolica
       const G = ETA_REGIA.case?.giorno;
       if (G) scena.cielo(m.ora, m.giornoAnno, G);
+      if (avvio.attivo && !fermoPerAvvio) { fermoPerAvvio = true; send({ t: "pause", paused: true }); } // luce fatta: il tempo riparte quando si vede
       const h = Math.floor(m.ora), mi = Math.floor((m.ora - h) * 60 / 15) * 15;
       oraTesto = ` · ${String(h).padStart(2, "0")}:${String(mi).padStart(2, "0")} ${MOMENTO[m.momento] ?? ""}`;
       break;
@@ -226,6 +230,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
       agents.setSnapshot(m.data, m.count, performance.now());
       break;
     case "error":
+      if (m.msg.startsWith("Abitanti")) avvio.segna("percorsi");
       toast(`Errore: ${m.msg}`, 8000);
       break;
   }
@@ -241,16 +246,27 @@ let viaggiatori: Viaggiatori | null = null;
 let ultimaCarovana: Extract<FromWorker, { t: "carovana" }> | null = null; // può arrivare prima del territorio
 let tempoMandato: number | null = null, tCarovana = 0;
 let tevere0: number | null = null;
-let caseFuori: EdificioInfo[] = [];
+let caseFuori: EdificioInfo[] = [];   // capanne degli altri villaggi entro VICINE m dal punto guardato
+let caseTutte: { x: number; z: number; e: EdificioInfo }[] = [];
+const VICINE = 9500, caseDa = { x: 1e9, z: 1e9 };
+/** gli altri villaggi si danno al disegno solo quando ci si avvicina: sono centinaia di capanne */
+function scegliCase() {
+  if (!orbit || Math.hypot(orbit.target.x - caseDa.x, orbit.target.z - caseDa.z) < 1500) return;
+  caseDa.x = orbit.target.x; caseDa.z = orbit.target.z;
+  const v = caseTutte.filter((c) => Math.hypot(c.x - caseDa.x, c.z - caseDa.z) < VICINE).map((c) => c.e);
+  if (v.length !== caseFuori.length || v[0] !== caseFuori[0]) { caseFuori = v; mostraEdifici(); }
+}
 function mostraEdifici() {
   if (!edificiLista) return;
   const tutti = caseFuori.length ? [...edificiLista, ...caseFuori] : edificiLista;
   edifici?.imposta(tutti); basamenti?.imposta(tutti.filter((e) => !TIPI_NUOVI.includes(e.tipo))); poderi?.imposta(tutti); officine?.edifici(edificiLista);
 }
 async function caricaTerritorio() {
-  const r = await fetch(new URL("./territorio/roma_veio.json", document.baseURI).href);
-  if (!r.ok) throw new Error(String(r.status));
-  territorio = await Territorio.leggi((await r.json()) as PaccoTerritorio);
+  const prendi = async <T>(f: string) => { const r = await fetch(new URL(`./territorio/${f}.json`, document.baseURI).href); if (!r.ok) throw new Error(`${f} ${r.status}`); return (await r.json()) as T; };
+  const largo = prendi<PaccoLargo>("tirreno").catch((err) => { console.warn("territorio largo:", err); return null; }); // senza, resta Roma-Veio
+  const T = await Territorio.leggi(await prendi<PaccoTerritorio>("roma_veio")); avvio.segna("territorio", 0.5);
+  const L = await largo; if (L) await T.allarga(L);
+  territorio = T; avvio.segna("territorio");
   apriTerritorio();
 }
 /** collega il territorio alla scena: serve sia il terreno di gioco sia il pacchetto, in qualunque ordine arrivino */
@@ -264,14 +280,14 @@ function apriTerritorio() {
   if (orizzonte) { scene.remove(orizzonte.mesh); orizzonte.mesh.geometry.dispose(); orizzonte = null; }
   orbit.limiti = T.limiti;
   const modelli = ["capanna_ovale", "capanna_rettangolare", "capanna_grande"];
-  caseFuori = T.dati.case.map(([x, z, m, rot], i) => { const [gx, gy] = t.toGrid(x, z); return { id: ID_FUORI + i, tipo: modelli[m], x: gx, y: gy, rot: rot as EdificioInfo["rot"], cant: null }; });
-  mostraEdifici();
+  caseTutte = T.dati.case.map(([x, z, m, rot], i) => { const [gx, gy] = t.toGrid(x, z); return { x, z, e: { id: ID_FUORI + i, tipo: modelli[m], x: gx, y: gy, rot: rot as EdificioInfo["rot"], cant: null } }; });
+  scegliCase();
   viaggiatori = new Viaggiatori(scene, t, T, new URL("./", document.baseURI).href);
   if (boscoStato) alberi?.imposta(boscoStato); // il bosco si ridisegna anche oltre il bordo
   if (ultimaCarovana) viaggiatori.carovana.imposta(ultimaCarovana.stato, ultimaCarovana.prossimaGiorno);
   segui.apri(T, viaggiatori); segui.onCarovana = apriCarovana;
   carta = new Carta(T); segui.onCitta = (x, z) => orbit?.vai("lontano", { x, z, yaw: orbit.yaw });
-  const c = carta; window.setTimeout(() => c.prepara(), 3000); // a partita avviata: così il primo volo non scatta
+  lavoriCarta = carta.lavori(); // la prepara il caricamento iniziale, un pezzo alla volta
   arredaCarta();
 }
 /** alberi e capanne della vista lontanissima: servono la carta e i modelli, in qualunque ordine arrivino */
@@ -281,7 +297,7 @@ function arredaCarta() {
   if (alberiPronti && alberi && !cartaAlberi) { cartaAlberi = true; carta.alberi(alberi.impostori); }
   if (edificiPronti && edifici && !cartaCitta) { cartaCitta = true; carta.citta(edifici).catch((err) => console.warn("carta:", err)); }
 }
-caricaTerritorio().catch((err) => toast(`Territorio intorno a Roma non caricato: ${err.message}`, 6000));
+caricaTerritorio().catch((err) => { avvio.segna("territorio"); avvio.segna("mappa"); toast(`Territorio intorno a Roma non caricato: ${err.message}`, 6000); });
 
 async function loadBase() {
   const url = new URL("./terrain/palatino_base.b64.txt", document.baseURI).href;
@@ -293,7 +309,7 @@ async function loadBase() {
     const { done, value } = await reader.read();
     if (done) break;
     parts.push(value); got += value.length;
-    $("loadinfo").textContent = `${Math.round(got / 1024)} kB ricevuti`;
+    avvio.segna("terreno", Math.min(0.8, got / 900000));
   }
   const txt = new Uint8Array(got); let o = 0;
   for (const p of parts) { txt.set(p, o); o += p.length; }
@@ -302,7 +318,7 @@ async function loadBase() {
   for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
   send({ t: "init", base: buf.buffer, seed: 753 });
 }
-loadBase().catch((err) => { $("loading").textContent = `Impossibile caricare il terreno: ${err.message}`; });
+loadBase().catch((err) => { avvio.errore(`Impossibile caricare il terreno: ${err.message}`); });
 
 /** il villaggio sul Palatino: circa 370 m a est del centro dell'area (metri di scena) */
 const VILLAGGIO = { x: 370, z: 0 };
@@ -332,18 +348,19 @@ function start(s: FullState) {
   if (boscoStato) alberi.imposta(boscoStato);
   alberi.carica(new URL("./alberi/alberi.json", document.baseURI).href)
     // i programmi della scheda grafica si preparano tutti ora: compilarli quando un albero appare per la prima volta fa scattare il gioco
-    .then(() => { alberi!.cuoci(renderer, scene.environment); alberi!.preparaTutte(); alberiPronti = true; arredaCarta(); return renderer.compileAsync(scene, camera); })
-    .catch((err) => toast(`Alberi non caricati: ${err.message}`, 6000));
+    .then(() => { avvio.segna("alberi", 0.5); alberi!.cuoci(renderer, scene.environment); alberi!.preparaTutte(); alberiPronti = true; arredaCarta(); })
+    .catch((err) => toast(`Alberi non caricati: ${err.message}`, 6000)).finally(() => avvio.segna("alberi"));
   animali = new AnimaliRenderer(terrain);
   scene.add(animali.group);
   if (ultimiAlLavoro.length) animali.impostaLavoroLista(ultimiAlLavoro);
-  animali.carica(new URL("./animali/animali.json", document.baseURI).href)
-    .catch((err) => toast(`Animali non caricati: ${err.message}`, 6000));
+  const greggi = animali.carica(new URL("./animali/animali.json", document.baseURI).href)
+    .catch((err) => toast(`Animali non caricati: ${err.message}`, 6000)).finally(() => avvio.segna("animali", 0.5));
   fauna = new AnimaliRenderer(terrain, FAUNA_DISEGNO);
   scene.add(fauna.group);
   if (ultimaFauna) fauna.imposta(ultimaFauna);
-  fauna.carica(new URL("./animali/fauna.json", document.baseURI).href)
+  const selvaggina = fauna.carica(new URL("./animali/fauna.json", document.baseURI).href)
     .catch((err) => toast(`Selvaggina non caricata: ${err.message}`, 6000));
+  void Promise.all([greggi, selvaggina]).finally(() => avvio.segna("animali"));
   edifici = new EdificiRenderer(terrain);
   edifici.prepara(renderer);
   scene.add(edifici.group);
@@ -358,7 +375,7 @@ function start(s: FullState) {
     const o = officine, prima = ed.altrove; ed.altrove = (e) => o.prende(e) || !!prima?.(e); ed.fattiDaCodice = (t) => o.modelloFinito(t);
     if (edificiLista) o.edifici(edificiLista); o.imposta(ultimeOfficine);
     if (erba) { const e = erba, prima2 = e.escludi; e.escludi = (ix, iy) => o.occupata(ix, iy) || !!prima2?.(ix, iy); o.onCambio = () => e.rifai(); } }
-  edifici.carica(new URL("./edifici/edifici.json", document.baseURI).href).then(() => { pannelloEdifici.impostaIcone(edifici!.icone()); edifici!.raccolto(ultimiCampi); edificiPronti = true; arredaCarta(); }).catch((err) => toast(`Edifici non caricati: ${err.message}`, 6000));
+  edifici.carica(new URL("./edifici/edifici.json", document.baseURI).href).then(() => { pannelloEdifici.impostaIcone(edifici!.icone()); edifici!.raccolto(ultimiCampi); edificiPronti = true; arredaCarta(); }).catch((err) => toast(`Edifici non caricati: ${err.message}`, 6000)).finally(() => avvio.segna("edifici"));
   works = new WorksRenderer(s, (x, y) => terrain!.toScene(x, y), terrain.cellMeters);
   scene.add(works.group);
   ponti = new PontiRenderer((x, y) => terrain!.toScene(x, y), (x, z) => terrain!.heightAt(x, z));
@@ -367,9 +384,8 @@ function start(s: FullState) {
   orizzonte = new Orizzonte(terrain, half); scene.add(orizzonte.mesh);
   orbit = new OrbitCam(camera, (x, z) => terrain!.heightAt(x, z), half);
   orbit.target.set(VILLAGGIO.x, 0, VILLAGGIO.z);
-  orbit.dist = 1100; orbit.vai("medio");
+  orbit.dist = ALTEZZE.medio.dist; orbit.pitch = ALTEZZE.medio.pitch;
   apriTerritorio();
-  $("loading").style.display = "none";
   // solo per i controlli automatici: pagina aperta con #debug
   if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, renderer, scene, parti: frameParts, get works() { return works; }, get trasporti() { return officine?.dove() ?? []; }, get ponti() { return pontiLista; }, get pontiR() { return ponti; }, alberi, get abitanti() { return abitanti; }, camera, get animali() { return animali; }, get fauna() { return fauna; }, get edifici() { return edifici; }, get basamenti() { return basamenti; }, get erba() { return erba; }, get edificiLista() { return edificiLista; }, get campi() { return ultimiCampi; }, get campiR() { return campi; }, get recinti() { return recinti; }, get riquadri() { return riquadri; }, get carta() { return carta; }, get territorio() { return territorio; }, get viaggiatori() { return viaggiatori; }, segui, get luci() { return luci; }, get evidenza() { return evidenza; }, get economia() { return ultimaEconomia; } };
   requestAnimationFrame(frame);
@@ -437,8 +453,42 @@ function updateStats(now: number) {
   $("geo").textContent = terrain ? mb(terrain.geometryBytes) : "–";
 }
 
+// ---------- caricamento iniziale ----------
+let lavoriCarta: Generator<void> | null = null, fermoPerAvvio = false, programmi: "no" | "in corso" | "pronti" = "no";
+let provati = 0, buoni = 0, primaProva = 0, primoGiro = 0;
+/** finché la tela è coperta non si disegna: tutto il tempo va ai lavori. Poi si prova a vuoto finché i fotogrammi sono regolari */
+function carica(now: number): boolean {
+  primoGiro ||= now;
+  const fine = performance.now() + 24;
+  if (lavoriCarta) {
+    let g = 0; while (performance.now() < fine) { g++; if (lavoriCarta.next().done) { lavoriCarta = null; avvio.segna("mappa"); break; } }
+    if (g) avanzCarta += g; avvio.segna("mappa", Math.min(0.95, avanzCarta / 190));
+  }
+  if (now - primoGiro > 25000) avvio.segna("percorsi"); // la gente può cominciare a muoversi dopo
+  if (riquadri && orbit) { orbit.apply(); do riquadri.update(camera.position); while (riquadri.inAttesa && performance.now() < fine + 10); }
+  if (!avvio.pronto && !avvio.scaduto) return true;
+  if (programmi === "no") {
+    programmi = "in corso"; avvio.segna("scena", 0.1);
+    // un disegno a vuoto della mappa lontana: tessiture e programmi arrivano alla scheda grafica adesso, non al primo volo
+    if (carta) { carta.update(60000, camera.fov, 1, window.innerHeight); carta.disegna(renderer, camera); }
+    Promise.race([renderer.compileAsync(scene, camera), new Promise((ok) => window.setTimeout(ok, 12000))]).catch(() => {}).then(() => { programmi = "pronti"; avvio.segna("scena", 0.4); });
+  }
+  if (programmi !== "pronti") return true;
+  // prova generale, ancora coperta: si apre dopo 15 fotogrammi di fila sotto i 45 ms, o comunque dopo 6 secondi
+  if (!provati++) primaProva = now;
+  buoni = provati > 3 && now - lastFrame < 45 && !riquadri?.inAttesa ? buoni + 1 : 0;
+  avvio.segna("scena", 0.4 + 0.55 * Math.max(buoni / 15, (now - primaProva) / 6000));
+  if (buoni >= 15 || now - primaProva > 6000 || avvio.scaduto) {
+    avvio.segna("scena"); avvio.apri(); frameTimes.length = frameParts.length = 0; dinUltimo = now; if (dinScala !== 1) { dinScala = 1; dinCambia = true; }
+    if (fermoPerAvvio && !paused) send({ t: "pause", paused: false });
+  }
+  return false;
+}
+let avanzCarta = 0;
+
 function frame(now: number) {
   requestAnimationFrame(frame);
+  if (avvio.attivo) { if (!orbit || !terrain) return; if (carica(now)) { lastFrame = now; return; } }
   frameTimes.push(now);
   const parts: Record<string, number> = {}; frameParts.push(parts);
   const prevFrame = lastFrame; lastFrame = now;
@@ -457,6 +507,7 @@ function frame(now: number) {
   segnaAltezza();
   let t0 = performance.now();
   const passo = (nome: string) => { const t = performance.now(); parts[nome] = (parts[nome] ?? 0) + t - t0; t0 = t; };
+  scegliCase();
   carta?.update(orbit.dist, camera.fov, scena.luceGiorno, window.innerHeight);
   if (carta?.piena) { // da lontanissimo si disegna solo la carta: il mondo vicino resta fermo dov'era, la partita va avanti
     carta.disegna(renderer, camera); passo("disegno"); updateStats(now); return;
@@ -1131,13 +1182,17 @@ function holdButton(id: string, rot: [number, number]) {
 // le altezze della vista (src/render/altezze.ts)
 const bAlt = [...document.querySelectorAll<HTMLButtonElement>("#altezze [data-a]")];
 let daDove: { x: number; z: number; yaw: number } | null = null, regione = inquadraRegione(1); // dove si era prima di salire
+let tutto = false, dettoTutto = false;
 function vaiA(a: Altezza) {
   if (!orbit) return;
   const o = orbit, su = altezzaDi(o.dist) === "lontanissimo";
   if (a === "lontanissimo") {
-    if (!carta) { toast("Il territorio fino a Veio non è ancora caricato"); return; }
+    if (!carta) { toast("Il territorio intorno a Roma non è stato caricato"); return; }
     segui.lascia(); if (!su) daDove = { x: o.target.x, z: o.target.z, yaw: o.yaw };
-    regione = inquadraRegione(camera.aspect); o.vai(a, regione);
+    // la seconda volta si sale ancora: tutto il territorio, dal mare alle miniere
+    const gia = su && !tutto && Math.hypot(o.target.x - regione.x, o.target.z - regione.z) < 300; tutto = gia;
+    regione = gia ? inquadraTutto(camera.aspect) : inquadraRegione(camera.aspect); o.vai(a, regione);
+    if (!gia && !dettoTutto) { dettoTutto = true; toast("Tocca ancora Lontanissimo per salire fino a vedere il mare e le miniere", 4500); }
   } else {
     // si torna dove si era, a meno che nel frattempo non si sia spostata la vista
     const fermo = su && daDove && Math.hypot(o.target.x - regione.x, o.target.z - regione.z) < 300;
@@ -1400,4 +1455,4 @@ const persone = creaPannelloPersone(send, (id) => {
 const abitanti = new AbitantiRenderer(scene, (x, z) => (terrain ? Math.max(terrain.heightAt(x, z), ponti?.quota(x, z) ?? -Infinity) : 0));
 let tAbitanti = performance.now();
 abitanti.carica(new URL("./persone/persone.json", document.baseURI).href)
-  .catch((err) => toast(`Abitanti non caricati: ${err.message}`, 6000));
+  .catch((err) => toast(`Abitanti non caricati: ${err.message}`, 6000)).finally(() => avvio.segna("persone"));

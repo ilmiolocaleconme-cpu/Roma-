@@ -4,7 +4,10 @@
 // riquadri uguali. Qui ci sono solo le domande "com'è la terra in questo punto?": chi disegna le usa per costruire i
 // riquadri intorno alla vista (src/render/riquadri.ts). Niente three.js e niente stato: stessi dati, stesso paesaggio.
 //
-// Fonte: public/territorio/*.json (tools/territorio/roma_veio.py). Rilievo APPROSSIMATO [Ipotesi], non satellite: quando
+// Due pacchetti: roma_veio.json (24×30 km, un punto ogni 30 m) e, intorno, tirreno.json (78×69 km fino al mare e alle
+// miniere della Tolfa, un punto ogni 100 m). Dove si sovrappongono vale il primo, con un bordo sfumato (allarga).
+//
+// Fonte: public/territorio/*.json (tools/territorio/roma_veio.py, tirreno.py). Rilievo APPROSSIMATO [Ipotesi], non satellite: quando
 // ci saranno le quote Copernicus cambia il file, non questo codice.
 // Coordinate: metri di scena, x = est, z = sud, origine al centro del Palatino.
 
@@ -27,6 +30,17 @@ export interface PaccoTerritorio {
   /** capanne da disegnare: x, z, modello, quarti di giro */
   case: [number, number, number, number][];
 }
+export interface Miniera { nome: string; tipo: "rame" | "ferro"; x: number; z: number }
+/** il territorio largo: come l'altro, più mare, lago e miniere (un solo passo per quote, copertura e riva) */
+export interface PaccoLargo extends Omit<PaccoTerritorio, "guado"> {
+  /** distanza dalla riva di mare, stagni e lago: 128 + metri/10, sotto 128 è acqua */
+  riva: string;
+  lago: { nome: string; x: number; z: number; r: number; y: number };
+  miniere: Miniera[];
+}
+interface Largo { d: PaccoLargo; H: Int16Array; B: Uint8Array; C: Uint8Array; U: Uint8Array; R: Uint8Array }
+/** m: fascia al bordo del pacchetto fine dove si passa a quello largo */
+const SFUMA = 900;
 
 async function sgonfia(b64: string): Promise<Uint8Array> {
   const bin = atob(b64), z = new Uint8Array(bin.length);
@@ -73,6 +87,16 @@ export class Percorso {
   }
 }
 
+/** scavi a cielo aperto: cinque fosse e i mucchi di detriti accanto (m da aggiungere alla quota) [Ipotesi] */
+function scavo(m: Miniera, x: number, z: number, d: number): number {
+  let h = 0;
+  for (let i = 0; i < 5; i++) {
+    const a = i * 1.9 + (m.tipo === "rame" ? 0.6 : 0), r = i ? 46 : 0, px = m.x + Math.cos(a) * r - x, pz = m.z + Math.sin(a) * r - z, R = 17 + ((i * 7) % 5) * 2;
+    h -= (5 + (i % 3) * 1.5) * (1 - liscio(R * 0.35, R, Math.hypot(px, pz))); h += 4.5 * (1 - liscio(2, 15, Math.hypot(px + Math.cos(a) * 31, pz + Math.sin(a) * 31)));
+  }
+  return h * (1 - liscio(110, 170, d));
+}
+
 const CASELLA = 300; // m: i tratti di fiume e di strada si cercano per caselle, non tutti ogni volta
 /** distanza dal tratto più vicino fra molte linee */
 class Linee {
@@ -109,8 +133,10 @@ export interface Terra { bosco: number; coltivo: number; umido: number }
 export interface AlberoFuori { specie: string; classe: 1 | 2 | 3; quanti: number }
 
 export class Territorio {
-  readonly strade: Percorso[];
-  readonly fiumi: Percorso[];
+  strade: Percorso[];
+  fiumi: Percorso[];
+  miniere: Miniera[] = [];
+  private largo: Largo | null = null;
   private lFiumi: Linee; private lStrade: Linee;
   private tmp = { d: 0, l: 0, i: 0, t: 0 };
   /** quota vera del bordo del Palatino (m), compresi gli scavi: i riquadri ci si attaccano senza gradino */
@@ -130,21 +156,60 @@ export class Territorio {
     return new Territorio(d, H, b, k, u);
   }
 
+  /** aggiunge il territorio largo intorno: fiumi, strade, città e capanne si sommano a quelli che c'erano */
+  async allarga(d: PaccoLargo): Promise<this> {
+    const c = d.copertura, [q, b, k, u, r] = await Promise.all([sgonfia(d.quote), sgonfia(c.bosco), sgonfia(c.coltivo), sgonfia(c.umido), sgonfia(d.riva)]);
+    const H = new Int16Array(q.buffer, 0, d.nx * d.nz); somma(H, d.nx, d.nz); for (const a of [b, k, u, r]) somma(a, d.nx, d.nz);
+    this.largo = { d, H, B: b, C: k, U: u, R: r }; this.miniere = d.miniere;
+    const D = this.dati; D.fiumi = [...D.fiumi, ...d.fiumi]; D.strade = [...D.strade, ...d.strade]; D.citta = [...D.citta, ...d.citta]; D.case = [...D.case, ...d.case];
+    this.strade = D.strade.map((s) => new Percorso(s.nome, s.p)); this.fiumi = D.fiumi.map((s) => new Percorso(s.nome, s.p));
+    this.lFiumi = new Linee(D.fiumi.map((f) => f.p), 180); this.lStrade = new Linee(D.strade.map((f) => f.p), 60);
+    return this;
+  }
+  /** tutto il territorio conosciuto (m di scena) */
+  get area() { const d = this.largo?.d ?? this.dati; return { x0: d.x0, z0: d.z0, x1: d.x0 + (d.nx - 1) * d.passo, z1: d.z0 + (d.nz - 1) * d.passo }; }
+  get lago() { return this.largo?.d.lago ?? null; }
+
+  /** quanto vale il pacchetto fine in un punto: 1 dentro, 0 fuori, sfumato sul suo bordo */
+  private fine(x: number, z: number): number {
+    if (!this.largo) return 1;
+    const d = this.dati;
+    return liscio(0, SFUMA, Math.min(x - d.x0, d.x0 + (d.nx - 1) * d.passo - x, z - d.z0, d.z0 + (d.nz - 1) * d.passo - z));
+  }
+  private bil(A: Uint8Array, x: number, z: number): number {
+    const d = this.largo!.d, n = d.nx, fx = Math.min(n - 1.001, Math.max(0, (x - d.x0) / d.passo)), fz = Math.min(d.nz - 1.001, Math.max(0, (z - d.z0) / d.passo));
+    const i = Math.floor(fx), j = Math.floor(fz), t = fx - i, u = fz - j, k = j * n + i;
+    return (A[k] * (1 - t) + A[k + 1] * t) * (1 - u) + (A[k + n] * (1 - t) + A[k + n + 1] * t) * u;
+  }
+  private rv = { d: 0, y: 0 };
+  /** acqua ferma (mare, stagni, lago): d = metri dalla riva, negativi in acqua, precisi fino a circa 1 km; y = pelo. null = lontana */
+  riva(x: number, z: number): { d: number; y: number } | null {
+    const L = this.largo; if (!L) return null;
+    const v = this.bil(L.R, x, z); if (v > 200) return null;
+    const o = this.rv, d = (v - 128) * 10, g = L.d.lago;
+    o.d = Math.abs(d) < 200 ? d + (rumore(x / 90, z / 90) - 0.5) * 30 + (rumore(x / 24, z / 24) - 0.5) * 8 : d;
+    o.y = Math.hypot(x - g.x, z - g.z) < g.r ? g.y : 0;
+    return o;
+  }
+
   /** il punto sta nella mappa di gioco del Palatino? */
   static dentro(x: number, z: number): boolean { return Math.abs(x) <= MEZZO && Math.abs(z) <= MEZZO; }
   /** riquadro di un punto: (0, 0) è il Palatino, colonne verso est e righe verso nord */
   static riquadro(x: number, z: number): [number, number] { return [Math.floor((x + MEZZO) / LATO_RIQUADRO), -Math.floor((z + MEZZO) / LATO_RIQUADRO)]; }
   /** limiti entro cui si può spostare la vista: un margine prima della fine dei dati */
-  get limiti() { const d = this.dati, m = 1500; return { x0: d.x0 + m, x1: d.x0 + (d.nx - 1) * d.passo - m, z0: d.z0 + m, z1: d.z0 + (d.nz - 1) * d.passo - m }; }
+  get limiti() { const d = this.area, m = 1500; return { x0: d.x0 + m, x1: d.x1 - m, z0: d.z0 + m, z1: d.z1 - m }; }
 
-  /** le griglie del pacchetto così come sono (quote in decimetri), per chi disegna tutto insieme (src/render/carta.ts) */
-  get griglie() { return { H: this.H, B: this.B, C: this.C, U: this.U }; }
   /** quota del pacchetto (m) senza alvei né rugosità: basta per la vista lontanissima */
   rilievo(x: number, z: number): number { return this.grezza(x, z); }
 
-  /** quota del pacchetto, curva morbida fra i punti a 30 m (oltre il bordo dei dati resta quella del bordo) */
+  /** quota dei pacchetti: quella fine dove c'è, quella larga intorno */
   private grezza(x: number, z: number): number {
-    const { x0, z0, passo, nx, nz } = this.dati, H = this.H;
+    const w = this.fine(x, z);
+    return w >= 1 ? this.cubica(this.dati, this.H, x, z) : w <= 0 ? this.cubica(this.largo!.d, this.largo!.H, x, z) : this.cubica(this.dati, this.H, x, z) * w + this.cubica(this.largo!.d, this.largo!.H, x, z) * (1 - w);
+  }
+  /** curva morbida fra i punti di una griglia (oltre il bordo dei dati resta la quota del bordo) */
+  private cubica(g: { x0: number; z0: number; passo: number; nx: number; nz: number }, H: Int16Array, x: number, z: number): number {
+    const { x0, z0, passo, nx, nz } = g;
     const fx = Math.min(nx - 1.001, Math.max(0, (x - x0) / passo)), fz = Math.min(nz - 1.001, Math.max(0, (z - z0) / passo));
     const i = Math.floor(fx), j = Math.floor(fz), t = fx - i, u = fz - j;
     const i0 = i ? i - 1 : 0, i2 = i + 1, i3 = i + 2 < nx ? i + 2 : nx - 1;
@@ -171,8 +236,13 @@ export class Territorio {
     let h = this.grezza(x, z);
     const bd = Math.max(Math.abs(x), Math.abs(z)) - MEZZO;
     if (bd > 40) { const k = liscio(40, 400, bd); h += ((rumore(x / 38, z / 38) - 0.5) * 1.5 + (rumore(x / 11, z / 11) - 0.5) * 0.35) * k; }
+    const w = 1 - this.fine(x, z);
+    if (w > 0) h += ((rumore(x / 210 + 7, z / 210) - 0.5) * 9 + (rumore(x / 85, z / 85 + 3) - 0.5) * 4) * w * liscio(6, 90, h); // i colli a 100 m per punto sarebbero lisci
+    for (const m of this.miniere) { const d = Math.hypot(x - m.x, z - m.z); if (d < 170) h += scavo(m, x, z, d); }
+    const s = this.riva(x, z);
+    if (s && s.d < 130) h = s.d < 0 ? s.y - 0.1 - Math.min(35, -s.d * 0.035) : s.y - 0.1 + s.d * 0.03 + (Math.max(h, s.y + 0.6) - s.y + 0.1 - s.d * 0.03) * liscio(15, 130, s.d);
     const a = this.acqua(x, z);
-    if (a && a.d < 60 + passo) {
+    if (a && a.d < 60 + passo && !(s && s.d < -20)) {
       const d = a.d - Math.min(40, passo * 0.75), grande = a.larg > 20, R = grande ? 42 : 11;
       if (d <= 0) h = a.y - a.prof * Math.min(1, -d / (a.larg * 0.28)) + (grande ? 0 : 0.02);
       else if (d < R) h = a.y + 0.03 + d * (grande ? 0.05 : 0.09) + (Math.max(h, a.y + 0.5) - a.y - 0.03 - d * (grande ? 0.05 : 0.09)) * liscio(0, R, d);
@@ -189,27 +259,42 @@ export class Territorio {
   private quotaPura(x: number, z: number): number { const b = this.bordo; this.bordo = null; const h = this.quota(x, z); this.bordo = b; return h; }
 
   /** profondità dell'acqua (m) in un punto, 0 se asciutto */
-  profondita(x: number, z: number): number { const a = this.acqua(x, z); return a && a.d < 0 ? Math.max(0, a.y - this.quota(x, z)) : 0; }
+  profondita(x: number, z: number): number { const s = this.riva(x, z); if (s && s.d < 0) { const y = s.y; return Math.max(0, y - this.quota(x, z)); } const a = this.acqua(x, z); return a && a.d < 0 ? Math.max(0, a.y - this.quota(x, z)) : 0; }
 
   /** distanza (m) dalla strada più vicina, 1e9 se lontana */
   strada(x: number, z: number): number { return this.lStrade.vicino(x, z, null, this.tmp) ? this.tmp.d : 1e9; }
 
   /** copertura 0..1, con i margini mossi dal rumore perché boschi e campi non abbiano la forma dei dati a 60 m */
   terra(x: number, z: number, out: Terra = { bosco: 0, coltivo: 0, umido: 0 }): Terra {
+    this.copertura(x, z, out);
+    const m = (rumore(x / 74 + 9.3, z / 74) - 0.5) * 0.5 + (rumore(x / 23, z / 23 + 4.1) - 0.5) * 0.3;
+    out.bosco = liscio(0.40, 0.60, out.bosco + m) * (1 - liscio(0.25, 0.4, out.coltivo));
+    return out;
+  }
+  /** copertura 0..1 come sta nei pacchetti */
+  copertura(x: number, z: number, out: Terra): Terra {
     const c = this.dati.copertura;
     const fx = Math.min(c.nx - 1.001, Math.max(0, (x - this.dati.x0) / c.passo)), fz = Math.min(c.nz - 1.001, Math.max(0, (z - this.dati.z0) / c.passo));
     const i = Math.floor(fx), j = Math.floor(fz), t = fx - i, u = fz - j, k = j * c.nx + i;
     const w0 = (1 - t) * (1 - u), w1 = t * (1 - u), w2 = (1 - t) * u, w3 = t * u, n = c.nx;
     const v = (A: Uint8Array) => (A[k] * w0 + A[k + 1] * w1 + A[k + n] * w2 + A[k + n + 1] * w3) / 255;
-    out.coltivo = v(this.C); out.umido = v(this.U);
-    const m = (rumore(x / 74 + 9.3, z / 74) - 0.5) * 0.5 + (rumore(x / 23, z / 23 + 4.1) - 0.5) * 0.3;
-    out.bosco = liscio(0.40, 0.60, v(this.B) + m) * (1 - liscio(0.25, 0.4, out.coltivo));
+    const p = this.fine(x, z), L = this.largo;
+    const mix = (A: Uint8Array, G: Uint8Array | undefined) => (p >= 1 || !G ? v(A) : p <= 0 ? this.bil(G, x, z) / 255 : v(A) * p + (this.bil(G, x, z) / 255) * (1 - p));
+    out.coltivo = mix(this.C, L?.C); out.umido = mix(this.U, L?.U);
+    out.bosco = mix(this.B, L?.B);
     return out;
   }
+
+  /** quanto è scavato (negativo) o ammucchiato (positivo) il terreno in una miniera (m) */
+  scavato(m: Miniera, x: number, z: number): number { return scavo(m, x, z, Math.hypot(x - m.x, z - m.z)); }
+  /** la miniera in cui cade il punto (terra smossa e detriti), o null */
+  miniera(x: number, z: number): Miniera | null { for (const m of this.miniere) if (Math.hypot(x - m.x, z - m.z) < 90 + (rumore(x / 30, z / 30) - 0.5) * 40) return m; return null; }
 
   vegetazione(x: number, z: number): Vegetazione {
     const T = this.terra(x, z), a = this.acqua(x, z);
     if (a && a.d < 0) return 0;
+    const s = this.riva(x, z); if (s && s.d < 25) return 0; // acqua e spiaggia
+    if (this.miniera(x, z)) return 0;
     if (this.strada(x, z) < 3) return 0;
     if (a && a.d < 26 && T.umido > 0.45 && rumore(x / 19, z / 19) > 0.5) return 4;
     if (T.coltivo > 0.45) return 0;
@@ -219,6 +304,7 @@ export class Territorio {
   /** cosa cresce in una cella di 10 m del bosco fuori dal Palatino; h1, h2 = numeri a caso ma fissi della cella */
   albero(x: number, z: number, h1: number, h2_: number): AlberoFuori | null {
     if (this.strada(x, z) < 5) return null;
+    const s = this.riva(x, z); if ((s && s.d < 45) || this.miniera(x, z)) return null;
     const T = this.terra(x, z), a = this.acqua(x, z);
     if (a && a.d < 0) return a.d > -5 && a.larg > 20 && T.umido > 0.4 && h1 < 0.5 ? { specie: "canna_palustre", classe: 2, quanti: 2 } : null;
     if (a && a.d < (a.larg > 20 ? 45 : 16)) { // riva: canne, poi pioppi, salici e ontani
