@@ -11,11 +11,15 @@ import { impostaFuochi, MAX_FUOCHI } from "./fuochi_shader";
 /** un fuoco come arriva dal worker: posizione in celle, raggio della luce in metri, acceso o spento */
 export interface FuocoDisegno { id: number; tipo: string; x: number; y: number; /** altezza della fiamma da terra (m) */ zM: number; raggioM: number; acceso: boolean }
 
-const MAX = 400;
+/** focolare fuori dalla griglia del villaggio, in metri di scena (chiatte); fuori = il terreno lì non ha il bagliore: si disegna un alone */
+export interface FuocoLibero { x: number; y: number; z: number; raggioM: number; fuori: boolean }
+
+const MAX = 400, MAX_ALONI = 16;
 
 export class LuciRenderer {
   readonly mesh: THREE.InstancedMesh;
-  private lista: FuocoDisegno[] = [];
+  readonly aloni: THREE.InstancedMesh;
+  private lista: FuocoDisegno[] = []; private liberi: FuocoLibero[] = [];
   private tempo = { value: 0 };
   private v4 = Array.from({ length: MAX_FUOCHI }, () => new THREE.Vector4());
 
@@ -37,9 +41,13 @@ export class LuciRenderer {
     const geo = mergeDue(g, g2);
     this.mesh = new THREE.InstancedMesh(geo, mat, MAX);
     this.mesh.count = 0; this.mesh.frustumCulled = false; this.mesh.renderOrder = 2;
+    const gA = new THREE.PlaneGeometry(2, 2); gA.rotateX(-Math.PI / 2);
+    this.aloni = new THREE.InstancedMesh(gA, new THREE.MeshBasicMaterial({ map: texturaAlone(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -40 }), MAX_ALONI);
+    this.aloni.count = 0; this.aloni.frustumCulled = false; this.aloni.renderOrder = 1; this.mesh.add(this.aloni);
   }
 
   imposta(lista: FuocoDisegno[]) { this.lista = lista; this.disponi(); }
+  impostaLiberi(l: FuocoLibero[]) { this.liberi = l; this.disponi(); }
 
   private disponi() {
     const t = this.terrain, m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
@@ -52,6 +60,12 @@ export class LuciRenderer {
       m4.compose(p.set(x, t.heightAt(x, z) + Math.max(0, f.zM - alto * 0.35), z), q, s.set(largo, alto, largo));
       this.mesh.setMatrixAt(n++, m4);
     }
+    let a = 0;
+    for (const f of this.liberi) {
+      if (n < MAX) this.mesh.setMatrixAt(n++, m4.compose(p.set(f.x, f.y + 0.12, f.z), q, s.set(1, 1.3, 1)));
+      if (f.fuori && a < MAX_ALONI) this.aloni.setMatrixAt(a++, m4.compose(p.set(f.x, f.y + 0.2, f.z), q, s.set(f.raggioM * 0.6, 1, f.raggioM * 0.6)));
+    }
+    this.aloni.count = a; this.aloni.instanceMatrix.needsUpdate = true;
     this.mesh.count = n; this.mesh.instanceMatrix.needsUpdate = true;
   }
 
@@ -64,6 +78,7 @@ export class LuciRenderer {
       const [x, z] = t.toScene(f.x, f.y);
       accesi.push({ d: Math.hypot(x - target.x, z - target.z), x, z, r: f.raggioM });
     }
+    for (const f of this.liberi) if (!f.fuori) accesi.push({ d: Math.hypot(f.x - target.x, f.z - target.z), x: f.x, z: f.z, r: f.raggioM });
     accesi.sort((a, b) => a.d - b.d);
     const n = Math.min(MAX_FUOCHI, accesi.length);
     for (let i = 0; i < n; i++) {
@@ -72,8 +87,15 @@ export class LuciRenderer {
     }
     // di giorno il bagliore non si vede: si accende al tramonto
     const notte = THREE.MathUtils.clamp((0.45 - luceGiorno) / 0.4, 0, 1);
+    (this.aloni.material as THREE.MeshBasicMaterial).opacity = notte * 0.55;
     impostaFuochi(this.v4.slice(0, n), notte);
   }
+}
+
+function texturaAlone(): THREE.CanvasTexture {
+  const cv = document.createElement("canvas"); cv.width = cv.height = 64; const g = cv.getContext("2d")!, r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  r.addColorStop(0, "rgba(255,150,60,0.9)"); r.addColorStop(0.4, "rgba(220,100,30,0.35)"); r.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = r; g.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
 function mergeDue(a: THREE.BufferGeometry, b: THREE.BufferGeometry): THREE.BufferGeometry {

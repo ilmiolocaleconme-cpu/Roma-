@@ -13,10 +13,14 @@
   "fasi": [
     { "nome": "approdi sulle due rive", "giornate": 20, "materiali": { "pietra": 600, "legnoDuro": 400 }, "mestiere": "costruttore" },
     { "nome": "scafo e piano della chiatta", "giornate": 35, "materiali": { "travi": 1500, "legnoDuro": 800 }, "mestiere": "carpentiere" },
-    { "nome": "fune e prova sul fiume", "giornate": 5, "materiali": {}, "mestiere": "costruttore" }
+    { "nome": "fune e prova sul fiume", "giornate": 5, "materiali": {}, "mestiere": "costruttore" },
+    { "nome": "capanna dei traghettatori e focolari", "giornate": 14, "materiali": { "legnoDuro": 700 }, "mestiere": "costruttore" }
   ],
   "corsa": { "asini": 2, "persone": 4, "tick": 12 },
   "_corsa": "DECISO utente 2026-12-25: la chiatta corre lungo una corda tesa fra le due sponde e una carovana non passa in un colpo solo. Quanto porta una corsa e quanto dura; fra due corse cariche ce n'è una vuota di ritorno.",
+  "_traghettatori": "DECISO utente 2026-12-25: una chiatta è dell'insediamento più vicino (la tua di Roma, quelle sul Tevere al vecchio guado e sull'Aniene di Antemnae); vivono di pedaggio e granaio; di notte dormono nella loro capanna coi focolari accesi sulle due rive; con la piena tornano a casa. Dentro l'insediamento la tiene una famiglia sola [Ipotesi].",
+  "fuochi": { "perRiva": 1, "legnaKgNotte": 8, "luceM": 12 },
+  "pedaggio": 0.05,
   "carovane": {
     "_nota": "carico e durata del viaggio secondo dove si passa il Tevere. Con la chiatta di Veio tutto resta com'era prima.",
     "veio": { "carico": 1, "tempo": 1 },

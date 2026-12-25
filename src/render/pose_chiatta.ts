@@ -1,0 +1,67 @@
+// I due gesti dei traghettatori (utente 2026-12-25: si deve vedere che tirano la fune e spingono con un bastone lungo).
+// I modelli non hanno queste animazioni: si parte dalla posa "fermo" e si portano le mani dove servono, con due ossa per braccio.
+// Misure in metri nel riferimento della figura: +x avanti, +y su, +z a destra. Solo disegno.
+import * as THREE from "three";
+
+/** valore di `lavoro` nei messaggi: fune o bastone, a destra o a sinistra di chi lavora */
+export const GESTO_CHIATTA = { funeDx: 4, funeSx: 5, bastoneDx: 6, bastoneSx: 7 } as const;
+/** corda rispetto a chi la tira: di lato e altezza sul piano */
+export const FUNE_LATO = 0.3, FUNE_ALTA = 1.0;
+const PRESA = 0.62, GIRO_M = PRESA / 0.6; // m di corda per ogni giro delle mani
+const BASTONE_M = 4.8;
+
+const v = () => new THREE.Vector3(), q = () => new THREE.Quaternion();
+const S = v(), E = v(), H = v(), T = v(), D = v(), P = v(), K = v(), A = v(), B = v(), Q = q(), QP = q();
+const liscio = (t: number) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
+
+export class PosaChiatta {
+  private ossa = new Map<string, THREE.Object3D>();
+  private prima = new Map<THREE.Object3D, THREE.Quaternion>();
+  private bastone: THREE.Mesh | null = null;
+  private fase = Math.random();
+  constructor(private obj: THREE.Object3D) { obj.traverse((o) => { if (o.name) this.ossa.set(o.name, o); }); }
+  /** rimette le ossa com'erano: va fatto prima di far avanzare l'animazione, che riscrive solo quello che cambia */
+  togli() { for (const [o, r] of this.prima) o.quaternion.copy(r); this.prima.clear(); if (this.bastone) this.bastone.visible = false; }
+  private gira(o: THREE.Object3D, giro: THREE.Quaternion) {
+    if (!this.prima.has(o)) this.prima.set(o, o.quaternion.clone());
+    o.parent!.getWorldQuaternion(QP); o.quaternion.premultiply(Q.copy(QP).invert().multiply(giro).multiply(QP)); o.updateWorldMatrix(false, true);
+  }
+  private piega(nome: string, rad: number) { const o = this.ossa.get(nome); if (o) this.gira(o, q().setFromAxisAngle(A.set(0, 0, 1).transformDirection(this.obj.matrixWorld), rad)); }
+  /** porta il polso in un punto (riferimento della figura), col gomito in basso e in fuori */
+  private mano(lato: "dx" | "sx", x: number, y: number, z: number) {
+    const b = this.ossa.get(`braccio_${lato}`), a = this.ossa.get(`avambraccio_${lato}`), m = this.ossa.get(`mano_${lato}`); if (!b || !a || !m) return;
+    this.obj.localToWorld(T.set(x, y, z)); b.getWorldPosition(S); a.getWorldPosition(E); m.getWorldPosition(H);
+    const l1 = S.distanceTo(E), l2 = E.distanceTo(H); D.subVectors(T, S); const d = Math.min(l1 + l2 - 0.005, Math.max(Math.abs(l1 - l2) + 0.01, D.length())); D.normalize();
+    P.set(-0.35, -1, lato === "dx" ? 0.45 : -0.45).transformDirection(this.obj.matrixWorld); P.addScaledVector(D, -P.dot(D)).normalize();
+    const c = Math.min(1, Math.max(-1, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d)));
+    K.copy(S).addScaledVector(D, l1 * c).addScaledVector(P, l1 * Math.sqrt(1 - c * c)); T.copy(S).addScaledVector(D, d);
+    this.gira(b, q().setFromUnitVectors(A.subVectors(E, S).normalize(), B.subVectors(K, S).normalize()));
+    a.getWorldPosition(E); m.getWorldPosition(H);
+    this.gira(a, q().setFromUnitVectors(A.subVectors(H, E).normalize(), B.subVectors(T, E).normalize()));
+  }
+  /** vel = m/s della chiatta: ferma, le mani restano sulla corda */
+  metti(gesto: number, vel: number, dt: number) {
+    this.obj.updateWorldMatrix(true, true);
+    const lato = gesto === GESTO_CHIATTA.funeDx || gesto === GESTO_CHIATTA.bastoneDx ? 1 : -1, va = vel > 0.05;
+    if (gesto <= GESTO_CHIATTA.funeSx) {
+      if (va) this.fase += Math.min(1.3, vel / GIRO_M) * dt;
+      this.piega("bacino", va ? 0.1 : 0.02); this.piega("torace", va ? -0.2 - 0.08 * Math.sin(this.fase * Math.PI * 4) : -0.06);
+      for (const [m, k] of [["dx", 0], ["sx", 0.5]] as const) {
+        const f = (((this.fase + k) % 1) + 1) % 1, tira = f < 0.6, x = tira ? 0.6 - (PRESA * f) / 0.6 : 0.6 - PRESA + PRESA * liscio((f - 0.6) / 0.4), su = tira ? 0 : Math.sin(((f - 0.6) / 0.4) * Math.PI);
+        this.mano(m, x, FUNE_ALTA + 0.03 + su * 0.12, lato * (FUNE_LATO - su * 0.1));
+      }
+      return;
+    }
+    if (va) this.fase += dt / 3.2;
+    const f = ((this.fase % 1) + 1) % 1, spinge = f < 0.65, k = spinge ? liscio(f / 0.65) : 1 - liscio((f - 0.65) / 0.35), alza = spinge ? 0 : Math.sin(((f - 0.65) / 0.35) * Math.PI);
+    this.piega("torace", -0.1 - 0.28 * (spinge ? Math.sin((f / 0.65) * Math.PI) : 0));
+    // il piede del bastone resta sul fondo mentre la chiatta va avanti; poi si alza e si ripianta
+    const gx = 0.38 - 0.1 * k, gy = 1.16 + alza * 0.18, gz = lato * 0.34, px = 0.3 - 2 * k, py = -3 + alza * 1.1, pz = lato * 0.95;
+    A.set(gx - px, gy - py, gz - pz).normalize(); const ax = A.x, ay = A.y, az = A.z;
+    if (!this.bastone) { this.bastone = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.034, BASTONE_M, 6), new THREE.MeshLambertMaterial({ color: 0x8a6b45 })); this.bastone.frustumCulled = false; this.obj.add(this.bastone); }
+    this.bastone.visible = true; this.bastone.quaternion.setFromUnitVectors(B.set(0, 1, 0), A);
+    const su = 0.75 - BASTONE_M / 2; this.bastone.position.set(gx + ax * su, gy + ay * su, gz + az * su);
+    const alta = lato > 0 ? "sx" : "dx", bassa = lato > 0 ? "dx" : "sx";
+    this.mano(bassa, gx - ax * 0.2, gy - ay * 0.2, gz - az * 0.2); this.mano(alta, gx + ax * 0.22, gy + ay * 0.22, gz + az * 0.22);
+  }
+}

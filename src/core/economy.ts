@@ -166,6 +166,8 @@ export interface Posto {
   extraPonteM?: number;
   /** solo traghetto: quanti traghettatori c'erano nell'ultimo passo */
   traghettatori?: number;
+  /** solo traghetto: la famiglia che tiene la chiatta (resta a lei di padre in figlio) e quanto ha preso di pedaggio (valore in kg di farro) */
+  famiglia?: number; pedaggio?: number;
   /** zona disegnata a mano sulla mappa (assente per i campi iniziali) */
   zona?: Poligono;
   /** solo bosco: disboscare (taglia tutto, cava i ceppi, lascia terra libera) invece di tagliare legna */
@@ -303,6 +305,8 @@ export class Economia {
   chiestoDaiCantieri: ((merce: string) => number) | null = null;
   /** posto oltre un fiume che oggi non si passa (piena, chiatta senza traghettatori): nessuno ci lavora. Messo dal mondo, non è stato */
   isolato: ((p: Posto) => boolean) | null = null;
+  /** il Tevere è in piena: i traghettatori tornano a casa e fanno altro. Messo dal mondo, non è stato */
+  piena: (() => boolean) | null = null;
   /** cantieri con fasi guidate da un mestiere (edifici, ponti): l'esperienza la dà il mondo giorno per giorno con `pratica`,
    *  non il passo. Messo dal mondo, non è stato; null = nessuno */
   cantiereGuidato: ((posto: number) => boolean) | null = null;
@@ -530,11 +534,16 @@ export class Economia {
   }
   /** mestieri da uomini (fabbro, conciatore…): dalla famiglia non vengono più persone dei suoi uomini */
   private soloUomini(p: Posto): boolean {
+    if (p.tipo === "traghetto") return true;
     const chi = p.tipo === "bottega" ? this.filiera?.mestieri.mestieri[p.mestiere!]?.chi : undefined;
     return !!chi && !chi.includes("donne");
   }
   /** famiglie in ordine di scelta per un posto: fissate dal giocatore, chi ci ha la sua terra, chi ha poche scorte (terra.ts), poi le più esperte, poi le più vicine */
   private candidati(p: Posto, mestiere: string): Famiglia[] {
+    if (p.tipo === "traghetto") { // la famiglia della chiatta, poi chi il giocatore ha messo qui, poi chi aiuta
+      const L = this.perChiatta(p), sua = L.filter((f) => f.id === p.famiglia), messe = L.filter((f) => f.id !== p.famiglia && p.fissate.includes(f.id));
+      return [...sua, ...messe, ...L.filter((f) => !sua.includes(f) && !messe.includes(f))];
+    }
     const mia = this.terra?.quote.get(p.id), sua = (f: Famiglia) => (mia?.has(f.id) ? 1 : 0);
     // chi ha la dispensa quasi vuota si fa avanti per primo: nei campi si guadagna il raccolto, altrove il cibo del tesoro
     const povere = new Set(this.terra && p.tipo !== "bottega" ? this.famiglie.filter((f) => this.terra!.bisognosa(this, f)).map((f) => f.id) : []);
@@ -545,6 +554,26 @@ export class Economia {
         .sort((a, b) => sua(b) - sua(a) || povera(b) - povera(a) || this.esperienzaDi(b, mestiere) - this.esperienzaDi(a, mestiere)
           || (this.case.size ? this.distanzaDa(p, a.id) - this.distanzaDa(p, b.id) : 0) || a.id - b.id), // a pari esperienza, chi abita più vicino
     ];
+  }
+
+  /** famiglie adatte alla chiatta: prima chi ha abbastanza uomini, poi le più esperte, poi le più vicine */
+  private perChiatta(p: Posto): Famiglia[] {
+    const n = p.postiMax ?? 2, basta = (f: Famiglia) => (f.uomini >= n ? 1 : 0), d = (f: Famiglia) => (this.case.size ? this.distanzaDa(p, f.id) : 0);
+    return this.famiglie.filter((f) => f.uomini > 0).sort((a, b) => basta(b) - basta(a) || this.esperienzaDi(b, "traghettatore") - this.esperienzaDi(a, "traghettatore") || d(a) - d(b) || a.id - b.id);
+  }
+  /** Una chiatta è di una famiglia sola, e resta sua finché la famiglia c'è (anche se per un po' non ha uomini). */
+  private famigliaDellaChiatta(p: Posto) {
+    if (p.famiglia !== undefined && this.famiglie.some((f) => f.id === p.famiglia)) return;
+    const altre = new Set(this.posti.map((q) => (q !== p && q.tipo === "traghetto" ? q.famiglia : undefined))), L = this.perChiatta(p), f = L.find((q) => !altre.has(q.id)) ?? L[0];
+    if (f) p.famiglia = f.id; else delete p.famiglia;
+    delete p.pedaggio;
+  }
+  /** il giocatore dà la chiatta a un'altra famiglia: la prossima in ordine di uomini e vicinanza */
+  cambiaFamigliaChiatta(id: number): number | null {
+    const p = this.posto(id); if (p.tipo !== "traghetto") throw new Error("Questo posto non è una chiatta");
+    const L = this.perChiatta(p).sort((a, b) => a.id - b.id), adatte = L.filter((f) => f.uomini >= (p.postiMax ?? 2)), giro = adatte.length > 1 ? adatte : L;
+    const f = giro.find((q) => q.id > (p.famiglia ?? -1)) ?? giro[0]; if (!f || f.id === p.famiglia) return null;
+    p.famiglia = f.id; delete p.pedaggio; this.libera(id, 0); this.daRiassegnare = true; return f.id;
   }
 
   /** parte della giornata che resta per lavorare dopo andata e ritorno (minimo 0) */
@@ -756,7 +785,7 @@ export class Economia {
    *  Una fase per passo, in ordine di urgenza: mietitura, trebbiatura, semina, aratura, sarchiatura. */
   private daFare(p: Posto, giorno: number, giorni: number): { fase: Fase | null; utili: number; resta: number } {
     if (p.tipo === "cantiere") { const r = Math.max(0, (p.cantiere?.restaGiornate ?? 0) - (p.cantiere?.credito ?? 0)); return r > 1e-9 ? { fase: "cantiere", utili: giorni, resta: r } : { fase: null, utili: 0, resta: 0 }; }
-    if (p.tipo === "traghetto") return { fase: "traghetto", utili: giorni, resta: Infinity };
+    if (p.tipo === "traghetto") return this.piena?.() ? { fase: null, utili: 0, resta: 0 } : { fase: "traghetto", utili: giorni, resta: Infinity };
     // pastori: tutto l'anno, quanti ne chiede il giocatore (il gregge senza custodi perde capi: greggi.ts)
     if (p.tipo === "pascolo") return p.gregge !== undefined ? { fase: "pascolo", utili: giorni, resta: Infinity } : { fase: null, utili: 0, resta: 0 };
     if (p.tipo === "fieno") {
@@ -834,6 +863,7 @@ export class Economia {
     }
     // prato falciato: l'erba ricresce, la stagione dopo si rifalcia tutto
     if (this.fienagione && !this.fienagione.mesi.includes(meseDi(giorno % 365))) for (const p of this.posti) if (p.tipo === "fieno" && p.falciatoHa) p.falciatoHa = 0;
+    for (const p of this.posti) if (p.tipo === "traghetto") this.famigliaDellaChiatta(p);
     const ordine = [...this.posti].sort((a, b) => b.priorita - a.priorita || a.id - b.id);
     const perId = new Map(this.famiglie.map((f) => [f.id, f]));
     for (const p of ordine) {
@@ -1259,7 +1289,7 @@ export class Economia {
       if (p.tipo === "campo" && (p.pulitoHa !== p.aratoHa || p.arato2Ha !== p.aratoHa || p.erpicatoHa !== p.aratoHa))
         v.push(-12, Math.round(p.pulitoHa * 1e6), Math.round(p.arato2Ha * 1e6), Math.round(p.erpicatoHa * 1e6));
       if (p.tipo === "pascolo") v.push(-16, p.gregge ?? -1, p.pastori ?? 0);
-      if (p.tipo === "traghetto") v.push(-23, p.traghettatori ?? 0, p.postiMax ?? -1);
+      if (p.tipo === "traghetto") v.push(-23, p.traghettatori ?? 0, p.postiMax ?? -1, p.famiglia ?? -1, Math.round((p.pedaggio ?? 0) * 1e3));
       if (p.tipo === "fieno") v.push(-17, Math.round((p.falciatoHa ?? 0) * 1e6));
       if (p.tipo === "coltura") v.push(-19, p.pianta === "olivo" ? 1 : 0, p.colturaId ?? -1, Math.round((p.fattoMese ?? 0) * 1e6));
       if (p.tipo === "bottega") { v.push(-21, p.edificio ?? -1, p.postiMax ?? -1); for (const c of `${p.mestiere}.${p.ricetta ?? ""}`) v.push(c.charCodeAt(0)); }
@@ -1334,7 +1364,7 @@ export class Economia {
         ...(p.tipo === "campo" && p.stoppie ? { stoppie: true } : {}),
         ...(p.tipo === "cantiere" ? { cantiere: { restaGiornate: num(p.cantiere?.restaGiornate), credito: num(p.cantiere?.credito), perGiorno: num(p.cantiere?.perGiorno) }, ...(p.mestiere ? { mestiere: String(p.mestiere) } : {}) } : {}),
         ...(p.tipo === "pascolo" ? { pastori: intero(p.pastori ?? 0), gregge: intero(p.gregge) } : {}),
-        ...(p.tipo === "traghetto" ? { traghettatori: intero(p.traghettatori ?? 0), postiMax: intero(p.postiMax) } : {}),
+        ...(p.tipo === "traghetto" ? { traghettatori: intero(p.traghettatori ?? 0), postiMax: intero(p.postiMax), ...(p.famiglia !== undefined ? { famiglia: intero(p.famiglia) } : {}), ...(p.pedaggio ? { pedaggio: Math.max(0, Number(p.pedaggio) || 0) } : {}) } : {}),
         ...(p.tipo === "fieno" ? { falciatoHa: num(p.falciatoHa ?? 0) } : {}),
         ...(p.tipo === "coltura" ? { pianta: p.pianta === "olivo" ? "olivo" as const : "vite" as const, colturaId: intero(p.colturaId), fattoMese: num(p.fattoMese ?? 0) } : {}),
         ...(p.tipo === "bottega" ? { mestiere: String(p.mestiere), ...(p.ricetta ? { ricetta: String(p.ricetta) } : {}), ...(p.edificio !== undefined ? { edificio: intero(p.edificio), postiMax: intero(p.postiMax) } : {}) } : {}) };

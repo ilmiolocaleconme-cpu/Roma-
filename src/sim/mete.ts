@@ -98,7 +98,8 @@ export function meteAbitanti(w: World): MetaPersona[] {
   const tipoDi = (p: Posto) => (p.tipo === "bottega" && p.edificio !== undefined ? w.edifici?.lista.find((b) => b.id === p.edificio)?.tipo ?? "" : "");
   const passo = (p: Posto) => (tipoDi(p) ? passoAttivo(w, tipoDi(p)) : -2);
   const gestoBottega = (p: Posto) => PASSI[tipoDi(p)]?.[passo(p)]?.gesto;
-  return elencaAbitanti(e).map((a) => {
+  // chi traghetta sta sulla chiatta e dorme nella sua capanna: lo disegna src/render/chiatte.ts
+  return elencaAbitanti(e).filter((a) => a.fase !== "traghetto").map((a) => {
     const p = a.posto > 0 ? posti.get(a.posto) : undefined, casa = casaDi(a.famiglia);
     if (!p || !(p.zona || (p.tipo === "bottega" && celleDi(p, a.fase).campo))) return { id: a.id, tipo: a.tipo, posto: 0, lavora: !!a.ripara && !!casa, ripara: !!a.ripara && !!casa, celle: null, casa };
     const c = celleDi(p, a.fase);
