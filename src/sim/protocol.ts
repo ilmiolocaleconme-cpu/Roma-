@@ -78,7 +78,7 @@ export interface EconomiaInfo {
     /** vino (L) e olio (kg) dalle vigne e dagli oliveti */
     vino: number; olio: number;
   };
-  posti: { id: number; tipo: "campo" | "bosco" | "cantiere" | "pascolo" | "fieno" | "coltura" | "bottega" | "traghetto"; /** oltre il fiume, e oggi non si passa */ isolato?: boolean; /** solo traghetto */ traghetto?: { presenti: number; ferma: string | null }; /** solo fieno: ettari falciati in questa stagione */ falciatoHa?: number;
+  posti: { id: number; tipo: "campo" | "bosco" | "cantiere" | "pascolo" | "fieno" | "coltura" | "bottega" | "traghetto"; /** oltre il fiume, e oggi non si passa */ isolato?: boolean; /** solo traghetto */ traghetto?: { /** chi tiene la chiatta, chi le dà una mano, valore del pedaggio avuto (kg di farro), focolari accesi di notte */ famiglia: number | null; aiutano: number[]; pedaggio: number; accesi: boolean; presenti: number; ferma: string | null }; /** solo fieno: ettari falciati in questa stagione */ falciatoHa?: number;
     /** solo vigna/oliveto: stato delle piante e del lavoro */
     vigna?: { pianta: "vite" | "olivo"; piante: number; anni: number; fase: string; daPiantare: number; piantaTot: number; cura: number; fruttoAppeso: number; lavoroMese: string | null; giornateMese: number; fatteMese: number; primoFruttoAnni: number; mesiPianta: number[]; mesiRaccolta: number[] }; coltura?: string; ettari: number; voluti: number; priorita: number; pulitoHa: number; aratoHa: number; arato2Ha: number; erpicatoHa: number; seminatoHa: number; sarchiatoHa: number; raccoltoHa: number; covoniKg: number;
     /** metri dal villaggio, zona disegnata sulla mappa (vertici in celle), parte del lavoro che resta dopo il cammino (0..1) */
@@ -162,6 +162,8 @@ export interface CampoCelle {
 }
 
 /** Una carovana (src/core/carovana.ts): dov'è, cosa porta, quando arriva. */
+/** uomini = persone del villaggio che ci lavorano oggi */
+export type ChiattaVista = import("../core/chiatte").ChiattaInfo & { uomini: number[] };
 export interface CarovanaInfo {
   fase: "andata" | "sosta" | "ritorno";
   /** posto sulla strada (0 = Roma, 1 = il paese di partenza), quanto cambia al secondo vero, e quota di strada al secondo a 1× */
@@ -169,7 +171,7 @@ export interface CarovanaInfo {
   /** dove passa il Tevere; via = strada nella mappa di Roma (celle), assente con la chiatta di Veio */
   passaggio: import("../core/chiatte").Passaggio & { via: { qua: [number, number][]; la: [number, number][] } | null; quotaFiume: number };
   /** sta passando il fiume a gruppi: vel = corse al secondo adesso, velNormale = a velocità normale */
-  traversata: (import("../core/carovana").Traversata & { vel: number; velNormale: number }) | null;
+  traversata: (import("../core/carovana").Traversata & { /** è notte: aspetta l'alba sulla riva */ aspetta: boolean; vel: number; velNormale: number }) | null;
   /** secondi veri alla fine della fase al ritmo di adesso (null = pausa) e giorno dell'anno (1..365) in cui finisce */
   restaS: number | null; giornoFine: number;
   carico: string; preso: string | null; dato: string | null;
@@ -204,7 +206,7 @@ export type FromWorker =
   | { t: "ampliaEsito"; id: number; prova: boolean; ok: boolean; motivo?: string }
   /** ponti finiti e in cantiere, quando cambia qualcosa; e risposta a "ponte" */
   | { t: "ponti"; lista: import("../core/ponti").PonteInfo[] }
-  | { t: "chiatte"; lista: import("../core/chiatte").ChiattaInfo[]; /** quota del pelo del Tevere (cm) */ livelloCm: number; /** quanti adulti lavorano oltre il fiume */ diLa: number }
+  | { t: "chiatte"; lista: ChiattaVista[]; /** quota del pelo del Tevere (cm) */ livelloCm: number; /** quanti adulti lavorano oltre il fiume */ diLa: number }
   | { t: "chiattaEsito"; prova: boolean; scheda: import("../core/chiatte").ChiattaScheda }
   | { t: "ponteEsito"; prova: boolean; scheda: import("../core/ponti").PonteScheda }
   /** un comando che il nucleo ha rifiutato, col motivo (dal registro) */

@@ -109,9 +109,11 @@ function sendPonti(forza = false) {
   pontiVisti = f; post({ t: "ponti", lista });
 }
 let chiatteViste = "";
+/** persone del villaggio che stanno sulla chiatta (le disegna src/render/chiatte.ts, non la folla) */
+function traghettatoriDi(w: World, posto: number): number[] { return w.economia ? elencaAbitanti(w.economia).filter((a) => a.posto === posto && a.fase === "traghetto").map((a) => a.id) : []; }
 function sendChiatte(forza = false) {
   const w = world, C = w?.chiatte; if (!w || !C) return;
-  const e = w.economia, livelloCm = w.waterSim.riverLevel, lista = C.info(e, livelloCm), diLa = !C.lista.length || !e ? 0 : e.posti.reduce((n, p) => n + (p.extraPonteM ? e.assegnati.reduce((t, a) => t + (a.posto === p.id ? a.n : 0), 0) : 0), 0);
+  const e = w.economia, livelloCm = w.waterSim.riverLevel, lista = C.info(e, livelloCm).map((c) => ({ ...c, uomini: traghettatoriDi(w, c.posto) })), diLa = !C.lista.length || !e ? 0 : e.posti.reduce((n, p) => n + (p.extraPonteM ? e.assegnati.reduce((t, a) => t + (a.posto === p.id ? a.n : 0), 0) : 0), 0);
   const f = JSON.stringify([lista, livelloCm, diLa]); if (!forza && f === chiatteViste) return;
   chiatteViste = f; post({ t: "chiatte", lista, livelloCm, diLa });
 }
@@ -745,7 +747,7 @@ function economiaInfo(w: World): EconomiaInfo | null {
       ...(p.tipo === "campo" && e.terra && terra ? { terra: { famiglieHa: deci(p.ettari - e.terra.comuneM2(p) / 10000), comuneHa: deci(e.terra.comuneM2(p) / 10000), famiglie: e.terra.quote.get(p.id)?.size ?? 0, daDare: terra.poveraDiTerra } } : {}),
       ...(p.tipo === "bottega" ? bottegaInfo(e, p) : {}),
       ...(p.tipo !== "pascolo" && e.isolato?.(p) ? { isolato: true } : {}),
-      ...(p.tipo === "traghetto" && w.chiatte?.delPosto(p.id) ? { traghetto: { presenti: p.traghettatori ?? 0, ferma: w.chiatte.ferma(w.chiatte.delPosto(p.id)!, e, w.waterSim.riverLevel) } } : {}),
+      ...(p.tipo === "traghetto" && w.chiatte?.delPosto(p.id) ? { traghetto: { famiglia: p.famiglia ?? null, aiutano: [...new Set(e.assegnati.filter((a) => a.posto === p.id && a.famiglia !== p.famiglia).map((a) => a.famiglia))], pedaggio: Math.round(p.pedaggio ?? 0), accesi: !!w.chiatte.delPosto(p.id)!.accesi, presenti: p.traghettatori ?? 0, ferma: w.chiatte.ferma(w.chiatte.delPosto(p.id)!, e, w.waterSim.riverLevel) } } : {}),
       ...(p.cantiere ? { cantiere: { ...infoCantiere(w, p), ...guidaCantiere(w, p) } } : {}) })),
     ultimo: u ? { copertura: u.copertura, freddo: u.freddo, nati: u.nati, morti: u.morti, mortiFame: u.mortiFame, mortiFreddo: u.mortiFreddo,
       seminatoHa: u.lavoro.seminatoHa, raccoltoKg: u.lavoro.raccoltoKg, persoHa: u.lavoro.persoHa, legnaKg: u.lavoro.legnaKg, sementeMancante: u.lavoro.sementeMancante,
@@ -783,13 +785,13 @@ function sendUna(quale: QualeCarovana, now: number, forza: boolean) {
     I.firma = firma;
     post({ t: "carovana", quale, senzaFabbro, stato: null, prossimaGiorno: p === null ? null : giornoAnno(w, p) }); return;
   }
-  const firma = `${c.fase}${paused}${accompagna(w)}${speed}`;
+  const firma = `${c.fase}${c.aspetta}${paused}${accompagna(w)}${speed}`;
   if (!forza && firma === I.firma && now - I.t < 100) return;
   I.firma = firma; I.t = now;
-  const tps = paused ? 0 : tickAlSecondo(w), verso = c.fase === "andata" ? -1 : c.fase === "ritorno" ? 1 : 0, q = c.passo(), tr = c.traversata(), corse = tr ? 1 / w.era.chiatte!.corsa.tick : 0;
+  const tps = paused ? 0 : tickAlSecondo(w), verso = c.fase === "andata" ? -1 : c.fase === "ritorno" ? 1 : 0, q = c.passo(), tr = c.traversata(), corse = tr && !c.aspetta ? 1 / w.era.chiatte!.corsa.tick : 0;
   const fraz = Math.min(1, acc / tickMsPrima);
   post({ t: "carovana", quale, senzaFabbro: false, prossimaGiorno: null, stato: { fase: c.fase, quota: Math.min(1, Math.max(0, c.quota() + (tr ? 0 : verso * q * fraz))), velQuota: tr ? 0 : verso * q * tps,
-    passaggio: { ...c.passaggio, via: viaDi(w, c.passaggio), quotaFiume: c.quotaFiume }, traversata: tr && { ...tr, t: tr.t + corse * fraz, vel: corse * tps, velNormale: corse * w.era.tickPerSecondo }, velNormale: q * w.era.tickPerSecondo,
+    passaggio: { ...c.passaggio, via: viaDi(w, c.passaggio), quotaFiume: c.quotaFiume }, traversata: tr && { ...tr, aspetta: c.aspetta, t: tr.t + corse * fraz, vel: corse * tps, velNormale: corse * w.era.tickPerSecondo }, velNormale: q * w.era.tickPerSecondo,
     restaS: tps > 0 ? (c.resta() - fraz) / tps : null, giornoFine: giornoAnno(w, w.tick + c.resta()),
     carico: elencoMerci(w, c.carico), preso: c.scambio && elencoMerci(w, c.scambio.comprato), dato: c.scambio && elencoMerci(w, c.scambio.venduto) } });
 }

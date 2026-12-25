@@ -125,6 +125,17 @@ export class Mercato {
     else if (e.filiera) piu(e.filiera.merci, m, q);
   }
 
+  /** pedaggio della chiatta: una parte (0..1) di quello che la carovana porta via passa alla famiglia; ritorna il valore (kg di farro) */
+  pedaggio(e: Economia, f: Famiglia, carico: MerciKg, parte: number): number {
+    let v = 0;
+    for (const m of Object.keys(carico).sort()) {
+      if (!this.merci.includes(m) || !(this.valore(m) > 0)) continue; // solo quello che una famiglia usa o può barattare
+      const q = intera(m) ? Math.floor(carico[m] * parte) : carico[m] * parte; if (q <= EPS) continue;
+      piu(carico, m, -q); this.muovi(e, f, m, q); v += q * this.valore(m);
+    }
+    return v;
+  }
+
   // ---------- orto ----------
   /** raccolto dell'orto nel passo; ritorna le giornate di casa che ha preso */
   orti(e: Economia, giorni: number, mese: number): number {

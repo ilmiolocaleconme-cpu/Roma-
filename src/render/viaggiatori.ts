@@ -107,6 +107,7 @@ export class CarovanaVista extends Comitiva {
   /** quota del tempo normale che serve perché cammini a `volte` il passo d'asino */
   ritmoTempo(volte: number): number | null {
     const i = this.info; if (!i) return null;
+    if (i.traversata?.aspetta) return 1; // fermi sulla riva fino all'alba: il tempo corre
     if (i.traversata) return Math.min(1, 1 / ((volte >= 40 ? 6 : 15) * i.traversata.velNormale)); // sul fiume una corsa si vede in 15 s (6 s a 40×)
     return Math.min(1, (volte * PASSO_MS) / (i.velNormale * this.via.lunghezza));
   }
@@ -114,6 +115,7 @@ export class CarovanaVista extends Comitiva {
   prepara: ((c: CarovanaVista, i: CarovanaInfo) => { via: Percorso; fiume: { s1: number; s2: number; p: Passaggio } | null } | null) | null = null;
 }
 
+const idBarca = (b: { id: number | null }, j: number) => (b.id !== null ? 100_000 + b.id : 9000 + j);
 export class Viaggiatori {
   readonly carovana: CarovanaVista;
   /** dalle miniere della Tolfa; manca se il territorio largo non è stato caricato */
@@ -178,7 +180,7 @@ export class Viaggiatori {
   aggiorna(dt: number, camera: THREE.PerspectiveCamera, ritmo: number, passanti: { x: number; z: number }[] = []) {
     for (const c of this.comitive) c.avanza(PASSO_MS * ritmo * dt, dt * Math.min(1, ritmo));
     const occupate = new Map<string, number>();
-    for (const c of [this.carovana, this.metalli]) { const x = c?.attiva ? c.corse() : null; if (c && x !== null && !occupate.has(c.fiume!.p.chiave)) { const u = avantiChiatta(x); occupate.set(c.fiume!.p.chiave, c.verso < 0 ? 1 - u : u); } }
+    for (const c of [this.carovana, this.metalli]) { const x = c?.attiva ? c.corse() : null; if (c && x !== null && !c.info!.traversata!.aspetta && !occupate.has(c.fiume!.p.chiave)) { const u = avantiChiatta(x); occupate.set(c.fiume!.p.chiave, c.verso < 0 ? 1 - u : u); } }
     this.chiatte.aggiorna(ritmo > 0 ? dt : 0, camera, occupate, passanti);
     const barca = this.chiatte.gente();
     const vicine = this.comitive.filter((c) => c.attiva && Math.hypot(c.pos.x - camera.position.x, c.pos.z - camera.position.z) < VICINO);
@@ -187,9 +189,20 @@ export class Viaggiatori {
     if (qualcuno) this.carica();
     this.t += dt; this.ora += dt * Math.min(1, ritmo);
     if (this.t >= OGNI && this.caricati && (qualcuno || !this.vuoto)) { this.t = 0; this.vuoto = !qualcuno; this.manda(vicine, paese, barca, ritmo); }
-    this.gente.aggiorna(dt, camera);
+    this.aggancia(vicine, barca); this.gente.aggiorna(dt, camera);
     this.bestie.ritmo = Math.min(1.8, Math.max(0.01, ritmo)); this.bestie.aggiorna(camera, dt);
   }
+  /** carovane e traghettatori si dispongono a ogni fotogramma: i messaggi, 5 al secondo, lascerebbero tutti indietro rispetto alla chiatta */
+  private aggancia(cs: Comitiva[], barca: ReturnType<Chiatte["gente"]>) {
+    const g: NonNullable<AbitantiRenderer["precisi"]> = new Map(), b: [number, number][] = [], o = { x: 0, z: 0, dir: 0 };
+    for (const c of cs) {
+      c.gente.forEach((m, i) => { c.membro(m, i, false, o); g.set(this.idDi(c, i), { x: o.x, z: o.z, dir: o.dir }); });
+      c.asini.forEach((a, j) => { c.membro(a, j, true, o); b.push(this.griglia(o.x, o.z)); });
+    }
+    barca.forEach((p, j) => g.set(idBarca(p, j), { x: p.x, z: p.z, dir: p.dir, vel: p.vel }));
+    this.gente.precisi = g; this.bestie.precisi = b;
+  }
+  private idDi(c: Comitiva, i: number) { return this.comitive.indexOf(c) * 1000 + i + 1; }
   private manda(cs: Comitiva[], paese: Viaggiatori["villici"], barca: ReturnType<Chiatte["gente"]>, ritmo: number) {
     const n = cs.reduce((a, c) => a + c.gente.length, paese.length + barca.length), o = { x: 0, z: 0, dir: 0 };
     const m = { t: "abitanti" as const, n, id: new Uint32Array(n), xz: new Float32Array(n * 2), stato: new Uint8Array(n), tipo: new Uint8Array(n), dir: new Float32Array(n), mestiere: new Uint8Array(n), lavoro: new Uint8Array(n) };
@@ -199,7 +212,7 @@ export class Viaggiatori {
       const cammina = c.sosta <= 0 && ritmo > 0;
       c.gente.forEach((g, i) => {
         const va = c.membro(g, i, false, o) && cammina;
-        m.id[k] = this.comitive.indexOf(c) * 1000 + i + 1; m.xz[k * 2] = o.x; m.xz[k * 2 + 1] = o.z; m.dir[k] = o.dir; m.stato[k] = va ? 1 : 0; m.tipo[k] = g.tipo; m.mestiere[k] = g.mestiere; k++;
+        m.id[k] = this.idDi(c, i); m.xz[k * 2] = o.x; m.xz[k * 2 + 1] = o.z; m.dir[k] = o.dir; m.stato[k] = va ? 1 : 0; m.tipo[k] = g.tipo; m.mestiere[k] = g.mestiere; k++;
       });
       for (const [j, a] of c.asini.entries()) { const va = c.membro(a, j, true, o) && cammina; const [x, y] = this.griglia(o.x, o.z); asini.push({ specie: "asino", posto: -1 - ic, stato: va ? LAVORO.bastoCarico : LAVORO.riposo, x, y, dir: o.dir }); }
     });
@@ -208,7 +221,7 @@ export class Viaggiatori {
       m.id[k] = 5000 + this.villici.indexOf(v); m.xz[k * 2] = v.ax + (v.bx - v.ax) * f; m.xz[k * 2 + 1] = v.az + (v.bz - v.az) * f;
       m.dir[k] = Math.atan2(v.bx - v.ax, v.bz - v.az) + (torna ? Math.PI : 0); m.stato[k] = q > 14 && ritmo > 0 ? 1 : 0; m.tipo[k] = v.tipo; k++;
     }
-    barca.forEach((b, j) => { m.id[k] = 9000 + j; m.xz[k * 2] = b.x; m.xz[k * 2 + 1] = b.z; m.dir[k] = b.dir; m.stato[k] = b.cammina && ritmo > 0 ? 1 : 0; m.tipo[k] = b.passeggero && j % 3 === 2 ? 1 : 0; k++; });
+    barca.forEach((b, j) => { m.id[k] = idBarca(b, j); m.xz[k * 2] = b.x; m.xz[k * 2 + 1] = b.z; m.dir[k] = b.dir; m.stato[k] = b.gesto !== null ? 2 : 0; m.lavoro[k] = b.gesto ?? 0; m.tipo[k] = b.passeggero && j % 3 === 2 ? 1 : 0; k++; });
     this.gente.imposta(m); this.bestie.impostaLavoroLista(asini);
   }
   /** la carovana sotto il dito (persone o asini, entro 34 px) */

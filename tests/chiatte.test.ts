@@ -91,7 +91,7 @@ describe("carovane sul Tevere", () => {
       for (let k = 0; k < v.andataTick; k++) {
         const t = c.traversata(), q = c.quota(); expect(q).toBeLessThanOrEqual(prima); prima = q;
         if (t) { if (Number.isNaN(q0)) q0 = q; expect(q).toBe(q0); if (viste.at(-1) !== t.corsa) viste.push(t.corsa); expect(t.t).toBeGreaterThanOrEqual(0); expect(t.t).toBeLessThan(1); }
-        const ev = c.avanza(); expect(ev).toBe(k === v.andataTick - 1 ? "arrivata" : null); // il viaggio dura come prima
+        const ev = c.avanza(); if (ev === "imbarca") expect(viste).toEqual([0]); else expect(ev).toBe(k === v.andataTick - 1 ? "arrivata" : null); // il viaggio dura come prima
       }
       expect(viste).toEqual(Array.from({ length: 2 * n - 1 }, (_, i) => i));
       expect(Math.abs(q0 - v.quotaFiume)).toBeLessThan(0.01);
@@ -114,5 +114,48 @@ describe("carovane sul Tevere", () => {
     const w = pronta(), v = w.viaCarovane({ tipo: "chiatta", id: 1 })!;
     expect(v.qua.at(-1)).toEqual(EST); expect(v.la[0]).toEqual(OVEST); expect(v.la.at(-1)![0]).toBe(0);
     expect(v.qua.length).toBeGreaterThan(2); expect(v.la.length).toBeGreaterThan(2); // strade trovate, non linee dritte
+  });
+});
+
+// utente 2026-12-25: di chi sono i traghettatori, di che vivono, la capanna, i focolari di notte, a casa con la piena
+describe("traghettatori", () => {
+  const passo = (w: World) => { const n = w.economia!.passo; while (w.economia!.passo === n) w.step(); };
+  it("una famiglia sola tiene la chiatta e la tiene anche dopo; il giocatore può darla a un'altra", () => {
+    const w = pronta(), e = w.economia!; passo(w); const f = di(w).famiglia!, fam = e.famiglie.find((x) => x.id === f)!;
+    expect(fam.uomini).toBeGreaterThanOrEqual(D.traghettatori); expect(e.assegnati.filter((a) => a.posto === di(w).id)).toEqual([{ posto: di(w).id, famiglia: f, n: D.traghettatori }]);
+    passo(w); passo(w); expect(di(w).famiglia).toBe(f);
+    w.enqueue({ tick: w.tick + 1, kind: "lavoro", op: { op: "famigliaChiatta", id: di(w).id } } as never); w.step();
+    const g = di(w).famiglia!; expect(g).not.toBe(f); expect(e.assegnati.find((a) => a.posto === di(w).id)!.famiglia).toBe(g);
+    fam.uomini = 1; e.famiglie.find((x) => x.id === g)!.uomini = 1; passo(w); // le manca un uomo: aiuta un'altra, la chiatta resta sua
+    expect(di(w).famiglia).toBe(g); expect(di(w).traghettatori).toBe(D.traghettatori);
+    e.famiglie = e.famiglie.filter((x) => x.id !== g); passo(w); expect(di(w).famiglia).not.toBe(g); expect(di(w).famiglia).toBeDefined();
+  });
+  it("di notte ardono due focolari con la legna comune; senza legna sono spenti", () => {
+    const w = pronta(), e = w.economia!; di(w).traghettatori = 2; const C = w.chiatte!, l = w.waterSim.riverLevel;
+    e.granaio.legna = 1000; expect(C.bruciaNotti(7, e, l)).toBe(2 * D.fuochi.legnaKgNotte * 7); expect(e.granaio.legna).toBe(1000 - 2 * D.fuochi.legnaKgNotte * 7);
+    expect(C.info(e, l)[0].accesi).toBe(true);
+    const b = loadWorld(JSON.parse(JSON.stringify(saveWorld(w, ID))), grid, ETA_REGIA, ID); expect(b.chiatte!.lista[0].accesi).toBe(true); expect(b.stateHash()).toBe(w.stateHash());
+    e.granaio.legna = 5; C.bruciaNotti(7, e, l); expect(C.info(e, l)[0].accesi).toBe(false); expect(e.granaio.legna).toBe(5);
+    e.granaio.legna = 1000; expect(C.bruciaNotti(7, e, D.livelloPienaCm)).toBe(0); // piena: non c'è nessuno
+  });
+  it("con la piena tornano a casa e fanno altro", () => {
+    const w = pronta(), e = w.economia!; passo(w); expect(di(w).traghettatori).toBe(2);
+    e.piena = () => true; passo(w); expect(di(w).traghettatori).toBe(0); expect(e.assegnati.some((a) => a.posto === di(w).id)).toBe(false); expect(di(w).famiglia).toBeDefined();
+  });
+  it("di notte la carovana aspetta sulla riva; chi è già in mezzo finisce", () => {
+    const c = new Carovana(F.viaggio, {}, D); while (!c.traversata()) c.avanza(true);
+    const f = c.fatto; for (let k = 0; k < 50; k++) expect(c.avanza(true)).toBeNull();
+    expect(c.fatto).toBe(f); expect(c.aspetta).toBe(true);
+    expect(c.avanza(false)).toBe("imbarca"); expect(c.aspetta).toBe(false); c.avanza(true); expect(c.fatto).toBe(f + 2);
+  });
+  it("il pedaggio passa dalla carovana alla famiglia: niente merce creata o persa", () => {
+    const w = pronta(), e = w.economia!; passo(w); const p = di(w), f = e.famiglie.find((x) => x.id === p.famiglia)!;
+    const W = w as unknown as { nuovaCarovana(v: typeof F.viaggio, m: object): Carovana; pagaPedaggio(c: Carovana): void }, c = W.nuovaCarovana(F.viaggio, {});
+    expect(c.passaggio.tipo).toBe("chiatta"); Object.assign(c.carico, { farro: 210, formaggio: 10, ferro: 4 });
+    const s0 = f.scorte.farro, b0 = e.mercato!.casa(f.id).beni.formaggio ?? 0;
+    W.pagaPedaggio(c); expect(f.scorte.farro).toBe(s0); // all'andata non si paga
+    c.fase = "ritorno"; W.pagaPedaggio(c);
+    expect(f.scorte.farro - s0).toBe(10); expect(c.carico.farro).toBe(200); expect(e.mercato!.casa(f.id).beni.formaggio - b0).toBeCloseTo(0.5); expect(c.carico.formaggio).toBeCloseTo(9.5); expect(c.carico.ferro).toBe(4);
+    expect(p.pedaggio).toBeGreaterThan(10);
   });
 });

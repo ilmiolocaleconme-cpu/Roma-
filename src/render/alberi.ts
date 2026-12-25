@@ -81,6 +81,8 @@ export class AlberiRenderer {
   /** canne, tifa e giunchi: ciuffi di carte dipinte (src/render/canne.ts) */
   readonly canneti = new Canneti();
 
+  /** punti da lasciare senza alberi né canne (approdi e capanne delle chiatte), in metri di scena */
+  sgombro: ((x: number, z: number) => boolean) | null = null;
   constructor(private terrain: TerrainRenderer) { this.group.add(this.impostori.mesh, this.canneti.group); }
 
   /** prepara le fotografie degli alberi (dopo carica); si rifanno da sole a ogni cambio di stagione */
@@ -264,7 +266,7 @@ export class AlberiRenderer {
     const infoNome = new Map<string, { tipo: number; sempre: boolean }>();
     const metti = (nome: string, gx: number, gy: number, rot: number, scala: number, piccolo = false) => {
       const [x, z] = t.toScene(gx, gy);
-      if (Math.hypot(x - this.centro.x, z - this.centro.y) > RAGGIO) return;
+      if (Math.hypot(x - this.centro.x, z - this.centro.y) > RAGGIO || this.sgombro?.(x, z)) return;
       const c = t.cell(gx, gy);
       if (c.w >= 300 && !nome.startsWith("canna") && !nome.startsWith("tifa") && !nome.startsWith("giunco")) return; // niente alberi nell'acqua
       if (!this.istanzeDi(nome)) return;
@@ -351,7 +353,7 @@ export class AlberiRenderer {
     for (let cy = cy0; cy <= cy1; cy++) { yield; for (let cx = cx0; cx <= cx1; cx++) {
       if (cx < 0 || cy < 0 || cx >= s.nx || cy >= s.ny) {
         const a = hash(cx * 7, cy * 13), b = hash(cy * 5, cx * 11), gx = (cx + a) * cellaGriglia, gy = (cy + b) * cellaGriglia, [x, z] = t.toScene(gx, gy);
-        if (Math.hypot(x - this.centroLontano.x, z - this.centroLontano.y) > RAGGIO_LONTANO) continue;
+        if (Math.hypot(x - this.centroLontano.x, z - this.centroLontano.y) > RAGGIO_LONTANO || this.sgombro?.(x, z)) continue;
         const f = this.fuori(cx, cy, a, b, cellaGriglia); if (!f) continue;
         const tipo = tipi.indexOf(f.specie), riga = tipo >= 0 ? -1 - tipo : imp.riga(`${f.specie}_${FASI_CLASSE[f.classe]}`);
         if (tipo < 0 && riga < 0) continue;
@@ -366,7 +368,7 @@ export class AlberiRenderer {
       const a = hash(c, 0), b = hash(c + 91, 1);
       const gx = (cx + a) * cellaGriglia, gy = (cy + b) * cellaGriglia;
       const [x, z] = t.toScene(gx, gy);
-      if (Math.hypot(x - this.centroLontano.x, z - this.centroLontano.y) > RAGGIO_LONTANO) continue;
+      if (Math.hypot(x - this.centroLontano.x, z - this.centroLontano.y) > RAGGIO_LONTANO || this.sgombro?.(x, z)) continue;
       let riga: number, scala: number;
       const tipo = tipi.indexOf(id);
       if (tipo >= 0) {

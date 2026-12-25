@@ -78,6 +78,7 @@ let edificiLista: EdificioInfo[] | null = null;
 let ponti: PontiRenderer | null = null; // ponti di legno (src/render/ponti.ts), stato dal nucleo
 let pontiLista: PonteInfo[] = [];
 let chiatte: Chiatte | null = null; // chiatte del villaggio e quelle sulle strade (src/render/chiatte.ts)
+let tevereCm = 0;
 let chiatteMsg: Extract<FromWorker, { t: "chiatte" }> | null = null;
 const mostraChiatte = () => { if (chiatte && chiatteMsg && terrain) chiatte.imposta(chiatteMsg.lista, (x, y) => terrain!.toScene(x, y), chiatteMsg.livelloCm / 100, chiatteMsg.diLa); };
 /** su cosa poggia chi cammina: terra, piano del ponte o della chiatta */
@@ -190,7 +191,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
         toast(`🔥 Il fuoco del debbio è uscito dalla zona: ${fuocoVisto.toLocaleString("it-IT", { maximumFractionDigits: 2 })} ha di bosco bruciati. D'estate e col vento il debbio è rischioso`, 7000);
       }
       disegnaPosti(m.economia);
-      if (tevere0 === null) tevere0 = m.tevereCm; riquadri?.livello((m.tevereCm - tevere0) / 100); chiatte?.livello((m.tevereCm - tevere0) / 100); // fuori dalla mappa il fiume sale e scende insieme
+      if (tevere0 === null) tevere0 = m.tevereCm; riquadri?.livello((m.tevereCm - tevere0) / 100); chiatte?.livello((m.tevereCm - tevere0) / 100); tevereCm = m.tevereCm; // fuori dalla mappa il fiume sale e scende insieme
       $("tevere").textContent = `${(m.tevereCm / 100).toFixed(2).replace(".", ",")} m${m.speed > 1 ? ` · tempo ×${m.speed}` : ""}`;
       break;
     }
@@ -238,6 +239,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
       const G = ETA_REGIA.case?.giorno;
       if (G) scena.cielo(m.ora, m.giornoAnno, G);
       if (avvio.attivo && !fermoPerAvvio) { fermoPerAvvio = true; send({ t: "pause", paused: true }); } // luce fatta: il tempo riparte quando si vede
+      chiatte?.giornata(m.momento, tevereCm >= datiChiatte.livelloPienaCm);
       const h = Math.floor(m.ora), mi = Math.floor((m.ora - h) * 60 / 15) * 15;
       oraTesto = ` · ${String(h).padStart(2, "0")}:${String(mi).padStart(2, "0")} ${MOMENTO[m.momento] ?? ""}`;
       break;
@@ -401,7 +403,9 @@ function start(s: FullState) {
   scene.add(works.group);
   ponti = new PontiRenderer((x, y) => terrain!.toScene(x, y), (x, z) => terrain!.heightAt(x, z));
   scene.add(ponti.group); ponti.imposta(pontiLista);
-  chiatte = new Chiatte((x, z) => terrain!.heightAt(x, z)); scene.add(chiatte.group); mostraChiatte();
+  chiatte = new Chiatte((x, z) => (Territorio.dentro(x, z) || !territorio ? terrain!.heightAt(x, z) : territorio.quota(x, z)), new URL("./", document.baseURI).href); scene.add(chiatte.group); mostraChiatte();
+  chiatte.onFuochi = (f) => luci?.impostaLiberi(f);
+  chiatte.onRive = () => { if (alberi) alberi.sgombro = (x, z) => !!chiatte?.sgombro(x, z); if (alberi && boscoStato) alberi.imposta(boscoStato); };
   const half = (s.size * s.cellCm) / 200;
   orizzonte = new Orizzonte(terrain, half); scene.add(orizzonte.mesh);
   orbit = new OrbitCam(camera, (x, z) => terrain!.heightAt(x, z), half);
@@ -1145,7 +1149,10 @@ const up = (e: PointerEvent) => {
     const chi = orbit ? toccaAbitante(tocco.x, tocco.y) : null;
     const T = territorio, t = terrain;
     const cv = mode === "guarda" && T && t ? viaggiatori?.toccaCarovana(tocco.x, tocco.y, camera, (x, z) => (Territorio.dentro(x, z) ? t.heightAt(x, z) : T.quota(x, z))) : null;
+    const ch = !cv && mode === "guarda" && camera ? chiatte?.tocca(tocco.x, tocco.y, camera) : null;
     if (cv) apriCarovana(cv);
+    else if (ch && ch.id !== null) { luogo.chiudi(); schedaCarovana.chiudi(); scheda.apri(ch.id); }
+    else if (ch && ch.di !== "Roma") toast(`Chiatta di ${ch.di}, l'insediamento più vicino. ${!ch.ci ? "Con la piena i traghettatori sono tornati a casa." : ch.dorme ? "Di notte i traghettatori dormono nella capanna." : "I traghettatori sono suoi e il pedaggio va a loro."}`, 6000);
     else if (chi !== null) { luogo.chiudi(); schedaCarovana.chiudi(); abitanti.evidenzia(chi); scheda.apri(chi); }
     else if (g && gateNear(g[0], g[1])) { send({ t: "paratoia", x: g[0], y: g[1] }); toast("Apro o chiudo"); }
     // altrimenti: edificio o zona di un posto di lavoro sotto il dito → scheda con persone e animali

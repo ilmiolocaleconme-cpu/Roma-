@@ -570,6 +570,30 @@ Rifatto sopra la 72, semi 1-4: persone 200/235/219/225 → 199/235/219/225; mort
 
 **Quello che resta** (commercio con altri luoghi, prova del mercato): `docs/PASSAGGIO_COMMERCIO.md`.
 
+## Versione 74 (2026-12-25) — i traghettatori
+
+DECISO utente 2026-12-25:
+- **Di chi sono:** ogni chiatta è dell'insediamento più vicino. La tua è di Roma; quella al vecchio guado sul Tevere e quella sull'Aniene sono di Antemnae (misurato sulla mappa: 2,4 e 1,0 km).
+- **Di che vivono:** pedaggio e granaio.
+- **Di notte** dormono in una capanna piccola accanto all'approdo, coi focolari accesi sulle due rive; la chiatta non traghetta.
+- **Con la piena** tornano alle loro case.
+- Si deve vedere che uno tira la fune e l'altro spinge con un bastone lungo.
+
+| Cosa | Dove | Note |
+| --- | --- | --- |
+| Dentro Roma la chiatta la tiene una famiglia sola [Ipotesi] | `economy.ts` (`famigliaDellaChiatta`, `cambiaFamigliaChiatta`) | Scelta: prima chi ha due uomini, poi esperienza, poi vicinanza. Se le manca un uomo aiuta un'altra. Finita la famiglia, passa alla prossima. Bottone "Cambia famiglia" |
+| Pedaggio: un ventesimo delle merci, alla ripartenza da Roma [Ipotesi] | `mercato.ts` (`pedaggio`), `world.ts` (`pagaPedaggio`) | Solo merci che una famiglia usa o baratta, non il metallo. Passano dalla carovana alla famiglia, niente si crea. Se a Roma non c'è stato baratto non pagano |
+| Granaio | `terra.ts`, com'era | Le giornate oltre il dovuto le paga il tesoro, come per ogni lavoro comune |
+| Focolari: 8 kg di legna a notte l'uno, dalla legna comune | `chiatte.ts` (`bruciaNotti`) | Senza legna restano spenti |
+| Capanna: quarta fase del cantiere, 14 giornate e 700 kg di legno | `data/ponti/chiatte.json` | Le chiatte già finite nei salvataggi vecchi ce l'hanno subito |
+| Di notte una carovana arrivata al fiume aspetta l'alba; chi è in mezzo finisce | `carovana.ts` (`avanza(buio)`) | |
+| Gesti: mani sulla corda, bastone fino al fondo | `render/pose_chiatta.ts` | Posa calcolata sulle ossa dei modelli, nessun modello nuovo |
+| Chi è sulla chiatta si muove con lei a ogni fotogramma | `viaggiatori.ts` (`aggancia`) | Prima uomini e asini le restavano indietro |
+
+- Salvataggio versione 21. Le carovane viaggiano da aprile a ottobre: non incontrano mai la piena.
+- Corretti insieme: di notte canne ed erba non brillano più; le some degli asini stanno in groppa anche sulla chiatta.
+- **Limiti.** La capanna è solo disegno: non occupa terreno e non si può spostare. La chiatta di Antemnae non ha famiglie né conti, perché Antemnae non è simulata. La famiglia della chiatta resta di casa al villaggio: di notte dormono fuori solo i due uomini. **Fps sul telefono da misurare.**
+
 ## Prossimo passo: produzioni
 
 Vedi `docs/PASSAGGIO_PRODUZIONI.md`: otto punti in ordine, con le misure di `tools/botteghe.ts`.

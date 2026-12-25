@@ -78,6 +78,8 @@ export type ComandoLavoro =
   | { op: "zona"; id: number; zona: Poligono }
   | { op: "priorita"; id: number; p: number }
   | { op: "fissa"; id: number; famiglia: number; fissa: boolean }
+  /** dà la chiatta a un'altra famiglia */
+  | { op: "famigliaChiatta"; id: number }
   | { op: "chiudi"; id: number }
   /** posto all'aperto di un mestiere senza edificio (raccoglitori, carbonai); le botteghe nascono da sole con l'edificio finito */
   | { op: "mestiere"; mestiere: string; lavoratori: number }
@@ -691,7 +693,7 @@ export class World {
     if (!E || !e) return;
     const prima = E.accesi.size, legna = { kg: e.granaio.legna };
     const r = E.bruciaNotti(notti, legna);
-    e.granaio.legna = legna.kg; this.legnaFuochiKg = r.kg;
+    e.granaio.legna = legna.kg; this.legnaFuochiKg = r.kg + (this.chiatte?.bruciaNotti(notti, e, this.waterSim.riverLevel) ?? 0);
     if (r.senzaLegna && (prima > E.accesi.size || !this.avvisoFuochi)) this.registro.push({ tick: this.tick, testo: `${r.senzaLegna === 1 ? "Un fuoco è rimasto spento" : `${r.senzaLegna} fuochi sono rimasti spenti`}: non c'è legna comune per la notte` });
     this.avvisoFuochi = r.senzaLegna > 0;
   }
@@ -1050,6 +1052,7 @@ export class World {
     if (this.economia!.filiera) this.economia!.filiera.depositi = this.depositiMerci().length;
     this.economia!.chiestoDaiCantieri ??= (m) => (m === "travi" ? (this.ponti?.traviMancanti() ?? 0) + (this.chiatte?.traviMancanti() ?? 0) : 0);
     this.economia!.isolato ??= (p) => this.isolato(p);
+    this.economia!.piena ??= () => !!this.chiatte?.piena(this.waterSim.riverLevel);
     this.economia!.cantiereGuidato ??= (id) => { const ed = this.edifici?.edificioDelPosto(id); return ed ? !this.edifici!.inDemolizione(ed.id) : !!this.ponti?.delPosto(id) || !!this.chiatte?.delPosto(id); };
     this.aggiornaAie();
     this.aggiornaCase();
@@ -1127,11 +1130,18 @@ export class World {
   private avanzaCarovana(q: QualeCarovana): void {
     const c = this.carovanaDi(q), e = this.economia, f = e?.filiera;
     if (!c || !e || !f) return;
-    const ev = c.avanza(), da = q === "veio" ? "da Veio" : "dalla Tolfa";
-    if (ev === "arrivata") {
+    const md = this.momentoDelGiorno()?.momento, ev = c.avanza(md === "notte" || md === "sera"), da = q === "veio" ? "da Veio" : "dalla Tolfa";
+    if (ev === "imbarca") this.pagaPedaggio(c);
+    else if (ev === "arrivata") {
       c.scambio = f.commercioAttivo ? f.scambia(e, c.carico) : null; // scambi fermati mentre era in strada: torna com'è venuta
       this.registro.push({ tick: this.tick, testo: c.scambio ? `mercanti ${da}: presi ${this.vociMerci(c.scambio.comprato)} in cambio di ${this.vociMerci(c.scambio.venduto)}` : `mercanti ${da}: nessuno scambio` });
     } else if (ev === "tornata") { if (q === "veio") this.carovana = null; else this.carovanaMetalli = null; }
+  }
+  /** Ripartendo da Roma la carovana paga la chiatta del villaggio con le merci appena avute. La chiatta di Antemnae la pagano fuori dal gioco. */
+  private pagaPedaggio(c: Carovana): void {
+    const e = this.economia!, C = this.chiatte; if (c.fase !== "ritorno" || c.passaggio.tipo !== "chiatta" || !C || !e.mercato) return;
+    const id = C.lista.find((q) => q.id === c.passaggio.id)?.posto, p = e.posti.find((q) => q.id === id), f = e.famiglie.find((q) => q.id === p?.famiglia); if (!p || !f) return;
+    const v = e.mercato.pedaggio(e, f, c.carico, C.dati.pedaggio); if (v > 0) p.pedaggio = (p.pedaggio ?? 0) + v;
   }
   /** primo giorno (dall'inizio) del passo di economia k */
   private inizioPasso(k: number): number { const P = this.economia!.dati.passiPerAnno; return Math.floor(k / P) * 365 + Math.floor(((k % P) * 365) / P); }
@@ -1981,6 +1991,7 @@ export class World {
         case "zona": this.ridisegnaZona(o.id | 0, o.zona); break;
         case "priorita": e.setPriorita(o.id | 0, Number(o.p) || 0); break;
         case "fissa": e.fissaFamiglia(o.id | 0, o.famiglia | 0, !!o.fissa); break;
+        case "famigliaChiatta": if (e.cambiaFamigliaChiatta(o.id | 0) === null) throw new Error("nessun'altra famiglia ha uomini per la chiatta"); break;
         case "chiudi": {
           // chiudere una vigna o un oliveto vuol dire estirparlo (per lasciarlo senza cura basta 0 persone)
           const pc = e.posti.find((q) => q.id === (o.id | 0));

@@ -26,6 +26,8 @@ export class Carovana {
   fatto = 0;
   /** com'è andato il baratto a Roma; null = non ancora arrivata, o nessuno scambio */
   scambio: Scambio | null = null;
+  /** ferma sulla riva ad aspettare l'alba: di notte i traghettatori dormono (si ricava a ogni tick, non è stato) */
+  aspetta = false;
   constructor(readonly dati: ViaggioDati, /** merci a bordo adesso */ readonly carico: MerciKg, readonly chiatte?: ChiatteDati, /** dove passa il Tevere, scelto alla partenza */ readonly passaggio: Passaggio = { tipo: "veio", id: 0 }) {}
 
   durata(f: FaseCarovana = this.fase): number {
@@ -62,9 +64,14 @@ export class Carovana {
   /** quota di strada per tick quando cammina */
   passo(): number { return this.fase === "sosta" ? 0 : 1 / (this.durata() - this.fiume().fermi); }
 
-  /** un tick di viaggio; dice se in questo tick è arrivata a Roma, è ripartita o è tornata a casa */
-  avanza(): null | "arrivata" | "ripartita" | "tornata" {
-    if (++this.fatto < this.durata()) return null;
+  /** un tick di viaggio; dice se in questo tick comincia a passare il fiume, è arrivata a Roma, è ripartita o è tornata a casa */
+  avanza(buio = false): null | "imbarca" | "arrivata" | "ripartita" | "tornata" {
+    this.aspetta = false; let imbarca = false;
+    if (this.fase !== "sosta") {
+      const { prima, fermi } = this.fiume();
+      if (fermi && this.fatto === prima) { if (buio) { this.aspetta = true; return null; } imbarca = true; }
+    }
+    if (++this.fatto < this.durata()) return imbarca ? "imbarca" : null;
     if (this.fase === "ritorno") return "tornata";
     const prima = this.fase; this.fatto = 0; this.fase = prima === "andata" ? "sosta" : "ritorno";
     return prima === "andata" ? "arrivata" : "ripartita";

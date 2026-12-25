@@ -16,6 +16,7 @@ LAYOUT: misure in alto a sinistra, comandi in colonna a destra, modalità in bas
 */
 :root{color-scheme:dark;--bg:#2a2118;--ink:#f3eadb;--ochre:#c9a56a;--panel:rgba(32,25,18,.82)}
 *{box-sizing:border-box;min-width:0}
+canvas#scene{background:#000} /* dai bordi delle foglie traspare quello che sta sotto: col celeste di notte brillavano */
 html,body{margin:0;height:100%;overflow:hidden;background:#9fb3bf;color:var(--ink);font:14px/1.35 "Atkinson Hyperlegible",system-ui,sans-serif;touch-action:none;-webkit-user-select:none;user-select:none}
 canvas#scene{position:fixed;inset:0;width:100%;height:100%;display:block}
 .panel{position:fixed;z-index:2;background:var(--panel);border:1px solid rgba(201,165,106,.45);border-radius:10px;backdrop-filter:blur(4px)}
@@ -175,7 +176,7 @@ body:has(#edifici:not([hidden])) #foro,body:has(#edifici:not([hidden])) #credit{
 <div id="loading"><div class="dentro"><b>Roma</b><span>20 aprile 753 a.C.</span><div class="barra"><i id="loadbar"></i></div><small id="loadinfo" role="status">Carico il terreno del Palatino…</small></div></div>
 <canvas id="scene"></canvas>
 <div id="stats" class="panel" aria-live="off" title="Tocca per aprire o chiudere le misure">
-  <div class="row"><span>fps · versione 73</span><b id="fps">–</b></div>
+  <div class="row"><span>fps · versione 74</span><b id="fps">–</b></div>
   <div class="row"><span>peggiore 5 s</span><span id="fpsmin">–</span></div>
   <div class="row"><span>fotogramma</span><span id="ms">–</span></div>
   <div class="row"><span>triangoli</span><span id="tris">–</span></div>

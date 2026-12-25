@@ -99,7 +99,7 @@ export function meteAbitanti(w: World): MetaPersona[] {
     return c;
   };
   // giornata di mercato: chi ha merce fuori casa la porta ai banchi (o la riporta), al massimo due persone per famiglia, prima chi è libero
-  const MK = e.mercato, mercato = MK?.fase ? w.mercatoComune() : null, tutti = elencaAbitanti(e), portano = new Set<number>();
+  const MK = e.mercato, mercato = MK?.fase ? w.mercatoComune() : null, tutti = elencaAbitanti(e).filter((a) => a.fase !== "traghetto"), /* chi traghetta sta sulla chiatta e dorme nella sua capanna: lo disegna src/render/chiatte.ts */  portano = new Set<number>();
   const piazza = mercato ? Int32Array.from(celleImpronta(impronta(w.edifici!.dati.edifici[mercato.tipo], mercato.x, mercato.y, mercato.rot), w.size)) : null;
   if (piazza) for (const [fam, merci] of MK!.banchi) {
     if (!fam || !Object.values(merci).some((q) => q >= 0.5)) continue;

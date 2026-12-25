@@ -14,6 +14,8 @@ export interface ChiatteDati {
   lavoratori: number; traghettatori: number; attesaM: number; livelloPienaCm: number; lunghezzaMaxM: number; distanzaM: number;
   fasi: { nome: string; giornate: number; materiali: MaterialiKg; mestiere: string }[];
   /** una corsa: quanto porta e quanti tick dura */ corsa: { asini: number; persone: number; tick: number };
+  /** focolari accesi di notte, uno per riva: legna di uno per notte */ fuochi: { perRiva: number; legnaKgNotte: number; luceM: number };
+  /** parte delle merci che la carovana lascia alla famiglia della chiatta, ripartendo da Roma */ pedaggio: number;
   carovane: Record<TipoPassaggio, { carico: number; tempo: number }>;
 }
 type Cella = [number, number];
@@ -21,6 +23,7 @@ export interface Chiatta {
   id: number; /** a = riva del villaggio */ a: Cella; b: Cella; lunghezzaCm: number;
   cantiere: StatoCantiere | null;
   /** cantiere aperto, poi posto dei traghettatori */ posto: number;
+  /** di notte i focolari sulle due rive bruciano (legna presa all'ultimo passo) */ accesi?: boolean;
 }
 export interface ChiattaScheda {
   ok: boolean; motivo?: string; a: Cella; b: Cella; lunghezzaM: number;
@@ -31,6 +34,7 @@ export interface ChiattaInfo {
   /** 0..1 di ogni fase */ fatto: number[]; finita: boolean;
   /** perché oggi non passa nessuno; null = traghetta */ ferma: string | null;
   fase: string; fermo: string[];
+  accesi: boolean;
 }
 export interface ChiatteSalvate { next: number; lista: Chiatta[] }
 
@@ -50,6 +54,16 @@ export class ChiatteMondo {
 
   /** finite: di qui si passa, quando non sono ferme */
   aperte(): Chiatta[] { return this.lista.filter((c) => !c.cantiere); }
+  /** Focolari delle rive per le notti di un passo, dalla legna comune. Ci sono solo dove stanno i traghettatori. */
+  bruciaNotti(notti: number, e: Economia, livelloCm: number): number {
+    const F = this.dati.fuochi, serve = Math.ceil(2 * F.perRiva * F.legnaKgNotte * notti); let kg = 0;
+    for (const c of this.lista) {
+      delete c.accesi;
+      if (this.ferma(c, e, livelloCm) || e.granaio.legna < serve) continue;
+      e.granaio.legna -= serve; kg += serve; c.accesi = true;
+    }
+    return kg;
+  }
   piena(livelloCm: number): boolean { return livelloCm >= this.dati.livelloPienaCm; }
   /** perché oggi non traghetta; null = va */
   ferma(c: Chiatta, e: Economia | null, livelloCm: number): string | null {
@@ -128,7 +142,7 @@ export class ChiatteMondo {
   info(e: Economia | null, livelloCm: number): ChiattaInfo[] {
     return this.lista.map((c) => {
       const s = c.cantiere, f = s ? this.prev.fasi[s.fase] : undefined;
-      return { id: c.id, a: c.a, b: c.b, lunghezzaCm: c.lunghezzaCm, posto: c.posto, finita: !s, ferma: this.ferma(c, e, livelloCm), fase: f?.nome ?? "", fermo: this.fermo.get(c.id) ?? [],
+      return { id: c.id, a: c.a, b: c.b, lunghezzaCm: c.lunghezzaCm, posto: c.posto, finita: !s, ferma: this.ferma(c, e, livelloCm), accesi: !!c.accesi, fase: f?.nome ?? "", fermo: this.fermo.get(c.id) ?? [],
         fatto: this.prev.fasi.map((q, k) => (!s || k < s.fase ? 1 : k === s.fase ? Math.min(1, s.giornateFase / Math.max(1e-9, q.giornate)) : 0)) };
     });
   }
@@ -136,7 +150,7 @@ export class ChiatteMondo {
   impronta(): number[] {
     const v = [0xc41a77, this.next, this.lista.length], n = (x: number) => Math.round(x * 1000);
     for (const c of this.lista) {
-      v.push(c.id, ...c.a, ...c.b, c.lunghezzaCm, c.posto);
+      v.push(c.id, ...c.a, ...c.b, c.lunghezzaCm, c.posto, c.accesi ? 1 : 0);
       const s = c.cantiere; if (s) v.push(-1, s.fase, Math.round(s.giornateFase * 1e6), n(s.arrivati.pietra ?? 0), n(s.arrivati.legnoDuro ?? 0), n(s.arrivati.travi ?? 0));
     }
     return v;
@@ -151,7 +165,7 @@ export class ChiatteMondo {
       const k = r.cantiere, p = posti.find((q) => q.id === r.posto);
       if (!Number.isInteger(r.id) || r.id >= s.next || !cella(r.a) || !cella(r.b) || !(r.lunghezzaCm > 0) || !p || (k ? !p.cantiere : p.tipo !== "traghetto")) male();
       if (k && (!Number.isInteger(k.fase) || k.fase < 0 || k.fase >= this.prev.fasi.length || !(k.giornateFase >= 0) || Object.values(k.arrivati ?? {}).some((v) => !((v as number) >= 0)))) male();
-      this.lista.push({ id: r.id, a: [r.a[0], r.a[1]], b: [r.b[0], r.b[1]], lunghezzaCm: r.lunghezzaCm, posto: r.posto,
+      this.lista.push({ id: r.id, a: [r.a[0], r.a[1]], b: [r.b[0], r.b[1]], lunghezzaCm: r.lunghezzaCm, posto: r.posto, ...(r.accesi ? { accesi: true } : {}),
         cantiere: k ? { fase: k.fase, giornateFase: k.giornateFase, arrivati: { ...k.arrivati }, ...(k.asciuga ? { asciuga: k.asciuga | 0 } : {}) } : null });
     }
     for (const p of posti) if (p.tipo === "traghetto" && !this.lista.some((c) => c.posto === p.id)) male();

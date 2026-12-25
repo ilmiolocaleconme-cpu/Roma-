@@ -29,7 +29,7 @@ describe("animali da lavoro nel mondo", () => {
     expect(w.registro.some((r) => r.testo.includes("ad arare servono i buoi"))).toBe(true);
     for (let t = 0; t < DAY * 20; t++) w.step();
     const s = JSON.parse(JSON.stringify(saveWorld(w, BASE_ID)));
-    expect(s.versione).toBe(20);
+    expect(s.versione).toBe(21);
     expect(s.animali.posti.length).toBe(2);
     const w2 = loadWorld(s, grid, ETA_REGIA, BASE_ID);
     expect(w2.stateHash()).toBe(w.stateHash());

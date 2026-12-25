@@ -100,6 +100,8 @@ export class AnimaliRenderer {
   imposta(s: StatoMotoGreggi) { this.greggi.imposta(s.n, s.x, s.y, s.dir, s.specie, s.azione); }
 
   /** messaggio {t:"animaliLavoro", lista} del worker (src/sim/animali_lavoro_moto.ts): specie per nome o per indice */
+  /** celle esatte di questo fotogramma, nell'ordine dell'ultima lista mandata (null = quelle dei messaggi) */
+  precisi: [number, number][] | null = null;
   impostaLavoroLista(lista: { specie: string | number; posto: number; stato: number; x: number; y: number; dir: number }[]) {
     const n = lista.length;
     const s: StatoAnimaliLavoro = { n, specie: new Uint8Array(n), x: new Float32Array(n), y: new Float32Array(n), dir: new Float32Array(n), stato: new Uint8Array(n), posto: new Int32Array(n) };
@@ -282,7 +284,7 @@ vec3 vatMix(int k) {
     const L = this.lavoro, al = L.alfa(ora), bue = this.nomi.indexOf("bue"), asino = this.nomi.indexOf("asino");
     let compagno = -1;
     for (let i = 0; i < L.n; i++) {
-      let [gx, gy, rot] = L.muovi(i, al, giro);
+      let [gx, gy, rot] = L.muovi(i, al, giro); if (this.precisi?.length === L.n) [gx, gy] = this.precisi[i];
       const st = L.az[i], sp = L.sp[i];
       if (st === LAVORO.ara && sp === bue) {
         if (compagno >= 0 && this.lavoroPosto[compagno] === this.lavoroPosto[i]) {
@@ -297,7 +299,7 @@ vec3 vatMix(int k) {
       const clip = CLIP_LAVORO[st] ?? 0;
       this.disegna(camera, sp, gx, gy, rot, clip, i + 7919, 1);
       if (st === LAVORO.traina && sp === bue) this.attrezzi.tronco(this.terrain, gx, gy, rot);
-      if ((st === LAVORO.bastoCarico || st === LAVORO.bastoVuoto) && sp === asino) this.attrezzi.basto(this.terrain, gx, gy, rot, st === LAVORO.bastoCarico);
+      if ((st === LAVORO.bastoCarico || st === LAVORO.bastoVuoto) && sp === asino) this.attrezzi.basto(this.terrain, this.suolo, gx, gy, rot, st === LAVORO.bastoCarico);
     }
     this.attrezzi.finisci();
     for (const s of this.specie) if (s) for (const lod of s.lod) {
@@ -416,8 +418,8 @@ class Attrezzi {
   }
 
   /** basto sul dorso dell'asino; le sacche piene sono gonfie, vuote afflosciate */
-  basto(T: TerrainRenderer, gx: number, gy: number, rot: number, pieno: boolean) {
-    const [x, z] = T.toScene(gx, gy), y = T.heightAt(x, z);
+  basto(T: TerrainRenderer, suolo: ((x: number, z: number) => number) | null, gx: number, gy: number, rot: number, pieno: boolean) {
+    const [x, z] = T.toScene(gx, gy), y = suolo ? suolo(x, z) : T.heightAt(x, z);
     this.metti(this.iBasto, x + Math.cos(rot) * 0.02, y + 0.98, z - Math.sin(rot) * 0.02, rot);
     if (pieno) this.metti(this.iSacche, x, y + 0.74, z, rot);
     else this.metti(this.iSacche, x, y + 0.84, z, rot, 0.8, 0.45, 0.7);

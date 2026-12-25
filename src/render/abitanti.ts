@@ -4,6 +4,7 @@
 // Budget del telefono (gioco già a 23-32 fps col bosco): al massimo MAX_ANIMATI figure con scheletro e animazione,
 // le più vicine alla telecamera entro DIST_ANIMATI; tutte le altre sono sagome ferme istanziate (LOD2, ~170 triangoli,
 // una chiamata di disegno per modello). Il tocco e i comandi stanno in main.ts e nel nucleo, non qui.
+import { PosaChiatta } from "./pose_chiatta";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
@@ -26,7 +27,7 @@ export type MsgAbitanti = {
   /** facoltativo: 0 nessuno, 1 campo, 2 bosco, 3 pascolo, 4 soldato. Sceglie la figura degli uomini adulti
    *  (boscaiolo, pastore, guerriero della leva) e il lavoro di chi non manda `lavoro` */
   mestiere?: Uint8Array;
-  /** facoltativo, solo con stato 2: 0 zappa/scavo, 1 semina, 2 mietitura, 3 taglio dell'albero */
+  /** facoltativo, solo con stato 2: 0 zappa/scavo, 1 semina, 2 mietitura, 3 taglio dell'albero, 4..7 fune e bastone sulla chiatta (pose_chiatta.ts) */
   lavoro?: Uint8Array;
 };
 
@@ -110,6 +111,7 @@ type Modello = {
 };
 type Figura = {
   modello: string; obj: THREE.Object3D; mixer: THREE.AnimationMixer;
+  /** gesti della chiatta, creati al primo uso */ posa?: PosaChiatta;
   azioni: Partial<Record<string, THREE.AnimationAction>>; lod: THREE.Object3D[]; armi: THREE.Object3D[]; carichi: THREE.Object3D[];
   attiva: string; libera: boolean; pari: boolean; fase: number; tinte: Tinte;
 };
@@ -242,6 +244,9 @@ export class AbitantiRenderer {
     return out;
   }
 
+  /** Posizioni esatte di questo fotogramma (id → dove sta), per chi è su qualcosa che si muove: senza, chi sta sulla chiatta le resta indietro. vel in m/s, se serve ai gesti. */
+  precisi: Map<number, { x: number; z: number; dir: number; vel?: number }> | null = null;
+
   /** nuovo stato dal nucleo */
   imposta(msg: MsgAbitanti) {
     // interpola dall'ultima posizione disegnata: niente salti se il messaggio arriva in ritardo
@@ -287,6 +292,7 @@ export class AbitantiRenderer {
     for (const a of this.ordine) {
       a.x = a.px + (a.cx - a.px) * t; a.z = a.pz + (a.cz - a.pz) * t;
       a.yaw = a.yp + angolo(a.yc - a.yp) * Math.min(1, t * 2);
+      const e = this.precisi?.get(a.id); if (e) { a.x = e.x; a.z = e.z; a.yaw = e.dir; if (e.vel !== undefined) a.vel = e.vel; }
       a.y = this.quota(a.x, a.z);
     }
     if (this.tempo >= this.prossimaScelta) { this.scegli(camera); this.prossimaScelta = this.tempo + SCELTA_OGNI; }
@@ -302,13 +308,16 @@ export class AbitantiRenderer {
         o.position.set(a.x, a.y, a.z); o.quaternion.copy(this.q); o.scale.setScalar(mp.scala);
         const d = Math.hypot(a.x - cam.x, a.z - cam.z);
         f.lod[0].visible = d < DIST_LOD0; if (f.lod[1]) f.lod[1].visible = d >= DIST_LOD0;
-        const carico = a.stato === 4; // col fascio in braccio l'attrezzo non si vede
-        for (const w of f.armi) w.visible = mp.attrezzo && !carico;
+        const chiatta = a.stato === 2 && a.lavoro >= 4, carico = a.stato === 4; // col fascio in braccio l'attrezzo non si vede
+        for (const w of f.armi) w.visible = mp.attrezzo && !carico && !chiatta;
         for (const w of f.carichi) w.visible = carico;
         this.clip(f, a);
         // le figure lontane si aggiornano a fotogrammi alterni: metà del lavoro, differenza invisibile
-        if (d < 30) f.mixer.update(dt);
-        else { f.pari = !f.pari; if (f.pari) f.mixer.update(dt * 2); }
+        const passa = d < 30 ? dt : (f.pari = !f.pari) ? dt * 2 : 0;
+        if (passa) {
+          f.posa?.togli(); f.mixer.update(passa);
+          if (chiatta) (f.posa ??= new PosaChiatta(o)).metti(a.lavoro, a.vel, passa);
+        }
         continue;
       }
       const mo = nome ? this.modelli.get(nome) : undefined; if (!mo) continue;
@@ -398,7 +407,7 @@ export class AbitantiRenderer {
 
   private clip(f: Figura, a: Ab) {
     let nome: NomeClip = CLIP[a.stato] ?? "fermo";
-    if (a.stato === 2) nome = LAVORI[a.lavoro] ?? "lavoro";
+    if (a.stato === 2) nome = a.lavoro >= 4 ? "fermo" : LAVORI[a.lavoro] ?? "lavoro"; // fune e bastone: pose_chiatta.ts
     if (nome === "lavoro" && f.modello.startsWith("guerriero")) nome = "difesa"; // il soldato "al lavoro" sta in guardia
     // un abitante che "cammina" ma è già arrivato (velocità quasi nulla) non muove le gambe sul posto
     if ((nome === "passo" || nome === "corsa" || nome === "porta") && a.vel < 0.15) nome = "fermo";
