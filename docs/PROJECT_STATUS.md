@@ -518,6 +518,10 @@ Approvata dall'utente il 2026-12-25. Prima il metallo arrivava coi mercanti di V
 
 **Limiti.** Il fabbro consuma poco: circa 9 kg di ferro l'anno, quindi la carovana riporta a casa gran parte del carico. Si paga soprattutto in farro; il sale non è ancora una merce. Caere, Veio e Tolfa non sono simulate: il metallo nasce alla partenza. A 40× accompagnarla fino a Roma richiede circa 24 minuti veri.
 
+## Versione 71 (2026-12-25) — la partita comincia dall'alto
+
+Richiesta utente 2026-12-25. Finito il caricamento si apre la vista lontanissima, con Roma in basso e Veio in alto (`iniziaDallAlto` in `main.ts`). Lontano, Medio e Vicino scendono sul villaggio, che si prepara durante il caricamento. Se il territorio non si carica, si comincia sul villaggio come prima.
+
 ## Prossimo passo: rilievi veri
 
 Vedi `docs/PASSAGGIO_ETRURIA.md`.

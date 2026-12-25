@@ -485,6 +485,7 @@ function carica(now: number): boolean {
   if (buoni >= 15 || now - primaProva > 6000 || avvio.scaduto) {
     avvio.segna("scena"); avvio.apri(); frameTimes.length = frameParts.length = 0; dinUltimo = now; if (dinScala !== 1) { dinScala = 1; dinCambia = true; }
     if (fermoPerAvvio && !paused) send({ t: "pause", paused: false });
+    iniziaDallAlto();
   }
   return false;
 }
@@ -1189,6 +1190,14 @@ function holdButton(id: string, rot: [number, number]) {
 const bAlt = [...document.querySelectorAll<HTMLButtonElement>("#altezze [data-a]")];
 let daDove: { x: number; z: number; yaw: number } | null = null, regione = inquadraRegione(1); // dove si era prima di salire
 let tutto = false, dettoTutto = false;
+/** la partita comincia dalla vista lontanissima (richiesta utente 2026-12-25). Fino all'apertura si guarda il villaggio, così è già pronto quando si scende */
+function iniziaDallAlto() {
+  if (!orbit || !carta) return; // senza territorio si resta sul villaggio
+  daDove = { x: orbit.target.x, z: orbit.target.z, yaw: orbit.yaw };
+  regione = inquadraRegione(camera.aspect);
+  orbit.target.x = regione.x; orbit.target.z = regione.z; orbit.yaw = regione.yaw; orbit.dist = regione.dist; orbit.pitch = ALTEZZE.lontanissimo.pitch;
+  toast("Tocca Medio per scendere sul villaggio, o ancora Lontanissimo per vedere il mare e le miniere", 6000); dettoTutto = true;
+}
 function vaiA(a: Altezza) {
   if (!orbit) return;
   const o = orbit, su = altezzaDi(o.dist) === "lontanissimo";
