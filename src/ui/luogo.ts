@@ -8,7 +8,7 @@ import type { EdificioInfo } from "../core/edifici_mondo";
 import type { EconomiaInfo, ToWorker } from "../sim/protocol";
 import type { PonteInfo } from "../core/ponti";
 import datiPonti from "../../data/ponti/eta_regia.json";
-import { testoPonte } from "./ponti";
+import { testoCantierePonte, testoPonte } from "./ponti";
 import { azionePosto, bloccoPosto, esc, kg } from "./persone";
 
 const DATI = datiEdifici as unknown as EdificiDati;
@@ -132,14 +132,14 @@ export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => v
       return;
     }
     if (cosa.kind === "posto") {
-      const p = e.posti.find((q) => q.id === cosa!.id);
-      titolo.textContent = p?.bottega ? p.bottega.nome : p?.tipo === "traghetto" ? "Traghetto" : p?.tipo === "pascolo" ? "Pascolo" : p?.tipo === "fieno" ? "Prato da fieno" : p?.tipo === "coltura" ? (p.vigna?.pianta === "olivo" ? "Oliveto" : "Vigna") : "Posto di lavoro";
+      const p = e.posti.find((q) => q.id === cosa!.id), po = ponti.find((q) => q.posto === cosa!.id);
+      titolo.textContent = po ? `${po.nome} in cantiere` : p?.bottega ? p.bottega.nome : p?.tipo === "traghetto" ? "Traghetto" : p?.tipo === "pascolo" ? "Pascolo" : p?.tipo === "fieno" ? "Prato da fieno" : p?.tipo === "coltura" ? (p.vigna?.pianta === "olivo" ? "Oliveto" : "Vigna") : "Posto di lavoro";
       const rid = p && p.zona && (p.tipo === "campo" || p.tipo === "bosco" || p.tipo === "fieno" || p.tipo === "pascolo")
         ? `<div class="prow"><button data-a="ridisegna" data-id="${p.id}">Ridisegna la zona</button></div><p class="pnota">Disegni il contorno nuovo col dito: il lavoro già fatto resta sulla parte che rimane.${p.tipo === "campo" && e.posti.some((q) => q.perCampo === p.id) ? " Il disboscamento del campo segue la zona nuova." : ""}</p>` : "";
       const pa = p?.pascolo;
       const notte = pa ? `<p>Di notte: ${pa.riparo ? `${pa.riparo} a ${pa.riparoM} m dal centro del pascolo` : "recinto di frasche al margine del pascolo (nessuno stazzo o stalla costruito con posto)"}. ${pa.passa ? (pa.passa.ponte ? "Passano il fiume sul ponte. " : `Passano il fiume in barca a turni: ${pa.passa.capi} per volta, ${pa.passa.corse} ${pa.passa.corse > 1 ? "corse" : "corsa"}; per questo partono prima di sera. `) : ""}I pastori ce le portano al tramonto e le riportano al pascolo all'alba.</p><p>${pa.allevamento}</p>` : "";
       const disb = notte + (p?.perCampo !== undefined ? `<p>Disbosca per il campo ${p.perCampo}: il prato liberato si ara subito; a lavoro finito queste persone passano al campo.</p>` : "");
-      body.innerHTML = p ? disb + bloccoPosto(p, e) + rid : "<p>Questo posto è stato chiuso.</p>";
+      body.innerHTML = p ? (po ? testoCantierePonte(po) : "") + disb + bloccoPosto(p, e) + rid : "<p>Questo posto è stato chiuso.</p>";
       return;
     }
     const ed = edifici.find((q) => q.id === cosa!.id);
@@ -227,7 +227,7 @@ export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => v
     economia(e: EconomiaInfo | null) { eco = e; disegna(); },
     edifici(l: EdificioInfo[]) { edifici = l; disegna(); },
     officine(l: OfficinaInfo[]) { officine = l; if (cosa?.kind === "edificio" && l.some((o) => o.ed === cosa!.id)) disegna(); },
-    ponti(l: PonteInfo[]) { ponti = l; if (cosa?.kind === "ponte") { firma = ""; disegna(); } },
+    ponti(l: PonteInfo[]) { ponti = l; if (cosa?.kind === "ponte" || (cosa?.kind === "posto" && l.some((q) => q.posto === cosa!.id))) { firma = ""; disegna(); } },
     /** esito della prova (o del comando) di ampliamento */
     esitoDemolisci(m: { id: number; ok: boolean; motivo?: string }) { if (!m.ok) { amplia = null; firma = ""; } disegna(); },
     esitoAmplia(m: { id: number; ok: boolean; motivo?: string; prova: boolean }) {

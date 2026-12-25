@@ -44,8 +44,8 @@ Ancora aperta:
 
 1. **Mestieri nelle fasi. Fatto, versione 67** (dettagli in `docs/PROJECT_STATUS.md`). Resta da provare sul telefono.
 2. **Squadre e attrezzi.** Quanti in ogni squadra, asce che si consumano, e un motivo scritto quando manca qualcuno.
-3. **Cantiere visibile.** Deposito di tronchi sulla riva che cala, castello per battere i pali, persone al lavoro sulla fase giusta (`src/render/ponti.ts`, `src/sim/mete.ts`).
-4. **Scheda del cantiere.** Fase, squadre, che cosa manca, giorni stimati (`src/ui/ponti.ts`, `src/ui/luogo.ts`).
+3. **Cantiere visibile. FATTO in versione 79** (`data/ponti/cantiere.json`, `src/sim/cantiere_ponte.ts`). Deposito di tronchi sulla riva che cala, castello per battere i pali, persone al lavoro sulla fase giusta (`src/render/ponti.ts`, `src/sim/mete.ts`).
+4. **Scheda del cantiere. FATTA in versione 79: tappe, piazzale, arrivi; mancano le squadre.** Fase, squadre, che cosa manca, giorni stimati (`src/ui/ponti.ts`, `src/ui/luogo.ts`).
 5. **Dopo:** usura e riparazione (BB-08), con gli stessi carpentieri.
 
 ## Regole che valgono ancora

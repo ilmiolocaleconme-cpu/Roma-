@@ -1091,7 +1091,8 @@ export class World {
       if (!p.pila || p.viaggi!.length >= D.viaggiInsieme) continue;
       const q = e.posti.find((x) => x.id === P.posto.get(p.id)); if (!q?.cantiere) continue;
       const serve = P.fabbisogno(p, e), libera = Math.floor(e.granaio.legna - (F?.dati.riservaLegnaKgFamiglia ?? 0) * e.famiglie.length);
-      const m = (["travi", "legnoDuro", "pietra"] as const).find((k) => (k === "legnoDuro" ? Math.min(serve[k], libera) >= Math.min(serve[k] || Infinity, D.caricoMinKg) : serve[k] >= 1)); if (!m) continue;
+      serve.legnoDuro = Math.min(serve.legnoDuro, D.scortaPiazzaleKg - p.pila.legnoDuro - p.viaggi!.reduce((t, v) => t + (v.m === "legnoDuro" ? v.kg : 0), 0));
+      const m = (["travi", "legnoDuro", "pietra"] as const).find((k) => (k === "legnoDuro" ? Math.min(serve[k], libera) >= Math.max(1, Math.min(serve[k], D.caricoMinKg)) : serve[k] >= 1)); if (!m) continue;
       const quanto = m === "legnoDuro" ? Math.min(serve[m], libera) : serve[m], buoi = capi("bue") - usati("bue") - usati("carro");
       const mezzo: MezzoCantiere = quanto > D.portataKg.bue && buoi >= 1 && (F?.merci.carro ?? 0) - usati("carro") >= 0.5 ? "carro" : m !== "pietra" && quanto > D.portataKg.asino && buoi >= 1 ? "bue" : m === "pietra" && capi("asino") - usati("asino") >= 1 ? "asino" : "persona";
       const o = this.origineMateriale(m, p.piazza!); if (!o) continue;

@@ -1,5 +1,6 @@
 // Web Worker che ospita il nucleo: passo fisso di 10 tick al secondo, indipendente dagli fps.
 import { officine, trasporti } from "./officine";
+import { CantieriPonte, viaggiCantieri } from "./cantiere_ponte";
 import { expandBase, Grid, parseBase } from "../core/base";
 import { ETA_REGIA } from "../core/era";
 import { loadWorld, saveWorld } from "../core/save";
@@ -101,11 +102,13 @@ function pontiNav(w: World): Nav.PonteNav[] {
   return (w.ponti?.aperti() ?? []).map((p) => ({ ax: (p.a[0] + 0.5) * m - half, az: half - (p.a[1] + 0.5) * m, bx: (p.b[0] + 0.5) * m - half, bz: half - (p.b[1] + 0.5) * m,
     y: p.pianoCm / 100, largM: p.progetto.larghezzaCm / 100, rampeM: [p.rampeCm[0] / 100, p.rampeCm[1] / 100] }));
 }
+const cantieriPonte = new CantieriPonte();
 let pontiVisti = "", pontiVersione = 0;
 function sendPonti(forza = false) {
   const P = world?.ponti; if (!P) return;
   if (P.versione !== pontiVersione) { pontiVersione = P.versione; navMappaSporca = true; }
-  const lista = P.info(), f = JSON.stringify(lista);
+  const lista = P.info(); for (const i of lista) { const p = P.lista.find((q) => q.id === i.id)!; if (!p.pila) continue; const v = Math.round(cantieriPonte.avanza.mostra(world!, p) * 30) / 30; i.fatto = i.fatto.map((_, k) => Math.max(0, Math.min(1, v - k))); } // cresce lungo la giornata
+  const f = JSON.stringify(lista);
   if (!forza && f === pontiVisti) return;
   pontiVisti = f; post({ t: "ponti", lista });
 }
@@ -557,9 +560,12 @@ function sendOfficine(now: number, forza = false) {
   if (!forza && f === firmaOfficine) return;
   firmaOfficine = f; post({ t: "officine", lista });
 }
+let zattereViste = false;
+/** merci in viaggio, comprese quelle per i piazzali dei ponti */
+function inViaggio(w: World) { const V = trasporti(w); V.push(...viaggiCantieri(w, new Set(V.map((v) => v.persona)))); return V; }
 /** chi porta le merci esce dalla folla: cammina sulla strada del suo viaggio */
 function conPortatori(w: World, s: ReturnType<Nav.Popolo["istantanea"]>) {
-  const V = trasporti(w); post({ t: "trasporti", lista: V });
+  const V = inViaggio(w); post({ t: "trasporti", lista: V });
   if (!V.length) return s;
   const via = new Set(V.map((v) => v.persona)), m = w.cellCm / 100, half = (w.size * m) / 2, tieni: number[] = [];
   for (let i = 0; i < s.n; i++) if (!via.has(s.id[i])) tieni.push(i);
@@ -570,8 +576,9 @@ function conPortatori(w: World, s: ReturnType<Nav.Popolo["istantanea"]>) {
   return o;
 }
 function sendAbitanti() {
-  if (!popolo) { if (world) post({ t: "trasporti", lista: trasporti(world) }); return; }
+  if (!popolo) { if (world) post({ t: "trasporti", lista: inViaggio(world) }); return; }
   const s = world ? conPortatori(world, popolo.istantanea()) : popolo.istantanea();
+  if (world) { const Z = cantieriPonte.muovi(world, s); if (Z.length || zattereViste) { zattereViste = Z.length > 0; post({ t: "zattereOpera", lista: Z }); } }
   if (nav && world) { const P = pontiNav(world); if (P.length) nav.sulPiano(s.xz, P); }
   post({ t: "abitanti", ...s, stepMs: popolo.stepMs }, [s.id.buffer, s.xz.buffer, s.y.buffer, s.stato.buffer, s.tipo.buffer, s.dir.buffer, s.mestiere.buffer, s.lavoro.buffer]);
 }

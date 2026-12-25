@@ -60,7 +60,7 @@ describe("cantiere vivo", () => {
     for (let d = 0; d < 4; d++) { passi(w, DAY); w.ponti!.info(); passi(L, DAY); }
     expect(L.ponti!.lista[0]).toEqual(w.ponti!.lista[0]);
   });
-  it("un cantiere di prima della versione 78 continua con le sue fasi e prende il legno dalla scorta", () => {
+  it("un cantiere di prima della versione 79 continua con le sue fasi e prende il legno dalla scorta", () => {
     const w = nuovo(), p = posa(w); for (const k of ["piazza", "pila", "viaggi", "nViaggio"] as const) delete p[k];
     expect(w.ponti!.parti(p)).toEqual(partiPonte(p.progetto.campateCm.length)); expect(w.ponti!.info()[0].cant).toBeNull();
   });

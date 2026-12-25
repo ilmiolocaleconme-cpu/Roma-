@@ -43,7 +43,7 @@ export interface PontiDati { sito: SitoPontiDati; calcolo: CalcoloPontiDati; pro
 /** come lavora il cantiere (data/ponti/cantiere.json) */
 export type MezzoCantiere = "persona" | "asino" | "bue" | "carro";
 export interface CantierePonteDati {
-  trasporto: { portataKg: Record<MezzoCantiere, number>; velocitaMs: Record<MezzoCantiere, number>; viaggiInsieme: number; caricoMinKg: number; minTick: number; maxTick: number };
+  trasporto: { portataKg: Record<MezzoCantiere, number>; velocitaMs: Record<MezzoCantiere, number>; viaggiInsieme: number; scortaPiazzaleKg: number; caricoMinKg: number; minTick: number; maxTick: number };
   acquaAPiediCm: number; zattera: { legnoKg: number; giornate: number }; quotaTracciato: number; quotaCroci: number;
   tappe: { nome: string; parti: string[] }[]; mestieri: Partial<Record<Parte["tipo"], string>>;
 }
@@ -67,7 +67,7 @@ export interface SceltePonte { campate?: number; larghezzaCm?: number; tipo?: st
 type Cella = [number, number];
 /** pezzi in ordine di lavoro: prima ciò che regge, poi ciò che ci poggia sopra; ogni campata finita regge la successiva */
 export type Parte = { tipo: "rive" | "rifiniture" | "collaudo" | "tracciato" | "zattera" | "rampe" | "parapetti" } | { tipo: "pali" | "travi" | "piano" | "traverse" | "puntoni"; k: number };
-/** fasi fini (dalla versione 78): ogni campata cresce un pezzo alla volta */
+/** fasi fini (dalla versione 79): ogni campata cresce un pezzo alla volta */
 export function partiFini(campate: number, puntoni: boolean, zattera: boolean): Parte[] {
   const out: Parte[] = [{ tipo: "tracciato" }]; if (zattera) out.push({ tipo: "zattera" }); out.push({ tipo: "rive" });
   for (let k = 0; k < campate; k++) {
@@ -77,10 +77,10 @@ export function partiFini(campate: number, puntoni: boolean, zattera: boolean): 
   out.push({ tipo: "rampe" }, { tipo: "parapetti" }, { tipo: "collaudo" });
   return out;
 }
-/** le parti di questo progetto; i cantieri nati prima della versione 78 tengono le loro */
+/** le parti di questo progetto; i cantieri nati prima della versione 79 tengono le loro */
 export const serveZattera = (p: ProgettoPonte, D: PontiDati) => !!D.cantiere && p.file.some((f) => (f.acquaCm ?? 0) > D.cantiere!.acquaAPiediCm);
 export const partiDi = (p: ProgettoPonte, D: PontiDati, fini = !!D.cantiere): Parte[] => (fini ? partiFini(p.campateCm.length, !!p.puntoni, serveZattera(p, D)) : partiPonte(p.campateCm.length));
-/** pezzi dei cantieri di prima della versione 78 */
+/** pezzi dei cantieri di prima della versione 79 */
 export function partiPonte(campate: number): Parte[] {
   const out: Parte[] = [{ tipo: "rive" }];
   for (let k = 0; k < campate; k++) { if (k < campate - 1) out.push({ tipo: "pali", k }); out.push({ tipo: "travi", k }, { tipo: "piano", k }); }
@@ -261,7 +261,7 @@ export interface Ponte {
   cantiere: StatoCantiere | null;
   /** assente = ponte su pali (anche nei salvataggi vecchi) */ tipo?: string;
   /** piano tolto: non si passa finché non si rimette */ smontato?: boolean;
-  /** solo col cantiere aperto, dalla versione 78: dove si ammucchia, che cosa c'è, chi sta arrivando. Assenti = cantiere di prima */
+  /** solo col cantiere aperto, dalla versione 79: dove si ammucchia, che cosa c'è, chi sta arrivando. Assenti = cantiere di prima */
   piazza?: Cella; pila?: Pila; viaggi?: ViaggioCantiere[]; nViaggio?: number;
 }
 
@@ -411,7 +411,7 @@ export class PontiMondo {
     return p.pila ? this.mancaSulPiazzale(p, e, f) : mancaLegno(this.dati.progetto, e, f, p.cantiere!);
   }
 
-  /** parti del ponte: quelle fini, tranne per i cantieri aperti prima della versione 78 */
+  /** parti del ponte: quelle fini, tranne per i cantieri aperti prima della versione 79 */
   parti(p: Ponte): Parte[] { return partiDi(p.progetto, this.dati, !!this.dati.cantiere && (!p.cantiere || !!p.pila)); }
   /** quanto manca ancora sul piazzale, viaggi compresi: legno per tutte le fasi che restano (travi da squadrare comprese), travi e pietra già pronte in magazzino */
   fabbisogno(p: Ponte, e: Economia): Pila {
@@ -464,7 +464,7 @@ export class PontiMondo {
 
   /** ponte sotto un punto della mappa (entro `m` metri dall'asse) */
   vicino(x: number, y: number, cellM: number, m = 4): Ponte | undefined {
-    return this.lista.find((p) => distanzaPunto([x, y], p.a, p.b) * cellM <= Math.max(m, p.progetto.larghezzaCm / 200 + 1));
+    return this.lista.find((p) => distanzaPunto([x, y], p.a, p.b) * cellM <= Math.max(m, p.progetto.larghezzaCm / 200 + 1) || (!!p.piazza && Math.hypot(x - p.piazza[0], y - p.piazza[1]) * cellM <= 7));
   }
 
   info(): PonteInfo[] {
@@ -543,7 +543,7 @@ export function schedaPonte(r: PropostaPonte & { a: Cella; b: Cella }, D0: Ponti
     ok: r.ok, ...(r.motivo ? { motivo: r.motivo } : {}), a: r.a, b: r.b, lunghezzaM: Math.round(r.lunghezzaCm / 10) / 10, larghezzaCm: p?.larghezzaCm ?? 0, campate: n,
     campateMin: r.campateMin, campateMax: r.campateMax, luceM: n ? Math.round(r.lunghezzaCm / n / 10) / 10 : 0, legnoKg: r.legnoKg, traviKg: r.traviKg, pietraKg: r.pietraKg, giornate: Math.ceil(r.giornate), giorniStimati: r.giorniStimati, mesiPali: nomiMesi(r.sito.mesiPali),
     classi: r.esito ? CLASSI.map((c) => { const e = r.esito!.classi[c]; if (T && !T.passaggi.includes(c)) return { nome: D.calcolo.carichi[c].nome, verdetto: "nonRegge" as const, testo: "non passa", causa: "il piano è troppo stretto" }; return { nome: D.calcolo.carichi[c].nome, verdetto: e.verdetto, testo: NOME_VERDETTO[e.verdetto], causa: e.causa }; }) : [],
-    avvisi: [...r.sito.avvisi.map((m) => m.testo),
+    avvisi: [...(p && serveZattera(p, D0) ? [`dove l'acqua è profonda (${(Math.round(Math.max(...p.file.map((f) => f.acquaCm ?? 0)) / 10) / 10).toLocaleString("it-IT")} m) i pali si battono da una zattera d'opera: la costruisce il cantiere`] : []), ...r.sito.avvisi.map((m) => m.testo),
       ...(n && r.luceSaputaCm < D.progetto.luceMaxCm ? [`senza carpentieri più esperti le campate arrivano a ${(Math.floor(r.luceSaputaCm / 10) / 10).toLocaleString("it-IT")} m: si impara costruendo in legno, fino a ${D.progetto.luceMaxCm / 100} m`] : [])],
     ...(p && r.sito.rive ? { disegno: { id: 0, a: r.a, b: r.b, pianoCm: r.pianoCm, lunghezzaCm: r.lunghezzaCm, larghezzaCm: p.larghezzaCm, campateCm: p.campateCm, file: p.file.map((f) => ({ ...f, acquaCm: f.acquaCm ?? 0 })), travi: p.travi, parti: partiDi(p, D0), cant: null,
       rampeCm: [r.sito.rive[0].rampaCm, r.sito.rive[1].rampaCm] as [number, number], fatto: partiDi(p, D0).map(() => 1), aperto: false, tipo: r.tipo, nome: T?.nome ?? "Ponte di legno", smontabile: !!T?.smontabile, smontato: false, puntoni: p.puntoni ?? null, ammesse: r.esito?.ammesse ?? [], posto: null, fase: "", quota: 1, fermo: [] } } : {}) };

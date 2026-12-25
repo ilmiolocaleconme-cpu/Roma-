@@ -190,6 +190,8 @@ export type FromWorker =
       economia: EconomiaInfo | null }
   /** produzioni a passi (piene quanto dice il nucleo) e viaggi delle merci: officine.ts */
   | { t: "officine"; lista: import("./officine").OfficinaInfo[] }
+  /** zattere d'opera dei ponti in cantiere */
+  | { t: "zattereOpera"; lista: import("./cantiere_ponte").ZatteraInfo[] }
   | { t: "trasporti"; lista: import("./officine").TrasportoInfo[] }
   | { t: "bosco"; stato: StatoBosco }
   /** edifici (finiti e in cantiere); si manda quando cambia qualcosa */

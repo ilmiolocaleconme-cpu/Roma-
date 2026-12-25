@@ -105,8 +105,8 @@ export class OfficineRenderer {
     if (lista.some((v) => v.mezzo !== "persona") && !this.caricate) { this.caricate = true; this.bestie.carica(this.base + "animali/animali.json").catch((e) => console.warn("bestie da carico:", e)); }
     const m = this.terrain.cellMeters;
     this.bestie.impostaLavoroLista(lista.filter((v) => v.mezzo !== "persona").map((v) => {
-      const av = v.mezzo === "carro" ? 2.6 / m : 0; // il bue sta davanti, attaccato al timone
-      return { specie: v.mezzo === "carro" ? "bue" : "asino", posto: v.posto, stato: v.mezzo === "carro" ? LAVORO.traina : v.carico ? LAVORO.bastoCarico : LAVORO.bastoVuoto, x: v.x + v.dx * av, y: v.y + v.dy * av, dir: Math.atan2(v.dx, -v.dy) };
+      const tira = v.mezzo === "carro" || v.mezzo === "bue", av = tira ? 2.6 / m : 0; // il bue sta davanti, attaccato al timone
+      return { specie: tira ? "bue" : "asino", posto: v.posto, stato: tira ? LAVORO.traina : v.carico ? LAVORO.bastoCarico : LAVORO.bastoVuoto, x: v.x + v.dx * av, y: v.y + v.dy * av, dir: Math.atan2(v.dx, -v.dy) };
     }));
     const vivi = new Set<number>();
     for (const v of lista) {
@@ -115,11 +115,11 @@ export class OfficineRenderer {
       vivi.add(v.posto);
       let c = this.carichi.get(v.posto);
       if (c && c.chiave !== chiave) { this.group.remove(c.gruppo); this.carichi.delete(v.posto); c = undefined; }
-      if (!c) { const g = this.modelloCarico(v.mezzo as "persona" | "carro", merce).clone(); this.group.add(g); this.carichi.set(v.posto, c = { gruppo: g, chiave }); const [x, z] = this.terrain.toScene(v.x, v.y); g.position.set(x, this.terrain.heightAt(x, z), z); }
+      if (!c) { const g = this.modelloCarico(v.mezzo, merce).clone(); this.group.add(g); this.carichi.set(v.posto, c = { gruppo: g, chiave }); const [x, z] = this.terrain.toScene(v.x, v.y); g.position.set(x, this.terrain.heightAt(x, z), z); }
     }
     for (const [id, c] of [...this.carichi]) if (!vivi.has(id)) { this.group.remove(c.gruppo); this.carichi.delete(id); }
   }
-  private modelloCarico(mezzo: "persona" | "carro", merce: string): THREE.Group {
+  private modelloCarico(mezzo: "persona" | "carro" | "bue", merce: string): THREE.Group {
     const k = `${mezzo}:${merce}`; let g = this.modelli.get(k);
     if (!g) { g = new THREE.Group(); for (const [n, p] of Object.entries(trasportoModello(mezzo, merce, DETT))) { const m = new THREE.Mesh(this.poderi.geometria(p), this.poderi.materiale(n)); m.castShadow = true; m.receiveShadow = true; g.add(m); } this.modelli.set(k, g); }
     return g;

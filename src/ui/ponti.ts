@@ -41,7 +41,7 @@ export function creaPannelloPonti(chiedi: (campate: number | undefined, larghezz
     else if (!s || !s.campate) h += `<div>${esc(s?.motivo ? `Qui non si può: ${s.motivo}. Tocca di nuovo la prima riva.` : msg)}</div><div class="r"><span class="sp"></span><button data-a="x" aria-label="Chiudi">✕</button></div>`;
     else {
       if (s.tipi.length > 1) h += `<div class="r" role="group" aria-label="Tipo di ponte" style="margin:0 0 6px">${s.tipi.map((q) => `<button data-a="tipo" data-t="${q.id}" class="${q.id === s!.tipo ? "on" : ""}" aria-pressed="${q.id === s!.tipo}">${esc(breve(q.nome))}</button>`).join("")}</div>`;
-      h += `<div>${esc(s.descrizione)}</div><b>${esc(s.nome)}, ${s.lunghezzaM.toLocaleString("it-IT")} m</b><div>${s.campate} ${s.campate === 1 ? "campata" : "campate"} da ${s.luceM.toLocaleString("it-IT")} m · ${t(s.legnoKg)} di legna (con ${t(s.traviKg)} di travi) · ${t(s.pietraKg)} di pietra · ${s.giornate.toLocaleString("it-IT")} giornate (circa ${s.giorniStimati} giorni con le 20 persone più esperte, senza soste)</div>`;
+      h += `<div>${esc(s.descrizione)}</div><b>${esc(s.nome)}, ${s.lunghezzaM.toLocaleString("it-IT")} m</b><div>${s.campate} ${s.campate === 1 ? "campata" : "campate"} da ${s.luceM.toLocaleString("it-IT")} m · ${t(s.legnoKg)} di legna (con ${t(s.traviKg)} di travi) · ${t(s.pietraKg)} di pietra · ${s.giornate.toLocaleString("it-IT")} giornate (circa ${s.giorniStimati} giorni con le 20 persone più esperte, senza soste), in ${s.fasi} fasi</div>`;
       h += `<ul>${s.classi.map((c) => `<li>${esc(c.nome[0].toUpperCase() + c.nome.slice(1))}: <span style="color:${COLORE[c.verdetto]}">${c.testo}</span>${c.verdetto === "stabile" ? "" : ` · ${esc(c.causa)}`}</li>`).join("")}</ul>`;
       if (s.mesiPali !== "tutto l'anno") h += `<div>Pali nel fiume: ${esc(s.mesiPali)}</div>`;
       for (const a of s.avvisi) h += `<div class="av">${esc(a[0].toUpperCase() + a.slice(1))}</div>`;
@@ -74,6 +74,17 @@ export function creaPannelloPonti(chiedi: (campate: number | undefined, larghezz
 }
 
 /** scheda di un ponte finito, per il riquadro del luogo toccato */
+/** cantiere di un ponte: a che punto è ogni tappa, che cosa c'è sul piazzale, che cosa arriva e da dove */
+export function testoCantierePonte(p: PonteInfo): string {
+  const c = p.cant; if (!c) return "";
+  const kg = (v: number) => (v >= 1000 ? `${(v / 1000).toLocaleString("it-IT", { maximumFractionDigits: 1 })} t` : `${Math.round(v)} kg`);
+  const nomi = { legnoDuro: "tronchi", travi: "travi", pietra: "pietra" } as const, ora = c.tappe.findIndex((t) => t.q < 1);
+  const righe = c.tappe.map((t, i) => `<div style="display:flex;align-items:center;gap:8px;margin:3px 0;opacity:${t.q > 0 || i === ora ? 1 : 0.55}"><span style="flex:0 0 46%">${i + 1}. ${esc(t.nome)}</span><span style="flex:1;height:6px;border-radius:3px;background:rgba(128,128,128,.35);overflow:hidden"><span style="display:block;height:100%;width:${Math.round(t.q * 100)}%;background:${t.q >= 1 ? "#7fae5a" : "#d9a441"}"></span></span><span style="flex:0 0 3em;text-align:right">${t.q >= 1 ? "fatto" : `${Math.floor(t.q * 100)}%`}</span></div>`).join("");
+  const pila = (["legnoDuro", "travi", "pietra"] as const).filter((m) => c.pila[m] > 0).map((m) => `${kg(c.pila[m])} di ${nomi[m]}`).join(", ") || "vuoto";
+  const mezzi = { persona: "a spalla", asino: "con l'asino", bue: "trascinati dal bue", carro: "col carro" } as const;
+  const arrivi = c.inViaggio.map((v) => `${kg(v.kg)} di ${nomi[v.m]} ${v.da} ${mezzi[v.mezzo]}`);
+  return `<p><b>Adesso:</b> ${esc(p.fase)}${p.fermo.length ? ` · fermo: ${esc(p.fermo.join(", "))}` : ""}</p>${righe}<p><b>Sul piazzale:</b> ${pila}.<br><b>In arrivo:</b> ${arrivi.length ? esc(arrivi.slice(0, 2).join("; ")) + (arrivi.length > 2 ? ` e altri ${arrivi.length - 2} viaggi` : "") : "niente"}.<br><b>Legno ancora da mettere in opera:</b> ${kg(c.serveLegnoKg)}.</p>`;
+}
 export function testoPonte(p: PonteInfo, nomi: Record<string, string>): string {
   const piano = p.smontato ? `<p><b>Piano tolto:</b> nessuno passa. Chi lavora di là resta a casa.</p><div class="prow"><button data-a="pianoPonte" data-id="${p.id}" data-togli="0">Rimetti il piano</button></div>`
     : p.smontabile ? `<div class="prow"><button data-a="pianoPonte" data-id="${p.id}" data-togli="1">Togli il piano</button></div><p class="pnota">Chiude il Tevere: non passano più lavoratori, bestie e carovane finché non lo rimetti.</p>` : "";

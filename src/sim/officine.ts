@@ -5,7 +5,7 @@ import passiEtaRegia from "../../data/officine/eta_regia.json";
 import { elencaAbitanti } from "../core/abitanti";
 import type { Posto } from "../core/economy";
 import { impronta, type Edificio } from "../core/edifici";
-import { sullaVia, type Mezzo } from "../core/trasporti";
+import { sullaVia, type MezzoVisto } from "../core/trasporti";
 import type { World } from "../core/world";
 
 export interface PassoDati { nome: string; tipo: "scorta" | "lavoro" | "attesa" | "uscita"; pos: [number, number]; ore?: [number, number]; merci?: string[]; pieno?: number; gesto?: number; fuoco?: number; fumo?: number }
@@ -14,7 +14,7 @@ export const PASSI: Record<string, PassoDati[]> = Object.fromEntries(Object.entr
 /** q = quanto è pieno (0..1); attivo = si sta facendo adesso; testo = quantità vera */
 export interface PassoInfo { nome: string; q: number; attivo: boolean; testo: string }
 export interface OfficinaInfo { ed: number; tipo: string; x: number; y: number; rot: number; passi: PassoInfo[]; /** gradini di scavo (cave) */ scavo?: number; /** avviso per la scheda: viaggio in corso */ viaggio?: string }
-export interface TrasportoInfo { posto: number; persona: number; tipo: number; mezzo: Mezzo; carico: boolean; merce: string; kg: number; x: number; y: number; dx: number; dy: number }
+export interface TrasportoInfo { posto: number; persona: number; tipo: number; mezzo: MezzoVisto; carico: boolean; merce: string; kg: number; x: number; y: number; dx: number; dy: number }
 
 /** ora della giornata simbolica, o null se non si lavora (sera, notte) */
 function oraDiLavoro(w: World): number | null { const m = w.momentoDelGiorno(); return !m ? 12 : m.momento === "giorno" || m.momento === "alba" ? m.ora : null; }

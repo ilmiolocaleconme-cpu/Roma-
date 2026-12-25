@@ -655,6 +655,18 @@ Il catalogo è `data/ponti/tipi.json`: ogni tipo cambia le misure e il lavoro di
 
 **Limiti.** Le esperienze richieste e i costi sono [Ipotesi]. Chi è già di là quando si toglie il piano non viene bloccato: torna a casa col salto dei percorsi. Fps sul telefono da misurare.
 
+## Versione 79 (2026-12-26) — il cantiere del ponte si vede
+
+Richiesta utente: materiali presi dal posto giusto, trasportati e ammucchiati dove si vede; imbarcazioni dove i pali vanno in acqua profonda; costruzione che cresce in molte fasi. Tutti i numeri in `data/ponti/cantiere.json` sono [Ipotesi].
+
+- **Materiali.** Alla posa il nucleo sceglie un piazzale asciutto e libero accanto alla riva di partenza. I tronchi partono dal taglio del bosco dove si lavora; se non ce n'è, dalla legnaia; se manca anche quella, dal villaggio. Travi dalla bottega del carpentiere, pietra dal deposito. Bue che trascina, carro, asino o due persone con un tronco a spalla. Il legno esce dalla scorta alla partenza e si adopera solo dopo l'arrivo; resta la riserva delle famiglie; sul piazzale al massimo 14 t, così i viaggi durano per tutto il cantiere. A cantiere chiuso o finito l'avanzo torna in magazzino. La pietra che manca la raccoglie ancora la squadra, senza viaggio.
+- **Fasi.** Tracciato, zattera d'opera, spalle, poi per ogni campata pali, traverse e croci, travi, (puntoni), tavole; infine rampe, parapetti, collaudo. Un ponte da 40 m ne ha circa 35, raccolte in 10-11 tappe nella scheda. Più campate = più fasi. Stesso legno di prima più 1,8 t per la zattera.
+- **Zattera d'opera.** Solo se una fila di pali sta in più di 1,2 m d'acqua. Quattro persone a bordo, castello col maglio; la sera torna a riva.
+- **Persone.** `src/sim/cantiere_ponte.ts`: chi è arrivato al lavoro va al posto della fase (piazzale, punta, zattera). Solo disegno: i conti non lo leggono. L'opera cresce lungo la giornata con un giorno di ritardo sui conti.
+- **Salvataggi:** versione 24. I cantieri già aperti continuano con le fasi di prima e senza piazzale.
+- **Tempi misurati** sul passaggio di prova: ponte su pali 116 giorni (prima 116), puntoni 133 (130), passerella 42 (34, per la zattera).
+- Test: `tests/cantiere_vivo.test.ts`, `tests/cantiere_gente.test.ts`.
+
 ## Prossimo passo: rilievi veri
 
 Vedi `docs/PASSAGGIO_ETRURIA.md`.

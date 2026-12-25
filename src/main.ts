@@ -82,6 +82,8 @@ let tevereCm = 0;
 let chiatteMsg: Extract<FromWorker, { t: "chiatte" }> | null = null;
 const mostraChiatte = () => { if (chiatte && chiatteMsg && terrain) chiatte.imposta(chiatteMsg.lista, (x, y) => terrain!.toScene(x, y), chiatteMsg.livelloCm / 100, chiatteMsg.diLa, datiChiatte.livelloPienaCm / 100); };
 /** su cosa poggia chi cammina: terra, piano del ponte o della chiatta */
+/** quota dell'acqua (m), o del terreno dove è asciutto */
+const quotaAcqua = (x: number, z: number) => { if (!terrain) return 0; const c = terrain.cell(...terrain.toGrid(x, z)); return c.h / 100 + c.w / 1000; };
 const pianoDi = (x: number, z: number) => (terrain ? Math.max(terrain.heightAt(x, z), ponti?.quota(x, z) ?? -Infinity, chiatte?.quota(x, z) ?? -Infinity) : 0);
 let officine: OfficineRenderer | null = null; // cave, botteghe e deposito un passo alla volta, merci in viaggio (src/render/officine.ts)
 let ultimeOfficine: import("./sim/officine").OfficinaInfo[] = [];
@@ -198,6 +200,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     case "carovana": ultimeCarovane[m.quale] = m; mostraCarovana(m); break;
     case "officine": ultimeOfficine = m.lista; officine?.imposta(m.lista); luogo.officine(m.lista); break;
     case "trasporti": officine?.viaggi(m.lista); break;
+    case "zattereOpera": ponti?.opera(m.lista); break;
     case "saved": onSaved(m.json); break;
     case "hash": toast(`Impronta dello stato al tick ${m.tick}: ${m.hash}`, 5000); break;
     case "abitanti":
@@ -402,11 +405,12 @@ function start(s: FullState) {
   edifici.carica(new URL("./edifici/edifici.json", document.baseURI).href).then(() => { pannelloEdifici.impostaIcone(edifici!.icone()); edifici!.raccolto(ultimiCampi); edificiPronti = true; arredaCarta(); }).catch((err) => toast(`Edifici non caricati: ${err.message}`, 6000)).finally(() => avvio.segna("edifici"));
   works = new WorksRenderer(s, (x, y) => terrain!.toScene(x, y), terrain.cellMeters);
   scene.add(works.group);
-  ponti = new PontiRenderer((x, y) => terrain!.toScene(x, y), (x, z) => terrain!.heightAt(x, z));
+  ponti = new PontiRenderer((x, y) => terrain!.toScene(x, y), (x, z) => terrain!.heightAt(x, z), quotaAcqua);
   scene.add(ponti.group); ponti.imposta(pontiLista);
   chiatte = new Chiatte((x, z) => (Territorio.dentro(x, z) || !territorio ? terrain!.heightAt(x, z) : territorio.quota(x, z)), new URL("./", document.baseURI).href); scene.add(chiatte.group); mostraChiatte();
   chiatte.onFuochi = (f) => luci?.impostaLiberi(f);
-  chiatte.onRive = () => { if (alberi) alberi.sgombro = (x, z) => !!chiatte?.sgombro(x, z); if (alberi && boscoStato) alberi.imposta(boscoStato); };
+  ponti.onSgombro = () => chiatte?.onRive?.();
+  chiatte.onRive = () => { if (alberi) alberi.sgombro = (x, z) => !!chiatte?.sgombro(x, z) || !!ponti?.sgombro(x, z); if (alberi && boscoStato) alberi.imposta(boscoStato); };
   const half = (s.size * s.cellCm) / 200;
   orizzonte = new Orizzonte(terrain, half); scene.add(orizzonte.mesh);
   orbit = new OrbitCam(camera, (x, z) => terrain!.heightAt(x, z), half);
@@ -567,6 +571,7 @@ function frame(now: number) {
   agents?.update(now); passo("soldati");
   abitanti.aggiorna(Math.min(0.1, (now - tAbitanti) / 1000), camera); tAbitanti = now; passo("abitanti");
   officine?.update(camera, paused ? 0 : dtV, now / 1000); passo("botteghe");
+  ponti?.aggiorna(paused ? 0 : dtV, now / 1000);
   renderer.render(scene, camera); if (carta && carta.alfa > 0) carta.disegna(renderer, camera); passo("disegno");
   updateStats(now);
 }
