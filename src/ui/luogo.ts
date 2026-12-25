@@ -44,7 +44,7 @@ export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => v
     if (!b) return;
     if (b.dataset.a === "amplia") { send({ t: "amplia", id: Number(b.dataset.id) }); b.disabled = true; return; }
     // demolire non si annulla senza perdere il lavoro: serve un secondo tocco di conferma
-    if (b.dataset.a === "pianoPonte") { send({ t: "pianoPonte", id: Number(b.dataset.id), togli: b.dataset.togli === "1" }); b.disabled = true; return; }
+    if (b.dataset.a === "pianoPonte") { send({ t: "pianoPonte", id: Number(b.dataset.id), togli: b.dataset.togli === "1" }); b.disabled = true; setTimeout(() => { b.disabled = false; }, 1500); return; } // se il nucleo rifiuta (carovana in viaggio) si può riprovare
     if (b.dataset.a === "demolisci") { confermaDemol = Number(b.dataset.id); firma = ""; disegna(); return; }
     if (b.dataset.a === "demolisciOk") { send({ t: "demolisci", id: Number(b.dataset.id) }); confermaDemol = 0; b.disabled = true; return; }
     if (b.dataset.a === "capMeno" || b.dataset.a === "capPiu") { nCapanne = Math.max(1, Math.min(40, nCapanne + (b.dataset.a === "capPiu" ? 1 : -1))); firma = ""; disegna(); return; }
