@@ -6,6 +6,7 @@
 // vengono interpolate fra un messaggio e l'altro (il disegno sta indietro di un intervallo, come nei giochi in rete).
 // Limiti noti: cambio di clip senza dissolvenza; cammino in linea retta (deciso dal worker); niente piccoli/adulti.
 import * as THREE from "three";
+import { illumina } from "./fuochi_shader";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { telefono } from "./scena";
@@ -239,7 +240,7 @@ export class AnimaliRenderer {
       mat = new THREE.MeshStandardMaterial({ map: m.map, normalMap: m.normalMap, color: m.color, roughness: m.roughness, metalness: 0 });
     }
     this.vat(mat, tex, nv);
-    return mat;
+    return illumina(mat);
   }
 
   /** sostituisce posizione e normale con quelle lette dalla texture delle animazioni */
@@ -360,9 +361,9 @@ class Attrezzi {
   private iGiogo: number; private iBure: number; private iAratro: number; private iTronco: number; private iCorda: number;
   private iBasto: number; private iSacche: number;
   constructor(group: THREE.Group) {
-    const legno = new THREE.MeshLambertMaterial({ color: 0x7a5a3a }), scuro = new THREE.MeshLambertMaterial({ color: 0x5a4028 });
-    const corteccia = new THREE.MeshLambertMaterial({ color: 0x5d4a36 }), corda = new THREE.MeshLambertMaterial({ color: 0xa08a60 });
-    const sacco = new THREE.MeshLambertMaterial({ color: 0xb8a27a }), feltro = new THREE.MeshLambertMaterial({ color: 0x6b3b2a });
+    const legno = illumina(new THREE.MeshLambertMaterial({ color: 0x7a5a3a })), scuro = illumina(new THREE.MeshLambertMaterial({ color: 0x5a4028 }));
+    const corteccia = illumina(new THREE.MeshLambertMaterial({ color: 0x5d4a36 })), corda = illumina(new THREE.MeshLambertMaterial({ color: 0xa08a60 }));
+    const sacco = illumina(new THREE.MeshLambertMaterial({ color: 0xb8a27a })), feltro = illumina(new THREE.MeshLambertMaterial({ color: 0x6b3b2a }));
     const add = (g: THREE.BufferGeometry, m: THREE.Material, ombra = true) => {
       const mesh = new THREE.InstancedMesh(g, m, 64); mesh.count = 0; mesh.frustumCulled = false;
       mesh.castShadow = ombra && !telefono; mesh.receiveShadow = !telefono;

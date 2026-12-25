@@ -6,6 +6,7 @@
 // dentro una cella vengono da un hash della cella, quindi restano ferme tra un aggiornamento e l'altro.
 // Stagioni: in inverno le foglie delle specie che le perdono si spengono; primavera e autunno cambiano tinta.
 import * as THREE from "three";
+import { illumina } from "./fuochi_shader";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { telefono } from "./scena";
@@ -126,6 +127,7 @@ export class AlberiRenderer {
         if (mat.alphaTest > 0) mat.alphaToCoverage = true;
         const foglie = r[3] === "foglie";
         if (foglie && !this.fogliame.some((x) => x.mat === mat)) this.preparaFoglie(mat, this.sempreverdi.has(specie));
+        illumina(mat); // tronchi: le foglie l'hanno già presa sopra
         if (!this.protos.has(r[1])) this.protos.set(r[1], [[], [], []]);
         this.protos.get(r[1])![+r[2]].push({ geo, mat, foglie });
       });
@@ -166,6 +168,7 @@ export class AlberiRenderer {
         .replace("#include <normal_fragment_begin>",
         "#include <normal_fragment_begin>\n  normal = normalize(vNormal * 0.45 + (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz * 0.85);");
     };
+    illumina(m);
     this.fogliame.push({ mat: m, base: m.color.clone(), sempre });
   }
 

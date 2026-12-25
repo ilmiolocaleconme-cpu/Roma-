@@ -2,6 +2,7 @@
 // I modelli non hanno queste animazioni: si parte dalla posa "fermo" e si portano le mani dove servono, con due ossa per braccio.
 // Misure in metri nel riferimento della figura: +x avanti, +y su, +z a destra. Solo disegno.
 import * as THREE from "three";
+import { illumina } from "./fuochi_shader";
 
 /** valore di `lavoro` nei messaggi: fune o bastone, a destra o a sinistra di chi lavora */
 export const GESTO_CHIATTA = { funeDx: 4, funeSx: 5, bastoneDx: 6, bastoneSx: 7, /** la sera, su un tronco accanto al fuoco */ seduto: 8 } as const;
@@ -68,7 +69,7 @@ export class PosaChiatta {
     // il piede del bastone resta sul fondo mentre la chiatta va avanti; poi si alza e si ripianta
     const gx = 0.38 - 0.1 * k, gy = 1.16 + alza * 0.18, gz = lato * 0.34, px = 0.3 - 2 * k, py = -3 + alza * 1.1, pz = lato * 0.95;
     A.set(gx - px, gy - py, gz - pz).normalize(); const ax = A.x, ay = A.y, az = A.z;
-    if (!this.bastone) { this.bastone = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.034, BASTONE_M, 6), new THREE.MeshLambertMaterial({ color: 0x8a6b45 })); this.bastone.frustumCulled = false; this.obj.add(this.bastone); }
+    if (!this.bastone) { this.bastone = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.034, BASTONE_M, 6), illumina(new THREE.MeshLambertMaterial({ color: 0x8a6b45 }))); this.bastone.frustumCulled = false; this.obj.add(this.bastone); }
     this.bastone.visible = true; this.bastone.quaternion.setFromUnitVectors(B.set(0, 1, 0), A);
     const su = 0.75 - BASTONE_M / 2; this.bastone.position.set(gx + ax * su, gy + ay * su, gz + az * su);
     const alta = lato > 0 ? "sx" : "dx", bassa = lato > 0 ? "dx" : "sx";

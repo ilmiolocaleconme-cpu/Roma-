@@ -655,6 +655,24 @@ Il catalogo è `data/ponti/tipi.json`: ogni tipo cambia le misure e il lavoro di
 
 **Limiti.** Le esperienze richieste e i costi sono [Ipotesi]. Chi è già di là quando si toglie il piano non viene bloccato: torna a casa col salto dei percorsi. Fps sul telefono da misurare.
 
+## Versione 78 (2026-12-25) — luna, fuochi che illuminano, fumo che si vede da lontano
+
+Richiesta utente 2026-12-25: notte leggermente illuminata dalla luna; focolari e fiaccole che illuminano davvero anche i personaggi; fuoco vero e fumo visibile da più lontano. **Solo disegno: legna, conti e salvataggi non cambiano.**
+
+| Cosa | Dove | Note |
+| --- | --- | --- |
+| Luna: luce azzurra con ombre, sorge al tramonto e cala all'alba; cielo blu con stelle | `scena.ts` (`cielo`, `CIELO_NOTTE`, `LUNA`) | Usa la stessa lampada del sole: nessuna luce in più. Sempre piena, niente fasi [semplificazione] |
+| La luce dei fuochi arriva su persone, animali, alberi, recinti, ponti, opere e barche | `fuochi_shader.ts` (`conFuochi`, `illumina`) | Conta l'altezza della fiamma e da che parte guarda la superficie. I 16 fuochi più vicini, come prima. Un materiale nuovo: `illumina(materiale)` |
+| Di notte la luce finta del cielo si spegne sul telefono | `uCielo` | Prima case, alberi e animali restavano chiari sul terreno nero |
+| Persone sul telefono: prendono la luce del cielo | `abitanti.ts` (`leggero`, `tinteggia`) | Prima erano nere controluce anche di giorno |
+| Fiamma, scintille, fumo, chiarore | `luci.ts` | Due chiamate di disegno per tutti i fuochi. Colonna di 26 m sul falò, 13 m sulle capanne [scelta di disegno] |
+| Fumo dai tetti delle capanne abitate con legna in casa: sera e alba, poco di notte | `luci.ts` (`impostaCase`, `momento`) | Ore [Ipotesi]; la legna la dice il nucleo |
+| Fumo delle botteghe alto 15 m, scuro di notte | `officine.ts` | Prima 5,5 m |
+
+- Di giorno falò e fiaccole si spengono con l'alba: il nucleo brucia la legna solo di notte.
+- Misura con disegno software, stessa vista prima e dopo: da 0 a +2% per fotogramma. **Fps sul telefono da misurare**, soprattutto di notte in Vicino.
+- **Limiti.** I fuochi non fanno ombra. L'acqua non riflette le fiamme. Oltre i 16 fuochi più vicini si vede la fiamma ma non la luce intorno. Le città fuori Roma non fumano: non sono simulate.
+
 ## Prossimo passo: rilievi veri
 
 Vedi `docs/PASSAGGIO_ETRURIA.md`.

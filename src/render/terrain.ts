@@ -221,7 +221,7 @@ if (uContour > 0.5) {
   gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.12, 0.08, 0.04), line * (0.3 + 0.45 * major));
 }`);
       if (telefono) sh.fragmentShader = sh.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n  totalEmissiveRadiance = (diffuseColor.rgb + 0.075) * uAmbiente;");
-      conFuochi(sh); // luce dei falò e delle fiaccole di notte (src/render/luci.ts)
+      conFuochi(sh, !telefono); // luce dei falò e delle fiaccole di notte (src/render/luci.ts)
     };
     // acqua: superficie liscia che riflette il cielo, increspature che scorrono; il colore dice la profondità reale
     const wn = onde();

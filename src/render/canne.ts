@@ -108,8 +108,7 @@ export class Canneti {
           transformed.x += sin(uVento * 1.4 + wp.x * 0.3 + wp.z * 0.17) * k;
           transformed.z += cos(uVento * 1.1 + wp.z * 0.25) * k * 0.6;`);
         // normale verso l'alto anche sul retro della carta: altrimenti le carte viste da dietro diventano nere
-        sh.fragmentShader = sh.fragmentShader.replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\n  normal = normalize(vNormal);")
-          .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n  totalEmissiveRadiance *= 1.0 - 0.93 * uFuochiNotte;"); // la luce finta del cielo di notte si spegne
+        sh.fragmentShader = sh.fragmentShader.replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\n  normal = normalize(vNormal);");
         conFuochi(sh);
       };
       const im = new THREE.InstancedMesh(ciuffo(w, h), mat, this.cap);

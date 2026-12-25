@@ -1,6 +1,7 @@
 // Disegno dei ponti di legno (BB-04): pali, traverse, travi, tavole, parapetti, rampe e appoggi di pietra.
 // Legge lo stato mandato dal nucleo (PonteInfo) e lo mostra pezzo per pezzo; non decide mai se il ponte regge.
 import * as THREE from "three";
+import { illumina } from "./fuochi_shader";
 import { partiPonte, type PonteInfo } from "../core/ponti";
 import { telefono } from "./scena";
 import { stoneTexture, woodTexture } from "./works";
@@ -23,6 +24,7 @@ export class PontiRenderer {
       const o = finto ? { color, transparent: true, opacity: 0.8 } : { color, map };
       const m = new THREE.InstancedMesh(geo, telefono || finto ? new THREE.MeshLambertMaterial(o) : new THREE.MeshStandardMaterial({ ...o, roughness: 0.9, metalness: 0 }), n);
       if (!finto && map === legno) (m.material as THREE.MeshLambertMaterial).color.setRGB(1.75, 1.75, 1.7); // la trama del legno è scura
+      if (!finto) illumina(m.material as THREE.Material);
       m.count = 0; m.frustumCulled = false; m.castShadow = !finto && !telefono; m.receiveShadow = !finto; if (finto) m.renderOrder = 4; // sopra l'acqua, che è trasparente
       this.group.add(m); return m;
     };
