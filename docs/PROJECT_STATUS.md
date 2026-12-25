@@ -594,6 +594,29 @@ DECISO utente 2026-12-25:
 - Corretti insieme: di notte canne ed erba non brillano più; le some degli asini stanno in groppa anche sulla chiatta.
 - **Limiti.** La capanna è solo disegno: non occupa terreno e non si può spostare. La chiatta di Antemnae non ha famiglie né conti, perché Antemnae non è simulata. La famiglia della chiatta resta di casa al villaggio: di notte dormono fuori solo i due uomini. **Fps sul telefono da misurare.**
 
+## Versione 75 (2026-12-25) — cinque barche per passare il Tevere
+
+DECISO utente 2026-12-25 (disegno "Chiatte dell'Età Regia"): si comincia dalla piroga; portata e tipo crescono con l'esperienza di traghettatori e carpentieri; la barca nuova la ordina il giocatore e intanto la vecchia traghetta. Prima la traversata, poi il trasporto lungo il fiume.
+
+| Barca | Asini e persone a corsa | Esperienza traghettatore / carpentiere | Uomini | Carovane: carico, durata | Quando arriva* |
+| --- | --- | --- | --- | --- | --- |
+| Piroga | 0 e 3 | 0 / 0 | 1 | non passano | subito |
+| Zattera | 1 e 3 | 10 / 5 | 1 | ×1, ×1 | 7 mesi |
+| Barca a fondo piatto | 2 e 4 | 25 / 25 | 2 | ×1,25, ×0,95 | 2 anni |
+| Chiatta con fune | 3 e 6 | 40 / 40 | 2 | ×1,5, ×0,9 | 3 anni |
+| Chiatta commerciale | 4 e 8 | 60 / 60 | 2 | ×1,75, ×0,85 | 5 anni |
+
+*Una partita simulata con bottega del carpentiere e legna sempre pronta; ordinando appena si può. Numeri in `data/ponti/chiatte.json`, tutti [Ipotesi].
+
+- **Esperienza:** quella della famiglia che tiene il traghetto, e quella della famiglia di carpentieri migliore del villaggio. Cambiando famiglia si può perdere il diritto alla barca più grande, non quella già fatta.
+- **Riparazioni [Ipotesi, aggiunta mia]:** la barca consuma 2-12 kg di travi a settimana. Senza questo lavoro la bottega del carpentiere si fermava a 300 kg di scorta e in 8 anni di collaudo l'esperienza restava a 1: la zattera non sarebbe mai arrivata. **Senza bottega del carpentiere, o cantieri in legno, si resta alla piroga.**
+- **Piroga:** passano persone e merci a spalla. Asini, carovane e pascoli no: le carovane usano la chiatta di Antemnae, che resta 2 asini e 4 persone.
+- Codice: `core/chiatte.ts` (`scelte`, `ordina`, `prossima`, `ripara`), forme in `render/barche_geo.ts`, scheda del traghetto in `ui/persone.ts`. Salvataggio versione 22: i traghetti di prima diventano chiatte con la fune.
+- **Storia:** piroghe scavate in un tronco [Certo] nell'Italia preistorica; la fune da riva a riva in età regia è [Ipotesi]. Blocchi squadrati e tegole, che si vedono nel disegno, a Roma arrivano intorno al 650-600 a.C. [Probabile].
+- **Limiti.** Il numero di persone a corsa conta per le carovane e il disegno; per chi lavora di là conta il tempo perso a ogni passaggio (da 1.400 a 500 m di cammino), non c'è un tetto al giorno. A bordo non si vedono merci sciolte. Gli animali da lavoro assegnati a un posto oltre il fiume non sono controllati. **Fps sul telefono da misurare.**
+
+**Passo dopo: lungo il fiume.** Servono approdi, rotte, corrente (a monte si traina), carichi e chi li compra. Zattere di legname verso valle: primo caso semplice.
+
 ## Prossimo passo: produzioni
 
 Vedi `docs/PASSAGGIO_PRODUZIONI.md`: otto punti in ordine, con le misure di `tools/botteghe.ts`.
