@@ -70,7 +70,7 @@ const portata = (b: { asini: number; persone: number }) => `${b.asini ? `${b.asi
 /** la barca che c'è e quelle più grandi, con l'esperienza che manca */
 function rigaBarche(p: EconomiaInfo["posti"][number]): string {
   const t = p.traghetto!, riga = (b: (typeof t.altre)[number]) => `<div class="prow" style="flex-wrap:wrap"><span><b>${esc(maiu(b.nome))}</b> · ${portata(b)}<br>${b.ok ? `${kg(b.legnaKg)} di legna, circa ${b.giorniStimati} giorni con 8 persone` : `manca esperienza: ${esc(b.manca)}`}</span>${b.ok && !t.nuova ? `<button data-a="barcaNuova" data-id="${p.id}" data-b="${b.id}">Costruisci</button>` : ""}</div>`;
-  return `<p>Porta ${portata(t.barca)}.${t.nuova ? ` In cantiere: ${esc(t.nuova.nome)}, fatta al ${Math.round(t.nuova.fatto * 100)}%; intanto questa continua.` : ""}</p>${t.altre.length ? `<p class="pnota">Barche più grandi (esperienza della famiglia che traghetta e dei carpentieri migliori):</p>${t.altre.map(riga).join("")}` : ""}`;
+  return `<p>Porta ${portata(t.barca)}.${t.nuova ? ` In cantiere: ${esc(t.nuova.nome)}, fatta al ${Math.round(t.nuova.fatto * 100)}%; intanto questa continua.` : ""}</p>${t.altre.length ? `<p class="pnota">Barche più grandi (esperienza della famiglia che traghetta e dei carpentieri migliori). I carpentieri imparano nella loro bottega, anche riparando questa barca, e nei cantieri in legno:</p>${t.altre.map(riga).join("")}` : ""}`;
 }
 
 export function bloccoPosto(p: EconomiaInfo["posti"][number], e: EconomiaInfo): string {

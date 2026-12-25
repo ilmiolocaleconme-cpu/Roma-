@@ -206,6 +206,10 @@ describe("barche", () => {
     const w = pronta(), s = JSON.parse(JSON.stringify(saveWorld(w, ID))); delete s.chiatte.lista[0].tipo; s.versione = 21; delete s.hash; delete s.impronta;
     const C = w.chiatte!; C.carica(s.chiatte, w.size, w.economia!.posti); expect(C.lista[0].tipo).toBe("chiatta");
   });
+  it("le riparazioni prendono travi pronte, mai di più di quelle che ci sono", () => {
+    const w = pronta(), e = w.economia!, C = w.chiatte!; e.prendiMateriale("travi", 1e9); expect(C.ripara(7, e)).toBe(0);
+    e.filiera!.aggiungi("travi", 10); expect(C.ripara(7, e)).toBeCloseTo(FUNE.riparaKg); expect(C.ripara(7, e)).toBeCloseTo(10 - FUNE.riparaKg); expect(e.materialePronto("travi")).toBeCloseTo(0);
+  });
   it("a bordo ognuno ha il suo posto dentro la barca", () => {
     for (const b of D.barche) {
       const v = [...Array.from({ length: b.corsa.asini }, (_, k) => [postoABordo(k, b.corsa.asini, true, b.misura), 0.45] as const), ...Array.from({ length: Math.min(4, b.corsa.persone) }, (_, k) => [postoABordo(k, 0, false, b.misura), 0.25] as const)];

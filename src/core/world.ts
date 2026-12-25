@@ -1088,6 +1088,7 @@ export class World {
       if (e.filiera && this.passoMetalli(e.passo - 1) && e.filiera.commercioAttivo && e.filiera.haFabbro(e)) this.partonoMetalli();
       for (const v of this.ultimoEsito.partenze ?? []) this.registro.push({ tick: this.tick, testo: `una famiglia se ne va (${v.persone} persone): ${CAUSA_TESTO[v.causa]}` });
       this.bruciaFuochi(this.ultimoEsito.giorni);
+      this.chiatte?.ripara(this.ultimoEsito.giorni, e);
       this.dopoPassoCase(this.ultimoEsito.giorni);
       // case: famiglie che si dividono o arrivano, se ci sono capanne libere
       if (e.caseDati) {

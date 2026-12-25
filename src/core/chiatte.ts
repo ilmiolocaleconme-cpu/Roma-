@@ -15,7 +15,7 @@ export interface Passaggio { tipo: TipoPassaggio; /** ponte o chiatta del villag
 export interface BarcaDati {
   id: string; nome: string; /** esperienza (0-100) che serve per ordinarla */ serve: { traghettatore: number; carpentiere: number };
   uomini: number; /** corre lungo una corda tesa fra le rive */ fune: boolean; misura: { lunga: number; larga: number };
-  attesaM: number; corsa: { asini: number; persone: number; tick: number }; carovane: { carico: number; tempo: number }; fasi: FaseDati[];
+  attesaM: number; /** travi a settimana per ripararla */ riparaKg: number; corsa: { asini: number; persone: number; tick: number }; carovane: { carico: number; tempo: number }; fasi: FaseDati[];
 }
 export interface FaseDati { nome: string; giornate: number; materiali: MaterialiKg; mestiere: string }
 /** una barca vista dal giocatore: com'è, quanto costa, se si può ordinare */
@@ -112,6 +112,11 @@ export class ChiatteMondo {
       if (this.ferma(c, e, livelloCm) || e.granaio.legna < serve) continue;
       e.granaio.legna -= serve; kg += serve; c.accesi = true;
     }
+    return kg;
+  }
+  /** Riparazioni di un passo: tavole nuove dalle travi pronte. La bottega del carpentiere le rifà, e così il mestiere si impara. */
+  ripara(giorni: number, e: Economia): number {
+    let kg = 0; for (const c of this.lista) if (!c.cantiere) kg += e.prendiMateriale("travi", Math.min(e.materialePronto("travi"), (this.barca(c.tipo).riparaKg * giorni) / 7));
     return kg;
   }
   piena(livelloCm: number): boolean { return livelloCm >= this.dati.livelloPienaCm; }
