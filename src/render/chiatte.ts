@@ -89,7 +89,7 @@ export class Chiatte {
     for (const [q, s] of [[p.a, -1], [p.b, 1]] as const) for (let i = 0; i < 5; i++) { // approdo di tronchi
       const t = new THREE.Mesh(palo(0.14, 4.4, 0, 0, 0, true), this.legno), x = q.x + ux * s * i * 0.55, z = q.z + uz * s * i * 0.55; t.rotation.y = m.dir + Math.PI / 2; t.position.set(x, Math.max(this.terra(x, z), p.y + 0.15) + 0.05, z); v.riva.add(t);
     }
-    this.group.add(nave, v.riva, v.baracca); this.posa(v); return v;
+    this.group.add(nave, v.riva, v.baracca); this.posa(v); queueMicrotask(() => this.onRive?.()); return v;
   }
   private via(v: Vista) { this.group.remove(v.nave, v.riva, v.baracca); const mie = new Set(this.pezzi.map((q) => q[1])); for (const g of [v.riva, v.baracca]) g.traverse((o) => { if (o instanceof THREE.Mesh && !mie.has(o.geometry)) o.geometry.dispose(); }); }
   private posa(v: Vista) { const m = mezzoChiatta(v.a, v.b, v.u); v.nave.position.set(m.x, v.y + (v.chiave[0] === "f" ? this.delta : 0), m.z); v.nave.rotation.y = m.dir; }
@@ -105,6 +105,20 @@ export class Chiatte {
   }
   /** ora della giornata e piena: di notte si dorme nella capanna, con la piena si torna a casa */
   giornata(m: string, piena: boolean) { this.momento_ = m as Momento; this.piena = piena; this.aggiornaFuochi(); }
+  /** cambia quando nasce o sparisce una chiatta: il bosco va ridisegnato senza canne sugli approdi */
+  onRive: (() => void) | null = null;
+  /** approdi, capanna e focolari: niente canne né alberi */
+  sgombro(x: number, z: number): boolean {
+    for (const v of [...this.fisse, ...this.mie]) {
+      const L = Math.hypot(v.b.x - v.a.x, v.b.z - v.a.z), ux = (v.b.x - v.a.x) / L, uz = (v.b.z - v.a.z) / L, s = (x - v.a.x) * ux + (z - v.a.z) * uz, l = Math.abs((z - v.a.z) * ux - (x - v.a.x) * uz);
+      if (l > 14 || s < -36 || s > L + 36) continue;
+      if (s >= 0 && s <= L) { if (l < 5) return true; continue; }
+      const dietro = s < 0 ? -s : s - L, casa = (s < 0) === (v.casa === 0), fuoco = v.fuochi[casa ? 0 : 1];
+      if (dietro < 16 && l < 4) return true; // sentiero dell'approdo
+      if (Math.hypot(x - fuoco.x, z - fuoco.z) < (casa ? 5.5 : 4.5) || (casa && Math.hypot(x - v.capanna.x, z - v.capanna.z) < 5)) return true;
+    }
+    return false;
+  }
   private aggiornaFuochi() {
     for (const v of this.fisse) { v.ci = !this.piena; v.accesi = v.ci; v.va = v.ci; }
     const buio = this.buio, f = [...this.fisse, ...this.mie].flatMap((v) => (buio && v.accesi && v.ci ? v.fuochi.map((p) => ({ x: p.x, y: p.y, z: p.z, raggioM: 12, fuori: v.chiave[0] === "f" })) : []));

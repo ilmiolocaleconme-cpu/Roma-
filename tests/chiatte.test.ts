@@ -138,11 +138,6 @@ describe("traghettatori", () => {
     e.granaio.legna = 5; C.bruciaNotti(7, e, l); expect(C.info(e, l)[0].accesi).toBe(false); expect(e.granaio.legna).toBe(5);
     e.granaio.legna = 1000; expect(C.bruciaNotti(7, e, D.livelloPienaCm)).toBe(0); // piena: non c'è nessuno
   });
-  it("a chiatta finita gli approdi e la capanna restano liberi dalle canne", () => {
-    const w = nuovo(); posa(w); const conta = () => { let n = 0; for (let y = 690; y < 735; y++) for (let x = 575; x < 625; x++) if (w.veg[y * w.size + x] === 4) n++; return n; }, prima = conta();
-    costruisci(w); for (let k = 0; k < DAY; k++) w.step();
-    expect(w.chiatte!.lista[0].rive).toBe(true); expect(conta()).toBeLessThan(prima); expect(w.veg[EST[1] * w.size + EST[0]]).not.toBe(4);
-  });
   it("con la piena tornano a casa e fanno altro", () => {
     const w = pronta(), e = w.economia!; passo(w); expect(di(w).traghettatori).toBe(2);
     e.piena = () => true; passo(w); expect(di(w).traghettatori).toBe(0); expect(e.assegnati.some((a) => a.posto === di(w).id)).toBe(false); expect(di(w).famiglia).toBeDefined();

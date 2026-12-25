@@ -403,6 +403,7 @@ function start(s: FullState) {
   scene.add(ponti.group); ponti.imposta(pontiLista);
   chiatte = new Chiatte((x, z) => (Territorio.dentro(x, z) || !territorio ? terrain!.heightAt(x, z) : territorio.quota(x, z)), new URL("./", document.baseURI).href); scene.add(chiatte.group); mostraChiatte();
   chiatte.onFuochi = (f) => luci?.impostaLiberi(f);
+  chiatte.onRive = () => { if (alberi && boscoStato) { alberi.sgombro = (x, z) => chiatte!.sgombro(x, z); alberi.imposta(boscoStato); } };
   const half = (s.size * s.cellCm) / 200;
   orizzonte = new Orizzonte(terrain, half); scene.add(orizzonte.mesh);
   orbit = new OrbitCam(camera, (x, z) => terrain!.heightAt(x, z), half);
