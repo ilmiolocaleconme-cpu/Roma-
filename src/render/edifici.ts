@@ -125,6 +125,8 @@ export class EdificiRenderer {
   triangoli = 0;
   /** edifici finiti disegnati altrove (src/render/poderi.ts): qui restano cantiere, icona e anteprima */
   altrove: ((e: EdificioDisegno) => boolean) | null = null;
+  /** edifici fatti dal codice (src/render/officine.ts), senza file: il modello serve qui solo per anteprima e misure */
+  fattiDaCodice: ((tipo: string) => Parte[] | null) | null = null;
 
   constructor(private terrain: TerrainRenderer) {}
 
@@ -204,6 +206,7 @@ export class EdificiRenderer {
   /** i modelli del tipo ci sono? Se no li chiede (una volta) e ridisegna quando arrivano. */
   private haModelli(tipo: string): boolean {
     if (this.caricati.has(tipo)) return true;
+    const fatto = this.fattiDaCodice?.(tipo); if (fatto) { this.protos.set(tipo, [fatto, fatto, fatto]); this.caricati.add(tipo); return true; }
     void this.richiedi(tipo); return false;
   }
 

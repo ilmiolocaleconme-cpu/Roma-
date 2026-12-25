@@ -176,6 +176,9 @@ export type FromWorker =
   | { t: "status"; tick: number; anno: number; giorno: number; stepMs: number; memBytes: number; paused: boolean;
       acquaMs: number; acquaMax: number; zone: number; tratti: number; tevereCm: number; speed: number; foro: { ora: number; inizio: number }; acquaPersaM3: number;
       economia: EconomiaInfo | null }
+  /** produzioni a passi (piene quanto dice il nucleo) e viaggi delle merci: officine.ts */
+  | { t: "officine"; lista: import("./officine").OfficinaInfo[] }
+  | { t: "trasporti"; lista: import("./officine").TrasportoInfo[] }
   | { t: "bosco"; stato: StatoBosco }
   /** edifici (finiti e in cantiere); si manda quando cambia qualcosa */
   /** capi delle greggi da disegnare (posizioni in celle), ogni 10 tick */

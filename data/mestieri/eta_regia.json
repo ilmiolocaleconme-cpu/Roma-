@@ -96,22 +96,67 @@
       }
     },
     "cavatore": {
-      "nome": "Cavatori (tufo e argilla)", "livello": 2, "chi": ["uomini"],
-      "luogo": { "tipo": "zona", "zona": "cava" },
+      "nome": "Cavatori di tufo", "livello": 2, "chi": ["uomini"],
+      "luogo": { "tipo": "edificio", "edificio": "cava_tufo" }, "vincoli": { "suolo": ["tufo"], "distanzaCaseMinM": 20 }, "scava": true,
       "certezza": "[Probabile] il tufo dei colli di Roma si cava dall'età regia; blocchi squadrati veri solo dal VI secolo. Rese [Ipotesi]: più dei raccoglitori perché si lavora su un fronte aperto",
-      "scorta": { "pietra": 6000, "argilla": 3000 },
+      "scorta": { "pietra": 30000 },
       "ricette": {
-        "pietra":  { "nome": "Cavare tufo",     "ingressi": {}, "prodotti": { "pietra": 350 },  "giornate": 1 },
-        "argilla": { "nome": "Cavare argilla",  "ingressi": {}, "prodotti": { "argilla": 450 }, "giornate": 1 }
+        "pietra":  { "nome": "Cavare tufo",     "ingressi": {}, "prodotti": { "pietra": 350 },  "giornate": 1 }
+      }
+    },
+    "argillaio": {
+      "nome": "Cavatori d'argilla", "livello": 2, "chi": ["uomini"],
+      "luogo": { "tipo": "edificio", "edificio": "cava_argilla" }, "vincoli": { "suolo": ["argilla", "alluvionale", "fango"] }, "scava": true,
+      "certezza": "[Probabile] argille e limi del fondovalle (Velabro, riva del Tevere) usati per vasi e capanne; rese [Ipotesi]",
+      "scorta": { "argilla": 15000 },
+      "ricette": {
+        "argilla": { "nome": "Cavare e pestare argilla", "ingressi": {}, "prodotti": { "argilla": 450 }, "giornate": 1 }
       }
     },
     "cannaiolo": {
-      "nome": "Tagliatori di canne e vimini", "livello": 2, "chi": ["uomini", "donne", "anziani"],
-      "luogo": { "tipo": "zona", "zona": "canneto" },
+      "nome": "Canestrai e cordai", "livello": 2, "chi": ["uomini", "donne"],
+      "luogo": { "tipo": "edificio", "edificio": "canestraio" }, "vincoli": { "acquaEntroM": 150 },
       "certezza": "[Probabile] canne e salici delle paludi del Velabro e del Tevere per cesti, stuoie e tetti; rese [Ipotesi]",
       "scorta": { "canne": 1500 },
       "ricette": {
-        "canne": { "nome": "Tagliare il canneto", "ingressi": {}, "prodotti": { "canne": 90 }, "giornate": 1 }
+        "canne": { "nome": "Tagliare il canneto", "ingressi": {}, "prodotti": { "canne": 90 }, "giornate": 1 },
+        "cesti": { "nome": "Intrecciare cesti e stuoie", "ingressi": { "canne": 1.5 }, "prodotti": { "cesti": 1 }, "giornate": 0.5 },
+        "corda": { "nome": "Torcere corde", "ingressi": { "fibre": 1.5 }, "prodotti": { "corda": 1 }, "giornate": 1.5 }
+      }
+    },
+    "casaro": {
+      "nome": "Casaro", "livello": 2, "chi": ["uomini", "donne"],
+      "luogo": { "tipo": "edificio", "edificio": "caseificio" },
+      "certezza": "[Certo] colatoi e bollitoi da latte in terracotta sono comuni nell'Italia dell'età del bronzo e del ferro; una bottega a parte è [Ipotesi]",
+      "ricette": {
+        "formaggio": { "nome": "Fare il formaggio", "ingressi": { "latte": 6 }, "prodotti": { "formaggio": 1 }, "giornate": 0.3 }
+      }
+    },
+    "vinaio": {
+      "nome": "Vinai e oliandoli", "livello": 2, "chi": ["uomini", "donne"],
+      "luogo": { "tipo": "edificio", "edificio": "torchio" },
+      "certezza": "[Probabile] pigiatura in vasca e torchio a leva; per l'VIII secolo a Roma la bottega è [Ipotesi]",
+      "ricette": {
+        "vino": { "nome": "Pigiare l'uva", "ingressi": { "uva": 100 }, "prodotti": { "vino": 70 }, "giornate": 0.4, "attesaGiorni": 20, "subito": true },
+        "olio": { "nome": "Schiacciare e torchiare le olive", "ingressi": { "olive": 100 }, "prodotti": { "olio": 15 }, "giornate": 2, "subito": true }
+      }
+    },
+    "tessitore": {
+      "nome": "Filatrici e tessitrici", "livello": 2, "chi": ["donne"],
+      "luogo": { "tipo": "edificio", "edificio": "tessitoria" },
+      "certezza": "[Certo] fusaiole e pesi da telaio nelle capanne e nelle tombe laziali; un laboratorio comune è [Ipotesi]",
+      "ricette": {
+        "cucire":  { "nome": "Cucire vesti", "ingressi": { "tessuto": 1 }, "prodotti": { "tunica": 1 }, "giornate": 1 },
+        "filare":  { "nome": "Filare la lana", "ingressi": { "lana": 1.2 }, "prodotti": { "filato": 1 }, "giornate": 12 },
+        "tessere": { "nome": "Tessere al telaio", "ingressi": { "filato": 1 }, "prodotti": { "tessuto": 1 }, "giornate": 6 }
+      }
+    },
+    "carbonaiaFissa": {
+      "nome": "Carbonaia", "livello": 2, "chi": ["uomini"],
+      "luogo": { "tipo": "edificio", "edificio": "carbonaia" }, "vincoli": { "distanzaCaseMinM": 30 },
+      "certezza": "[Probabile] resa della carbonaia a cumulo 15-25% del peso della legna",
+      "ricette": {
+        "carbone": { "nome": "Cuocere la carbonaia", "ingressi": { "legna": 5 }, "prodotti": { "carbone": 1 }, "giornate": 0.03, "attesaGiorni": 12 }
       }
     },
     "minatore": {
@@ -208,7 +253,7 @@
   "attrezzi": {
     "_nota": "Gli attrezzi si consumano col lavoro (stato 1 = nuovo, 0 = inservibile). Sotto 1 il lavoro rende meno; il fabbro li riporta su. [Ipotesi]",
     "usuraPerGiornata": { "zappa": 0.003, "falce": 0.004, "ascia": 0.004, "vomere": 0.005 },
-    "usatoDa": { "zappa": ["campo", "cavatore", "minatore"], "falce": ["mietitura", "cannaiolo"], "ascia": ["bosco", "carpentiere"], "vomere": ["aratro"] },
+    "usatoDa": { "zappa": ["campo", "cavatore", "argillaio", "minatore"], "falce": ["mietitura", "cannaiolo"], "ascia": ["bosco", "carpentiere"], "vomere": ["aratro"] },
     "efficienzaSenza": 0.5,
     "malusUsura": 0.4
   }

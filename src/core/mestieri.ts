@@ -31,6 +31,8 @@ export interface VincoliPosto {
   aValleDelleCase?: boolean;
   /** distanza minima dalla capanna più vicina (fuoco, puzza) */
   distanzaCaseMinM?: number;
+  /** suoli buoni per una cava (nomi di base.ts, SOIL): almeno metà del posto */
+  suolo?: string[];
 }
 
 export interface MestiereDati {
@@ -43,6 +45,8 @@ export interface MestiereDati {
   rischioFuocoAnno?: number;
   /** tecnologia dall'uso: il mestiere si apre dopo aver prodotto abbastanza con una ricetta "mestiere.ricetta" */
   sblocco?: { daRicetta: string; pezzi: number };
+  /** cava: il materiale tolto abbassa davvero il fondo (trasporti.ts, scavo) */
+  scava?: boolean;
   /** scorta che questo mestiere riempie, al posto dell'obiettivo del villaggio (cave e canneti) */
   scorta?: MerciKg;
   /** solo fabbro: punti di stato restituiti agli attrezzi per giornata, con il loro consumo */
@@ -241,12 +245,15 @@ export interface ContestoPosto {
   distanzaCaseM: number;
   /** vero se il posto è più in basso delle case e a valle lungo la corrente */
   aValleDelleCase: boolean;
+  /** suolo → quota del posto (0..1) */
+  suoli?: Record<string, number>;
 }
 
 /** Il posto scelto dal giocatore va bene per questo mestiere? Il motivo si mostra nel vassoio. */
 export function vincoliPosto(d: MestieriDati, mestiere: string, c: ContestoPosto): { ok: boolean; motivo?: string } {
   const v = d.mestieri[mestiere]?.vincoli;
   if (!v) return { ok: true };
+  if (v.suolo && c.suoli && v.suolo.reduce((t, s) => t + (c.suoli![s] ?? 0), 0) < 0.5) return { ok: false, motivo: v.suolo.includes("tufo") ? "qui sotto non c'è tufo: prova sui colli" : "qui c'è roccia, non argilla: prova nel fondovalle, verso il fiume o la palude" };
   if (v.acquaEntroM !== undefined && c.distanzaAcquaM > v.acquaEntroM) return { ok: false, motivo: `serve acqua entro ${v.acquaEntroM} m` };
   if (v.aValleDelleCase && !c.aValleDelleCase) return { ok: false, motivo: "va messo a valle delle case: sporca l'acqua" };
   if (v.distanzaCaseMinM !== undefined && c.distanzaCaseM < v.distanzaCaseMinM) return { ok: false, motivo: `troppo vicino alle case (minimo ${v.distanzaCaseMinM} m)` };

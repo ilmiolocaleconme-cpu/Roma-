@@ -10,6 +10,7 @@ import {
 } from "./mestieri";
 import type { Economia, Fase, Posto } from "./economy";
 import type { ViaggioDati } from "./carovana";
+import { Trasporti, type ScavoDati, type TrasportiSalvati, type TrasportoDati } from "./trasporti";
 
 export interface FilieraDati {
   inizio: { attrezziPerAdulto: MerciKg; attrezzi: MerciKg; statoAttrezzi: number; merci: MerciKg; raccoglitori: number };
@@ -21,11 +22,14 @@ export interface FilieraDati {
   effetti: { freddoSenzaVesti: number; lavoroSenzaCalzari: number; perditeSenzaRecipienti: number };
   /** armi dei pastori contro i lupi, e scudi */
   armi?: { beni: string[]; scudi: string[]; lupiMeno: number };
+  /** viaggi dalla bottega al deposito e cave che si abbassano (trasporti.ts) */
+  trasporto?: TrasportoDati & { vitaDeposito: number }; scavo?: ScavoDati;
   durataGiornate: MerciKg; bonusCarro: number; sogliaRottura: number;
   commercio: { mesi: number[]; valore: MerciKg; maxPerVisita: MerciKg; ricavo: number; vendi: string[]; riservaVendita: number; riservaFarroGiorni: number; sogliaAttrezzi: number; viaggio: ViaggioDati };
 }
 export interface UsoDati { nome: string; perPersona: number; durataAnni: number; beni: string[] }
-export interface Attesa { merce: string; kg: number; passo: number }
+/** posto = bottega con un edificio: a cottura finita la merce esce nel suo piazzale */
+export interface Attesa { merce: string; kg: number; passo: number; posto?: number }
 export interface Scambio { comprato: MerciKg; venduto: MerciKg }
 /** com'è andata una bottega nell'ultima giornata (per l'interfaccia, non è stato) */
 export interface EsitoBottega { ricette: string[]; prodotti: MerciKg; fermo: string | null }
@@ -61,7 +65,11 @@ export class Filiera {
   private aratri = 0; private carri = 0;
   private giornate: Record<string, number> = {};
 
-  constructor(readonly dati: FilieraDati, readonly mestieri: MestieriDati) {}
+  readonly trasporti: Trasporti;
+  /** depositi finiti: li mette il mondo prima di ogni passo (non è stato) */
+  depositi = 0;
+
+  constructor(readonly dati: FilieraDati, readonly mestieri: MestieriDati) { this.trasporti = new Trasporti((m) => mestieri.merci[m]?.unita === "pezzi", dati.trasporto); }
 
   static nuova(dati: FilieraDati, mestieri: MestieriDati, e: Economia): Filiera {
     const f = new Filiera(dati, mestieri), I = dati.inizio, ad = adulti(e), pop = e.popolazione();
@@ -81,6 +89,14 @@ export class Filiera {
     else this.merci[m] = (this.merci[m] ?? 0) + kg;
   }
   /** come aggiungi, ma vino e olio vanno nelle loro scorte (interi: il resto aspetta qui la volta dopo) */
+  /** una merce arrivata (dal deposito o dalla casa) diventa scorta */
+  consegna(e: Economia, o: MerciKg) { for (const m of Object.keys(o).sort()) this.versa(e, m, o[m]); }
+  /** prodotto di una bottega: nel piazzale se ha un edificio e la merce serve altrove, se no subito in scorta */
+  private esce(e: Economia, posto: number | undefined, m: string, q: number) {
+    const p = posto === undefined || !this.dati.trasporto ? undefined : e.posti.find((x) => x.id === posto);
+    if (!p || p.edificio === undefined || Object.values(this.mestieri.mestieri[p.mestiere!].ricette).some((r) => m in r.ingressi)) { this.versa(e, m, q); return; }
+    this.trasporti.metti(p.id, m, q);
+  }
   private versa(e: Economia, m: string, q: number) {
     this.aggiungi(m, q);
     if (m !== "vino" && m !== "olio") return;
@@ -108,7 +124,7 @@ export class Filiera {
   /** quanto ce n'è contando i lavori avviati e le merci in attesa: così non se ne fa troppo */
   private conta(m: string): number {
     const c = this.mestieri.merci[m]?.attrezzo ? this.parco[m]?.n ?? 0 : this.merci[m] ?? 0;
-    return c + (this.avviato[m] ?? 0) + this.attese.reduce((t, a) => t + (a.merce === m ? a.kg : 0), 0);
+    return c + (this.avviato[m] ?? 0) + this.trasporti.inUscita(m) + this.attese.reduce((t, a) => t + (a.merce === m ? a.kg : 0), 0);
   }
   obiettivo(e: Economia, m: string): number {
     const O = this.dati.obiettivi;
@@ -186,14 +202,14 @@ export class Filiera {
       }
     }
     const fa = this.fattore(p.mestiere!, persone);
-    g -= this.esegui(e, p.mestiere!, this.piano(e, p.mestiere!, p.ricetta), g, esperienza, fa, es);
+    g -= this.esegui(e, p.mestiere!, this.piano(e, p.mestiere!, p.ricetta), g, esperienza, fa, es, p);
     const usate = giornate - g;
     this.giornate[p.mestiere!] = (this.giornate[p.mestiere!] ?? 0) + usate;
     this.esiti.set(p.id, es);
     return usate;
   }
   private vista(e: Economia, m: string[]): MerciKg { return Object.fromEntries(m.map((k) => [k, this.disponibile(e, k)])); }
-  private esegui(e: Economia, mestiere: string, pi: ReturnType<Filiera["piano"]>, giornate: number, esperienza: number, attrezzi: number, es: EsitoBottega): number {
+  private esegui(e: Economia, mestiere: string, pi: ReturnType<Filiera["piano"]>, giornate: number, esperienza: number, attrezzi: number, es: EsitoBottega, posto?: Posto): number {
     let g = giornate;
     if (pi.fermo && !es.ricette.length) es.fermo = pi.fermo;
     for (const l of pi.lavori) {
@@ -207,7 +223,8 @@ export class Filiera {
       const pz = pezziInteri(this.mestieri, r.prodotti, Object.fromEntries(Object.keys(r.prodotti).map((k) => [k, this.avviato[k] ?? 0])));
       for (const k of Object.keys(r.prodotti)) { if ((pz.avviato[k] ?? 0) > EPS) this.avviato[k] = pz.avviato[k]; else delete this.avviato[k]; }
       for (const [k, v] of Object.entries(pz.consegnati)) {
-        if (passiAttesa) this.attese.push({ merce: k, kg: v, passo: e.passo + passiAttesa }); else this.versa(e, k, v);
+        if (passiAttesa) this.attese.push({ merce: k, kg: v, passo: e.passo + passiAttesa, ...(posto?.edificio !== undefined ? { posto: posto.id } : {}) }); else this.esce(e, posto?.id, k, v);
+        if (posto?.edificio !== undefined && this.mestieri.mestieri[mestiere].scava) { const s = this.trasporti.scavo.get(posto.edificio) ?? { kg: 0, livello: 0 }; s.kg += v; this.trasporti.scavo.set(posto.edificio, s); }
         es.prodotti[k] = (es.prodotti[k] ?? 0) + v;
         const c = `${mestiere}.${l.id}`; this.prodotto[c] = (this.prodotto[c] ?? 0) + v;
       }
@@ -220,7 +237,8 @@ export class Filiera {
   inizioPasso(e: Economia) {
     const pronte = this.attese.filter((a) => a.passo <= e.passo);
     this.attese = this.attese.filter((a) => a.passo > e.passo);
-    for (const a of pronte) this.versa(e, a.merce, a.kg);
+    for (const a of pronte) this.esce(e, a.posto, a.merce, a.kg);
+    for (const id of [...this.trasporti.piazzali.keys()]) if (!e.posti.some((p) => p.id === id)) this.consegna(e, this.trasporti.svuota(id)); // bottega demolita
     this.attrezziLiberi();
     this.giornate = {}; this.esiti.clear();
   }
@@ -297,7 +315,8 @@ export class Filiera {
     es.prodotti.farina = farro * this.macinato * 0.95;
     this.esegui(e, "lavoroDiCasa", { ...pi, lavori: pi.lavori.filter((l) => !R[l.id].subito) }, giornateCasa - perMacina * this.macinato, this.dati.casa.esperienza, 1, es);
     this.casa = es;
-    for (const [m, v] of Object.entries(C.vitaGiorni)) this.prendi0(m, (this.merci[m] ?? 0) * Math.min(1, giorni / v));
+    const dura = this.depositi > 0 ? this.dati.trasporto?.vitaDeposito ?? 1 : 1; // al coperto si guasta meno
+    for (const [m, v] of Object.entries(C.vitaGiorni)) this.prendi0(m, (this.merci[m] ?? 0) * Math.min(1, giorni / (v * dura)));
     // beni in uso: si consumano e si rimpiazzano
     const pop = e.popolazione();
     for (const [k, u] of this.voci()) {
@@ -353,13 +372,15 @@ export class Filiera {
     const testo = (s: string) => { for (let i = 0; i < s.length; i++) v.push(s.charCodeAt(i)); };
     for (const o of [this.merci, this.uso, this.avviato, this.prodotto]) { v.push(-31); for (const k of chiavi(o)) { testo(k); v.push(Math.round(o[k] * 1e6)); } }
     v.push(-32); for (const k of chiavi(this.parco)) { testo(k); v.push(Math.round(this.parco[k].n * 1e6), Math.round(this.parco[k].stato * 1e6)); }
-    v.push(-33); for (const a of this.attese) { testo(a.merce); v.push(Math.round(a.kg * 1e6), a.passo); }
+    v.push(-33); for (const a of this.attese) { testo(a.merce); v.push(Math.round(a.kg * 1e6), a.passo); if (a.posto !== undefined) v.push(-34, a.posto); }
+    v.push(...this.trasporti.impronta());
     return v;
   }
   toJSON(): FilieraSalvata {
     return { merci: { ...this.merci }, uso: { ...this.uso }, avviato: { ...this.avviato }, prodotto: { ...this.prodotto },
       parco: Object.fromEntries(Object.entries(this.parco).map(([k, p]) => [k, { ...p }])), attese: this.attese.map((a) => ({ ...a })),
-      commercioAttivo: this.commercioAttivo, meseMercato: this.meseMercato };
+      commercioAttivo: this.commercioAttivo, meseMercato: this.meseMercato,
+      ...(this.trasporti.vuoto() ? {} : { trasporti: this.trasporti.toJSON() }) };
   }
   static fromJSON(dati: FilieraDati, mestieri: MestieriDati, s: FilieraSalvata): Filiera {
     const f = new Filiera(dati, mestieri);
@@ -369,12 +390,13 @@ export class Filiera {
     const merce = (k: string) => !!mestieri.merci[k], voci = new Set(f.voci().map(([k]) => k));
     f.merci = mappa(s.merci, merce); f.avviato = mappa(s.avviato, merce); f.uso = mappa(s.uso, (k) => voci.has(k)); f.prodotto = mappa(s.prodotto, () => true);
     for (const [k, p] of Object.entries(s.parco ?? {})) { if (!merce(k)) throw new Error("Salvataggio della filiera non valido"); f.parco[k] = { n: num(p.n), stato: Math.min(1, num(p.stato)) }; }
-    f.attese = (s.attese ?? []).map((a) => { if (!merce(a.merce)) throw new Error("Salvataggio della filiera non valido"); return { merce: a.merce, kg: num(a.kg), passo: num(a.passo) }; });
+    f.attese = (s.attese ?? []).map((a) => { if (!merce(a.merce)) throw new Error("Salvataggio della filiera non valido"); return { merce: a.merce, kg: num(a.kg), passo: num(a.passo), ...(a.posto !== undefined ? { posto: num(a.posto) } : {}) }; });
+    f.trasporti.leggi(s.trasporti, merce);
     f.commercioAttivo = s.commercioAttivo !== false; f.meseMercato = Number.isInteger(s.meseMercato) ? s.meseMercato : -1;
     return f;
   }
 }
 export interface FilieraSalvata {
-  merci: MerciKg; uso: MerciKg; avviato: MerciKg; prodotto: MerciKg; parco: ParcoAttrezzi; attese: Attesa[]; commercioAttivo: boolean; meseMercato: number;
+  merci: MerciKg; uso: MerciKg; avviato: MerciKg; prodotto: MerciKg; parco: ParcoAttrezzi; attese: Attesa[]; commercioAttivo: boolean; meseMercato: number; trasporti?: TrasportiSalvati;
 }
 const adulti = (e: Economia) => e.famiglie.reduce((t, f) => t + f.uomini + f.donne, 0);

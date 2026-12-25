@@ -150,7 +150,7 @@ function bloccoFiliera(e: EconomiaInfo): string {
       <h3>Vita di casa</h3>
       <p>${f.uso.map((u) => `${esc(u.nome)} ${pc(u.copertura)}`).join(" · ")} · farro macinato ${pc(f.macinato)} · da latte, carne, formaggio, olio e vino ${pc(f.companatico)} del cibo</p>
       <p class="pnota">In casa si lavora con le braccia che restano libere${f.casa ? `: ${esc(f.casa)}` : ""}. Poche vesti = più morti di freddo; scalzi si lavora peggio; senza vasi e cesti il cibo di casa si guasta di più.</p>
-      ${f.daAvviare.length ? `<p class="pnota">Lavori all'aperto. I minatori partono per la Tolfa: rendono poco perché il viaggio è lungo, e servono solo se c'è una fucina.</p><div class="prow" style="flex-wrap:wrap">${f.daAvviare.map((m) => `<button data-a="mestiere" data-m="${m.id}">+ ${esc(m.nome)}</button>`).join("")}</div>` : ""}
+      ${f.daAvviare.length ? `<p class="pnota">Cave, canestrai, casaro, torchio, telaio, carbonaia e deposito si costruiscono da Costruisci → Edifici. I minatori partono per la Tolfa: rendono poco perché il viaggio è lungo, e servono solo se c'è una fucina.</p><div class="prow" style="flex-wrap:wrap">${f.daAvviare.map((m) => `<button data-a="mestiere" data-m="${m.id}">+ ${esc(m.nome)}</button>`).join("")}</div>` : ""}
       <div class="prow"><button data-a="commercio" data-on="${f.commercio ? 0 : 1}">${f.commercio ? "Ferma gli scambi con Veio" : "Riprendi gli scambi con Veio"}</button></div>
       ${f.scambio ? `<p class="pnota">Ultimo mercante: ${esc(f.scambio)}.</p>` : ""}`;
 }

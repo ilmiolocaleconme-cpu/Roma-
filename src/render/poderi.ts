@@ -175,7 +175,7 @@ export class PoderiRenderer {
   }
 
   // ---------- THREE ----------
-  private geometria(p: Pezzi): THREE.BufferGeometry {
+  geometria(p: Pezzi): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry(), c = new Float32Array(p.c.length); for (let i = 0; i < c.length; i++) c[i] = Math.pow(Math.min(1, p.c[i]), 2.2); // i vertici sono in luce lineare
     g.setAttribute("position", new THREE.Float32BufferAttribute(p.p, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(p.n, 3));
     g.setAttribute("color", new THREE.BufferAttribute(c, 3)); if (p.u.length) g.setAttribute("uv", new THREE.Float32BufferAttribute(p.u, 2));
@@ -185,7 +185,7 @@ export class PoderiRenderer {
     const t = new THREE.TextureLoader().load(`${this.base}poderi/${nome}`); t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
     if (colore) t.colorSpace = THREE.SRGBColorSpace; return t;
   }
-  private materiale(nome: string): THREE.Material {
+  materiale(nome: string): THREE.Material {
     let m = this.mat.get(nome); if (m) return m;
     let map: THREE.Texture | null = null, nor: THREE.Texture | null = null; const f = TEX[nome];
     if (nome === "foglie") { const a = atlanteFoglie(); map = new THREE.DataTexture(new Uint8Array(a.data.buffer), a.width, a.height); map.generateMipmaps = true; map.minFilter = THREE.LinearMipmapLinearFilter; map.magFilter = THREE.LinearFilter; map.needsUpdate = true; map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; }

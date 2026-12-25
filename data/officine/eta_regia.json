@@ -1,0 +1,86 @@
+{
+  "_nota": "Passi visibili di ogni produzione. Solo aspetto: qui non c'è nessun conto. tipo: 'scorta' = materia che c'è davvero nelle scorte; 'lavoro' = si vede nelle sue ore se la bottega ha lavorato davvero nell'ultima giornata; 'attesa' = merce che cuoce, fermenta o concia (Filiera.attese); 'uscita' = piazzale della bottega (trasporti.ts). pos = metri dal centro dell'edificio, +z = davanti. pieno = kg o pezzi a cui il mucchio è disegnato intero. gesto: 0 zappa, 1 lavoro di mano, 3 scure.",
+  "cava_tufo": [
+    { "nome": "Si stacca la roccia", "tipo": "lavoro", "ore": [7, 10], "pos": [-2, -1.6], "gesto": 0 },
+    { "nome": "Si squadrano i blocchi", "tipo": "lavoro", "ore": [10, 18], "pos": [-3.6, 3], "gesto": 3 },
+    { "nome": "Blocchi pronti al carico", "tipo": "uscita", "merci": ["pietra"], "pieno": 4500, "pos": [4.2, 3] }
+  ],
+  "cava_argilla": [
+    { "nome": "Si scava l'argilla", "tipo": "lavoro", "ore": [7, 10], "pos": [-1.5, -2.5], "gesto": 0 },
+    { "nome": "Si pesta e si toglie la ghiaia", "tipo": "lavoro", "ore": [10, 13.5], "pos": [-4, 2.6], "gesto": 1 },
+    { "nome": "Pani messi ad asciugare", "tipo": "lavoro", "ore": [13.5, 18], "pos": [0.6, 3], "gesto": 1 },
+    { "nome": "Argilla pronta al carico", "tipo": "uscita", "merci": ["argilla"], "pieno": 3000, "pos": [4.7, 2.6] }
+  ],
+  "canestraio": [
+    { "nome": "Canne e vimini a mollo", "tipo": "scorta", "merci": ["canne"], "pieno": 600, "pos": [-3.3, 2.2] },
+    { "nome": "Si intrecciano i cesti", "tipo": "lavoro", "ore": [7, 12.5], "pos": [-0.9, 0.4], "gesto": 1 },
+    { "nome": "Si torcono le corde", "tipo": "lavoro", "ore": [12.5, 18], "pos": [1.6, 2.7], "gesto": 1 },
+    { "nome": "Cesti e corde pronti", "tipo": "uscita", "merci": ["cesti", "corda"], "pieno": 30, "pos": [3.6, 0.3] }
+  ],
+  "caseificio": [
+    { "nome": "Orci di latte", "tipo": "scorta", "merci": ["latte"], "pieno": 800, "pos": [-3.6, 0.8] },
+    { "nome": "Il latte si scalda e caglia", "tipo": "lavoro", "ore": [7, 12], "pos": [-1.3, 1.5], "gesto": 1, "fuoco": 0.35 },
+    { "nome": "Si mette nelle forme", "tipo": "lavoro", "ore": [12, 18], "pos": [1.1, 1.5], "gesto": 1 },
+    { "nome": "Forme pronte sulle assi", "tipo": "uscita", "merci": ["formaggio"], "pieno": 60, "pos": [3.7, 0.9] }
+  ],
+  "torchio": [
+    { "nome": "Ceste d'uva e di olive", "tipo": "scorta", "merci": ["uva", "olive"], "pieno": 1500, "pos": [-4.9, 1.4] },
+    { "nome": "Si pigia nella vasca", "tipo": "lavoro", "ore": [7, 12], "pos": [-2.2, 1.3], "gesto": 1 },
+    { "nome": "Si stringe il torchio", "tipo": "lavoro", "ore": [12, 18], "pos": [0.9, 0.9], "gesto": 1 },
+    { "nome": "Il mosto fermenta nei dolii", "tipo": "attesa", "merci": ["vino"], "pieno": 900, "pos": [3.6, 0.2] },
+    { "nome": "Vino e olio pronti", "tipo": "uscita", "merci": ["vino", "olio"], "pieno": 700, "pos": [4, 2.5] }
+  ],
+  "tessitoria": [
+    { "nome": "Lana lavata e filato", "tipo": "scorta", "merci": ["lana", "filato"], "pieno": 80, "pos": [-3.7, 1.4] },
+    { "nome": "Si fila col fuso", "tipo": "lavoro", "ore": [7, 10], "pos": [-1.9, 1.6], "gesto": 1 },
+    { "nome": "Si tesse al telaio", "tipo": "lavoro", "ore": [10, 14.5], "pos": [0.3, 0.6], "gesto": 1 },
+    { "nome": "Si cuciono le vesti", "tipo": "lavoro", "ore": [14.5, 18], "pos": [2.2, 1.8], "gesto": 1 },
+    { "nome": "Vesti pronte", "tipo": "uscita", "merci": ["tunica"], "pieno": 14, "pos": [3.9, 0.9] }
+  ],
+  "carbonaia": [
+    { "nome": "Legna da accatastare", "tipo": "scorta", "merci": ["legna"], "pieno": 9000, "pos": [-2.7, 1.8] },
+    { "nome": "Si fa il cumulo e si copre di terra", "tipo": "lavoro", "ore": [7, 18], "pos": [0, 2.4], "gesto": 0 },
+    { "nome": "Cuoce piano sotto la terra", "tipo": "attesa", "merci": ["carbone"], "pieno": 60, "pos": [0, -0.6], "fumo": 2 },
+    { "nome": "Carbone pronto", "tipo": "uscita", "merci": ["carbone"], "pieno": 120, "pos": [2.7, 1.8] }
+  ],
+  "fornace": [
+    { "nome": "Argilla", "tipo": "scorta", "merci": ["argilla"], "pieno": 1500, "pos": [-3.4, 5.2] },
+    { "nome": "Si gira il vaso al tornio", "tipo": "lavoro", "ore": [7, 12.5], "pos": [-1.2, 5.6], "gesto": 1 },
+    { "nome": "I vasi crudi asciugano", "tipo": "lavoro", "ore": [12.5, 18], "pos": [1, 5.2], "gesto": 1 },
+    { "nome": "In cottura nella fornace", "tipo": "attesa", "merci": ["vasiTornio"], "pieno": 40, "pos": [0, 0], "fumo": 4 },
+    { "nome": "Vasi pronti", "tipo": "uscita", "merci": ["vasiTornio"], "pieno": 40, "pos": [3.4, 5.3] }
+  ],
+  "fucina": [
+    { "nome": "Carbone e minerale", "tipo": "scorta", "merci": ["carbone", "mineraleFerro", "mineraleRame"], "pieno": 180, "pos": [-3.6, 4.3] },
+    { "nome": "Si riduce e si fonde il metallo", "tipo": "lavoro", "ore": [7, 11], "pos": [-1.4, 4.7], "gesto": 0, "fuoco": 0.9, "fumo": 1.6 },
+    { "nome": "Si batte sull'incudine", "tipo": "lavoro", "ore": [11, 18], "pos": [0.8, 4.4], "gesto": 3 },
+    { "nome": "Attrezzi e armi pronti", "tipo": "uscita", "merci": ["zappa", "falce", "ascia", "vomere", "lancia", "spada", "fibula"], "pieno": 10, "pos": [3.4, 4.3] }
+  ],
+  "conceria": [
+    { "nome": "Pelli fresche e corteccia", "tipo": "scorta", "merci": ["pelliBovine", "pelliOvine"], "pieno": 300, "pos": [-5, 5.2] },
+    { "nome": "In concia nelle vasche", "tipo": "attesa", "merci": ["cuoio"], "pieno": 60, "pos": [-2, 5.4] },
+    { "nome": "Cuoio steso sui telai", "tipo": "scorta", "merci": ["cuoio"], "pieno": 35, "pos": [0.9, 5.4] },
+    { "nome": "Si cuciono calzari e sandali", "tipo": "lavoro", "ore": [7, 18], "pos": [3, 5.4], "gesto": 1 },
+    { "nome": "Calzari, sandali e otri pronti", "tipo": "uscita", "merci": ["calzari", "sandali", "otri"], "pieno": 16, "pos": [5.2, 5.2] }
+  ],
+  "bottega_carpentiere": [
+    { "nome": "Tronchi", "tipo": "scorta", "merci": ["legnoDuro"], "pieno": 20000, "pos": [-5, 4.8] },
+    { "nome": "Si squadrano le travi", "tipo": "lavoro", "ore": [7, 11.5], "pos": [-2, 4.9], "gesto": 3 },
+    { "nome": "Si montano ruote, carri e scudi", "tipo": "lavoro", "ore": [11.5, 18], "pos": [1.2, 5], "gesto": 3 },
+    { "nome": "Carri, aratri e scudi pronti", "tipo": "uscita", "merci": ["carro", "aratro", "giogo", "scudo"], "pieno": 5, "pos": [4.6, 4.9] }
+  ],
+  "tintoria": [
+    { "nome": "Robbia e guado", "tipo": "scorta", "merci": ["robbia", "guado"], "pieno": 90, "pos": [-4.2, 4.4] },
+    { "nome": "La tinta bolle", "tipo": "lavoro", "ore": [7, 11], "pos": [-1.8, 4.7], "gesto": 1, "fuoco": 0.35, "fumo": 1.2 },
+    { "nome": "Stoffe e scudi colorati ad asciugare", "tipo": "lavoro", "ore": [11, 18], "pos": [1.2, 5], "gesto": 1 },
+    { "nome": "Stoffe tinte e scudi dipinti pronti", "tipo": "uscita", "merci": ["tessutoTinto", "scudoDipinto"], "pieno": 8, "pos": [4.3, 4.6] }
+  ],
+  "deposito": [
+    { "nome": "Pietra e argilla", "tipo": "scorta", "merci": ["pietra", "argilla"], "pieno": 35000, "pos": [-5.4, 1.6] },
+    { "nome": "Vasi, cesti e canne", "tipo": "scorta", "merci": ["vasiImpasto", "vasiTornio", "cesti", "canne"], "pieno": 700, "pos": [-3.2, 1.3] },
+    { "nome": "Carbone, corde e ruote", "tipo": "scorta", "merci": ["carbone", "corda", "ruota", "fibre"], "pieno": 250, "pos": [-1, 1.5] },
+    { "nome": "Metalli, armi e scudi", "tipo": "scorta", "merci": ["ferro", "rame", "bronzo", "lancia", "spada", "scudo", "scudoDipinto"], "pieno": 50, "pos": [1.1, 1.4] },
+    { "nome": "Lana, stoffe, pelli e calzari", "tipo": "scorta", "merci": ["lana", "filato", "tessuto", "tunica", "tessutoTinto", "cuoio", "calzari", "sandali"], "pieno": 220, "pos": [3.3, 1.3] },
+    { "nome": "Formaggio, vino e olio", "tipo": "scorta", "merci": ["formaggio", "vino", "olio"], "pieno": 600, "pos": [5.5, 1.4] }
+  ]
+}

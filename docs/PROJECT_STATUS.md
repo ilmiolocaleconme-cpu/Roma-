@@ -404,7 +404,7 @@ Richiesta utente 2026-12-24. Ramo `claude/carovana-veio`, nato dalla versione 63
 
 **Limiti.** A 10× un viaggio dura circa 24 minuti veri, a 40× circa 6. Quando non la si accompagna va a 600 m/s: da vicino è un lampo, si segue meglio da Lontanissimo col suo nome. Un viaggio al mese, cioè circa un minuto ogni 13. La schiera di Veio resta solo disegno. Il carico non conta quanti asini servono. Fps sul telefono da misurare.
 
-## Versione 66 (2026-12-25) — produzioni complete
+## Versione 67 (2026-12-25) — produzioni complete
 
 Richiesta utente 2026-12-25: latte, formaggi, olio, attrezzi, armi, pelli, argilla, cave, canneti, vimini, uva e vino, corde, vesti e sandali, scudi colorati, carri, ruote, pietra, ferro, bronzo. Ramo `claude/produzioni-complete`. Tutto nei dati (`data/mestieri`, `data/filiera`); numeri tutti [Ipotesi].
 
@@ -418,17 +418,35 @@ Richiesta utente 2026-12-25: latte, formaggi, olio, attrezzi, armi, pelli, argil
 | Legno + cuoio → scudo → scudo dipinto (robbia o guado) | carpentiere, tintore | scambio con Veio; ai soldati quando verranno |
 | Lancia di ferro, spada di bronzo | fabbro | pastori armati: fino al 35% di capi in meno ai lupi |
 | Minerale → ferro, rame; rame + stagno → bronzo | minatori, fabbro | attrezzi, armi, fibule da scambiare |
-| Cava di tufo e argilla | cavatori (all'aperto) | scorta di 6 t e 3 t anche senza cantieri |
-| Canneto | tagliatori di canne e vimini | 1,5 t; oltre la scorta dei cesti coprono i tetti se manca la paglia |
+| Cava di tufo e argilla | cavatori, cavatori d'argilla | scorta di 30 t e 15 t anche senza cantieri |
+| Canneto | canestrai e cordai | 1,5 t; oltre la scorta dei cesti coprono i tetti se manca la paglia |
 
 C'erano già: latte, formaggio, concia, calzari, otri, vasi, cesti, tinture, attrezzi, carri.
 
 - **Ferro:** la decisione «niente miniere nel Lazio» resta. I minatori vanno ai monti della Tolfa, fuori mappa, e rendono poco (2 kg di minerale a giornata, 10 kg per 1 kg di ferro). Lo stagno arriva solo da Veio. Da confermare con l'utente.
 - **Pannello Magazzini:** merci divise per gruppo, riga di armi e scudi.
-- **Salvataggio versione 16:** i vecchi si caricano; quelli nuovi non si aprono nelle versioni precedenti.
-- **Equilibrio**, `tools/collaudo.ts`, 4 anni, 8 partite (semi 1, 2, 3, 753, con e senza botteghe), prima → dopo: persone in media 239 → 237, morti di fame 0 → 0, di freddo 119 → 111 in tutto; calzari con le botteghe dal 92% al 100%. `--cave 1` accende cavatori, canneto e minatori.
+- **Salvataggio versione 17** (la 16 è presa dal ramo dei ponti): i vecchi si caricano; quelli nuovi non si aprono nelle versioni precedenti.
+- **Equilibrio**, `tools/collaudo.ts`, 4 anni, semi 1, 2, 3, 753 con e senza botteghe: prima 239 persone in media, dopo 239, con tutti gli edifici nuovi (`--cave 1`) 240. Morti di fame 0 in tutte.
 
-**Limiti.** Le vigne danno uva dal terzo anno e l'olivo si pianta dal 650 a.C.: il collaudo di 4 anni non li misura. Gli scudi non proteggono nessuno finché non ci sono soldati. La cava non scava il terreno e non ha un disegno suo. I minatori non partono a vista: restano figure al villaggio. Niente edifici nuovi. Da vedere sul telefono.
+### Produzioni visibili, stoccaggio e trasporto
+
+Richiesta utente 2026-12-25: tutto visibile, produzione a passi, stoccaggio e trasporto. **Regola (DECISO utente): i calcoli si fanno nel nucleo, l'animazione li legge soltanto.** Un test confronta lo stesso mondo con e senza disegno: impronta identica.
+
+| Cosa | Dove |
+| --- | --- |
+| Piazzale di ogni bottega, viaggi, strada attorno a case e acqua, cave che si abbassano | `src/core/trasporti.ts`, `world.ts` (`avanzaTrasporti`, `abbassaCave`) |
+| Passi di ogni produzione: nome, ore, posto, merci | `data/officine/eta_regia.json` |
+| Dal nucleo al disegno (sola lettura) | `src/sim/officine.ts` |
+| Modelli dei passi, fatti dal codice | `src/render/officine_geo.ts` |
+| Disegno, carichi, fuoco e fumo | `src/render/officine.ts` |
+
+- **Edifici nuovi:** cava di tufo (solo sul tufo), cava d'argilla (solo nel fondovalle), canestrai e cordai, casaro, torchio, telaio, carbonaia, deposito. Fornace, fucina, conceria, carpentiere e tintoria hanno i passi davanti all'ingresso.
+- **Viaggi:** la merce esce nel piazzale, parte dopo mezzogiorno a spalla (250 kg), con l'asino (700) o col carro (3 t, serve un carro costruito e un bue libero) e diventa scorta **all'arrivo**. Senza deposito va al centro del villaggio. Col deposito le merci che si guastano durano 1,5 volte tanto. Un viaggio disegnato vale i viaggi di qualche giorno [Ipotesi].
+- Quello che la stessa bottega riusa (cuoio, ferro, filato, tessuto, ruote) resta lì: non viaggia.
+- **Cave:** a 3, 12, 30 e 60 t cavate il fondo scende di 45 cm nel terreno vero.
+- **Triangoli** sul telefono da vicino: 600-8.400 per edificio, un pezzo per materiale; oltre 55 m un pezzo solo, oltre 330 m niente.
+
+**Limiti.** Le materie prime non fanno il viaggio di andata: la bottega le prende dalla scorta comune. Sulle strade lunghe il tratto in mezzo si salta, come per i lavoratori. Alberi e canne davanti alle botteghe vecchie non si tagliano da soli. Gli scudi non proteggono finché non ci sono soldati. I minatori non partono a vista. Vigne e olivi vogliono anni: il collaudo di 4 anni non misura vino e olio. **Fps sul telefono da misurare.**
 
 ## Prossimo passo: rilievi veri
 

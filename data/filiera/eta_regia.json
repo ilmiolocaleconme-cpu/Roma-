@@ -50,6 +50,15 @@
     "_nota": "[Ipotesi] i pastori armati tengono lontani i lupi: con un'arma a testa i capi presi calano di questa parte. Gli scudi per ora servono ai mercanti e ai soldati che verranno",
     "beni": ["lancia", "spada"], "scudi": ["scudo", "scudoDipinto"], "lupiMeno": 0.35
   },
+  "trasporto": {
+    "_nota": "[Ipotesi] dalla bottega al deposito: un viaggio disegnato vale i viaggi veri di qualche giorno, per questo le portate sono alte. Il carro serve costruito (carpentiere) e un bue libero, l'asino libero dal lavoro; se no si va a spalla.",
+    "portataKg": { "persona": 250, "asino": 700, "carro": 3000 },
+    "velocitaMs": { "persona": 1.2, "asino": 1.1, "carro": 0.8 },
+    "pesoPezzo": { "vasiImpasto": 2, "vasiTornio": 2, "cesti": 1, "scudo": 5, "scudoDipinto": 5, "aratro": 25, "giogo": 10, "ruota": 35, "carro": 200, "tunica": 1, "calzari": 1, "sandali": 1, "fibula": 0.1, "altro": 2 },
+    "oraPartenza": 12, "minTick": 80, "maxTick": 700,
+    "_deposito": "col deposito coperto le merci che si guastano durano di più", "vitaDeposito": 1.5
+  },
+  "scavo": { "_nota": "[Ipotesi] ogni soglia di materiale cavato abbassa il fondo della cava di tanti centimetri", "sogliaKg": [3000, 12000, 30000, 60000], "cm": 45 },
   "durataGiornate": { "aratro": 300, "giogo": 500, "carro": 900 },
   "bonusCarro": 0.6,
   "sogliaRottura": 0.35,

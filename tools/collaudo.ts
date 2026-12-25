@@ -82,8 +82,11 @@ if (arg("botteghe", "0") === "1") {
   fai({ tick: w.tick + 1, kind: "lavoro", op: { op: "mestiere", mestiere: "carbonaio", lavoratori: 3 } });
   azioni.push("3 carbonai");
 }
-// 6 cave, canneti e minatori (--cave 1)
-if (arg("cave", "0") === "1") for (const [m, n] of [["cavatore", 3], ["cannaiolo", 2], ["minatore", 4]] as const) { fai({ tick: w.tick + 1, kind: "lavoro", op: { op: "mestiere", mestiere: m, lavoratori: n } }); azioni.push(`${n} ${m}`); }
+// 6 cave, botteghe nuove, deposito e minatori (--cave 1)
+if (arg("cave", "0") === "1") {
+  for (const t of ["cava_tufo", "cava_argilla", "canestraio", "caseificio", "torchio", "tessitoria", "carbonaia", "deposito"]) posaVicino(t);
+  fai({ tick: w.tick + 1, kind: "lavoro", op: { op: "mestiere", mestiere: "minatore", lavoratori: 4 } }); azioni.push("4 minatori");
+}
 
 // ---------- la partita ----------
 type Anno = { pop: number; famiglie: number; nati: number; morti: number; fame: number; freddo: number; mietuto: number; trebbiato: number; persoSenzaAia: number;

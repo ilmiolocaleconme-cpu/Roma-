@@ -7,7 +7,6 @@ import { Filiera } from "../src/core/filiera";
 import { controllaDati } from "../src/core/mestieri";
 import { loadWorld, saveWorld } from "../src/core/save";
 import { World } from "../src/core/world";
-import { meteAbitanti } from "../src/sim/mete";
 
 const D = ETA_REGIA.filiera!, M = ETA_REGIA.mestieri!, DAY = ETA_REGIA.tickPerGiorno, BASE_ID = "palatino_base_v1";
 const raw = readFileSync(new URL("../data/terrain/palatino_base.bin", import.meta.url));
@@ -134,8 +133,8 @@ describe("catene nuove (versione 66)", () => {
   });
   it("la cava riempie la sua scorta anche senza cantieri e poi si ferma; i minatori senza fucina non partono", () => {
     const { e, f } = villaggio();
-    const c = bottega(e, "cavatore", 6), m = bottega(e, "minatore", 4); passi(e, 12);
-    expect(f.merci.pietra).toBeGreaterThan(5900); expect(f.merci.pietra).toBeLessThan(6500);
+    const c = bottega(e, "cavatore", 6), m = bottega(e, "minatore", 4); passi(e, 30);
+    const S = M.mestieri.cavatore.scorta!.pietra; expect(f.merci.pietra).toBeGreaterThan(S * 0.98); expect(f.merci.pietra).toBeLessThan(S * 1.05);
     expect(f.esiti.get(c.id)!.fermo).toContain("scorte piene"); expect(f.merci.mineraleFerro ?? 0).toBe(0); expect(f.esiti.get(m.id)!.fermo).toBeTruthy();
   });
   it("pastori armati: meno capi ai lupi; finita la paglia i tetti si fanno di canne", () => {
@@ -164,7 +163,7 @@ describe("filiera nel mondo", () => {
     cmd({ op: "macella", gregge: g.id, n: 1 });
     expect(g.adulti).toBe(n - 1); expect(e.filiera!.merci.carne).toBeGreaterThan(100); expect(e.filiera!.merci.pelliBovine).toBe(30);
     const s = JSON.parse(JSON.stringify(saveWorld(w, BASE_ID)));
-    expect(s.versione).toBe(16);
+    expect(s.versione).toBe(17);
     const w2 = loadWorld(s, grid, ETA_REGIA, BASE_ID);
     for (let t = 0; t < DAY * 26; t++) { w.step(); w2.step(); }
     expect(w2.stateHash()).toBe(w.stateHash());
@@ -180,14 +179,6 @@ describe("filiera nel mondo", () => {
     const l = loadWorld(s, grid, ETA_REGIA, BASE_ID);
     expect(l.economia!.filiera!.parco.zappa.n).toBeGreaterThan(50);
   });
-  it("cavatori e canneto hanno un posto sulla mappa, i minatori sono via", () => {
-    const w = new World(grid, ETA_REGIA, 1), e = w.economia!;
-    for (const m of ["cavatore", "cannaiolo", "minatore"]) { w.enqueue({ tick: w.tick + 1, kind: "lavoro", op: { op: "mestiere", mestiere: m, lavoratori: 3 } }); w.step(); }
-    bottega(e, "fabbro", 1); while (e.passo < 2) w.step();
-    const mete = meteAbitanti(w), di = (m: string) => mete.filter((x) => x.posto === e.posti.find((p) => p.mestiere === m)!.id);
-    for (const m of ["cavatore", "cannaiolo"]) { expect(di(m).length, m).toBeGreaterThan(0); expect(di(m)[0].celle!.length, m).toBeGreaterThan(5); }
-    expect(di("minatore").length).toBe(0); expect(e.filiera!.merci.mineraleFerro).toBeGreaterThan(0);
-  }, 120_000);
   it("ogni bottega ha almeno un posto valido sulla mappa e la conceria non va in mezzo alle case", () => {
     const w = new World(grid, ETA_REGIA, 1), m = w.mondoEdifici(), E = w.edifici!;
     for (const t of ["fucina", "bottega_carpentiere", "fornace", "conceria", "tintoria"]) {

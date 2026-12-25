@@ -31,6 +31,8 @@ export interface FunzioneEdificio {
   fienoKg?: number; fienoCoperto?: boolean;
   /** botteghe (ondata 3, mestieri): persone che ci lavorano insieme al massimo */
   posti?: number;
+  /** deposito delle merci: ci arrivano i prodotti delle botteghe (trasporti.ts) */
+  depositoMerci?: boolean;
   /** acqua: litri al giorno che si possono attingere (pozzo), litri tenuti (cisterna), tetti e cortili che ci scolano (m²),
    *  profondità massima della falda raggiungibile scavando (m) */
   acquaLitriGiorno?: number; acquaLitri?: number; raccoltaM2?: number; profonditaMaxM?: number; acquaPulita?: boolean;

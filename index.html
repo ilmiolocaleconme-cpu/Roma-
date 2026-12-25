@@ -101,6 +101,8 @@ body:has(#seguibar:not([hidden])) #carovana{bottom:calc(max(8px,env(safe-area-in
 #luogo p{margin:4px 0}
 #luogo .prow{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-top:5px}
 #luogo .pnota{font-size:11px;opacity:.8}
+#luogo .passi{list-style:none;margin:6px 0;padding:0;counter-reset:p}#luogo .passi li{position:relative;counter-increment:p;padding:5px 8px 7px 26px;margin:3px 0;border-radius:7px;background:rgba(255,255,255,.05);font-size:12px;overflow:hidden}
+#luogo .passi li:before{content:counter(p);position:absolute;left:9px;opacity:.7}#luogo .passi li.ora{background:rgba(200,154,98,.28);font-weight:600}#luogo .passi i{position:absolute;left:0;bottom:0;height:3px;background:#c89a62}
 #persone .phead{display:flex;justify-content:space-between;align-items:center}
 #persone h3{font-size:13px;margin:10px 0 4px}
 #persone p{margin:4px 0}
@@ -169,7 +171,7 @@ body:has(#edifici:not([hidden])) #foro,body:has(#edifici:not([hidden])) #credit{
 <div id="loading">Carico il terreno del Palatino…<small id="loadinfo">0 kB</small></div>
 <canvas id="scene"></canvas>
 <div id="stats" class="panel" aria-live="off" title="Tocca per aprire o chiudere le misure">
-  <div class="row"><span>fps · versione 66</span><b id="fps">–</b></div>
+  <div class="row"><span>fps · versione 67</span><b id="fps">–</b></div>
   <div class="row"><span>peggiore 5 s</span><span id="fpsmin">–</span></div>
   <div class="row"><span>fotogramma</span><span id="ms">–</span></div>
   <div class="row"><span>triangoli</span><span id="tris">–</span></div>
