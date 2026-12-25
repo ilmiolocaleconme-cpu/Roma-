@@ -101,7 +101,7 @@ export class BasamentiRenderer {
   imposta(lista: Ed[]) {
     let cambiato = false; const vivi = new Set<number>();
     for (const e of lista) {
-      const d = DATI.edifici[e.tipo]; if (!d) continue;
+      const d = DATI.edifici[e.tipo]; if (!d || d.funzione.banchi) continue; // i banchi del mercato seguono il terreno, niente terrazza
       vivi.add(e.id);
       const p = impronta(d, e.x, e.y, (e.rot & 3) as Rotazione);
       // si ricalcola solo se cambiano l'edificio o le quote dell'impronta e del giro intorno

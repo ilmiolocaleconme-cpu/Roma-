@@ -180,12 +180,21 @@ export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => v
         casa = `<p>Ci abita una famiglia di ${tot} persone: ${h.uomini} uomini, ${h.donne} donne, ${h.anziani} anziani, ${h.bambini} bambini · posti ${h.personeMax}</p>`;
         if (h.dispensa) casa += `<p>In dispensa: farro ${kg(h.dispensa.farro)}, fave ${kg(h.dispensa.fave)}, legna ${kg(h.dispensa.legna)} · il cibo basta ${h.giorniCibo} giorni${(h.giorniCibo ?? 0) < 30 ? " (<b>poco</b>)" : ""}, la legna ${(h.giorniLegna ?? 0) >= 999 ? "per ora non serve" : `${h.giorniLegna} giorni`}${(h.giorniLegna ?? 999) < 15 ? " (<b>poca</b>: d'inverno si muore di freddo)" : ""}</p>`;
         if (h.malcontento !== undefined) casa += `<p>Malcontento ${h.malcontento} su 100${h.causa && h.malcontento >= 20 ? `: ${esc(h.causa)}` : ""} · terra sua ${(h.terraHa ?? 0).toLocaleString("it-IT", { maximumFractionDigits: 2 })} ha · giornate per la comunità quest'anno ${h.giornate}, dovute ${h.dovute}</p>`;
-        if (h.orto) casa += h.orto.m2 > 0 ? `<p>Orto recintato di ${h.orto.m2} m²: il prodotto è della famiglia.</p><div class="prow" style="flex-wrap:wrap">${h.orto.prodotti.map((q) => { const si = q.id === h.orto!.prodotto; return `<button data-a="orto" data-f="${h.famiglia}" data-p="${q.id}" aria-pressed="${si}" ${si ? "disabled" : ""}>${si ? "✓ " : ""}${esc(q.nome)}</button>`; }).join("")}</div>` : `<p>Senza orto: accanto non c'è posto.</p>`;
+        if (h.orto) casa += h.orto.m2 > 0 ? `<p>Orto recintato di ${h.orto.m2} m²: il prodotto è della famiglia.</p><div class="prow" style="flex-wrap:wrap">${h.orto.prodotti.map((q) => { const si = q.id === h.orto!.prodotto; return `<button data-a="orto" data-f="${h.famiglia}" data-p="${q.id}" aria-pressed="${si}" ${si || q.pieno ? "disabled" : ""}>${si ? "✓ " : ""}${esc(q.nome)}</button>`; }).join("")}</div>${h.orto.prodotti.some((q) => q.pieno) ? `<p class="pnota">Le produzioni spente le fanno solo poche famiglie, e per ora sono al completo.</p>` : ""}` : `<p>Senza orto: accanto non c'è posto.</p>`;
         if (h.tenore !== undefined) casa += `<p>Famiglia <b>${esc(h.livello ?? "")}</b> (tenore di vita ${h.tenore} su 100)${h.beni ? ` · ha da parte ${esc(h.beni)}` : ""}</p><p>Paga dell'ultima giornata fuori casa: ${esc(h.paga || "nessuna")}${h.preso ? ` · all'ultimo mercato ha preso ${esc(h.preso)} dando ${esc(h.dato ?? "")}` : ""}</p>`;
         if (h.lavoro) casa += h.lavoro.length ? `<p>Al lavoro: ${h.lavoro.map((l) => `${l.n} a ${esc(l.nome)}, ${l.m.toLocaleString("it-IT")} m da casa`).join(" · ")}</p>` : `<p>Nessuno al lavoro adesso.</p>`;
         if (h.crescita) casa += `<p>${h.crescita === "dividersi" ? "Stanno stretti: una coppia può mettere su casa, se c'è una capanna libera." : h.crescita === "piena" ? "<b>Casa piena</b>: nascono meno bambini. Servono capanne nuove." : "C'è posto: la famiglia può crescere."}</p>`;
         if (h.stato !== undefined) casa += `<p class="pnota">Capanna ${h.stato >= 0.7 ? "in buono stato" : h.stato >= 0.3 ? "da riparare" : "cadente"} (${Math.round(h.stato * 100)}%). Con l'usura le famiglie la riparano sotto il 60%.</p>`;
       }
+    }
+    let mercato = "";
+    if (ed.mercato) {
+      const m = ed.mercato, chi = (b: (typeof m.banchi)[number]) => [b.famiglie ? `${b.famiglie} ${b.famiglie === 1 ? "famiglia" : "famiglie"}` : "", b.tesoro ? "comunità" : ""].filter(Boolean).join(" e ");
+      mercato = !m.inUso ? `<p>Il villaggio usa già un altro mercato: questo resta vuoto.</p>`
+        : `<p>${m.fase === "andata" ? `<b>Giornata di mercato.</b> ${m.portano} famiglie stanno portando la merce ai banchi. Si scambia alla fine della giornata.` : m.fase === "ritorno" ? `<b>Scambi fatti.</b> Ognuno riporta a casa quello che ha preso e quello che non ha venduto.` : "Banchi vuoti: si tiene mercato una volta al mese."}</p>
+          ${m.banchi.length ? `<p>Sui banchi:</p><ul style="margin:0;padding-left:18px">${m.banchi.map((b) => `<li>${esc(b.nome)} <small>(${chi(b)})</small></li>`).join("")}</ul>` : ""}
+          ${m.ultimo ? `<p>Ultimi scambi: ${esc(m.ultimo)}.</p>` : ""}
+          <p class="pnota">Si vende solo la merce portata qui a spalla: chi abita vicino porta di più. Finché è sui banchi non si può mangiare né usare. Se demolisci il mercato ognuno si riprende la sua, e si torna a barattare tra vicini.</p>`;
     }
     let fuoco = "";
     if (ed.fuoco) {
@@ -196,7 +205,7 @@ export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => v
         <p class="pnota">Riacceso, riparte dalla prossima giornata se c'è legna.</p>`;
     }
     const pb = e.posti.find((q) => q.bottega?.edificio === ed.id), bottega = pb ? bloccoPosto(pb, e) : "";
-    body.innerHTML = `${bottega}${casa}${fuoco}${dentro}${righe.length ? `<p>Capienza: ${righe.join(" · ")}</p>` : ""}${aia}${bloccoCampate(ed, e)}${!righe.length && !aia && !bottega && !casa && !fuoco && !dentro && !d?.campata ? "<p>Finito.</p>" : ""}${demol}`;
+    body.innerHTML = `${bottega}${casa}${mercato}${fuoco}${dentro}${righe.length ? `<p>Capienza: ${righe.join(" · ")}</p>` : ""}${aia}${bloccoCampate(ed, e)}${!righe.length && !aia && !bottega && !casa && !mercato && !fuoco && !dentro && !d?.campata ? "<p>Finito.</p>" : ""}${demol}`;
   }
 
   return {

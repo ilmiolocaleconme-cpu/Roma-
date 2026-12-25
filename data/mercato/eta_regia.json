@@ -7,8 +7,15 @@
       "ortaggi": { "nome": "Ortaggi", "merce": "ortaggi", "kgAnno": 700, "mesi": [0.04, 0.04, 0.06, 0.08, 0.1, 0.12, 0.13, 0.12, 0.1, 0.09, 0.07, 0.05] },
       "legumi": { "nome": "Legumi", "merce": "fave", "kgAnno": 90, "mesi": [0, 0, 0, 0, 0.4, 0.4, 0.2, 0, 0, 0, 0, 0] },
       "frutta": { "nome": "Frutta", "merce": "frutta", "kgAnno": 350, "mesi": [0, 0, 0, 0, 0, 0.1, 0.2, 0.25, 0.25, 0.15, 0.05, 0] },
-      "miele": { "nome": "Miele", "merce": "miele", "kgAnno": 30, "mesi": [0, 0, 0, 0, 0, 0.3, 0.3, 0.2, 0.2, 0, 0, 0] }
-    }
+      "miele": { "nome": "Miele", "merce": "miele", "kgAnno": 30, "mesi": [0, 0, 0, 0, 0, 0.3, 0.3, 0.2, 0.2, 0, 0, 0] },
+      "uova": { "nome": "Galline", "merce": "uova", "kgAnno": 70, "mesi": [0.03, 0.07, 0.13, 0.15, 0.14, 0.12, 0.1, 0.09, 0.07, 0.05, 0.03, 0.02],
+        "speciale": { "unaOgni": 10, "resto": 7, "quote": [{ "daAnno": -9999, "quota": 0.1 }, { "daAnno": -600, "quota": 0.3 }] } },
+      "fruttaSecca": { "nome": "Frutta secca", "merce": "fruttaSecca", "kgAnno": 95, "mesi": [0, 0, 0, 0, 0, 0, 0.05, 0.3, 0.45, 0.2, 0, 0],
+        "speciale": { "unaOgni": 8, "resto": 6, "quote": [{ "daAnno": -9999, "quota": 0.2 }] } },
+      "cesti": { "nome": "Vimini e cesti", "merce": "cesti", "kgAnno": 70, "mesi": [0.2, 0.15, 0.1, 0.05, 0.03, 0.03, 0.02, 0.02, 0.05, 0.1, 0.12, 0.13],
+        "speciale": { "unaOgni": 10, "resto": 3, "quote": [{ "daAnno": -9999, "quota": 0.15 }] } }
+    },
+    "_speciali": "Specialità di poche famiglie (utente 2026-12-25: solo alcune, nel periodo giusto). Prendono il posto del prodotto dell'orto e valgono quanto gli altri (90-175 kg di farro l'anno), così la produzione totale resta quella. Galline [Probabile]: arrivano in Europa intorno all'800 a.C. e per secoli sono rare (Best e altri, Antiquity 2022); frequenti in Italia dal VI secolo, quindi poche fino al 600 a.C. Quantità [Ipotesi]: una quindicina di galline, ~95 uova l'una all'anno da 50 g. Frutta secca: fichi e mele al sole su graticci. Vimini: salici coltivati nell'orto."
   },
   "paga": {
     "_nota": "una giornata fuori casa vale tanti kg di farro; al massimo questa parte in prodotti del lavoro, poi cibo, poi altre merci",
@@ -16,12 +23,14 @@
     "prodotti": { "taglio": ["legna"], "pascolo": ["formaggio", "latte", "lana", "carne"], "raccoglitore": [] },
     "altre": ["formaggio", "carne", "vasiTornio", "calzari", "tessutoTinto", "legna"]
   },
-  "valore": { "fave": 1, "legna": 0.02, "latte": 0.3, "carne": 2, "ortaggi": 0.25, "frutta": 0.5, "miele": 5, "otri": 6 },
+  "valore": { "fave": 1, "legna": 0.02, "uova": 2.2, "fruttaSecca": 1.8, "latte": 0.3, "carne": 2, "ortaggi": 0.25, "frutta": 0.5, "miele": 5, "otri": 6 },
   "cibi": {
     "_nota": "cibi della dispensa oltre a farro e fave: kcal per kg, quota massima delle calorie, durata in giorni",
     "ortaggi": { "kcal": 300, "quotaMax": 0.08, "vitaGiorni": 90 },
     "frutta": { "kcal": 700, "quotaMax": 0.08, "vitaGiorni": 90 },
     "miele": { "kcal": 3000, "quotaMax": 0.03, "vitaGiorni": 2000 },
+    "uova": { "kcal": 1400, "quotaMax": 0.02, "vitaGiorni": 30 },
+    "fruttaSecca": { "kcal": 2500, "quotaMax": 0.06, "vitaGiorni": 400 },
     "formaggio": { "kcal": 3500, "quotaMax": 0.08, "vitaGiorni": 300 },
     "latte": { "kcal": 900, "quotaMax": 0.1, "vitaGiorni": 15 },
     "carne": { "kcal": 2000, "quotaMax": 0.15, "vitaGiorni": 30 }
@@ -37,7 +46,9 @@
     "giorniCiboVuole": 60, "giorniCiboTiene": 180, "giorniCibiVari": 30,
     "legnaVuoleKg": 150, "legnaTieneKg": 400,
     "moneta": ["farro", "fave", "legna"], "_moneta": "merci che tutti accettano in cambio",
-    "tesoroGiorniCibo": 60, "tesoroObiettivo": 0.5
+    "tesoroGiorniCibo": 60, "tesoroObiettivo": 0.5,
+    "trasporto": { "_nota": "[Ipotesi] come il trasporto della legna: 30 kg a spalla, 4 km/h, percorso 1,3 volte la linea d'aria; mezza giornata di cammino al massimo", "kgViaggio": 30, "kmOra": 4, "oreMax": 4, "viaggiMax": 10, "percorso": 1.3, "tesoroKg": 1500,
+      "pesoPezzo": { "calzari": 1, "vasiTornio": 1.5, "vasiImpasto": 2, "cesti": 0.8, "otri": 1 } }
   },
   "tenore": {
     "_nota": "tenore di vita 0..100: va verso la somma di dispensa, cibi vari e beni, a questa velocità (parte della distanza per anno)",

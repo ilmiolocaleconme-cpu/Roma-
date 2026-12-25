@@ -43,7 +43,9 @@
     "carne":         { "nome": "carne",                "unita": "kg" },
     "ortaggi":       { "nome": "ortaggi",              "unita": "kg" },
     "frutta":        { "nome": "frutta",               "unita": "kg" },
-    "miele":         { "nome": "miele",                "unita": "kg" }
+    "miele":         { "nome": "miele",                "unita": "kg" },
+    "uova":          { "nome": "uova",                 "unita": "kg" },
+    "fruttaSecca":   { "nome": "frutta secca",         "unita": "kg" }
   },
   "mestieri": {
     "lavoroDiCasa": {

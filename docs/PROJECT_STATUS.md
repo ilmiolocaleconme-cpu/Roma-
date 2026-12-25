@@ -421,3 +421,28 @@ Richiesta utente 2026-12-25: abitazioni sempre diverse, col terreno annesso, nel
 - Il mercato tra famiglie di ortaggi, frutta e miele c'è già dalla versione 61 (`src/core/mercato.ts`). Manca un mercato comandato dal giocatore.
 - Triangoli da vicino: casa 6-12 mila sul PC e 3-6 mila sul telefono, orto 9-13 mila sul telefono. **Fps sul telefono da misurare.**
 - Forme delle capanne [Probabile], disposizione di aiuole e arnie [Ipotesi]. Niente olivi: nel gioco arrivano dal 650 a.C.
+
+## Versione 67 (2026-12-25) — mercato comune con i banchi, e poche famiglie con una specialità
+
+Richiesta utente 2026-12-25: solo alcune proprietà con galline o prodotti secchi, nel periodo giusto; un mercato comune con bancarelle e merce portata lì davvero.
+
+**Specialità** (`data/mercato/eta_regia.json`, `speciale`): prendono il posto del prodotto dell'orto, valgono quanto gli altri orti (90-175 kg di farro l'anno).
+
+- Galline e uova: una famiglia su dieci fino al 600 a.C., poi fino al 30%. Arrivo in Europa intorno all'800 a.C. (Best e altri, Antiquity 2022); quote e resa [Ipotesi].
+- Frutta secca: al massimo il 20%, dura 400 giorni. Vimini e cesti: al massimo il 15%. Quote e rese [Ipotesi].
+
+**Mercato** (`src/core/mercato.ts`, edificio `mercato`, 16×12 m, 10 banchi):
+
+- Le partite nuove partono col mercato nello spiazzo. Nelle partite salvate prima va costruito (gruppo Lavoro): finché non c'è vale il baratto mensile di prima.
+- Dura due giornate di gioco al mese: la prima si porta la merce, la seconda si scambia e si torna. Quello che è sui banchi non è più in casa; si scambia solo quello che c'è sui banchi.
+- Si porta a spalla: 30 kg a viaggio, al massimo 10 viaggi e 4 ore di cammino a persona [Ipotesi]. Chi abita lontano porta meno. Le giornate spese si tolgono da quelle di casa.
+- Se il mercato viene demolito a metà, la merce torna alle famiglie.
+- `src/render/mercato.ts`: un banco per merce, con tanti pezzi quanta ce n'è. Gli abitanti vanno e tornano col carico (`src/sim/mete.ts`, `src/sim/nav.ts`). Scheda toccando il mercato.
+
+**Errore corretto:** le famiglie con meno persone di prima vendevano calzari che avevano già in uso: calzari nati dal nulla (senza calzolaio, seme 1, ne passavano di mano 251 in 4 anni; ora 0). Il test del mercato ora conta tutte le merci prima e dopo. Per questo il tenore di vita scende rispetto alla 66.
+
+Equilibrio, 4 anni, semi 1-6, versione 66 → 67: persone 200/235/219/225/214/225 → 199/235/219/226/214/224; morti di fame 0 → 0; di freddo 28/24/23/16/24/17 → 28/24/23/16/24/17. Tenore, semi 1 e 4: 41,4 e 37,4 nella 66; 32,0 e 31,2 nella 66 col solo errore corretto; 33,1 e 31,8 nella 67.
+
+- Salvataggio versione 16. I vecchi si caricano.
+- **Da provare sul telefono:** fps vicino al mercato, percorso della gente tra i banchi.
+- Calzari: senza calzolaio ora nessuno ne vende.

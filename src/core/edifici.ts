@@ -25,6 +25,8 @@ export interface FunzioneEdificio {
   ciboKg?: number; moltiplicatorePerdite?: number; richiedeTufo?: boolean;
   legnaKg?: number; moltiplicatorePerditeLegna?: number;
   trebbiaturaHaStagione?: number; efficienzaSenzaAia?: number;
+  /** mercato comune: quanti banchi, uno per merce (mercato.ts) */
+  banchi?: number;
   /** allevamento (ondata 2): recinto in m² e m² per capo di ogni specie; stalla in capi bovini; fieno al coperto in kg */
   recintoM2?: number; m2PerCapo?: Record<string, number>; riparoPastore?: boolean;
   stallaM2?: number; capiBovini?: number;
