@@ -174,6 +174,8 @@ export interface MetaPersona { id: number; tipo: number; posto: number; lavora: 
   ripara?: boolean;
   /** più luoghi nello stesso posto (campo 0, aia 1): se cambia, la persona si sposta */
   luogo?: number;
+  /** giornata di mercato: prende la merce in `da` e la porta in `a` (metri di scena), più volte; tra un viaggio e l'altro sta al mercato */
+  merce?: { da: { x: number; z: number }; a: { x: number; z: number } };
   /** figura e gesto per il disegno (render/abitanti.ts) */
   mestiere?: number; gesto?: number }
 
@@ -197,7 +199,7 @@ function mescola(a: number, b: number): number {
 }
 
 interface Persona { a: CrowdAgent; meta: MetaPersona; conta: number; attesa: number; arrivato: boolean; chiave: string;
-  /** 0 lavora, 1 porta il carico al villaggio, 2 torna alla zona */ carico: number; lavori: number; velocita: number;
+  /** 0 lavora, 1 porta il carico al villaggio, 2 torna alla zona, 3 va a prendere la merce, 4 la porta */ carico: number; lavori: number; velocita: number;
   /** sera/notte: già partito per casa */ casaFatta?: boolean;
   /** è arrivato almeno una volta sul posto di lavoro (prima cammina o aspetta, non lavora) */ sulPosto: boolean;
   /** passi dall'ultima partenza */ viaggio: number }
@@ -227,7 +229,7 @@ export class Popolo {
     }
     this.aCasa = casa;
     for (const p of this.persone.values()) {
-      if (p.carico === 1) p.a.updateParameters({ maxSpeed: p.velocita });
+      if (p.carico === 1 || p.carico === 4) p.a.updateParameters({ maxSpeed: p.velocita });
       p.carico = 0; p.attesa = mescola(p.meta.id, 3) % 120; // non partono tutti nello stesso istante
       p.arrivato = true; p.casaFatta = false; p.sulPosto = false;
     }
@@ -273,6 +275,13 @@ export class Popolo {
     // catasta lontana: si vede partire col fascio verso il villaggio, poi torna
     const s = d > LONTANO_M ? this.snap(q.x + (dx / d) * VISIBILE_M, q.z + (dz / d) * VISIBILE_M, 15) : this.snap(this.villaggio.x + ((h & 0xff) / 25.5 - 5), this.villaggio.z - 25 + (((h >>> 8) & 0xff) / 25.5 - 5), 15);
     if (s) this.parti(p, s); else p.carico = 0;
+  }
+
+  /** mercato: 3 = va a mani vuote dove c'è la merce, 4 = la porta a destinazione; false = non ci si arriva */
+  private versoMerce(p: Persona, carico: 3 | 4): boolean {
+    const M = p.meta.merce!, t = carico === 3 ? M.da : M.a, h = mescola(p.meta.id, p.conta++), s = this.snap(t.x + ((h & 0xff) / 128 - 1) * 1.5, t.z + (((h >>> 8) & 0xff) / 128 - 1) * 1.5, 12);
+    if (!s) return false;
+    p.carico = carico; p.a.updateParameters({ maxSpeed: carico === 4 ? Math.min(p.velocita, VELOCITA_CARICO) : p.velocita }); this.parti(p, s); return true;
   }
 
   private parti(p: Persona, s: { x: number; y: number; z: number }) { p.a.requestMoveTarget(s); p.arrivato = false; p.viaggio = 0; }
@@ -323,7 +332,7 @@ export class Popolo {
       }
       const cambio = p.chiave !== chiave;
       p.meta = m;
-      if (cambio) { p.chiave = chiave; p.attesa = 0; p.sulPosto = false; if (p.carico === 1) p.a.updateParameters({ maxSpeed: p.velocita }); p.carico = 0; this.vai(p, false); }
+      if (cambio) { p.chiave = chiave; p.attesa = 0; p.sulPosto = false; if (p.carico === 1 || p.carico === 4) p.a.updateParameters({ maxSpeed: p.velocita }); p.carico = 0; if (!(m.merce && !this.aCasa && this.versoMerce(p, 3))) this.vai(p, false); }
     }
     for (const [id, p] of this.persone) if (!visti.has(id)) { this.crowd.removeAgent(p.a); this.persone.delete(id); }
   }
@@ -337,15 +346,19 @@ export class Popolo {
         const bloccato = ++p.viaggio > VIAGGIO_MAX && !this.aCasa;
         if (bloccato) p.a.teleport(t);
         if (bloccato || Math.hypot(q.x - t.x, q.z - t.z) < 1.2) {
-          p.arrivato = true; if (!this.aCasa && p.carico !== 1) p.sulPosto = true; p.attesa = p.meta.lavora && !this.aCasa ? 120 + (mescola(p.meta.id, p.conta) % 200) : 60 + (mescola(p.meta.id, p.conta) % 600);
+          p.arrivato = true; if (!this.aCasa && p.carico !== 1 && p.carico !== 3) p.sulPosto = true; p.attesa = p.meta.lavora && !this.aCasa ? 120 + (mescola(p.meta.id, p.conta) % 200) : 60 + (mescola(p.meta.id, p.conta) % 600);
           if (p.carico === 1) p.attesa = 30; // scarica alla catasta
+          else if (p.carico >= 3) p.attesa = p.carico === 3 ? 25 : 40 + (mescola(p.meta.id, p.conta) % 60); // carica, o posa la merce sul banco
           else if (p.carico === 2) p.carico = 0;
         }
       } else if (--p.attesa <= 0) {
         if (p.carico === 1) { p.carico = 2; p.a.updateParameters({ maxSpeed: p.velocita }); this.vai(p, false); }
+        else if (p.carico === 3 && p.meta.merce) { if (!this.versoMerce(p, 4)) p.carico = 0; }
+        else if (p.carico >= 3) { p.carico = 0; p.a.updateParameters({ maxSpeed: p.velocita }); this.vai(p, true); } // consegnato: resta un po' al mercato
         else if (this.aCasa && p.meta.casa && p.casaFatta) p.attesa = 300; // già a casa: resta lì
         else if (this.aCasa && p.meta.casa) { p.casaFatta = true; this.vai(p, false); }
         else if (p.meta.porta && p.meta.lavora && ++p.lavori >= LAVORI_PER_CARICO) { p.lavori = 0; p.carico = 1; p.a.updateParameters({ maxSpeed: Math.min(p.velocita, VELOCITA_CARICO) }); this.allaCatasta(p); }
+        else if (!this.aCasa && p.meta.merce && ++p.lavori >= 2 && this.versoMerce(p, 3)) p.lavori = 0;
         else this.vai(p, true);
       }
     }
@@ -364,7 +377,7 @@ export class Popolo {
       if (dentro(p)) continue;
       const q = p.a.position(), v = p.a.velocity(), vel = Math.hypot(v.x, v.z);
       id[i] = p.meta.id; xz[i * 2] = q.x; xz[i * 2 + 1] = q.z; y[i] = q.y; tipo[i] = p.meta.tipo; mestiere[i] = p.meta.mestiere ?? 0; lavoro[i] = p.meta.gesto ?? 0;
-      stato[i] = vel > 0.15 ? (p.carico === 1 ? STATO_PORTA : STATO_CAMMINA) : p.arrivato && p.sulPosto && p.meta.lavora && p.carico === 0 ? STATO_LAVORA : STATO_FERMO;
+      stato[i] = vel > 0.15 ? (p.carico === 1 || p.carico === 4 ? STATO_PORTA : STATO_CAMMINA) : p.arrivato && p.sulPosto && p.meta.lavora && p.carico === 0 ? STATO_LAVORA : STATO_FERMO;
       dir[i] = vel > 0.05 ? Math.atan2(v.x, v.z) : NaN;
       i++;
     }

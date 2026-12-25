@@ -433,6 +433,23 @@
       "distanzaFuocoM": 0,
       "_storia": "[Probabile] spiazzo di terra battuta e argilla dove si battono i covoni con bastoni o col calpestio degli animali."
     },
+    "mercato": {
+      "nome": "Mercato comune",
+      "gruppo": "lavoro",
+      "impronta": [8, 6],
+      "altezzaM": 2.6,
+      "funzione": { "banchi": 10 },
+      "materialiKg": { "legnoDuro": 1600, "legnoTenero": 900, "paglia": 700 },
+      "fasi": [
+        { "nome": "pali dei banchi", "giornate": 8, "materiali": ["legnoDuro"] },
+        { "nome": "tettoie di paglia", "giornate": 9, "materiali": ["legnoTenero", "paglia"] },
+        { "nome": "piani dei banchi", "giornate": 5, "materiali": ["legnoTenero"] }
+      ],
+      "usuraAnnua": 0.1,
+      "rischioFuocoAnno": 0.01,
+      "distanzaFuocoM": 0,
+      "_storia": "[Ipotesi] spiazzo con banchi coperti, uno per merce. Un luogo di scambio nel villaggio è plausibile, i banchi sono una scelta di gioco. Serve al baratto mensile: la merce ci arriva a spalla (data/mercato, trasporto)."
+    },
     "stazzo": {
       "nome": "Stazzo",
       "gruppo": "allevamento",

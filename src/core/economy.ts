@@ -1091,7 +1091,7 @@ export class Economia {
     const MK = this.mercato;
     if (MK) {
       this.giornateCasa = Math.max(0, this.giornateCasa - MK.orti(this, giorni, mese));
-      if (mese !== MK.mese) { MK.mese = mese; MK.tieniMercato(this); }
+      this.giornateCasa = Math.max(0, this.giornateCasa - MK.passo(this, mese));
     }
     if (FI) FI.dopoLavoro(this, giorni, mese, this.giornateCasa, this.famiglie.reduce((t, f) => t + this.kcalFamiglia(f), 0) * giorni);
 

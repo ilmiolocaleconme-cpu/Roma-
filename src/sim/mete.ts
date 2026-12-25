@@ -12,13 +12,16 @@ const MESTIERE: Record<Posto["tipo"], number> = { campo: 1, fieno: 1, coltura: 1
 /** gesto (render/abitanti.ts): 0 zappa o scavo, 1 semina, 2 falce, 3 scure */
 const GESTO: Partial<Record<Fase, number>> = { semina: 1, mietitura: 2, fienagione: 2, raccoltaFrutti: 2, taglio: 3 };
 
+/** posto finto di chi oggi è al mercato: non è un posto di lavoro dell'economia */
+const POSTO_MERCATO = 1e9;
+
 /** cambia quando la folla va aggiornata: assegnazioni, case, o il fronte di un cantiere di terra che avanza */
 export function firmaMete(w: World): string {
   const e = w.economia!;
   let fronte = 0;
   for (const k of w.cantieri.values()) fronte += Math.floor(k.fatte / 100);
   const ora = e.filiera?.trasporti && w.edifici?.lista.some((b) => PASSI[b.tipo]) ? Math.floor(w.momentoDelGiorno()?.ora ?? 0) : 0; // col passare delle ore si passa al passo dopo
-  return `${w.ponti?.versione ?? 0}.${w.chiatte?.versione ?? 0}:${e.passo}:${e.revisione}:${e.case.size}:${e.posti.length}:${[...e.diretti].join(",")}:${e.famiglie.length}:${fronte}:${ora}`;
+  return `${e.mercato?.fase ?? ""}:${w.ponti?.versione ?? 0}.${w.chiatte?.versione ?? 0}:${e.passo}:${e.revisione}:${e.case.size}:${e.posti.length}:${[...e.diretti].join(",")}:${e.famiglie.length}:${fronte}:${ora}`;
 }
 
 /** cella dell'aia dove si batte il grano di questo campo, se l'aia ha già covoni */
@@ -95,12 +98,24 @@ export function meteAbitanti(w: World): MetaPersona[] {
     if (!c) celle.set(p.id, c = { campo: p.tipo === "bottega" ? celleBottega(w, p) : (fase && w.celleFronte(p, fase)) ?? w.celleDelPosto(p), aia: fase === "trebbiatura" ? celleAia(w, p) : null });
     return c;
   };
+  // giornata di mercato: chi ha merce fuori casa la porta ai banchi (o la riporta), al massimo due persone per famiglia, prima chi è libero
+  const MK = e.mercato, mercato = MK?.fase ? w.mercatoComune() : null, tutti = elencaAbitanti(e).filter((a) => a.fase !== "traghetto"), /* chi traghetta sta sulla chiatta e dorme nella sua capanna: lo disegna src/render/chiatte.ts */  portano = new Set<number>();
+  const piazza = mercato ? Int32Array.from(celleImpronta(impronta(w.edifici!.dati.edifici[mercato.tipo], mercato.x, mercato.y, mercato.rot), w.size)) : null;
+  if (piazza) for (const [fam, merci] of MK!.banchi) {
+    if (!fam || !Object.values(merci).some((q) => q >= 0.5)) continue;
+    const voto = (a: (typeof tutti)[number]) => (a.posto > 0 ? 4 : 0) + (a.tipo === 2 ? 2 : 0) + (a.ripara ? 1 : 0);
+    const suoi = tutti.filter((a) => a.famiglia === fam && a.tipo < 3).sort((a, b) => voto(a) - voto(b) || a.id - b.id);
+    suoi.filter((a, k) => k === 0 || (k === 1 && a.posto <= 0)).forEach((a) => portano.add(a.id));
+  }
   const tipoDi = (p: Posto) => (p.tipo === "bottega" && p.edificio !== undefined ? w.edifici?.lista.find((b) => b.id === p.edificio)?.tipo ?? "" : "");
   const passo = (p: Posto) => (tipoDi(p) ? passoAttivo(w, tipoDi(p)) : -2);
   const gestoBottega = (p: Posto) => PASSI[tipoDi(p)]?.[passo(p)]?.gesto;
-  // chi traghetta sta sulla chiatta e dorme nella sua capanna: lo disegna src/render/chiatte.ts
-  return elencaAbitanti(e).filter((a) => a.fase !== "traghetto").map((a) => {
+  return tutti.map((a) => {
     const p = a.posto > 0 ? posti.get(a.posto) : undefined, casa = casaDi(a.famiglia);
+    if (piazza && casa && portano.has(a.id)) {
+      const c = piazza[(a.famiglia * 37) % piazza.length], banco = scena([c % w.size, Math.floor(c / w.size)]), andata = MK!.fase === "andata";
+      return { id: a.id, tipo: a.tipo, posto: POSTO_MERCATO, luogo: andata ? 1 : 2, lavora: false, celle: piazza, casa, merce: andata ? { da: casa, a: banco } : { da: banco, a: casa } };
+    }
     if (!p || !(p.zona || (p.tipo === "bottega" && celleDi(p, a.fase).campo))) return { id: a.id, tipo: a.tipo, posto: 0, lavora: !!a.ripara && !!casa, ripara: !!a.ripara && !!casa, celle: null, casa };
     const c = celleDi(p, a.fase);
     // trebbiatura con l'aia: finché ci sono covoni nel campo metà li porta, gli altri battono sull'aia

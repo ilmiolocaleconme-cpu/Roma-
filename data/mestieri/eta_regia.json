@@ -61,7 +61,9 @@
     "stagno":        { "nome": "stagno (da Veio)",     "unita": "kg", "gruppo": "metallo" },
     "spada":         { "nome": "spada corta di bronzo", "unita": "pezzi", "gruppo": "armi" },
     "scudo":         { "nome": "scudo di legno e cuoio", "unita": "pezzi", "gruppo": "armi" },
-    "scudoDipinto":  { "nome": "scudo dipinto",        "unita": "pezzi", "gruppo": "armi" }
+    "scudoDipinto":  { "nome": "scudo dipinto",        "unita": "pezzi", "gruppo": "armi" },
+    "uova":          { "nome": "uova",                 "unita": "kg", "gruppo": "cibo" },
+    "fruttaSecca":   { "nome": "frutta secca",         "unita": "kg", "gruppo": "cibo" }
   },
   "mestieri": {
     "lavoroDiCasa": {

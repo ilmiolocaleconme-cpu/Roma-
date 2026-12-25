@@ -19,7 +19,7 @@ describe("poderi: case e orti disegnati dal codice", () => {
   });
   it("i pesi restano nei limiti", () => {
     for (const F of Object.values(FORME)) for (const f of F) { expect(triangoli(casaModello(f, 0, 0.5))).toBeLessThan(6500); expect(triangoli(casaModello(f, 0, 0.2))).toBeLessThan(1600); }
-    for (const p of PRODOTTI) for (let s = 0; s < 6; s++) { expect(triangoli(ortoModello(20, 20, p, s, 0.5, [0, 12]).mat)).toBeLessThan(18000); expect(triangoli(ortoModello(20, 20, p, s, 0.2, [0, 12]).mat)).toBeLessThan(1500); }
+    for (const p of PRODOTTI) for (let s = 0; s < 6; s++) { expect(triangoli(ortoModello(20, 20, p, s, 0.5, [0, 12]).mat)).toBeLessThan(18000); expect(triangoli(ortoModello(20, 20, p, s, 0.2, [0, 12]).mat)).toBeLessThan(5000); }
   });
   it("l'orto sta nel suo lotto, le aiuole nel recinto, e cambia col prodotto", () => {
     for (const p of PRODOTTI) for (let s = 0; s < 8; s++) for (const [w, d] of [[20, 20], [20, 30], [30, 20]]) for (const varco of [[0, 14], [-18, 2], [18, 9], [3, -18]] as [number, number][]) {

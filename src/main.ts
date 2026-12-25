@@ -6,6 +6,7 @@ import { OrbitCam } from "./render/camera";
 import { Carta } from "./render/carta";
 import { ALTEZZE, altezzaDi, inquadraRegione, inquadraTutto, type Altezza } from "./render/altezze";
 import { Orizzonte } from "./render/orizzonte";
+import { MercatoRenderer } from "./render/mercato";
 import { PoderiRenderer } from "./render/poderi";
 import { OfficineRenderer } from "./render/officine";
 import { TIPI_NUOVI } from "./render/officine_geo";
@@ -85,6 +86,7 @@ const pianoDi = (x: number, z: number) => (terrain ? Math.max(terrain.heightAt(x
 let officine: OfficineRenderer | null = null; // cave, botteghe e deposito un passo alla volta, merci in viaggio (src/render/officine.ts)
 let ultimeOfficine: import("./sim/officine").OfficinaInfo[] = [];
 let poderi: PoderiRenderer | null = null; // capanne finite, tutte diverse, e orti di casa (src/render/poderi.ts)
+let mercato: MercatoRenderer | null = null; // banchi del mercato comune con la merce che c'è davvero (src/render/mercato.ts)
 let basamenti: BasamentiRenderer | null = null; // pietre a secco ai bordi degli edifici spianati sui pendii
 let alberi: AlberiRenderer | null = null; // alberi e canneti del bosco (src/render/alberi.ts), stato dal nucleo
 let fauna: AnimaliRenderer | null = null; // selvaggina vicina e lupi (src/sim/fauna_moto.ts), pacco animali/fauna.json
@@ -279,7 +281,7 @@ function scegliCase() {
 function mostraEdifici() {
   if (!edificiLista) return;
   const tutti = caseFuori.length ? [...edificiLista, ...caseFuori] : edificiLista;
-  edifici?.imposta(tutti); basamenti?.imposta(tutti.filter((e) => !TIPI_NUOVI.includes(e.tipo))); poderi?.imposta(tutti); officine?.edifici(edificiLista);
+  edifici?.imposta(tutti); basamenti?.imposta(tutti.filter((e) => !TIPI_NUOVI.includes(e.tipo))); poderi?.imposta(tutti); mercato?.imposta(edificiLista); officine?.edifici(edificiLista);
 }
 async function caricaTerritorio() {
   const prendi = async <T>(f: string) => { const r = await fetch(new URL(`./territorio/${f}.json`, document.baseURI).href); if (!r.ok) throw new Error(`${f} ${r.status}`); return (await r.json()) as T; };
@@ -390,8 +392,8 @@ function start(s: FullState) {
   scene.add(basamenti.group);
   if (edificiLista) basamenti.imposta(edificiLista.filter((e) => !TIPI_NUOVI.includes(e.tipo)));
   { const ed = edifici, p = poderi = new PoderiRenderer(terrain, new URL("./", document.baseURI).href, (o, e) => ed.posa(o, e.tipo, e.x, e.y, e.rot));
-    ed.altrove = (e) => p.prende(e); scene.add(p.group); if (erba) { const e = erba, prima = e.escludi; e.escludi = (ix, iy) => p.coltivata(ix, iy) || !!prima?.(ix, iy); p.onCambio = () => e.rifai(); } }
-  if (edificiLista) poderi.imposta(edificiLista);
+    const m = mercato = new MercatoRenderer(terrain, p); ed.altrove = (e) => p.prende(e) || m.prende(e); scene.add(p.group, m.group); m.registra(ed); if (erba) { const e = erba, prima = e.escludi; e.escludi = (ix, iy) => p.coltivata(ix, iy) || !!prima?.(ix, iy); p.onCambio = () => e.rifai(); } }
+  if (edificiLista) { poderi.imposta(edificiLista); mercato!.imposta(edificiLista); }
   { const p = poderi, ed = edifici; officine = new OfficineRenderer(terrain, p, abitanti, new URL("./", document.baseURI).href); scene.add(officine.group);
     const o = officine, prima = ed.altrove; ed.altrove = (e) => o.prende(e) || !!prima?.(e); ed.fattiDaCodice = (t) => o.modelloFinito(t);
     if (edificiLista) o.edifici(edificiLista); o.imposta(ultimeOfficine);
@@ -558,7 +560,7 @@ function frame(now: number) {
     const [gx, gy] = terrain.toGrid(orbit.target.x, orbit.target.z); send({ t: "vista", x: gx, y: gy });
   }
   passo("animali");
-  edifici?.update(camera); poderi?.update(camera); basamenti?.update(camera.position); passo("edifici");
+  edifici?.update(camera); poderi?.update(camera); mercato?.update(camera); basamenti?.update(camera.position); passo("edifici");
   works?.update(); passo("opere");
   agents?.update(now); passo("soldati");
   abitanti.aggiorna(Math.min(0.1, (now - tAbitanti) / 1000), camera); tAbitanti = now; passo("abitanti");

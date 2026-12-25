@@ -541,7 +541,36 @@ DECISO utente 2026-12-25: oltre 20 m di fiume si passa solo con un ponte o una c
 
 **Limiti.** Una carovana non passa due fiumi di fila attraverso l'isola. Chi torna dal lavoro aspetta sulla riva, non si vede salire insieme agli altri. Le carovane camminano anche sui campi seminati. I mercanti scaricano ancora nel villaggio, non nel deposito. **Fps sul telefono da misurare.**
 
-## Versione 73 (2026-12-25) — i traghettatori
+## Versione 73 (2026-12-25) — mercato comune con i banchi, e poche famiglie con una specialità
+
+Richiesta utente 2026-12-25: solo alcune proprietà con galline o prodotti secchi, nel periodo giusto; un mercato comune con bancarelle e merce portata lì davvero.
+
+**Specialità** (`data/mercato/eta_regia.json`, `speciale`): prendono il posto del prodotto dell'orto, valgono quanto gli altri orti (90-175 kg di farro l'anno).
+
+- Galline e uova: una famiglia su dieci fino al 600 a.C., poi fino al 30%. Arrivo in Europa intorno all'800 a.C. (Best e altri, Antiquity 2022); quote e resa [Ipotesi].
+- Frutta secca: al massimo il 20%, dura 400 giorni. Vimini e cesti: al massimo il 15%. Quote e rese [Ipotesi].
+
+**Mercato** (`src/core/mercato.ts`, edificio `mercato`, 16×12 m, 10 banchi):
+
+- Le partite nuove partono col mercato nello spiazzo. Nelle partite salvate prima va costruito (gruppo Lavoro): finché non c'è vale il baratto mensile di prima.
+- Dura due giornate di gioco al mese: la prima si porta la merce, la seconda si scambia e si torna. Quello che è sui banchi non è più in casa; si scambia solo quello che c'è sui banchi.
+- Si porta a spalla: 30 kg a viaggio, al massimo 10 viaggi e 4 ore di cammino a persona [Ipotesi]. Chi abita lontano porta meno. Le giornate spese si tolgono da quelle di casa.
+- Se il mercato viene demolito a metà, la merce torna alle famiglie.
+- `src/render/mercato.ts`: un banco per merce, con tanti pezzi quanta ce n'è. Gli abitanti vanno e tornano col carico (`src/sim/mete.ts`, `src/sim/nav.ts`). Scheda toccando il mercato.
+
+**Errore corretto:** le famiglie con meno persone di prima vendevano calzari che avevano già in uso: calzari nati dal nulla (senza calzolaio, seme 1, ne passavano di mano 251 in 4 anni; ora 0). Il test del mercato ora conta tutte le merci prima e dopo. Per questo il tenore di vita scende rispetto alla 66.
+
+Equilibrio prima di unire le versioni 67-72, 4 anni, semi 1-6, 66 → mercato: persone 200/235/219/225/214/225 → 199/235/219/226/214/224; morti di fame 0 → 0; di freddo 28/24/23/16/24/17 → 28/24/23/16/24/17. Tenore, semi 1 e 4: 41,4 e 37,4 nella 66; 32,0 e 31,2 nella 66 col solo errore corretto; 33,1 e 31,8 col mercato.
+
+Rifatto sopra la 72, semi 1-4: persone 200/235/219/225 → 199/235/219/225; morti di fame 0 → 0; di freddo 28/24/23/16, uguali.
+
+- Salvataggio versione 20. I vecchi si caricano.
+- **Da provare sul telefono:** fps vicino al mercato, percorso della gente tra i banchi.
+- Calzari: senza calzolaio ora nessuno ne vende.
+
+**Quello che resta** (commercio con altri luoghi, prova del mercato): `docs/PASSAGGIO_COMMERCIO.md`.
+
+## Versione 74 (2026-12-25) — i traghettatori
 
 DECISO utente 2026-12-25:
 - **Di chi sono:** ogni chiatta è dell'insediamento più vicino. La tua è di Roma; quella al vecchio guado sul Tevere e quella sull'Aniene sono di Antemnae (misurato sulla mappa: 2,4 e 1,0 km).
@@ -561,9 +590,13 @@ DECISO utente 2026-12-25:
 | Gesti: mani sulla corda, bastone fino al fondo | `render/pose_chiatta.ts` | Posa calcolata sulle ossa dei modelli, nessun modello nuovo |
 | Chi è sulla chiatta si muove con lei a ogni fotogramma | `viaggiatori.ts` (`aggancia`) | Prima uomini e asini le restavano indietro |
 
-- Salvataggio versione 20. Le carovane viaggiano da aprile a ottobre: non incontrano mai la piena.
+- Salvataggio versione 21. Le carovane viaggiano da aprile a ottobre: non incontrano mai la piena.
 - Corretti insieme: di notte canne ed erba non brillano più; le some degli asini stanno in groppa anche sulla chiatta.
 - **Limiti.** La capanna è solo disegno: non occupa terreno e non si può spostare. La chiatta di Antemnae non ha famiglie né conti, perché Antemnae non è simulata. La famiglia della chiatta resta di casa al villaggio: di notte dormono fuori solo i due uomini. **Fps sul telefono da misurare.**
+
+## Prossimo passo: produzioni
+
+Vedi `docs/PASSAGGIO_PRODUZIONI.md`: otto punti in ordine, con le misure di `tools/botteghe.ts`.
 
 ## Prossimo passo: rilievi veri
 

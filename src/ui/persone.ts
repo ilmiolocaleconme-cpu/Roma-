@@ -126,7 +126,7 @@ function bloccoMercato(e: EconomiaInfo): string {
   return `<h3>Paga e mercato</h3>
       <p>Tenore di vita medio <b>${m.tenore} su 100</b>: ${m.livelli.filter((l) => l.n).map((l) => `${l.n} ${l.n === 1 ? "famiglia" : "famiglie"} ${esc(l.n === 1 ? l.nome : l.nome.replace(/a$/, "e").replace(/te$/, "ti"))}`).join(", ")}.</p>
       <p>Paga dell'ultima giornata: merci per ${kg(m.pagatoKg)} di farro. Ultimo mercato: ${m.scambi ? `passati di mano ${esc(m.scambi)}` : "nessuno scambio"}.</p>
-      <p class="pnota">Una giornata fuori casa vale ${m.valoreGiornata.toLocaleString("it-IT")} kg di farro [Ipotesi]: fino a metà in prodotti di quel lavoro, poi grano e fave, poi altre merci. Nei campi la paga è la parte di raccolto. Ogni mese chi ha merce in più la scambia. Chi vive meglio è più contento e ha più figli che crescono.</p>`;
+      <p class="pnota">Una giornata fuori casa vale ${m.valoreGiornata.toLocaleString("it-IT")} kg di farro [Ipotesi]: fino a metà in prodotti di quel lavoro, poi grano e fave, poi altre merci. Nei campi la paga è la parte di raccolto. Una volta al mese chi ha merce in più la porta al mercato comune e la scambia lì; senza un mercato si baratta tra vicini. Chi vive meglio è più contento e ha più figli che crescono.</p>`;
 }
 /** padroni di un campo e pulsante per dare terra comune a chi ne ha poca */
 function rigaTerra(p: EconomiaInfo["posti"][number], e: EconomiaInfo): string {

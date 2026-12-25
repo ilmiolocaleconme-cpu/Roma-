@@ -386,6 +386,7 @@ function sendEdifici(forza = false) {
   const lista = world.edifici.info(world.economia);
   dettagliCase(world, lista);
   dettagliMagazzini(world, lista);
+  dettagliMercato(world, lista);
   const f = JSON.stringify(lista);
   if (!forza && f === firmaEdifici) return;
   firmaEdifici = f;
@@ -465,7 +466,7 @@ function dettagliCase(w: World, lista: import("../core/edifici_mondo").EdificioI
     const MK = e.mercato, cm = MK?.case.get(f.id);
     if (MK && cm) {
       const lotto = E.lista.find((q) => q.id === ed.id)?.lotto, v = (o: Record<string, number>) => elencoMerci(w, o);
-      h.orto = { m2: lotto ? Math.round(lotto[2] * lotto[3] * (w.cellCm / 100) ** 2) : 0, prodotto: cm.prodotto, prodotti: Object.entries(MK.dati.orto.prodotti).map(([id, p]) => ({ id, nome: p.nome })) };
+      h.orto = { m2: lotto ? Math.round(lotto[2] * lotto[3] * (w.cellCm / 100) ** 2) : 0, prodotto: cm.prodotto, prodotti: Object.entries(MK.dati.orto.prodotti).map(([id, p]) => ({ id, nome: p.nome, ...(id !== cm.prodotto && MK.postiLiberi(id, w.era.annoInizio + Math.floor(w.giorniPassati() / 365), e.famiglie.length) <= 0 ? { pieno: true } : {}) })) };
       h.beni = v(cm.beni); h.paga = v(cm.paga); h.preso = v(cm.preso); h.dato = v(cm.dato); h.tenore = Math.round(cm.tenore); h.livello = MK.livello(cm.tenore);
     }
     h.giorniLegna = legnaGiorno > 0 ? Math.floor(f.scorte.legna / legnaGiorno) : 999;
@@ -476,6 +477,18 @@ function dettagliCase(w: World, lista: import("../core/edifici_mondo").EdificioI
     h.stato = E.lista.find((q) => q.id === ed.id)?.stato ?? 1;
     const persone = f.uomini + f.donne + f.anziani + f.bambini;
     h.crescita = puoDividersi(f as unknown as Parameters<typeof puoDividersi>[0], h.personeMax, D) ? "dividersi" : fattoreNascite(persone, h.personeMax, D) < 1 ? "piena" : "spazio";
+  }
+}
+
+/** scheda e banchi del mercato comune: la merce che c'è davvero (mercato.ts), una voce per merce, la più di valore prima */
+function dettagliMercato(w: World, lista: import("../core/edifici_mondo").EdificioInfo[]) {
+  const MK = w.economia?.mercato, M = MK && w.mercatoComune(); if (!MK) return;
+  for (const ed of lista) {
+    if (ed.cant || !w.edifici!.dati.edifici[ed.tipo]?.funzione.banchi) continue;
+    const inUso = M?.id === ed.id, per = new Map<string, { q: number; famiglie: number; tesoro: boolean }>();
+    if (inUso) for (const [fam, b] of MK.banchi) for (const [m, q] of Object.entries(b)) { const v = per.get(m) ?? { q: 0, famiglie: 0, tesoro: false }; v.q += q; if (fam) v.famiglie++; else v.tesoro = true; per.set(m, v); }
+    ed.mercato = { inUso, fase: inUso ? MK.fase : "", portano: inUso ? [...MK.banchi.keys()].filter((f) => f > 0).length : 0, giorni: Math.round(365 / w.economia!.dati.passiPerAnno), ultimo: inUso ? elencoMerci(w, MK.ultimo) : "",
+      banchi: [...per].filter(([, v]) => v.q >= 0.1).sort((a, b) => b[1].q * MK.valore(b[0]) - a[1].q * MK.valore(a[0])).map(([m, v]) => ({ merce: m, nome: elencoMerci(w, { [m]: v.q }), q: Math.round(v.q * 10) / 10, famiglie: v.famiglie, tesoro: v.tesoro })) };
   }
 }
 

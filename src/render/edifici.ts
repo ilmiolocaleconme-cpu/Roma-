@@ -240,6 +240,12 @@ export class EdificiRenderer {
   /** icone dei tipi (tipo → data URL), per il pannello di posa; vuoto finché carica() non ha finito */
   icone(): Record<string, string> { return { ...this.urlIcone }; }
 
+  /** tipo senza file nel pacco, col modello fatto dal codice (mercato): serve all'anteprima di posa e all'icona; da finito lo disegna `altrove` */
+  aggiungi(tipo: string, parti: { geometry: THREE.BufferGeometry; material: THREE.Material }[], icona: string) {
+    this.protos.set(tipo, [parti.map((p) => ({ ...p, local: new THREE.Matrix4() }))]); this.caricati.add(tipo); this.urlIcone[tipo] = icona;
+    const t = new THREE.TextureLoader().load(icona); t.colorSpace = THREE.SRGBColorSpace; this.texIcone.set(tipo, t); this.sporco = true;
+  }
+
   /** nuovo elenco dal nucleo (intero): si ridisegna al prossimo update */
   imposta(lista: EdificioDisegno[]) { this.lista = lista; this.sporco = true; }
 
