@@ -594,6 +594,17 @@ DECISO utente 2026-12-25:
 - Corretti insieme: di notte canne ed erba non brillano più; le some degli asini stanno in groppa anche sulla chiatta.
 - **Limiti.** La capanna è solo disegno: non occupa terreno e non si può spostare. La chiatta di Antemnae non ha famiglie né conti, perché Antemnae non è simulata. La famiglia della chiatta resta di casa al villaggio: di notte dormono fuori solo i due uomini. **Fps sul telefono da misurare.**
 
+## Versione 76 (2026-12-25) — greggi in barca, capanna solo lontano dalle case
+
+DECISO utente 2026-12-25:
+
+- **Greggi a turni.** Pecore, capre e maiali a corsa: piroga 0, zattera 8, barca 12, chiatta 20, commerciale 30 [Ipotesi]; buoi, asini e cavalli contano come gli asini. Gli altri aspettano sulla riva, la barca torna vuota a prenderli. Sul ponte che regge il bestiame passano tutti insieme. Nessuno cammina più sull'acqua del Tevere.
+- **Dove dormono [Ipotesi, regola mia].** Prima lo stazzo o la stalla sulla riva del pascolo; se non c'è, quello oltre il fiume purché tutte le greggi di quel passaggio facciano al massimo 8 corse (`turniMaxSera`); se no il recinto di frasche sul pascolo. Con la piena o senza traghettatori restano di là. Chi passa in barca parte prima di sera, per finire prima del buio.
+- **Capanna dei traghettatori.** Una per passaggio, solo se la casa più vicina è oltre 300 m dalla riva (`vicinoM` [Ipotesi]). Più vicino: niente capanna, un falò per riva e quattro fiaccole; dormono a casa. Si decide quando il traghetto nasce e resta così (`Chiatta.vicino`). Vale anche per le chiatte di Antemnae.
+- **Accanto alla strada, mai sopra:** capanna ad almeno 7,5 m dal mezzo della strada disegnata, focolari a 4,5 m; una strada nuova li fa spostare. Tronchi attorno ai focolari: la sera i traghettatori ci si siedono.
+- Codice: `core/world.ts` (`passiGreggi`, `ripariGreggi`, `casaVicinaM`), `sim/greggi_moto.ts` (code, corse e posti a bordo, solo disegno), `render/chiatte.ts` (`accanto`, `campo`, `strada`), `render/pose_chiatta.ts` (`seduto`). Salvataggio sempre versione 22.
+- **Limiti.** Il tempo perso a passare non toglie erba né latte al gregge. Con una carovana sulla barca nello stesso momento la carovana ha la precedenza nel disegno. La strada fino all'approdo è una linea dritta. **Fps sul telefono da misurare.**
+
 ## Versione 75 (2026-12-25) — cinque barche per passare il Tevere
 
 DECISO utente 2026-12-25 (disegno "Chiatte dell'Età Regia"): si comincia dalla piroga; portata e tipo crescono con l'esperienza di traghettatori e carpentieri; la barca nuova la ordina il giocatore e intanto la vecchia traghetta. Prima la traversata, poi il trasporto lungo il fiume.
