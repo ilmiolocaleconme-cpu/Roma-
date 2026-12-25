@@ -1,13 +1,15 @@
-// Carovana dei mercanti di Veio: un viaggio vero, con le sue merci. Parte da Veio carica, arriva a Roma, baratta, torna.
+// Carovane: un viaggio vero, con le sue merci. Partono cariche, arrivano a Roma, barattano, tornano. Sono due: i mercanti di
+// Veio e la carovana dei metalli, dalle miniere della Tolfa per Caere e Veio. Stesso codice, merci e durate diverse.
 //
 // È stato del nucleo: avanza di un tick alla volta, si salva ed entra nell'impronta. Qui non c'è la strada in metri (è nel
-// pacchetto del territorio, che il nucleo non carica): la posizione è una quota della strada, 0 = Roma, 1 = Veio.
+// pacchetto del territorio, che il nucleo non carica): la posizione è una quota della strada, 0 = Roma, 1 = il paese di partenza.
 // Le merci stanno in un posto solo: o sulla carovana o nei magazzini (Filiera.scambia le sposta). Quando la carovana torna
-// a Veio escono dal gioco: Veio non è ancora simulata. Durate in data/filiera, commercio.viaggio.
+// a casa escono dal gioco: Veio e la Tolfa non sono ancora simulate. Durate in data/filiera, commercio.viaggio e metalli.viaggio.
 import type { MerciKg } from "./mestieri";
 import type { Scambio } from "./filiera";
 
 export interface ViaggioDati { andataTick: number; sostaTick: number; ritornoTick: number }
+export type QualeCarovana = "veio" | "metalli";
 export type FaseCarovana = "andata" | "sosta" | "ritorno";
 const FASI: FaseCarovana[] = ["andata", "sosta", "ritorno"];
 export interface CarovanaSalvata { fase: FaseCarovana; fatto: number; carico: MerciKg; scambio: Scambio | null }

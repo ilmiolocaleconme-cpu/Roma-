@@ -502,6 +502,26 @@ Richieste utente 2026-12-25: all'avvio si vedevano da 1 a 9 fps, serve una fase 
 
 **Limiti.** Dalle miniere non si estrae ancora niente e nessuno ci lavora. La Via del sale parte dal bordo sud della mappa di Roma, non dal villaggio. Rilievo e costa sono approssimati.
 
+## Versione 70 (2026-12-25) — carovana dei metalli dalla Tolfa
+
+Approvata dall'utente il 2026-12-25. Prima il metallo arrivava coi mercanti di Veio; ora lo porta una carovana sua, dalle miniere della Tolfa per Caere e Veio (circa 73 km), con lo stesso meccanismo della prima.
+
+| Cosa | Dove | Note |
+| --- | --- | --- |
+| Seconda carovana nel nucleo | `world.ts` (`carovanaMetalli`, `passoMetalli`), `carovana.ts` | Parte nel passo che contiene il 15 del mese, da aprile a ottobre, solo se a Roma c'è un fabbro. Non incrocia i mercanti di Veio |
+| Carico e durate | `data/filiera`, `commercio.metalli` | 25 kg di ferro e 6 di rame [Ipotesi]; 60 s, 20 s, 60 s a 1× |
+| Veio porta attrezzi, stagno e solo 5 kg di ferro | `commercio.maxPerVisita` | Prima 15 di ferro e 4 di rame |
+| Disegno, scheda e Segui | `viaggiatori.ts`, `ui/carovana.ts`, `ui/segui.ts` | 8 asini, 12 persone, scorta armata |
+
+- Salvataggio versione 18; i vecchi si caricano.
+- Equilibrio, `tools/collaudo.ts --anni 4 --botteghe 1`, semi 1-4, prima e dopo: persone, famiglie, nati e morti uguali in ogni anno; ferro comprato circa 36 kg in 4 anni, come prima.
+
+**Limiti.** Il fabbro consuma poco: circa 9 kg di ferro l'anno, quindi la carovana riporta a casa gran parte del carico. Si paga soprattutto in farro; il sale non è ancora una merce. Caere, Veio e Tolfa non sono simulate: il metallo nasce alla partenza. A 40× accompagnarla fino a Roma richiede circa 24 minuti veri.
+
+## Versione 71 (2026-12-25) — la partita comincia dall'alto
+
+Richiesta utente 2026-12-25. Finito il caricamento si apre la vista lontanissima, con Roma in basso e Veio in alto (`iniziaDallAlto` in `main.ts`). Lontano, Medio e Vicino scendono sul villaggio, che si prepara durante il caricamento. Se il territorio non si carica, si comincia sul villaggio come prima.
+
 ## Prossimo passo: rilievi veri
 
 Vedi `docs/PASSAGGIO_ETRURIA.md`.

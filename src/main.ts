@@ -12,7 +12,8 @@ import { TIPI_NUOVI } from "./render/officine_geo";
 import { Territorio, type PaccoLargo, type PaccoTerritorio } from "./core/territorio";
 import { Riquadri } from "./render/riquadri";
 import { Vie } from "./render/vie";
-import { Viaggiatori } from "./render/viaggiatori";
+import { Viaggiatori, type CarovanaVista } from "./render/viaggiatori";
+import type { QualeCarovana } from "./core/carovana";
 import { creaAvvio } from "./ui/avvio";
 import { creaSegui } from "./ui/segui";
 import { creaSchedaCarovana } from "./ui/carovana";
@@ -177,7 +178,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
       $("tevere").textContent = `${(m.tevereCm / 100).toFixed(2).replace(".", ",")} m${m.speed > 1 ? ` · tempo ×${m.speed}` : ""}`;
       break;
     }
-    case "carovana": ultimaCarovana = m; viaggiatori?.carovana.imposta(m.stato, m.prossimaGiorno); if (!m.stato) schedaCarovana.chiudi(); break;
+    case "carovana": ultimeCarovane[m.quale] = m; mostraCarovana(m); break;
     case "officine": ultimeOfficine = m.lista; officine?.imposta(m.lista); luogo.officine(m.lista); break;
     case "trasporti": officine?.viaggi(m.lista); break;
     case "saved": onSaved(m.json); break;
@@ -206,7 +207,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
       $("lavok").toggleAttribute("disabled", m.entrano <= 0);
       break;
     }
-    case "avviso": toast(m.testo.replace(/^mercanti in viaggio (.*)$/, "Mercanti $1: arrivano a Roma tra poco. Segui → Mercanti di Veio").replace(/^comando lavoro rifiutato: /, "Non si può: ").replace(/^campo/, "Campo"), 5000); break;
+    case "avviso": toast(m.testo.replace(/^mercanti in viaggio dalla (.*)$/, "Carovana dei metalli dalla $1: arriva a Roma tra un minuto. Segui → Carovana dei metalli").replace(/^mercanti in viaggio (.*)$/, "Mercanti $1: arrivano a Roma tra poco. Segui → Mercanti di Veio").replace(/^comando lavoro rifiutato: /, "Non si può: ").replace(/^campo/, "Campo"), 5000); break;
     case "demolisciEsito":
       luogo.esitoDemolisci(m);
       toast(m.ok ? "Demolizione avviata: le persone del posto smontano dall'alto in basso" : `Demolizione rifiutata: ${m.motivo ?? ""}`);
@@ -243,7 +244,10 @@ let riquadri: Riquadri | null = null;     // terreno a riquadri da 3 km che si p
 let vie: Vie | null = null;
 let carta: Carta | null = null;           // vista lontanissima, tutto da Roma a Veio (src/render/carta.ts)
 let viaggiatori: Viaggiatori | null = null;
-let ultimaCarovana: Extract<FromWorker, { t: "carovana" }> | null = null; // può arrivare prima del territorio
+type MsgCarovana = Extract<FromWorker, { t: "carovana" }>;
+const ultimeCarovane: Partial<Record<QualeCarovana, MsgCarovana>> = {}; // possono arrivare prima del territorio
+const mostraCarovana = (m: MsgCarovana) => { if (viaggiatori) (m.quale === "veio" ? viaggiatori.carovana : viaggiatori.metalli)?.imposta(m.stato, m.prossimaGiorno, m.senzaFabbro); };
+let qualeMandata: QualeCarovana = "veio";
 let tempoMandato: number | null = null, tCarovana = 0;
 let tevere0: number | null = null;
 let caseFuori: EdificioInfo[] = [];   // capanne degli altri villaggi entro VICINE m dal punto guardato
@@ -284,7 +288,7 @@ function apriTerritorio() {
   scegliCase();
   viaggiatori = new Viaggiatori(scene, t, T, new URL("./", document.baseURI).href);
   if (boscoStato) alberi?.imposta(boscoStato); // il bosco si ridisegna anche oltre il bordo
-  if (ultimaCarovana) viaggiatori.carovana.imposta(ultimaCarovana.stato, ultimaCarovana.prossimaGiorno);
+  for (const m of Object.values(ultimeCarovane)) mostraCarovana(m);
   segui.apri(T, viaggiatori); segui.onCarovana = apriCarovana;
   carta = new Carta(T); segui.onCitta = (x, z) => orbit?.vai("lontano", { x, z, yaw: orbit.yaw });
   lavoriCarta = carta.lavori(); // la prepara il caricamento iniziale, un pezzo alla volta
@@ -323,8 +327,8 @@ loadBase().catch((err) => { avvio.errore(`Impossibile caricare il terreno: ${err
 /** il villaggio sul Palatino: circa 370 m a est del centro dell'area (metri di scena) */
 const VILLAGGIO = { x: 370, z: 0 };
 const segui = creaSegui((t) => toast(t, 5000)); // seguire carovana, schiera, fiume o strada (src/ui/segui.ts)
-const schedaCarovana = creaSchedaCarovana(() => segui.seguiCarovana());
-function apriCarovana() { if (viaggiatori?.carovana.attiva) { scheda.chiudi(); luogo.chiudi(); schedaCarovana.apri(viaggiatori.carovana); } }
+const schedaCarovana = creaSchedaCarovana((c) => segui.seguiCarovana(c));
+function apriCarovana(c: CarovanaVista) { if (c.attiva) { scheda.chiudi(); luogo.chiudi(); schedaCarovana.apri(c); } }
 let boscoStato: StatoBosco | null = null; // ultimo stato del bosco mandato dal nucleo (può arrivare prima della scena)
 
 function start(s: FullState) {
@@ -387,7 +391,7 @@ function start(s: FullState) {
   orbit.dist = ALTEZZE.medio.dist; orbit.pitch = ALTEZZE.medio.pitch;
   apriTerritorio();
   // solo per i controlli automatici: pagina aperta con #debug
-  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, renderer, scene, parti: frameParts, get works() { return works; }, get trasporti() { return officine?.dove() ?? []; }, get ponti() { return pontiLista; }, get pontiR() { return ponti; }, alberi, get abitanti() { return abitanti; }, camera, get animali() { return animali; }, get fauna() { return fauna; }, get edifici() { return edifici; }, get basamenti() { return basamenti; }, get erba() { return erba; }, get edificiLista() { return edificiLista; }, get campi() { return ultimiCampi; }, get campiR() { return campi; }, get recinti() { return recinti; }, get riquadri() { return riquadri; }, get carta() { return carta; }, get territorio() { return territorio; }, get viaggiatori() { return viaggiatori; }, segui, get luci() { return luci; }, get evidenza() { return evidenza; }, get economia() { return ultimaEconomia; } };
+  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, renderer, scene, parti: frameParts, get works() { return works; }, get trasporti() { return officine?.dove() ?? []; }, get ponti() { return pontiLista; }, get pontiR() { return ponti; }, alberi, get abitanti() { return abitanti; }, camera, get animali() { return animali; }, get fauna() { return fauna; }, get edifici() { return edifici; }, get basamenti() { return basamenti; }, get erba() { return erba; }, get edificiLista() { return edificiLista; }, get campi() { return ultimiCampi; }, get campiR() { return campi; }, get recinti() { return recinti; }, get riquadri() { return riquadri; }, get carta() { return carta; }, apriCarovana, get territorio() { return territorio; }, get viaggiatori() { return viaggiatori; }, segui, get luci() { return luci; }, get evidenza() { return evidenza; }, get economia() { return ultimaEconomia; } };
   requestAnimationFrame(frame);
 }
 
@@ -481,6 +485,7 @@ function carica(now: number): boolean {
   if (buoni >= 15 || now - primaProva > 6000 || avvio.scaduto) {
     avvio.segna("scena"); avvio.apri(); frameTimes.length = frameParts.length = 0; dinUltimo = now; if (dinScala !== 1) { dinScala = 1; dinCambia = true; }
     if (fermoPerAvvio && !paused) send({ t: "pause", paused: false });
+    iniziaDallAlto();
   }
   return false;
 }
@@ -500,7 +505,8 @@ function frame(now: number) {
   if (carta) segui.rilievo = carta.rilievo;
   segui.passo(dtV, orbit);
   // accompagnando la carovana il tempo rallenta; quando la si lascia (in qualunque modo) torna normale
-  if (segui.tempo !== tempoMandato) { tempoMandato = segui.tempo; send({ t: "segui", ritmo: tempoMandato }); }
+  const quale = segui.conCarovana?.quale ?? qualeMandata;
+  if (segui.tempo !== tempoMandato || quale !== qualeMandata) { tempoMandato = segui.tempo; qualeMandata = quale; send({ t: "segui", ritmo: tempoMandato, quale }); }
   if (now - tCarovana > 400) { tCarovana = now; schedaCarovana.aggiorna(segui.conCarovana); }
   orbit.passo(dtV);
   orbit.apply();
@@ -522,7 +528,7 @@ function frame(now: number) {
   luci?.update(orbit.target, now / 1000, scena.luceGiorno); passo("luci");
   alberi?.update(camera, orbit.target, now / 1000); passo("alberi");
   const dtA = Math.min(0.1, (now - prevFrame) / 1000);
-  const svelto = segui.conCarovana && ultimaCarovana?.stato && ultimaCarovana.stato.fase !== "sosta" ? 1 : speed; // a tempo rallentato la gente va al suo passo
+  const svelto = (segui.conCarovana?.info?.fase ?? "sosta") !== "sosta" ? 1 : speed; // a tempo rallentato la gente va al suo passo
   if (animali) animali.ritmo = svelto;
   animali?.aggiorna(camera, dtA);
   if (fauna) { fauna.ritmo = svelto; fauna.aggiorna(camera, dtA); }
@@ -1120,7 +1126,8 @@ const up = (e: PointerEvent) => {
     const g = groundAt(tocco.x, tocco.y);
     const chi = orbit ? toccaAbitante(tocco.x, tocco.y) : null;
     const T = territorio, t = terrain;
-    if (mode === "guarda" && T && t && viaggiatori?.toccaCarovana(tocco.x, tocco.y, camera, (x, z) => (Territorio.dentro(x, z) ? t.heightAt(x, z) : T.quota(x, z)))) apriCarovana();
+    const cv = mode === "guarda" && T && t ? viaggiatori?.toccaCarovana(tocco.x, tocco.y, camera, (x, z) => (Territorio.dentro(x, z) ? t.heightAt(x, z) : T.quota(x, z))) : null;
+    if (cv) apriCarovana(cv);
     else if (chi !== null) { luogo.chiudi(); schedaCarovana.chiudi(); abitanti.evidenzia(chi); scheda.apri(chi); }
     else if (g && gateNear(g[0], g[1])) { send({ t: "paratoia", x: g[0], y: g[1] }); toast("Apro o chiudo"); }
     // altrimenti: edificio o zona di un posto di lavoro sotto il dito → scheda con persone e animali
@@ -1183,6 +1190,14 @@ function holdButton(id: string, rot: [number, number]) {
 const bAlt = [...document.querySelectorAll<HTMLButtonElement>("#altezze [data-a]")];
 let daDove: { x: number; z: number; yaw: number } | null = null, regione = inquadraRegione(1); // dove si era prima di salire
 let tutto = false, dettoTutto = false;
+/** la partita comincia dalla vista lontanissima (richiesta utente 2026-12-25). Fino all'apertura si guarda il villaggio, così è già pronto quando si scende */
+function iniziaDallAlto() {
+  if (!orbit || !carta) return; // senza territorio si resta sul villaggio
+  daDove = { x: orbit.target.x, z: orbit.target.z, yaw: orbit.yaw };
+  regione = inquadraRegione(camera.aspect);
+  orbit.target.x = regione.x; orbit.target.z = regione.z; orbit.yaw = regione.yaw; orbit.dist = regione.dist; orbit.pitch = ALTEZZE.lontanissimo.pitch;
+  toast("Tocca Medio per scendere sul villaggio, o ancora Lontanissimo per vedere il mare e le miniere", 6000); dettoTutto = true;
+}
 function vaiA(a: Altezza) {
   if (!orbit) return;
   const o = orbit, su = altezzaDi(o.dist) === "lontanissimo";
