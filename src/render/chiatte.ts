@@ -17,7 +17,7 @@ import type { FuocoLibero } from "./luci";
 import { conFuochi } from "./fuochi_shader";
 
 const VICINO = 2500; // m
-const PASSO_MS = 0.6, SOSTA_S = 14;               // quando non c'è nessuna carovana va e viene piano
+const PASSO_MS = 0.6, SOSTA_S = 14, RIENTRO_MS = 3.5; /* la sera dura pochi secondi: l'ultima corsa va svelta come la gente che torna */               // quando non c'è nessuna carovana va e viene piano
 export interface Barcaiolo { x: number; z: number; dir: number; passeggero: boolean; /** gesto (pose_chiatta.ts), null = sta fermo */ gesto: number | null; /** persona del villaggio, null = di un altro insediamento */ id: number | null; /** m/s della chiatta */ vel: number }
 type Momento = "notte" | "alba" | "giorno" | "rientro" | "sera";
 interface Vista extends Passaggio { misura: { lunga: number; larga: number }; tipo: string; fune: boolean; /** barca nuova in cantiere, sulla riva */ cantiere: THREE.Mesh | null; piazzola: THREE.Vector3; corda: THREE.Mesh; nave: THREE.Mesh; riva: THREE.Group; u: number; t: number; va: boolean; gente: number; mossa: boolean; occupata: number;
@@ -166,6 +166,8 @@ export class Chiatte {
     const buio = this.buio, f = [...this.fisse, ...this.mie].flatMap((v) => (buio && v.accesi && v.ci ? [...v.fuochi.map((p) => ({ x: p.x, y: p.y, z: p.z, raggioM: 12, fuori: v.chiave[0] === "f" })), ...v.torce.map((p) => ({ x: p.x, y: p.y, z: p.z, raggioM: 6, fuori: v.chiave[0] === "f", fiaccola: true }))] : []));
     const firma = f.map((p) => `${p.x | 0},${p.z | 0}`).join(); if (firma !== this.firma) { this.firma = firma; this.onFuochi?.(f); }
   }
+  /** la gente torna a casa: ultima corsa, poi ci si siede al fuoco */
+  private get finita() { return this.buio || this.momento_ === "rientro"; }
   private get buio() { return this.momento_ === "sera" || this.momento_ === "notte"; }
   /** la chiatta sotto il dito (traghettatori, capanna o scafo) */
   tocca(sx: number, sy: number, camera: THREE.Camera): { di: string; id: number | null; ci: boolean; dorme: boolean } | null {
@@ -173,7 +175,7 @@ export class Chiatte {
     for (const v of [...this.fisse, ...this.mie]) {
       const n = v.nave.position; if (n.y < -500 || Math.hypot(n.x - camera.position.x, n.y - camera.position.y, n.z - camera.position.z) > 500) continue;
       const dati = (id: number | null) => ({ di: v.di, id, ci: v.ci, dorme: this.momento_ === "notte" });
-      for (const g of this.uominiDi(v)) if (vicino(g.x, (this.buio ? this.terra(g.x, g.z) : n.y + PIANI[v.tipo]) + 0.9, g.z, 30)) return dati(g.id);
+      for (const g of this.uominiDi(v)) if (vicino(g.x, (g.gesto === GESTO_CHIATTA.seduto ? this.terra(g.x, g.z) : n.y + PIANI[v.tipo]) + 0.9, g.z, 30)) return dati(g.id);
       if (vicino(v.capanna.x, v.capanna.y + 1.2, v.capanna.z, 34) || (v.chiave[0] === "f" && vicino(n.x, n.y + PIANI[v.tipo], n.z, 40))) return dati(v.uomini[0] ?? null);
     }
     return null;
@@ -223,7 +225,7 @@ export class Chiatte {
       if (q !== undefined) { v.u += Math.min(dt * 1.2, Math.max(-dt * 1.2, q - v.u)); v.occupata = 1; } // se era dall'altra parte torna svelta
       else if (g !== undefined) { v.u += Math.min(dt * 6, Math.max(-dt * 6, g - v.u)); v.occupata = 1; }
       else if (p) { const m = v.misura.lunga / 2; v.u = Math.min(1, Math.max(0, ((p.x - v.a.x) * lx + (p.z - v.a.z) * lz - m) / Math.max(1, L - 2 * m))); v.occupata = 1; }
-      else if (this.buio || !v.ci) { v.u += Math.min((dt * PASSO_MS) / L, Math.max((-dt * PASSO_MS) / L, v.casa - v.u)) * (v.nave.visible && v.uomini.length + (v.chiave[0] === "f" ? 1 : 0) ? 1 : 0); v.occupata = 1; } // ultima corsa verso la loro riva
+      else if (this.finita || !v.ci) { const k = (dt * (this.finita ? RIENTRO_MS : PASSO_MS)) / L; v.u += Math.min(k, Math.max(-k, v.casa - v.u)) * (v.nave.visible && v.uomini.length + (v.chiave[0] === "f" ? 1 : 0) ? 1 : 0); v.occupata = 1; } // ultima corsa verso la loro riva
       else if (v.va) {
         if (v.occupata > 0) { v.occupata = -1; v.t = v.u * (L / PASSO_MS); } // riprende da dov'è
         const T = L / PASSO_MS, giro = 2 * (T + SOSTA_S); v.t = (v.t + dt) % giro;
@@ -234,7 +236,7 @@ export class Chiatte {
   }
   /** I due traghettatori: uno tira la corda, l'altro spinge col bastone lungo. La sera siedono sui tronchi accanto al fuoco, di notte dormono (nella capanna, o a casa se è vicina), con la piena sono a casa. */
   private uominiDi(v: Vista): Barcaiolo[] {
-    const lavora = v.mossa || v.bestie || !this.buio; // di sera finiscono la corsa e poi scendono
+    const lavora = v.mossa || v.bestie || !this.finita; // di sera finiscono la corsa e poi scendono
     if (!v.ci && !v.mossa && !v.bestie) return [];
     const id = (k: number) => v.uomini[k] ?? null, n = v.chiave[0] === "v" ? Math.min(2, v.uomini.length) : 2;
     if (!lavora) {
@@ -255,7 +257,7 @@ export class Chiatte {
     for (const v of [...this.fisse, ...this.mie]) {
       if (v.nave.position.y < -500 || !v.nave.visible || v.nave.scale.y < 0.99) continue;
       o.push(...this.uominiDi(v));
-      if (v.occupata < 1 && v.va && !this.buio) { const m = mezzoChiatta(v.a, v.b, v.u, v.misura.lunga), s = Math.sin(m.dir), c = Math.cos(m.dir); for (let k = 0; k < v.gente; k++) { const av = k * 1.4 - 1.4, l = v.misura.larga > 2 ? -0.5 + (k % 2) * 0.8 : 0; o.push({ x: m.x + s * av + c * l, z: m.z + c * av - s * l, dir: m.dir, passeggero: true, gesto: null, id: null, vel: 0 }); } }
+      if (v.occupata < 1 && v.va && !this.finita) { const m = mezzoChiatta(v.a, v.b, v.u, v.misura.lunga), s = Math.sin(m.dir), c = Math.cos(m.dir); for (let k = 0; k < v.gente; k++) { const av = k * 1.4 - 1.4, l = v.misura.larga > 2 ? -0.5 + (k % 2) * 0.8 : 0; o.push({ x: m.x + s * av + c * l, z: m.z + c * av - s * l, dir: m.dir, passeggero: true, gesto: null, id: null, vel: 0 }); } }
     }
     return o;
   }
