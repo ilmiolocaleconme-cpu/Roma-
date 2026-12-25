@@ -8,8 +8,11 @@
 // - economy.ts: chi lavora e quante giornate-uomo arrivano (unico scheduler delle braccia), trasporto materiali.
 import { Rng } from "./rng";
 
-export type Materiale = "legnoDuro" | "legnoTenero" | "paglia" | "argilla" | "pietra";
+export type Materiale = "legnoDuro" | "legnoTenero" | "paglia" | "argilla" | "pietra" | "travi";
+/** materiali degli edifici, nell'ordine dell'impronta (non si cambia: i salvataggi vecchi la controllano) */
 export const MATERIALI: Materiale[] = ["legnoDuro", "legnoTenero", "paglia", "argilla", "pietra"];
+/** tutti i materiali dei cantieri: le travi squadrate servono solo ai ponti */
+export const MATERIALI_CANTIERE: Materiale[] = [...MATERIALI, "travi"];
 export type MaterialiKg = Partial<Record<Materiale, number>>;
 
 export interface FaseDati {
@@ -75,6 +78,8 @@ export interface CampataDati {
 export interface EdificiDati {
   cantiere: {
     mestiere: string;
+    /** chi guida una fase, secondo il materiale che usa (es. legno duro → carpentiere); le altre fasi sono del mestiere generico */
+    guida?: Partial<Record<Materiale, string>>;
     taglioGiornateCella: Record<string, number>;
     legnaKgCellaTagliata: Record<string, number>;
     /** canne tagliate dal canneto: vanno nel cantiere come paglia per il tetto */
@@ -245,6 +250,13 @@ export function preventivo(dati: EdificiDati, tipo: string, celle: number[], c: 
   };
 }
 
+/** mestiere che guida una fase del cantiere di un edificio */
+export function mestiereFase(dati: EdificiDati, f: FaseCantiere | undefined): string {
+  const G = dati.cantiere.guida;
+  if (f && G) for (const m of MATERIALI) if (G[m] && (f.materiali[m] ?? 0) > 0) return G[m]!;
+  return dati.cantiere.mestiere;
+}
+
 export interface StatoCantiere {
   fase: number; // indice in preventivo.fasi; = fasi.length a lavoro finito
   giornateFase: number; // giornate già fatte nella fase corrente
@@ -276,7 +288,7 @@ const inFinestra = (g: number, [a, b]: [number, number]) => (a <= b ? g >= a && 
 export function avanza(p: Preventivo, s0: StatoCantiere, giornate: number, portati: MaterialiKg = {},
   cal?: { giorno: number; giorni: number }): EsitoAvanza {
   const s: StatoCantiere = { fase: s0.fase, giornateFase: s0.giornateFase, arrivati: { ...s0.arrivati }, asciuga: s0.asciuga ?? 0 };
-  for (const m of MATERIALI) if (portati[m]) s.arrivati[m] = (s.arrivati[m] ?? 0) + portati[m]!;
+  for (const m of MATERIALI_CANTIERE) if (portati[m]) s.arrivati[m] = (s.arrivati[m] ?? 0) + portati[m]!;
   const fasiFinite: string[] = [];
   const attesa = new Set<Materiale>();
   const fermo = new Set<Fermo>();

@@ -1004,6 +1004,8 @@ export class World {
   /** quello che l'economia legge dal mondo e non salva: si ricalcola prima di ogni assegnazione, così dopo un caricamento è uguale */
   private preparaEconomia(): void {
     if (this.economia!.filiera) this.economia!.filiera.depositi = this.depositiMerci().length;
+    this.economia!.chiestoDaiCantieri ??= (m) => (m === "travi" ? this.ponti?.traviMancanti() ?? 0 : 0);
+    this.economia!.cantiereGuidato ??= (id) => { const ed = this.edifici?.edificioDelPosto(id); return ed ? !this.edifici!.inDemolizione(ed.id) : !!this.ponti?.delPosto(id); };
     this.aggiornaAie();
     this.aggiornaCase();
     this.economia!.fienagione = this.greggi ? this.greggi.dati.fienagione : null;

@@ -128,7 +128,7 @@ export class Filiera {
   }
   obiettivo(e: Economia, m: string): number {
     const O = this.dati.obiettivi;
-    return (O.perPersona[m] ?? 0) * e.popolazione() + (O.perAdulto[m] ?? 0) * adulti(e) + (O.fissi[m] ?? 0);
+    return (O.perPersona[m] ?? 0) * e.popolazione() + (O.perAdulto[m] ?? 0) * adulti(e) + (O.fissi[m] ?? 0) + (e.chiestoDaiCantieri?.(m) ?? 0);
   }
 
   // ---------- botteghe ----------

@@ -197,7 +197,7 @@ const CARICO = {
 };
 function merceDisegno(m) {
   return { pietra: "pietra", argilla: "argilla", vasiTornio: "vasi", vasiImpasto: "vasi", vino: "vasi", olio: "vasi", latte: "vasi", carbone: "carbone", formaggio: "cacio", tunica: "stoffe", tessuto: "stoffe", tessutoTinto: "stoffe", filato: "stoffe", calzari: "stoffe", sandali: "stoffe", otri: "stoffe",
-    scudo: "scudi", scudoDipinto: "scudi", ruota: "legno", carro: "legno", aratro: "legno", giogo: "legno", zappa: "metallo", falce: "metallo", ascia: "metallo", vomere: "metallo", lancia: "metallo", spada: "metallo", ferro: "metallo", rame: "metallo", bronzo: "metallo", fibula: "metallo" }[m] ?? "cesti";
+    scudo: "scudi", scudoDipinto: "scudi", ruota: "legno", travi: "legno", carro: "legno", aratro: "legno", giogo: "legno", zappa: "metallo", falce: "metallo", ascia: "metallo", vomere: "metallo", lancia: "metallo", spada: "metallo", ferro: "metallo", rame: "metallo", bronzo: "metallo", fibula: "metallo" }[m] ?? "cesti";
 }
 
 export interface PassoDisegno { q: number; attivo: boolean; pos: [number, number] }

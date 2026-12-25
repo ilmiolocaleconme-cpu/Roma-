@@ -18,6 +18,7 @@
     "vasiTornio":    { "nome": "vasi al tornio",       "unita": "pezzi", "gruppo": "terra" },
     "canne":         { "nome": "canne e vimini",       "unita": "kg", "gruppo": "terra" },
     "cesti":         { "nome": "cesti e stuoie",       "unita": "pezzi", "gruppo": "terra" },
+    "travi":         { "nome": "travi squadrate",      "unita": "kg", "gruppo": "legno" },
     "legna":         { "nome": "legna da ardere",      "unita": "kg", "gruppo": "legno" },
     "legnoDuro":     { "nome": "legno duro",           "unita": "kg", "gruppo": "legno" },
     "carbone":       { "nome": "carbone di legna",     "unita": "kg", "gruppo": "legno" },
@@ -232,9 +233,10 @@
         "giogo":  { "nome": "Fare un giogo",  "ingressi": { "legnoDuro": 10, "corda": 0.5 },  "prodotti": { "giogo": 1 },  "giornate": 2 },
         "ruota":  { "nome": "Fare una ruota", "ingressi": { "legnoDuro": 35 },  "prodotti": { "ruota": 1 },  "giornate": 4 },
         "carro":  { "nome": "Fare un carro",  "ingressi": { "legnoDuro": 90, "ruota": 2, "corda": 3, "ferro": 2 }, "prodotti": { "carro": 1 }, "giornate": 12 },
-        "scudo":  { "nome": "Fare uno scudo", "ingressi": { "legnoDuro": 6, "cuoio": 1.5 }, "prodotti": { "scudo": 1 }, "giornate": 2 }
+        "scudo":  { "nome": "Fare uno scudo", "ingressi": { "legnoDuro": 6, "cuoio": 1.5 }, "prodotti": { "scudo": 1 }, "giornate": 2 },
+        "travi":  { "nome": "Squadrare travi", "ingressi": { "legnoDuro": 200 }, "prodotti": { "travi": 100 }, "giornate": 2 }
       },
-      "_nota": "Il carpentiere esperto è anche il costruttore dei cantieri: l'esperienza 'carpentiere' vale come esperienza da costruttore (aggancio da fare con edifici/economy)."
+      "_nota": "Il carpentiere esperto è anche il costruttore dei cantieri: l'esperienza 'carpentiere' vale come esperienza da costruttore (cantieri.valeCome in data/economia). Guida le fasi in legno di edifici e ponti."
     },
     "tintore": {
       "nome": "Tintore", "livello": 2, "chi": ["donne", "uomini"],

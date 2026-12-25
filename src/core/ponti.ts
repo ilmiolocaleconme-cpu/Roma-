@@ -2,7 +2,7 @@
 // Il ponte è un oggetto a parte sopra la griglia: non alza mai il terreno, altrimenti nel fiume farebbe da diga.
 // Il cantiere usa le stesse regole degli edifici (edifici.ts: avanza): fasi, materiali, attese, stagioni.
 import type { Economia } from "./economy";
-import { avanza, MATERIALI, type FaseCantiere, type MaterialiKg, type Preventivo, type StatoCantiere } from "./edifici";
+import { avanza, MATERIALI, MATERIALI_CANTIERE, type FaseCantiere, type MaterialiKg, type Preventivo, type StatoCantiere } from "./edifici";
 import { analizzaSito, nomiMesi, type ContestoSito, type RapportoSito, type SitoPontiDati } from "./ponti_sito";
 import { calcolaPonte, CLASSI, NOME_VERDETTO, type CalcoloPontiDati, type Classe, type EsitoPonte, type FilaPali, type ProgettoPonte, type Verdetto } from "./ponti_solver";
 
@@ -12,6 +12,17 @@ export interface ProgettoPontiDati {
   quotaRifiniture: number; rampaPianoCm: number; pietraRivaKg: number; giornateRiva: number; giornateCollaudo: number;
   giornatePerTonnellata: { pali: number; travi: number; piano: number; rifiniture: number };
   lavoratori: number; distanzaPontiM: number;
+  /** squadrare le travi: legna per kg di trave e giornate per tonnellata, uguali in bottega (ricetta del carpentiere) e in cantiere */
+  squadratura: { legnaPerKg: number; giornatePerTonnellata: number };
+  /** chi guida ogni parte del lavoro */
+  mestieri: Record<Parte["tipo"], string>;
+  /** campata più lunga senza carpentieri esperti, ed esperienza della famiglia più brava con cui il limite sparisce (luceMaxCm) */
+  campateEsperienza: { mestiere: string; luceSenzaCm: number; esperienzaPiena: number };
+}
+/** campata più lunga che il villaggio sa fare con l'esperienza del suo carpentiere migliore */
+export function luceSaputaCm(P: ProgettoPontiDati, esperienza: number): number {
+  const C = P.campateEsperienza;
+  return Math.round(C.luceSenzaCm + (P.luceMaxCm - C.luceSenzaCm) * Math.min(1, Math.max(0, esperienza) / C.esperienzaPiena));
 }
 export interface PontiDati { sito: SitoPontiDati; calcolo: CalcoloPontiDati; progetto: ProgettoPontiDati }
 
@@ -30,9 +41,14 @@ export interface PropostaPonte {
   sito: RapportoSito;
   progetto?: ProgettoPonte; esito?: EsitoPonte; preventivo?: Preventivo;
   pianoCm: number; lunghezzaCm: number;
-  legnoKg: number; pietraKg: number; giornate: number;
+  /** legnoKg = tutta la legna che serve, compresa quella delle travi (traviKg = peso delle travi squadrate) */
+  legnoKg: number; traviKg: number; pietraKg: number; giornate: number;
   /** campate possibili con la luce minima e massima, per i pulsanti + e − */
   campateMin: number; campateMax: number;
+  /** campata più lunga che i carpentieri di oggi sanno fare (cm) */
+  luceSaputaCm: number;
+  /** giorni di calendario stimati con le persone più esperte che ci sono, senza soste per legna o fiume (0 = non calcolati) */
+  giorniStimati: number;
 }
 
 const tondo = (dCm: number, lCm: number) => (3.141592653589793 * (dCm / 200) * (dCm / 200) * lCm) / 100; // m³
@@ -77,25 +93,26 @@ function preventivoPonte(p: ProgettoPonte, s: RapportoSito, D: PontiDati): Preve
     switch (q.tipo) {
       case "rive": return { nome: "rive e appoggi", giornate: 2 * P.giornateRiva, materiali: { pietra: 2 * P.pietraRivaKg } };
       case "pali": return { nome: `pali della fila ${q.k + 1}`, giornate: g(kg.pali[q.k], G.pali), materiali: legno(kg.pali[q.k]), ...(vieta && nelFiume(fila[q.k]) ? { vietata: vieta } : {}) };
-      case "travi": return { nome: `travi della campata ${q.k + 1}`, giornate: g(kg.travi[q.k], G.travi), materiali: legno(kg.travi[q.k]) };
+      case "travi": return { nome: `travi della campata ${q.k + 1}`, giornate: g(kg.travi[q.k], G.travi), materiali: { travi: Math.round(kg.travi[q.k]) } };
       case "piano": return { nome: `piano della campata ${q.k + 1}`, giornate: g(kg.piano[q.k], G.piano), materiali: legno(kg.piano[q.k]) };
       case "rifiniture": return { nome: "parapetti e rampe", giornate: g(kg.rifiniture, G.rifiniture), materiali: legno(kg.rifiniture) };
       case "collaudo": return { nome: "collaudo con un carro carico", giornate: P.giornateCollaudo, materiali: {} };
     }
   });
   const materialiKg: MaterialiKg = {};
-  for (const f of fasi) for (const m of MATERIALI) if (f.materiali[m]) materialiKg[m] = (materialiKg[m] ?? 0) + f.materiali[m]!;
+  for (const f of fasi) for (const m of MATERIALI_CANTIERE) if (f.materiali[m]) materialiKg[m] = (materialiKg[m] ?? 0) + f.materiali[m]!;
   return { fasi, giornateTotali: fasi.reduce((a, f) => a + f.giornate, 0), materialiKg, legnaDalTaglioKg: 0, pagliaDalTaglioKg: 0, riduzioneEsperienza: 0, quotaSpiano: 0 };
 }
 
 /**
  * Il ponte fra due punti. Senza `campate` sceglie quello con meno pali che regge tutti i passaggi (se nessuno li regge tutti,
  * quello che ne regge di più). Con `campate` fa quello chiesto e dice solo com'è: niente correzioni di nascosto.
+ * `luceCm` = campata più lunga che i carpentieri sanno fare: sotto quel numero di campate non si scende.
  */
-export function proponiPonte(c: ContestoSito, D: PontiDati, a: Cella, b: Cella, scelte: { campate?: number; larghezzaCm?: number } = {}): PropostaPonte {
+export function proponiPonte(c: ContestoSito, D: PontiDati, a: Cella, b: Cella, scelte: { campate?: number; larghezzaCm?: number } = {}, luceCm = D.progetto.luceMaxCm): PropostaPonte {
   const sito = analizzaSito(c, D.sito, a, b), P = D.progetto, L = sito.lunghezzaCm;
-  const campateMin = Math.max(1, Math.ceil(L / P.luceMaxCm)), campateMax = Math.max(campateMin, Math.floor(L / P.luceMinCm));
-  const vuota = { sito, pianoCm: sito.pianoMinCm, lunghezzaCm: L, legnoKg: 0, pietraKg: 0, giornate: 0, campateMin, campateMax };
+  const campateMin = Math.max(1, Math.ceil(L / Math.min(P.luceMaxCm, luceCm))), campateMax = Math.max(campateMin, Math.floor(L / P.luceMinCm));
+  const vuota = { sito, pianoCm: sito.pianoMinCm, lunghezzaCm: L, legnoKg: 0, traviKg: 0, pietraKg: 0, giornate: 0, campateMin, campateMax, luceSaputaCm: Math.min(P.luceMaxCm, luceCm), giorniStimati: 0 };
   if (!sito.ok) return { ...vuota, ok: false, motivo: sito.blocchi[0].testo };
   const larg = P.larghezzeCm.includes(scelte.larghezzaCm!) ? scelte.larghezzaCm! : P.larghezzaCm;
   let progetto: ProgettoPonte, esito: EsitoPonte;
@@ -110,7 +127,8 @@ export function proponiPonte(c: ContestoSito, D: PontiDati, a: Cella, b: Cella, 
     }
   }
   const pr = preventivoPonte(progetto, sito, D);
-  const out: PropostaPonte = { ...vuota, ok: true, progetto, esito, preventivo: pr, legnoKg: pr.materialiKg.legnoDuro ?? 0, pietraKg: pr.materialiKg.pietra ?? 0, giornate: pr.giornateTotali };
+  const travi = pr.materialiKg.travi ?? 0, Q = P.squadratura;
+  const out: PropostaPonte = { ...vuota, ok: true, progetto, esito, preventivo: pr, legnoKg: (pr.materialiKg.legnoDuro ?? 0) + travi * Q.legnaPerKg, traviKg: travi, pietraKg: pr.materialiKg.pietra ?? 0, giornate: pr.giornateTotali + (travi / 1000) * Q.giornatePerTonnellata };
   if (esito.classi.aPiedi.verdetto === "nonRegge") { out.ok = false; out.motivo = `non regge nemmeno chi è a piedi: ${esito.classi.aPiedi.causa}`; }
   return out;
 }
@@ -165,7 +183,18 @@ export class PontiMondo {
   prova(w: MondoPerPonti, a: Cella, b: Cella, scelte: { campate?: number; larghezzaCm?: number } = {}): PropostaPonte & { a: Cella; b: Cella } {
     const c = w.sito(), dentro = (q: Cella) => q.every((v) => Number.isInteger(v) && v >= 0 && v < c.size);
     if (dentro(a) && dentro(b) && !w.raggiunta(a) && w.raggiunta(b)) [a, b] = [b, a];
-    const r = { ...proponiPonte(c, this.dati, a, b, scelte), a, b };
+    const P = this.dati.progetto, e = w.economia;
+    const r = { ...proponiPonte(c, this.dati, a, b, scelte, luceSaputaCm(P, e?.migliore(P.campateEsperienza.mestiere) ?? 0)), a, b };
+    if (e && r.preventivo && r.progetto) {
+      const parti = partiPonte(r.progetto.campateCm.length), rende = new Map<string, number>(), al = P.lavoratori * e.dati.lavoro.giorniLavoroPerAdulto;
+      let g = 0, pronte = e.materialePronto("travi"); // quelle già squadrate in bottega non si rifanno
+      r.preventivo.fasi.forEach((f, k) => {
+        const m = P.mestieri[parti[k].tipo]; if (!rende.has(m)) rende.set(m, e.resaMigliori(m, P.lavoratori));
+        const daSquadrare = Math.max(0, (f.materiali.travi ?? 0) - pronte); pronte = Math.max(0, pronte - (f.materiali.travi ?? 0));
+        g += (f.giornate + daSquadrare / this.traviGiornata() + (f.materiali.pietra ?? 0) / this.raccoltaPietra(e)) / (al * rende.get(m)!);
+      });
+      r.giorniStimati = Math.ceil(g);
+    }
     if (!r.ok) return r;
     const no = (motivo: string) => ({ ...r, ok: false, motivo });
     if (!w.economia?.dati.lavoro.cantieri) return no("in questo mondo non ci sono persone per costruire");
@@ -191,11 +220,23 @@ export class PontiMondo {
   }
 
   private raccoltaPietra(e: Economia) { return e.dati.lavoro.cantieri?.raccoltaKgGiornata?.pietra ?? 200; }
+  /** kg di travi squadrati in una giornata-uomo */
+  private traviGiornata() { return 1000 / this.dati.progetto.squadratura.giornatePerTonnellata; }
+  /** kg di travi che i cantieri aperti aspettano ancora */
+  traviMancanti(): number {
+    let kg = 0;
+    for (const p of this.lista) {
+      const s = p.cantiere, pr = this.prev.get(p.id); if (!s || !pr) continue;
+      for (let k = s.fase; k < pr.fasi.length; k++) kg += pr.fasi[k].materiali.travi ?? 0;
+      kg -= s.arrivati.travi ?? 0;
+    }
+    return Math.max(0, kg);
+  }
   private resta(p: Ponte, e: Economia): number {
     const s = p.cantiere, pr = this.prev.get(p.id); if (!s || !pr) return 0;
-    let r = -s.giornateFase, pietra = -(s.arrivati.pietra ?? 0);
-    for (let k = s.fase; k < pr.fasi.length; k++) { r += pr.fasi[k].giornate; pietra += pr.fasi[k].materiali.pietra ?? 0; }
-    return Math.max(0, r) + Math.max(0, pietra - e.materialePronto("pietra")) / this.raccoltaPietra(e);
+    let r = -s.giornateFase, pietra = -(s.arrivati.pietra ?? 0), travi = -(s.arrivati.travi ?? 0);
+    for (let k = s.fase; k < pr.fasi.length; k++) { r += pr.fasi[k].giornate; pietra += pr.fasi[k].materiali.pietra ?? 0; travi += pr.fasi[k].materiali.travi ?? 0; }
+    return Math.max(0, r) + Math.max(0, travi - e.materialePronto("travi")) / this.traviGiornata() + Math.max(0, pietra - e.materialePronto("pietra")) / this.raccoltaPietra(e);
   }
 
   /** Un giorno di lavoro su tutti i ponti. Il legno esce dalla legna comune, ma mai dalla riserva delle famiglie. */
@@ -208,7 +249,10 @@ export class PontiMondo {
       // fermi (fiume alto, legna finita): nessuno resta ad aspettare, vanno a lavorare altrove finché non si può riprendere
       const motivo = this.motivoFermo(p, e, riserva, giornoAnno);
       if (motivo) { this.fermo.set(p.id, [motivo]); c.credito = 0; c.perGiorno = 0; c.restaGiornate = 0; continue; }
-      let g = Math.min(c.credito, c.perGiorno); c.credito -= g;
+      const parti = partiPonte(p.progetto.campateCm.length);
+      e.guidaCantiere(q, this.dati.progetto.mestieri[parti[s.fase].tipo]); // chi guida la giornata: il mestiere della fase con cui comincia
+      const g0 = Math.min(c.credito, c.perGiorno);
+      let g = g0; c.credito -= g;
       const portati: MaterialiKg = {}, legno = (f?.materiali.legnoDuro ?? 0) - (s.arrivati.legnoDuro ?? 0);
       if (legno > 0) { const da = Math.min(legno, Math.max(0, Math.floor(e.granaio.legna - riserva))); e.granaio.legna -= da; portati.legnoDuro = da; }
       let pietra = (f?.materiali.pietra ?? 0) - (s.arrivati.pietra ?? 0);
@@ -216,8 +260,16 @@ export class PontiMondo {
         const da = e.prendiMateriale("pietra", pietra); pietra -= da;
         const kg = Math.min(pietra, g * this.raccoltaPietra(e)); g -= kg / this.raccoltaPietra(e); portati.pietra = da + kg;
       }
+      let travi = (f?.materiali.travi ?? 0) - (s.arrivati.travi ?? 0);
+      if (travi > 0) {
+        // prima quelle della bottega; le altre le squadra il cantiere, con la legna comune oltre la riserva (kg interi)
+        const da = e.prendiMateriale("travi", Math.min(travi, Math.floor(e.materialePronto("travi")))), Q = this.dati.progetto.squadratura; travi -= da;
+        const kg = Math.min(travi, Math.floor(g * this.traviGiornata()), Math.floor(Math.max(0, e.granaio.legna - riserva) / Q.legnaPerKg));
+        e.granaio.legna -= Math.ceil(kg * Q.legnaPerKg); g -= kg / this.traviGiornata(); portati.travi = da + kg;
+      }
       const r = avanza(pr, s, g, portati, { giorno: giornoAnno, giorni: 1 });
       p.cantiere = r.stato;
+      if (c.perGiorno > 0) e.pratica(q, (g0 - g + r.giornateUsate) / c.perGiorno);
       this.fermo.delete(p.id);
       if (r.finito) {
         p.cantiere = null; this.prev.delete(p.id); this.posto.delete(p.id); this.versione++;
@@ -231,6 +283,8 @@ export class PontiMondo {
     const f = this.prev.get(p.id)!.fasi[p.cantiere!.fase]; if (!f) return null;
     if (f.vietata && (f.vietata[0] <= f.vietata[1] ? giorno >= f.vietata[0] && giorno <= f.vietata[1] : giorno >= f.vietata[0] || giorno <= f.vietata[1])) return "il fiume è alto, si aspetta la primavera per i pali";
     const manca = (f.materiali.legnoDuro ?? 0) - (p.cantiere!.arrivati.legnoDuro ?? 0);
+    const travi = (f.materiali.travi ?? 0) - (p.cantiere!.arrivati.travi ?? 0) - e.materialePronto("travi");
+    if (travi > 0 && e.granaio.legna - riserva < Math.min(travi * this.dati.progetto.squadratura.legnaPerKg, 500)) return "mancano travi, e legna per squadrarle oltre la riserva delle famiglie";
     return manca > 0 && e.granaio.legna - riserva < Math.min(manca, 500) ? "manca legna oltre la riserva delle famiglie" : null;
   }
 
@@ -271,7 +325,7 @@ export class PontiMondo {
       v.push(p.id, ...p.a, ...p.b, n(p.pianoCm), n(p.lunghezzaCm), P.larghezzaCm, P.campateCm.length, ...P.campateCm.map(n), P.travi.numero, ...p.rampeCm.map(n), this.posto.get(p.id) ?? 0);
       for (const f of P.file) v.push(f.pali, n(f.altezzaCm), f.infissoCm);
       const s = p.cantiere;
-      if (s) { v.push(-1, s.fase, Math.round(s.giornateFase * 1e6), s.asciuga ?? 0); for (const m of MATERIALI) v.push(n(s.arrivati[m] ?? 0)); }
+      if (s) { v.push(-1, s.fase, Math.round(s.giornateFase * 1e6), s.asciuga ?? 0); for (const m of MATERIALI) v.push(n(s.arrivati[m] ?? 0)); if (s.arrivati.travi) v.push(-2, n(s.arrivati.travi)); }
     }
     return v;
   }
@@ -300,7 +354,8 @@ export interface PontiSalvati { next: number; lista: (Ponte & { posto: number | 
 export interface PonteScheda {
   ok: boolean; motivo?: string; a: Cella; b: Cella;
   lunghezzaM: number; larghezzaCm: number; campate: number; campateMin: number; campateMax: number; luceM: number;
-  legnoKg: number; pietraKg: number; giornate: number; mesiPali: string;
+  legnoKg: number; traviKg: number; pietraKg: number; giornate: number; mesiPali: string;
+  /** giorni di calendario stimati, senza soste per legna o fiume */ giorniStimati: number;
   classi: { nome: string; verdetto: Verdetto; testo: string; causa: string }[];
   avvisi: string[];
   /** disegno in anteprima */ disegno?: PonteInfo;
@@ -308,9 +363,10 @@ export interface PonteScheda {
 export function schedaPonte(r: PropostaPonte & { a: Cella; b: Cella }, D: PontiDati): PonteScheda {
   const p = r.progetto, n = p?.campateCm.length ?? 0;
   return { ok: r.ok, ...(r.motivo ? { motivo: r.motivo } : {}), a: r.a, b: r.b, lunghezzaM: Math.round(r.lunghezzaCm / 10) / 10, larghezzaCm: p?.larghezzaCm ?? 0, campate: n,
-    campateMin: r.campateMin, campateMax: r.campateMax, luceM: n ? Math.round(r.lunghezzaCm / n / 10) / 10 : 0, legnoKg: r.legnoKg, pietraKg: r.pietraKg, giornate: Math.ceil(r.giornate), mesiPali: nomiMesi(r.sito.mesiPali),
+    campateMin: r.campateMin, campateMax: r.campateMax, luceM: n ? Math.round(r.lunghezzaCm / n / 10) / 10 : 0, legnoKg: r.legnoKg, traviKg: r.traviKg, pietraKg: r.pietraKg, giornate: Math.ceil(r.giornate), giorniStimati: r.giorniStimati, mesiPali: nomiMesi(r.sito.mesiPali),
     classi: r.esito ? CLASSI.map((c) => { const e = r.esito!.classi[c]; return { nome: D.calcolo.carichi[c].nome, verdetto: e.verdetto, testo: NOME_VERDETTO[e.verdetto], causa: e.causa }; }) : [],
-    avvisi: r.sito.avvisi.map((m) => m.testo),
+    avvisi: [...r.sito.avvisi.map((m) => m.testo),
+      ...(n && r.luceSaputaCm < D.progetto.luceMaxCm ? [`senza carpentieri più esperti le campate arrivano a ${(Math.floor(r.luceSaputaCm / 10) / 10).toLocaleString("it-IT")} m: si impara costruendo in legno, fino a ${D.progetto.luceMaxCm / 100} m`] : [])],
     ...(p && r.sito.rive ? { disegno: { id: 0, a: r.a, b: r.b, pianoCm: r.pianoCm, lunghezzaCm: r.lunghezzaCm, larghezzaCm: p.larghezzaCm, campateCm: p.campateCm, file: p.file, travi: p.travi,
       rampeCm: [r.sito.rive[0].rampaCm, r.sito.rive[1].rampaCm] as [number, number], fatto: partiPonte(n).map(() => 1), aperto: false, ammesse: r.esito?.ammesse ?? [], posto: null, fase: "", quota: 1, fermo: [] } } : {}) };
 }

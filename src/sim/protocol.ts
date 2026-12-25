@@ -85,7 +85,8 @@ export interface EconomiaInfo {
     /** disboscamento fatto per questo campo (stessa zona) */
     perCampo?: number;
     /** solo cantiere: che opera è, quanto è fatto (0..1), giornate-uomo che mancano, linea tracciata (celle) */
-    cantiere?: { nome: string; fatto: number; strato: number; strati: number; restaGiornate: number; traccia: [number, number][]; chiusa: boolean };
+    cantiere?: { nome: string; fatto: number; strato: number; strati: number; restaGiornate: number; traccia: [number, number][]; chiusa: boolean;
+      /** mestiere che guida la fase ed esperienza media (0-100) di chi ci lavora; assente = opere di terra e demolizioni */ guida?: string; esperienza?: number };
     /** animali da lavoro sul posto */
     animali: { bue: number; asino: number; cavallo: number };
     /** cantiere di un edificio: id dell'edificio (gli animali possono portare i materiali) */

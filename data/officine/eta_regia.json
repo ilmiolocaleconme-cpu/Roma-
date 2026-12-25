@@ -67,7 +67,7 @@
     { "nome": "Tronchi", "tipo": "scorta", "merci": ["legnoDuro"], "pieno": 20000, "pos": [-5, 4.8] },
     { "nome": "Si squadrano le travi", "tipo": "lavoro", "ore": [7, 11.5], "pos": [-2, 4.9], "gesto": 3 },
     { "nome": "Si montano ruote, carri e scudi", "tipo": "lavoro", "ore": [11.5, 18], "pos": [1.2, 5], "gesto": 3 },
-    { "nome": "Carri, aratri e scudi pronti", "tipo": "uscita", "merci": ["carro", "aratro", "giogo", "scudo"], "pieno": 5, "pos": [4.6, 4.9] }
+    { "nome": "Carri, aratri e scudi pronti", "tipo": "uscita", "merci": ["carro", "aratro", "giogo", "scudo", "travi"], "pieno": 5, "pos": [4.6, 4.9] }
   ],
   "tintoria": [
     { "nome": "Robbia e guado", "tipo": "scorta", "merci": ["robbia", "guado"], "pieno": 90, "pos": [-4.2, 4.4] },
@@ -78,7 +78,7 @@
   "deposito": [
     { "nome": "Pietra e argilla", "tipo": "scorta", "merci": ["pietra", "argilla"], "pieno": 35000, "pos": [-5.4, 1.6] },
     { "nome": "Vasi, cesti e canne", "tipo": "scorta", "merci": ["vasiImpasto", "vasiTornio", "cesti", "canne"], "pieno": 700, "pos": [-3.2, 1.3] },
-    { "nome": "Carbone, corde e ruote", "tipo": "scorta", "merci": ["carbone", "corda", "ruota", "fibre"], "pieno": 250, "pos": [-1, 1.5] },
+    { "nome": "Carbone, corde e ruote", "tipo": "scorta", "merci": ["carbone", "corda", "ruota", "fibre", "travi"], "pieno": 550, "pos": [-1, 1.5] },
     { "nome": "Metalli, armi e scudi", "tipo": "scorta", "merci": ["ferro", "rame", "bronzo", "lancia", "spada", "scudo", "scudoDipinto"], "pieno": 50, "pos": [1.1, 1.4] },
     { "nome": "Lana, stoffe, pelli e calzari", "tipo": "scorta", "merci": ["lana", "filato", "tessuto", "tunica", "tessutoTinto", "cuoio", "calzari", "sandali"], "pieno": 220, "pos": [3.3, 1.3] },
     { "nome": "Formaggio, vino e olio", "tipo": "scorta", "merci": ["formaggio", "vino", "olio"], "pieno": 600, "pos": [5.5, 1.4] }

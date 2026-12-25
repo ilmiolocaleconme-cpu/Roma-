@@ -404,7 +404,45 @@ Richiesta utente 2026-12-24. Ramo `claude/carovana-veio`, nato dalla versione 63
 
 **Limiti.** A 10× un viaggio dura circa 24 minuti veri, a 40× circa 6. Quando non la si accompagna va a 600 m/s: da vicino è un lampo, si segue meglio da Lontanissimo col suo nome. Un viaggio al mese, cioè circa un minuto ogni 13. La schiera di Veio resta solo disegno. Il carico non conta quanti asini servono. Fps sul telefono da misurare.
 
-## Versione 67 (2026-12-25) — produzioni complete
+## Versione 67 (2026-12-25) — ponti, passo 1: mestieri, esperienza che resta, travi
+
+Unita a `main` col sì dell'utente. **Mai provata a schermo né sul telefono prima dell'unione.**
+
+Decisioni utente 2026-12-25: senza carpentieri il ponte si fa, più lento e con campate corte; due mestieri che esistono già (carpentiere, costruttore); l'esperienza da carpentiere conta anche negli edifici; nel Palatino il ponte resta disponibile da subito, la mappa strategica non cambia.
+
+| Cosa | Dove | Note |
+| --- | --- | --- |
+| Chi guida ogni fase del ponte | `data/ponti`, `progetto.mestieri` | Carpentiere: travi, piano, parapetti. Costruttore: rive, pali, collaudo |
+| Chi guida ogni fase degli edifici | `data/edifici`, `cantiere.guida` | Carpentiere nelle fasi col legno duro [Ipotesi], costruttore nelle altre |
+| Resa di chi lavora ed esperienza | `economy.ts`: `guidaCantiere`, `pratica` | La squadra si sceglie a inizio settimana col mestiere della fase in corso. Se la fase cambia, le giornate in conto si ricalcolano. Impara solo chi lavora davvero, giorno per giorno: prima contava tutta la settimana anche a cantiere fermo |
+| Il carpentiere vale come costruttore, non il contrario | `data/economia`, `cantieri.valeCome` | Come diceva la nota nei dati dei mestieri |
+| Campata più lunga secondo la famiglia più brava | `ponti.ts`, `luceSaputaCm` | 5 m senza esperienza, 9 m da 30 punti in su [Ipotesi] |
+| Pannelli | `src/ui/ponti.ts`, `persone.ts` | Giorni stimati con chi c'è davvero (prima la stima contava solo gente alla resa massima); avviso sulle campate; mestiere che guida ed esperienza media |
+
+Ponte di prova di 39 m, legna sempre pronta:
+
+| Esperienza da carpentiere | Campate | Giorni |
+| --- | --- | --- |
+| Prima di questa modifica | 6 | 153 |
+| 0 | 8 | 181 |
+| 12 (la famiglia più brava dopo il primo ponte) | 6 | 146 |
+| 30 | 6 | 131 |
+| 100 | 6 | 96 |
+| 0, con la bottega del carpentiere aperta insieme al ponte | 8 | 167 |
+
+- **L'esperienza non si perde** (DECISO utente 2026-12-25): vale per tutti i mestieri, `esperienzaPerditaPerPasso` passa da 0,058 a 0. Una famiglia nuova parte ancora con l'80% di quella dei genitori. Su 60 anni × 20 partite × 4 strategie nessuna estinzione, né prima né dopo; collaudo di 4 anni su 16 partite: persone 240,8 → 242,8, differenza dentro il caso.
+- **Le travi sono un prodotto** (DECISO utente 2026-12-25): merce `travi`, ricetta del carpentiere, 2 kg di legna per kg di trave come nella mappa strategica (gli scarti si perdono). Servono solo per le travi delle campate dei ponti (DECISO utente 2026-12-25): edifici, pali e piano usano ancora il legno.
+  - Il cantiere prende prima quelle della bottega. Quelle che mancano le squadra da sé, così il ponte si fa anche senza bottega.
+  - Il lavoro totale non cambia: le 30 giornate a tonnellata di prima sono 20 per squadrare e 10 per mettere in opera [Ipotesi]. Nella mappa strategica un addetto fa 3.000 kg in 200 giornate, cioè molto più lento: i due numeri non sono allineati.
+  - Il ponte di prova chiede 52 t di legna invece di 43,4, per gli scarti.
+  - La bottega tiene 300 kg pronti e, con un ponte in cantiere, fa quelle che mancano. Con 1.000 kg di scorta gli abitanti calavano (243,5 → 239,3 su 12 partite); con 300 no (244,9 → 245,0 su 16).
+  - Un ponte già in cantiere nei salvataggi vecchi si finisce col legno che chiedeva.
+- **La bottega da sola forma poco:** fatte le scorte resta senza lavoro. Ci si forma soprattutto costruendo, oppure scegliendo la ricetta "Squadrare travi", che va avanti finché c'è legna oltre la riserva.
+- Equilibrio, `tools/collaudo.ts`, 4 anni, 28 partite (seme 1-24, con e senza botteghe), prima → dopo: persone 243,0 → 239,9 (differenza −3,1 ± 1,8: piccola, forse caso; nei primi due anni è zero); morti di fame 0 → 0, di freddo 16,2 → 16,3; edifici finiti uguali.
+- Salvataggio versione 16 (mestiere che guida il cantiere). I salvataggi 15 si caricano; un ponte già cominciato tiene le sue campate.
+- **Limiti:** in una giornata guida il mestiere della fase con cui si comincia; le demolizioni e le opere di terra restano del costruttore; asce e squadre separate arrivano col passo 2.
+
+## Versione 68 (2026-12-25) — produzioni complete
 
 Richiesta utente 2026-12-25: latte, formaggi, olio, attrezzi, armi, pelli, argilla, cave, canneti, vimini, uva e vino, corde, vesti e sandali, scudi colorati, carri, ruote, pietra, ferro, bronzo. Ramo `claude/produzioni-complete`. Tutto nei dati (`data/mestieri`, `data/filiera`); numeri tutti [Ipotesi].
 
@@ -425,7 +463,7 @@ C'erano già: latte, formaggio, concia, calzari, otri, vasi, cesti, tinture, att
 
 - **Ferro:** la decisione «niente miniere nel Lazio» resta. I minatori vanno ai monti della Tolfa, fuori mappa, e rendono poco (2 kg di minerale a giornata, 10 kg per 1 kg di ferro). Lo stagno arriva solo da Veio. Da confermare con l'utente.
 - **Pannello Magazzini:** merci divise per gruppo, riga di armi e scudi.
-- **Salvataggio versione 17** (la 16 è presa dal ramo dei ponti): i vecchi si caricano; quelli nuovi non si aprono nelle versioni precedenti.
+- **Salvataggio versione 17**: i vecchi si caricano; quelli nuovi non si aprono nelle versioni precedenti.
 - **Equilibrio**, `tools/collaudo.ts`, 4 anni, semi 1, 2, 3, 753 con e senza botteghe: prima 239 persone in media, dopo 239, con tutti gli edifici nuovi (`--cave 1`) 240. Morti di fame 0 in tutte.
 
 ### Produzioni visibili, stoccaggio e trasporto

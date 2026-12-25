@@ -161,6 +161,11 @@ function infoCantiere(w: World, p: import("../core/economy").Posto) {
     restaGiornate: Math.ceil(p.cantiere?.restaGiornate ?? 0), traccia: k ? k.traccia.map(([x, y]) => [x, y] as [number, number]) : [],
     chiusa: !!k && (k.tipo === "scava" || k.tipo === "alza") };
 }
+/** chi guida oggi il cantiere (solo edifici e ponti) e quanto ne sa in media chi ci lavora */
+function guidaCantiere(w: World, p: import("../core/economy").Posto): { guida?: string; esperienza?: number } {
+  const e = w.economia!, m = e.mestiereDi(p), v = e.esperienzaSquadra(p.id, m);
+  return e.cantiereGuidato?.(p.id) ? { guida: m, ...(v !== null ? { esperienza: Math.round(v) } : {}) } : {};
+}
 function nomePosto(p: import("../core/economy").Posto): string {
   if (p.tipo === "cantiere") return `Cantiere: ${infoCantiere(world!, p).nome} (n. ${p.id})`;
   if (p.tipo === "bottega") return `${world!.era.mestieri?.mestieri[p.mestiere!]?.nome ?? "Bottega"} (n. ${p.id})`;
@@ -178,7 +183,7 @@ function infoAbitante(id: number): AbitanteInfo | null {
   return { id, tipo: a.tipo, famiglia: f.id, famigliaPersone: f.uomini + f.donne + f.anziani + f.bambini,
     posto: p ? p.id : 0, postoNome: p ? nomePosto(p) : "", fase: a.fase ? NOME_FASE[a.fase] ?? a.fase : null,
     diretto: a.diretto, alVillaggio: a.diretto && a.posto === 0,
-    mestiere, esperienza: mestiere ? Math.round(f.esperienza[mestiere] ?? 0) : null, adulto: a.tipo <= 1,
+    mestiere, esperienza: mestiere ? Math.round(e.esperienzaDi(f, mestiere)) : null, adulto: a.tipo <= 1,
     posti: e.posti.filter((q) => !q.finito).map((q) => ({ id: q.id, nome: nomePosto(q), zona: !!q.zona })) };
 }
 
@@ -701,7 +706,7 @@ function economiaInfo(w: World): EconomiaInfo | null {
       portaTerra: p.tipo === "cantiere" && !!w.cantieri.get(p.id) && quotaTrasportoTerra(e.dati, w.cantieri.get(p.id)!.tipo) > 0,
       ...(p.tipo === "campo" && e.terra && terra ? { terra: { famiglieHa: deci(p.ettari - e.terra.comuneM2(p) / 10000), comuneHa: deci(e.terra.comuneM2(p) / 10000), famiglie: e.terra.quote.get(p.id)?.size ?? 0, daDare: terra.poveraDiTerra } } : {}),
       ...(p.tipo === "bottega" ? bottegaInfo(e, p) : {}),
-      ...(p.cantiere ? { cantiere: infoCantiere(w, p) } : {}) })),
+      ...(p.cantiere ? { cantiere: { ...infoCantiere(w, p), ...guidaCantiere(w, p) } } : {}) })),
     ultimo: u ? { copertura: u.copertura, freddo: u.freddo, nati: u.nati, morti: u.morti, mortiFame: u.mortiFame, mortiFreddo: u.mortiFreddo,
       seminatoHa: u.lavoro.seminatoHa, raccoltoKg: u.lavoro.raccoltoKg, persoHa: u.lavoro.persoHa, legnaKg: u.lavoro.legnaKg, sementeMancante: u.lavoro.sementeMancante,
       aratoHa: u.lavoro.aratoHa, sarchiatoHa: u.lavoro.sarchiatoHa, trebbiatoKg: u.lavoro.trebbiatoKg, persoCovoniKg: u.lavoro.persoCovoniKg, persoSenzaAiaKg: u.lavoro.persoSenzaAiaKg,
