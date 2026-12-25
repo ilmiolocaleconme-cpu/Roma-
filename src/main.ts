@@ -80,7 +80,7 @@ let pontiLista: PonteInfo[] = [];
 let chiatte: Chiatte | null = null; // chiatte del villaggio e quelle sulle strade (src/render/chiatte.ts)
 let tevereCm = 0;
 let chiatteMsg: Extract<FromWorker, { t: "chiatte" }> | null = null;
-const mostraChiatte = () => { if (chiatte && chiatteMsg && terrain) chiatte.imposta(chiatteMsg.lista, (x, y) => terrain!.toScene(x, y), chiatteMsg.livelloCm / 100, chiatteMsg.diLa); };
+const mostraChiatte = () => { if (chiatte && chiatteMsg && terrain) chiatte.imposta(chiatteMsg.lista, (x, y) => terrain!.toScene(x, y), chiatteMsg.livelloCm / 100, chiatteMsg.diLa, datiChiatte.livelloPienaCm / 100); };
 /** su cosa poggia chi cammina: terra, piano del ponte o della chiatta */
 const pianoDi = (x: number, z: number) => (terrain ? Math.max(terrain.heightAt(x, z), ponti?.quota(x, z) ?? -Infinity, chiatte?.quota(x, z) ?? -Infinity) : 0);
 let officine: OfficineRenderer | null = null; // cave, botteghe e deposito un passo alla volta, merci in viaggio (src/render/officine.ts)

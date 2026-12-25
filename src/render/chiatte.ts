@@ -22,7 +22,7 @@ export interface Barcaiolo { x: number; z: number; dir: number; passeggero: bool
 type Momento = "notte" | "alba" | "giorno" | "rientro" | "sera";
 interface Vista extends Passaggio { misura: { lunga: number; larga: number }; tipo: string; fune: boolean; /** barca nuova in cantiere, sulla riva */ cantiere: THREE.Mesh | null; piazzola: THREE.Vector3; corda: THREE.Mesh; nave: THREE.Mesh; riva: THREE.Group; u: number; t: number; va: boolean; gente: number; mossa: boolean; occupata: number;
   /** riva dei traghettatori (0 = a, 1 = b), da che insediamento vengono, chi sono e se oggi ci sono */ casa: 0 | 1; di: string; uomini: number[]; ci: boolean; accesi: boolean; verso: 1 | -1; vel: number;
-  /** vicino alle case: niente capanna, falò e fiaccole; capanna = il falò di casa */ vicino: boolean; torce: THREE.Vector3[]; /** pezzi di strada vicini alle due rive */ strade: number[][]; /** passano le greggi */ bestie: boolean;
+  /** vicino alle case: niente capanna, falò e fiaccole; capanna = il falò di casa */ vicino: boolean; torce: THREE.Vector3[]; /** rive col fiume alto: capanna e fuochi stanno dietro queste, e non si spostano quando il livello cambia */ alte: { a: Punto; b: Punto; y: number }; /** pezzi di strada vicini alle due rive */ strade: number[][]; /** passano le greggi */ bestie: boolean;
   capanna: THREE.Vector3; fuochi: THREE.Vector3[]; baracca: THREE.Group }
 /** dove stanno i tronchi per sedersi, attorno al focolare: angolo; chi ci sta seduto guarda il fuoco */
 const SEDILI = [0.9, 2.6, 4.4], SEDILE_M = 1.55;
@@ -79,23 +79,23 @@ export class Chiatte {
     return best;
   }
   private campo(v: Vista) {
-    const m = mezzoChiatta(v.a, v.b, 0), ux = Math.sin(m.dir), uz = Math.cos(m.dir), g = v.baracca;
-    const rive = [[v.a, -ux, -uz], [v.b, ux, uz]] as const, [c, fx, fz] = rive[v.casa], [o, ox, oz] = rive[1 - v.casa];
+    const m = mezzoChiatta(v.alte.a, v.alte.b, 0), ux = Math.sin(m.dir), uz = Math.cos(m.dir), g = v.baracca, y = v.alte.y;
+    const rive = [[v.alte.a, -ux, -uz], [v.alte.b, ux, uz]] as const, [c, fx, fz] = rive[v.casa], [o, ox, oz] = rive[1 - v.casa];
     // la strada arriva all'approdo in asse; dietro gira, ed è quella disegnata
     const strade = [...this.tratti(c.x, c.z, 60), [c.x, c.z, c.x + fx * 14, c.z + fz * 14]], diLa = [...this.tratti(o.x, o.z, 60), [o.x, o.z, o.x + ox * 14, o.z + oz * 14]];
     v.strade = [...strade, ...diLa];
-    if (v.vicino) v.capanna = this.accanto(c, fx, fz, v.y, 5, 5, 2, strade, []);
+    if (v.vicino) v.capanna = this.accanto(c, fx, fz, y, 5, 5, 2, strade, []);
     else {
-      v.capanna = this.accanto(c, fx, fz, v.y, 9, 7.5, 2.6, strade, []);
+      v.capanna = this.accanto(c, fx, fz, y, 9, 7.5, 2.6, strade, []);
       // la porta guarda la strada
       let k = strade[0], d0 = Infinity; for (const t of strade) { const d = lontano(t, v.capanna.x, v.capanna.z); if (d < d0) { d0 = d; k = t; } }
       const [px, pz] = proietta(k, v.capanna.x, v.capanna.z), casa = new THREE.Group();
       for (const [n, geo] of this.pezzi) { const k = new THREE.Mesh(geo, this.mat[n]); k.castShadow = !telefono; k.receiveShadow = true; casa.add(k); }
       casa.name = "capanna"; casa.position.copy(v.capanna); casa.rotation.y = Math.atan2(px - v.capanna.x, pz - v.capanna.z); g.add(casa);
     }
-    const f0 = v.vicino ? v.capanna : this.accanto(c, fx, fz, v.y, 4, 4.5, 2, strade, [[v.capanna, 2.4]], v.capanna);
-    v.fuochi = [f0, this.accanto(o, ox, oz, v.y, 5, 4.5, 2, diLa, [])];
-    v.piazzola = this.accanto(c, fx, fz, v.y, 6, 7, 4, strade, [[v.capanna, 4], [f0, 3]]);
+    const f0 = v.vicino ? v.capanna : this.accanto(c, fx, fz, y, 4, 4.5, 2, strade, [[v.capanna, 2.4]], v.capanna);
+    v.fuochi = [f0, this.accanto(o, ox, oz, y, 5, 4.5, 2, diLa, [])];
+    v.piazzola = this.accanto(c, fx, fz, y, 6, 7, 4, strade, [[v.capanna, 4], [f0, 3]]);
     for (const [quale, f] of v.fuochi.entries()) { // cerchio di sassi e tre ceppi
       const p: THREE.BufferGeometry[] = []; for (let i = 0; i < 9; i++) { const s = new THREE.DodecahedronGeometry(0.17 + (i % 3) * 0.03); s.translate(Math.cos((i / 9) * 6.283) * 0.62, 0.07, Math.sin((i / 9) * 6.283) * 0.62); p.push(s); }
       const sassi = new THREE.Mesh(mergeGeometries(p)!, this.pietra); sassi.position.copy(f); g.add(sassi);
@@ -111,13 +111,13 @@ export class Chiatte {
     }
     v.torce = [];
     if (v.vicino) for (const [q, a, b] of [[c, fx, fz], [o, ox, oz]] as const) for (const s of [1, -1]) {
-      const x = q.x + a * 3.5 + b * 3 * s, z = q.z + b * 3.5 - a * 3 * s, h = Math.max(this.terra(x, z), v.y), t = new THREE.Mesh(mergeGeometries([palo(0.05, 2.3, 0, 0.95, 0), palo(0.085, 0.32, 0, 2.05, 0)])!, this.brace);
+      const x = q.x + a * 3.5 + b * 3 * s, z = q.z + b * 3.5 - a * 3 * s, h = Math.max(this.terra(x, z), y), t = new THREE.Mesh(mergeGeometries([palo(0.05, 2.3, 0, 0.95, 0), palo(0.085, 0.32, 0, 2.05, 0)])!, this.brace);
       t.position.set(x, h, z); t.castShadow = !telefono; g.add(t); v.torce.push(new THREE.Vector3(x, h + 2.1, z));
     }
   }
-  private crea(p: Passaggio, casa: 0 | 1, di: string, vicino: boolean, tipo = "chiatta", misura = CHIATTA_M, fune = true): Vista {
+  private crea(p: Passaggio, casa: 0 | 1, di: string, vicino: boolean, tipo = "chiatta", misura = CHIATTA_M, fune = true, alte: Vista["alte"] = p): Vista {
     const nave = new THREE.Mesh(barcaGeo(tipo, misura), this.legno); nave.castShadow = !telefono; nave.receiveShadow = true;
-    const v: Vista = { ...p, tipo, misura, fune, cantiere: null, piazzola: new THREE.Vector3(), corda: new THREE.Mesh(), nave, riva: new THREE.Group(), u: 1, t: 0, va: false, gente: 0, mossa: false, occupata: -1, casa, di, uomini: [], ci: false, accesi: false, verso: 1, vel: 0, vicino, torce: [], strade: [], bestie: false, capanna: new THREE.Vector3(), fuochi: [], baracca: new THREE.Group() };
+    const v: Vista = { ...p, tipo, misura, fune, cantiere: null, piazzola: new THREE.Vector3(), corda: new THREE.Mesh(), nave, riva: new THREE.Group(), u: 1, t: 0, va: false, gente: 0, mossa: false, occupata: -1, casa, di, uomini: [], ci: false, accesi: false, verso: 1, vel: 0, vicino, torce: [], alte, strade: [], bestie: false, capanna: new THREE.Vector3(), fuochi: [], baracca: new THREE.Group() };
     this.campo(v);
     // due pali piantati sulle sponde e la corda tesa fra loro, con un po' di pancia
     const m = mezzoChiatta(p.a, p.b, 0, misura.lunga), ux = Math.sin(m.dir), uz = Math.cos(m.dir), lx = uz, lz = -ux, W = misura.larga / 2 - 0.25, y0 = p.y + PIANI[tipo] + FUNE_ALTA;
@@ -179,12 +179,12 @@ export class Chiatte {
     return null;
   }
   /** chiatte del villaggio (celle già in metri di scena) */
-  imposta(lista: ChiattaVista[], scena: (x: number, y: number) => [number, number], livelloM: number, diLa: number) {
+  imposta(lista: ChiattaVista[], scena: (x: number, y: number) => [number, number], livelloM: number, diLa: number, altoM = livelloM) {
     const chiavi = new Set<string>();
     for (const c of lista) {
       const r = rivaAcqua(scena(...c.a), scena(...c.b), this.terra, livelloM), scafoFatto = c.fatto[1] ?? 1, chiave = `v${c.id}`; chiavi.add(chiave);
       let v = this.mie.find((q) => q.chiave === chiave);
-      if (!v || Math.abs(v.y - livelloM) > 0.02 || v.tipo !== c.tipo) { const u = v?.u ?? 0; if (v) { this.via(v); this.mie = this.mie.filter((q) => q !== v); } v = this.crea({ chiave, ...r, y: livelloM }, 0, "Roma", c.vicino, c.tipo, c.misura, c.fune); v.u = u; this.mie.push(v); this.posa(v); }
+      if (!v || Math.abs(v.y - livelloM) > 0.02 || v.tipo !== c.tipo) { const u = v?.u ?? 0; if (v) { this.via(v); this.mie = this.mie.filter((q) => q !== v); } v = this.crea({ chiave, ...r, y: livelloM }, 0, "Roma", c.vicino, c.tipo, c.misura, c.fune, { ...rivaAcqua(scena(...c.a), scena(...c.b), this.terra, Math.max(livelloM, altoM)), y: Math.max(livelloM, altoM) }); v.u = u; this.mie.push(v); this.posa(v); }
       v.nave.visible = scafoFatto > 0.05; v.nave.scale.y = Math.max(0.15, scafoFatto); v.riva.visible = (c.fatto[0] ?? 1) > 0.5; v.corda.visible = (c.fatto[2] ?? 1) > 0.99;
       this.inCantiere(v, c.nuova);
       v.va = c.finita && !c.ferma; v.gente = v.va ? Math.min(3, c.persone, diLa) : 0; if (!c.finita) v.u = 0;
