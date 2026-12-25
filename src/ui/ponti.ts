@@ -5,6 +5,8 @@ import type { PonteInfo, PonteScheda } from "../core/ponti";
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const t = (kg: number) => `${(kg / 1000).toLocaleString("it-IT", { maximumFractionDigits: 1 })} t`;
+/** "Ponte a puntoni" → "A puntoni": nei pulsanti lo spazio è poco */
+const breve = (n: string) => { const s = n.replace(/^Ponte /, ""); return s[0].toUpperCase() + s.slice(1); };
 const COLORE = { stabile: "#cfe8b8", conLimiti: "#f0d890", aRischio: "#f2b27a", nonRegge: "#f2a08f" };
 const CSS = `
 #ponti{position:fixed;left:76px;right:8px;bottom:max(8px,env(safe-area-inset-bottom));z-index:20;pointer-events:none;font:12px/1.4 system-ui,sans-serif;color:#f2ead8}
@@ -36,15 +38,15 @@ export function creaPannelloPonti(chiedi: (campate: number | undefined, larghezz
     else if (c) h += `<div>${esc(`Qui non si può: ${c.motivo}. Tocca di nuovo la prima riva.`)}</div><div class="r"><span class="sp"></span><button data-a="x" aria-label="Chiudi">✕</button></div>`;
     else if (!s || !s.campate) h += `<div>${esc(s?.motivo ? `Qui non si può: ${s.motivo}. Tocca di nuovo la prima riva.` : msg)}</div><div class="r"><span class="sp"></span><button data-a="x" aria-label="Chiudi">✕</button></div>`;
     else {
-      if (s.tipi.length > 1) h += `<div class="r" role="group" aria-label="Tipo di ponte" style="margin:0 0 6px">${s.tipi.map((q) => `<button data-a="tipo" data-t="${q.id}" class="${q.id === s!.tipo ? "on" : ""}" aria-pressed="${q.id === s!.tipo}">${esc(q.nome)}</button>`).join("")}</div>`;
-      h += `<div>${esc(s.descrizione)}</div><b>${esc(s.nome)}, ${s.lunghezzaM.toLocaleString("it-IT")} m</b><div>${s.campate} ${s.campate === 1 ? "campata" : "campate"} da ${s.luceM.toLocaleString("it-IT")} m · ${t(s.legnoKg)} di legna (con ${t(s.traviKg)} di travi: le squadra il carpentiere in bottega, o il cantiere) · ${t(s.pietraKg)} di pietra · ${s.giornate.toLocaleString("it-IT")} giornate (circa ${s.giorniStimati} giorni con le 20 persone più esperte che ci sono, senza soste)</div>`;
+      if (s.tipi.length > 1) h += `<div class="r" role="group" aria-label="Tipo di ponte" style="margin:0 0 6px">${s.tipi.map((q) => `<button data-a="tipo" data-t="${q.id}" class="${q.id === s!.tipo ? "on" : ""}" aria-pressed="${q.id === s!.tipo}">${esc(breve(q.nome))}</button>`).join("")}</div>`;
+      h += `<div>${esc(s.descrizione)}</div><b>${esc(s.nome)}, ${s.lunghezzaM.toLocaleString("it-IT")} m</b><div>${s.campate} ${s.campate === 1 ? "campata" : "campate"} da ${s.luceM.toLocaleString("it-IT")} m · ${t(s.legnoKg)} di legna (con ${t(s.traviKg)} di travi) · ${t(s.pietraKg)} di pietra · ${s.giornate.toLocaleString("it-IT")} giornate (circa ${s.giorniStimati} giorni con le 20 persone più esperte, senza soste)</div>`;
       h += `<ul>${s.classi.map((c) => `<li>${esc(c.nome[0].toUpperCase() + c.nome.slice(1))}: <span style="color:${COLORE[c.verdetto]}">${c.testo}</span>${c.verdetto === "stabile" ? "" : ` · ${esc(c.causa)}`}</li>`).join("")}</ul>`;
       if (s.mesiPali !== "tutto l'anno") h += `<div>Pali nel fiume: ${esc(s.mesiPali)}</div>`;
       for (const a of s.avvisi) h += `<div class="av">${esc(a[0].toUpperCase() + a.slice(1))}</div>`;
       if (!s.ok && s.motivo) h += `<div style="color:${COLORE.nonRegge}">Non si può costruire: ${esc(s.motivo)}</div>`;
       h += `<div class="r"><span>Campate</span><button data-a="meno" aria-label="Meno campate" ${s.campate <= s.campateMin ? "disabled" : ""}>−</button><button data-a="piu" aria-label="Più campate" ${s.campate >= s.campateMax ? "disabled" : ""}>+</button>` +
         s.larghezzeCm.map((l) => `<button data-a="larg" data-l="${l}" class="${s!.larghezzaCm === l ? "on" : ""}" aria-label="Largo ${(l / 100).toLocaleString("it-IT")} metri">${(l / 100).toLocaleString("it-IT")} m</button>`).join("") +
-        `<span class="sp"></span><button data-a="ok" class="on" ${s.ok ? "" : "disabled"}>Costruisci</button><button data-a="x" aria-label="Chiudi">✕</button></div><div style="opacity:.8">Fonte: ${esc(s.fonte)}</div><div style="opacity:.8">Modello di gioco, non un calcolo per ponti veri. Numeri [Ipotesi].</div>`;
+        `<span class="sp"></span><button data-a="ok" class="on" ${s.ok ? "" : "disabled"}>Costruisci</button><button data-a="x" aria-label="Chiudi">✕</button></div><details style="opacity:.85;margin-top:4px"><summary style="min-height:28px;cursor:pointer">Da dove viene</summary>${esc(s.fonte)} Modello di gioco, non un calcolo per ponti veri. Numeri [Ipotesi].</details>`;
     }
     el.innerHTML = h + "</div>";
   };

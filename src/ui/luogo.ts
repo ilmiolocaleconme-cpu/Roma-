@@ -227,7 +227,7 @@ export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => v
     economia(e: EconomiaInfo | null) { eco = e; disegna(); },
     edifici(l: EdificioInfo[]) { edifici = l; disegna(); },
     officine(l: OfficinaInfo[]) { officine = l; if (cosa?.kind === "edificio" && l.some((o) => o.ed === cosa!.id)) disegna(); },
-    ponti(l: PonteInfo[]) { ponti = l; if (cosa?.kind === "ponte") disegna(); },
+    ponti(l: PonteInfo[]) { ponti = l; if (cosa?.kind === "ponte") { firma = ""; disegna(); } },
     /** esito della prova (o del comando) di ampliamento */
     esitoDemolisci(m: { id: number; ok: boolean; motivo?: string }) { if (!m.ok) { amplia = null; firma = ""; } disegna(); },
     esitoAmplia(m: { id: number; ok: boolean; motivo?: string; prova: boolean }) {

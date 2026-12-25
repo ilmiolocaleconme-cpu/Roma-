@@ -1385,6 +1385,8 @@ $("ponteBtn").addEventListener("click", () => {
   const p = pontiLista[0], c = p ? [(p.a[0] + p.b[0]) / 2, (p.a[1] + p.b[1]) / 2] : [596, 707]; // senza ponti: la stretta del Tevere a valle dell'isola
   const [x, z] = terrain.toScene(c[0], c[1]);
   orbit.target.set(x, 0, z); orbit.dist = 90;
+  // si guarda da una riva verso l'altra: sul telefono tutte e due restano a sinistra dei pulsanti
+  if (!p) { orbit.yaw = Math.atan2(-34, 20); orbit.pitch = 0.95; orbit.dist = 95; const s = 14; orbit.target.x -= Math.cos(orbit.yaw) * s; orbit.target.z += Math.sin(orbit.yaw) * s; }
   if (!p) toast("Nessun ponte ancora: qui il Tevere è stretto. Costruisci → Strade → Ponte", 6000);
 });
 let speed = 1;
