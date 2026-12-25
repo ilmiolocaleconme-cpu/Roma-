@@ -325,7 +325,7 @@ Tempo di disegno misurato con rendering software a 412×915, prima e dopo (ms): 
 - Mezzo ettaro sfama quasi tutta la famiglia (DECISO utente): le strisce di famiglia rendono 2,4 volte la terra comune (`data/terra`, resaFamiglia). Scelta di gioco, oltre le rese antiche. Copre il 74-84% delle calorie, orto escluso; 0 morti di fame in 4 anni su tre semi col granaio aperto.
 - Ogni famiglia, anche nuova, riceve il mezzo ettaro finché c'è terra comune. Sulla loro terra le famiglie lavorano anche oltre il numero di persone del campo: prima 6 ha su 20 restavano non seminati il secondo anno.
 - Non risolto: senza un taglio del bosco ordinato dal giocatore si muore di freddo. Il granaio ora si riempie: forse serve abbassare la resa comune.
-- Unita alla versione 60: numeri rimisurati col calendario a 7 giorni, 3 anni su tre semi, 0 morti di fame. Da vedere sul telefono: disegno dei recinti degli orti (`src/render/recinti_orti.ts`).
+- Unita alla versione 60: numeri rimisurati col calendario a 7 giorni, 3 anni su tre semi, 0 morti di fame. Da vedere sul telefono: disegno dei recinti degli orti (ora in `src/render/poderi.ts`).
 
 ## Versione 62 (2026-12-23) — estate libera per le greggi, scorta di fieno per i cavalli
 
@@ -389,3 +389,15 @@ Costruisci → Strade → Ponte di legno: si toccano due rive, il nucleo propone
 Vedi `docs/PASSAGGIO_ETRURIA.md`.
 
 2026-12-23: tecniche dall'uso per popolo (`Popolo.tecniche`, salvataggio v4). Catena: giornate sulle palizzate e terrapieni → carpenteria (300.000 giornate [Ipotesi]); chi la sa squadra travi dalla legna (2 kg di legna per 1 kg di trave, scarti persi, merce nuova `travi`); le giornate dei carpentieri insegnano il ponte di legno (100.000 [Ipotesi]); ogni inverno le tecniche passano ai vicini in pace (+1,5% per vicino). Il ponte costa 40 t di travi + 20 t di legna, riservate all'avvio. 2026-12-24 (utente): carpentieri e botteghe del carpentiere. Le travi si squadrano solo nelle botteghe (3 carpentieri ciascuna, 60 giornate e 1,8 t di legna come l'edificio del Palatino, usura 10%/anno e riparazione); chi sa la carpenteria ne apre quante ne servono ai suoi carpentieri (0,4% degli uomini) [Ipotesi]. Su 6 semi: Latini carpenteria ~728, ponte ~699 a.C.; Romani ~660 o dopo; primo ponte 693–661 a.C. o nessuno in 100 anni. Ancora un po' prima del Sublicio (~640 a.C.).
+
+## Versione 66 (2026-12-25) — case tutte diverse e orti che si vedono
+
+Richiesta utente 2026-12-25: abitazioni sempre diverse, col terreno annesso, nello stile della capanna di paglia con orto recintato. **Solo aspetto: rese, scambi e salvataggi non cambiano** (DECISO utente: la produzione resta uguale).
+
+- `src/render/poderi_geo.ts`: capanne e orti fatti dal codice. 6 forme (ovale, tonda, angoli tondi, colmo, abside, del capo) × 3 varianti; forma e variante dipendono dall'id, quindi restano le stesse per tutta la partita.
+- L'orto (20×20 m) mostra il prodotto scelto toccando la capanna: ortaggi = aiuole miste, legumi = fave e piante sui sostegni, frutta = alberi, miele = arnie ed erbe. In cantiere o senza famiglia c'è solo il recinto. Segue il terreno.
+- `src/render/poderi.ts`: vicino, un modello diverso per orto (al massimo 4 sul telefono, 10 sul PC, uno per fotogramma); oltre, tutti gli orti in un pezzo solo. L'erba non cresce sulle aiuole. Sostituisce `recinti_orti.ts` e `recinti_geo.ts`.
+- `src/render/edifici.ts` continua a disegnare cantieri, icone e anteprima di posa: finito il cantiere la capanna prende il suo aspetto.
+- Il mercato tra famiglie di ortaggi, frutta e miele c'è già dalla versione 61 (`src/core/mercato.ts`). Manca un mercato comandato dal giocatore.
+- Triangoli da vicino: casa 6-12 mila sul PC e 3-6 mila sul telefono, orto 9-13 mila sul telefono. **Fps sul telefono da misurare.**
+- Forme delle capanne [Probabile], disposizione di aiuole e arnie [Ipotesi]. Niente olivi: nel gioco arrivano dal 650 a.C.
