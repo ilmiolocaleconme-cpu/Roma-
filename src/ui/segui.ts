@@ -106,7 +106,7 @@ export function creaSegui(avvisa: (testo: string) => void = () => {}) {
           vede = v3.z < 1 && Math.abs(v3.x) < 1 && Math.abs(v3.y) < 1;
           if (vede && carta && g.tipo !== "carov") { // la carovana si muove: il suo nome si vede sempre
             const sx = (v3.x + 1) / 2 * W, sy = (1 - v3.y) / 2 * H, m = g.el.textContent!.length * 4 + 10;
-            vede = !presi.some((o) => Math.abs(o[0] - sx) < o[2] + m && Math.abs(o[1] - sy) < 20); if (vede) presi.push([sx, sy, m]);
+            vede = !presi.some((o) => Math.abs(o[0] - sx) < o[2] + m && Math.abs(o[1] - sy) < (g.el.classList.contains("miniera") ? 12 : 20)); if (vede) presi.push([sx, sy, m]);
           }
           if (vede) g.el.style.transform = `translate(${((v3.x + 1) / 2 * W).toFixed(1)}px,${((1 - v3.y) / 2 * H).toFixed(1)}px) translate(-50%,-100%)`;
         }
