@@ -123,6 +123,8 @@ export class EdificiRenderer {
   private camBiche = new THREE.Vector3(1e9, 0, 0);
   private matNo = new THREE.MeshBasicMaterial({ color: 0xe25b4a, transparent: true, opacity: 0.45, depthWrite: false });
   triangoli = 0;
+  /** edifici finiti disegnati altrove (src/render/poderi.ts): qui restano cantiere, icona e anteprima */
+  altrove: ((e: EdificioDisegno) => boolean) | null = null;
 
   constructor(private terrain: TerrainRenderer) {}
 
@@ -339,7 +341,7 @@ export class EdificiRenderer {
   }
 
   /** centro dell'impronta in scena, a quota del terreno, ruotato come l'impronta */
-  private posa(o: THREE.Object3D, tipo: string, x: number, y: number, rot: number) {
+  posa(o: THREE.Object3D, tipo: string, x: number, y: number, rot: number) {
     const p = impronta(DATI.edifici[tipo], x, y, (rot & 3) as Rotazione);
     const [sx, sz] = this.terrain.toScene(p.x0 + (p.w - 1) / 2, p.y0 + (p.h - 1) / 2);
     // pavimento alla quota dello spiano (o appena sotto il punto più alto): sui pendii il basamento di pietre fa il livello
@@ -594,6 +596,7 @@ export class EdificiRenderer {
         (f.icone.geometry.attributes.position as THREE.BufferAttribute).setXYZ(k, o.position.x, o.position.y + 8, o.position.z);
         continue;
       }
+      if (this.altrove?.(e)) continue;
       let parte = 0;
       for (const b of f.lod[Math.min(lv, f.lod.length - 1)]) {
         b.im.setColorAt(b.im.count, tinta(e.id, parte++, col));
