@@ -87,6 +87,16 @@ export class Percorso {
   }
 }
 
+/** toglie gli spigoli a una linea (due giri di taglio degli angoli); i capi restano */
+export function smussa(p: number[]): number[] {
+  for (let g = 0; g < 2; g++) {
+    const o = [p[0], p[1]];
+    for (let i = 0; i + 3 < p.length; i += 2) for (const t of [0.25, 0.75]) o.push(p[i] + (p[i + 2] - p[i]) * t, p[i + 1] + (p[i + 3] - p[i + 1]) * t);
+    o.push(p[p.length - 2], p[p.length - 1]); p = o;
+  }
+  return p;
+}
+
 /** scavi a cielo aperto: cinque fosse e i mucchi di detriti accanto (m da aggiungere alla quota) [Ipotesi] */
 function scavo(m: Miniera, x: number, z: number, d: number): number {
   let h = 0;
@@ -224,8 +234,7 @@ export class Territorio {
     const T = this.tmp, F = this.dati.fiumi;
     if (!this.lFiumi.vicino(x, z, (l) => F[l].larghezza / 2, T)) return null;
     const f = F[T.l], y = f.y[T.i] + (f.y[T.i + 1] - f.y[T.i]) * T.t;
-    const g = Math.hypot(x - this.dati.guado[0], z - this.dati.guado[1]); // al guado si passa con l'acqua al ginocchio [Ipotesi]
-    return { d: T.d, y, prof: f.larghezza > 50 ? 0.4 + (f.profondita - 0.4) * liscio(80, 180, g) : f.profondita, larg: f.larghezza };
+    return { d: T.d, y, prof: f.profondita, larg: f.larghezza };
   }
 
   /**
@@ -260,6 +269,36 @@ export class Territorio {
 
   /** profondità dell'acqua (m) in un punto, 0 se asciutto */
   profondita(x: number, z: number): number { const s = this.riva(x, z); if (s && s.d < 0) { const y = s.y; return Math.max(0, y - this.quota(x, z)); } const a = this.acqua(x, z); return a && a.d < 0 ? Math.max(0, a.y - this.quota(x, z)) : 0; }
+
+  /** Strada fra due punti che non passa fiumi larghi più di `oltreM` né mare e laghi: A* a passi di 60 m, evita le salite. null = non c'è */
+  stradaLibera(da: { x: number; z: number }, a: { x: number; z: number }, oltreM: number, chiusa: (x: number, z: number) => boolean = () => false): number[] | null {
+    const P = 60, M = 2400, x0 = Math.min(da.x, a.x) - M, z0 = Math.min(da.z, a.z) - M, nx = Math.ceil((Math.abs(da.x - a.x) + 2 * M) / P) + 1, nz = Math.ceil((Math.abs(da.z - a.z) + 2 * M) / P) + 1;
+    const X = (k: number) => x0 + (k % nx) * P, Z = (k: number) => z0 + Math.floor(k / nx) * P, stato = new Uint8Array(nx * nz), H = new Float32Array(nx * nz);
+    const libera = (k: number) => {
+      if (!stato[k]) { const x = X(k), z = Z(k), w = this.acqua(x, z), s = this.riva(x, z); H[k] = this.grezza(x, z); stato[k] = (w && w.larg > oltreM && w.d < 45) || (s && s.d < 45) || chiusa(x, z) ? 2 : 1; }
+      return stato[k] === 1;
+    };
+    const vicina = (p: { x: number; z: number }) => { let b = -1, d0 = 400; for (let k = 0; k < nx * nz; k++) { const d = Math.hypot(X(k) - p.x, Z(k) - p.z); if (d < d0 && libera(k)) { d0 = d; b = k; } } return b; };
+    const S = vicina(da), G = vicina(a); if (S < 0 || G < 0) return null;
+    const costo = new Float64Array(nx * nz).fill(Infinity), prima = new Int32Array(nx * nz).fill(-1), fatto = new Uint8Array(nx * nz), coda: [number, number][] = [];
+    const meno = (p: [number, number], q: [number, number]) => p[0] < q[0] || (p[0] === q[0] && p[1] < q[1]);
+    const metti = (e: [number, number]) => { let i = coda.push(e) - 1; while (i) { const g = (i - 1) >> 1; if (!meno(coda[i], coda[g])) break; [coda[i], coda[g]] = [coda[g], coda[i]]; i = g; } };
+    const togli = () => { const t = coda[0], u = coda.pop()!; if (coda.length) { coda[0] = u; for (let i = 0; ; ) { let k = 2 * i + 1; if (k >= coda.length) break; if (k + 1 < coda.length && meno(coda[k + 1], coda[k])) k++; if (!meno(coda[k], coda[i])) break; [coda[i], coda[k]] = [coda[k], coda[i]]; i = k; } } return t[1]; };
+    const stima = (k: number) => Math.hypot(X(k) - X(G), Z(k) - Z(G)); costo[S] = 0; metti([stima(S), S]);
+    while (coda.length) {
+      const n = togli(); if (fatto[n]) continue; fatto[n] = 1; if (n === G) break;
+      const i = n % nx, j = Math.floor(n / nx);
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        if ((!di && !dj) || i + di < 0 || j + dj < 0 || i + di >= nx || j + dj >= nz) continue;
+        const m = n + dj * nx + di; if (fatto[m] || !libera(m)) continue;
+        const d = Math.hypot(di, dj) * P, c = costo[n] + d + 14 * Math.abs(H[m] - H[n]);
+        if (c + 1e-9 < costo[m]) { costo[m] = c; prima[m] = n; metti([c + stima(m), m]); }
+      }
+    }
+    if (!fatto[G]) return null;
+    const nodi: number[] = []; for (let k = G; k >= 0; k = prima[k]) nodi.push(k); nodi.reverse();
+    return smussa(nodi.flatMap((k) => [X(k), Z(k)]));
+  }
 
   /** distanza (m) dalla strada più vicina, 1e9 se lontana */
   strada(x: number, z: number): number { return this.lStrade.vicino(x, z, null, this.tmp) ? this.tmp.d : 1e9; }

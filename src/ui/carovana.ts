@@ -17,8 +17,11 @@ export function creaSchedaCarovana(segui: (c: CarovanaVista) => void) {
       if (!c) return;
       const i = c.info; if (!i) { chiudi(); return; }
       const km = (i.quota * c.via.lunghezza / 1000).toLocaleString("it-IT", { maximumFractionDigits: 1, minimumFractionDigits: 1 }), merci = esc(i.carico || "niente");
+      const tr = i.traversata, dove = i.passaggio.tipo === "ponte" ? "dal ponte di Roma" : i.passaggio.tipo === "chiatta" ? "con la chiatta di Roma" : "con la chiatta di Veio";
+      const fiume = tr ? `<p>Passa il Tevere ${dove}: ${tr.corsa % 2 ? "la chiatta torna vuota" : `passa il gruppo ${tr.corsa / 2 + 1} di ${tr.gruppi}`}</p>` : `<p>Passa il Tevere ${dove}</p>`;
       const testo = `<p>${i.fase === "andata" ? `${c.casa.da} a Roma` : i.fase === "sosta" ? "Ferma a Roma" : `Da Roma ${c.casa.a}`} · ${i.fase === "sosta" ? `poi torna ${c.casa.a}` : `a ${km} km da Roma`}</p>
         <p>${i.fase === "sosta" ? "Riparte" : "Arriva"} il ${dataDelGiorno(i.giornoFine)} · ${traQuanto(i)}</p>
+        ${fiume}
         <p>${i.fase === "ritorno" ? "Riporta" : "Porta"}: ${merci}</p>
         ${i.fase === "andata" ? "" : `<p class="pnota">${i.preso ? `A Roma ha lasciato ${esc(i.preso)} e ha avuto ${esc(i.dato ?? "")}` : "A Roma nessuno scambio: non serviva niente o mancava con che pagare"}.</p>`}`;
       if (testo !== firma) { firma = testo; body.innerHTML = testo; }

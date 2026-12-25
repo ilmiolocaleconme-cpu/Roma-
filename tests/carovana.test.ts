@@ -26,9 +26,11 @@ describe("carovana di Veio", () => {
     expect(V.andataTick / ETA_REGIA.tickPerSecondo).toBe(30);
     const { w } = partenza();
     expect(w.carovana!.quota()).toBe(1);
-    vai(w, V.andataTick / 2); expect(w.carovana!.quota()).toBeCloseTo(0.5, 6);
+    // a metà viaggio ha già camminato fino quasi al Tevere: la sosta per la chiatta sta dentro i 30 secondi
+    const fermi = 5 * ETA_REGIA.chiatte!.corsa.tick, meta = V.andataTick / 2 / (V.andataTick - fermi);
+    vai(w, V.andataTick / 2); expect(w.carovana!.quota()).toBeCloseTo(1 - meta, 6);
     vai(w, V.andataTick / 2); expect(w.carovana!.fase).toBe("sosta"); expect(w.carovana!.quota()).toBe(0);
-    vai(w, V.sostaTick + V.ritornoTick / 2); expect(w.carovana!.fase).toBe("ritorno"); expect(w.carovana!.quota()).toBeCloseTo(0.5, 6);
+    vai(w, V.sostaTick + V.ritornoTick / 2); expect(w.carovana!.fase).toBe("ritorno"); expect(w.carovana!.quota()).toBeCloseTo((V.ritornoTick / 2 - fermi) / (V.ritornoTick - fermi), 6);
     vai(w, V.ritornoTick / 2); expect(w.carovana).toBeNull();
     expect(w.prossimaCarovana()!).toBeGreaterThan(w.tick);
   }, 60_000);

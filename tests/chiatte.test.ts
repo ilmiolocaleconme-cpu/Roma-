@@ -1,0 +1,110 @@
+// Chiatte (utente 2026-12-25): un fiume largo si passa solo con un ponte o una chiatta; le carovane passano a gruppi.
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { expandBase, parseBase } from "../src/core/base";
+import { Carovana } from "../src/core/carovana";
+import { ETA_REGIA } from "../src/core/era";
+import { loadWorld, saveWorld } from "../src/core/save";
+import { World } from "../src/core/world";
+
+const raw = readFileSync(new URL("../data/terrain/palatino_base.bin", import.meta.url));
+const grid = expandBase(parseBase(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength)), 200);
+const DAY = ETA_REGIA.tickPerGiorno, ID = "p", D = ETA_REGIA.chiatte!, F = ETA_REGIA.filiera!.commercio;
+const EST: [number, number] = [604, 712], OVEST: [number, number] = [587, 702];
+const ZONA: [number, number][] = [[560, 690], [580, 690], [580, 720], [560, 720]];
+const nuovo = () => { const w = new World(grid, ETA_REGIA, 753); w.cantieriAttivi = true; return w; };
+const giorni = (w: World, n: number) => { for (let k = 0; k < n * DAY; k++) w.step(); };
+const posa = (w: World) => { w.enqueue({ tick: w.tick + 1, kind: "chiatta", a: EST, b: OVEST }); w.step(); };
+/** finisce il cantiere senza il resto del mondo */
+function costruisci(w: World, giorno = 120) {
+  const C = w.chiatte!, e = w.economia!;
+  for (let d = 0; d < 200 && C.lista[0]?.cantiere; d++) {
+    const q = e.posti.find((x) => x.id === C.lista[0].posto)!; q.cantiere!.credito = 8; q.cantiere!.perGiorno = 8; e.granaio.legna = 1e6; C.giorno(w.mondoPonti(), giorno);
+  }
+}
+const pronta = () => { const w = nuovo(); posa(w); costruisci(w); return w; };
+const di = (w: World) => w.economia!.posti.find((p) => p.tipo === "traghetto")!;
+
+describe("chiatta del villaggio", () => {
+  it("si propone solo su un fiume, costa molto meno di un ponte e parte dalla riva del villaggio", () => {
+    const w = nuovo(), C = w.chiatte!, r = C.prova(w.mondoPonti(), OVEST, EST), p = w.ponti!.prova(w.mondoPonti(), EST, OVEST);
+    expect(r).toMatchObject({ ok: true, a: EST, b: OVEST });
+    expect(r.legnaKg).toBeLessThan(p.legnoKg / 5); expect(r.giorniStimati).toBeLessThan(p.giorniStimati / 2);
+    expect(C.prova(w.mondoPonti(), [700, 700], [706, 700]).ok).toBe(false);
+    expect(w.registro.length).toBe(0);
+  });
+  it("il cantiere consuma la legna detta, impara il carpentiere, e alla fine restano i traghettatori", () => {
+    const w = nuovo(); posa(w); const C = w.chiatte!, r = C.prev.materialiKg, e = w.economia!;
+    let spesa = 0;
+    for (let d = 0; d < 200 && C.lista[0].cantiere; d++) {
+      const q = e.posti.find((x) => x.id === C.lista[0].posto)!; q.cantiere!.credito = 8; q.cantiere!.perGiorno = 8; e.granaio.legna = 1e6; C.giorno(w.mondoPonti(), 120); spesa += 1e6 - e.granaio.legna;
+    }
+    expect(spesa).toBe(r.legnoDuro! + r.travi! * 2);
+    expect(di(w)).toMatchObject({ lavoratoriVoluti: D.traghettatori, id: C.lista[0].posto });
+    expect(e.posti.some((p) => p.tipo === "cantiere")).toBe(false);
+  });
+  it("apre la riva ovest: prima no, dopo sì, con più strada che dal ponte", () => {
+    const campo = (w: World) => { w.enqueue({ tick: w.tick + 1, kind: "lavoro", op: { op: "nuovo", tipo: "bosco", ettari: 0, lavoratori: 5, zona: ZONA } } as never); w.step(); return w.economia!.posti.find((p) => p.tipo === "bosco"); };
+    const senza = nuovo(); expect(senza.oltreFiume([700 * senza.size + 570])).toContain("ponte o una chiatta");
+    const w = pronta(); expect(w.oltreFiume([700 * w.size + 570])).toBeNull();
+    const c = w.camminoDalVillaggio([570, 700])!; expect(c.passi).toEqual([EST, OVEST]);
+    expect(c.celle * 2).toBeGreaterThan(D.attesaM);
+    void campo;
+  });
+  it("con la piena o senza traghettatori chi lavora di là resta fermo, e poi riprende", () => {
+    const w = pronta(), e = w.economia!, W = w as unknown as { isolato(p: unknown): boolean };
+    const b = e.creaPosto("bosco", 1, 5, undefined, 0, { zona: ZONA, distanzaM: 900, extraPonteM: 700 });
+    di(w).traghettatori = 0; expect(W.isolato(b)).toBe(true);
+    di(w).traghettatori = 2; expect(W.isolato(b)).toBe(false);
+    w.waterSim.riverLevel = D.livelloPienaCm; expect(W.isolato(b)).toBe(true);
+    expect(w.chiatte!.info(e, w.waterSim.riverLevel)[0].ferma).toContain("piena");
+    w.waterSim.riverLevel = 600;
+    giorni(w, 8); // passa un passo di economia vero
+    expect(di(w).traghettatori).toBe(D.traghettatori);
+    expect(e.assegnati.some((a) => a.posto === b.id)).toBe(true);
+    di(w).lavoratoriVoluti = 0; giorni(w, 8);
+    expect(e.assegnati.some((a) => a.posto === b.id)).toBe(false);
+  });
+  it("salvata in cantiere e finita, la partita continua identica; mandati via i traghettatori la chiatta si smonta", () => {
+    for (const w of [(() => { const v = nuovo(); posa(v); giorni(v, 3); return v; })(), pronta()]) {
+      const v = loadWorld(JSON.parse(JSON.stringify(saveWorld(w, ID))), grid, ETA_REGIA, ID);
+      expect(v.stateHash()).toBe(w.stateHash()); giorni(w, 9); giorni(v, 9); expect(v.stateHash()).toBe(w.stateHash());
+    }
+    const w = pronta(); w.enqueue({ tick: w.tick + 1, kind: "lavoro", op: { op: "chiudi", id: di(w).id } } as never); w.step();
+    expect(w.chiatte!.lista).toHaveLength(0); expect(w.oltreFiume([700 * w.size + 570])).not.toBeNull();
+  }, 60000);
+  it("un ponte e una chiatta non si fanno uno sull'altra", () => {
+    const w = pronta(); expect(w.ponti!.prova(w.mondoPonti(), EST, OVEST).ok).toBe(false);
+  });
+});
+
+describe("carovane sul Tevere", () => {
+  it("all'inizio passano con la chiatta di Veio, poi con quella del villaggio", () => {
+    expect(nuovo().passaggioCarovane()).toEqual({ tipo: "veio", id: 0 });
+    const w = pronta(); di(w).traghettatori = 2; expect(w.passaggioCarovane()).toEqual({ tipo: "chiatta", id: 1 });
+    di(w).traghettatori = 0; expect(w.passaggioCarovane().tipo).toBe("veio");
+  });
+  it("passano a gruppi: chiatta carica, torna vuota, e intanto la carovana non va avanti", () => {
+    for (const [v, n] of [[F.viaggio, 3], [F.metalli!.viaggio, 4]] as const) {
+      const c = new Carovana(v, {}, D); expect(c.gruppi()).toBe(n);
+      const viste: number[] = []; let q0 = NaN, prima = 2;
+      for (let k = 0; k < v.andataTick; k++) {
+        const t = c.traversata(), q = c.quota(); expect(q).toBeLessThanOrEqual(prima); prima = q;
+        if (t) { if (Number.isNaN(q0)) q0 = q; expect(q).toBe(q0); if (viste.at(-1) !== t.corsa) viste.push(t.corsa); expect(t.t).toBeGreaterThanOrEqual(0); expect(t.t).toBeLessThan(1); }
+        const ev = c.avanza(); expect(ev).toBe(k === v.andataTick - 1 ? "arrivata" : null); // il viaggio dura come prima
+      }
+      expect(viste).toEqual(Array.from({ length: 2 * n - 1 }, (_, i) => i));
+      expect(Math.abs(q0 - v.quotaFiume)).toBeLessThan(0.01);
+    }
+  });
+  it("sul ponte si passa senza fermarsi, con più merci e più in fretta", () => {
+    const c = new Carovana(F.viaggio, {}, D, { tipo: "ponte", id: 1 });
+    expect(c.durata()).toBeLessThan(F.viaggio.andataTick); expect(D.carovane.ponte.carico).toBeGreaterThan(D.carovane.chiatta.carico);
+    while (c.fase === "andata") { expect(c.traversata()).toBeNull(); c.avanza(); }
+  });
+  it("la strada nella mappa arriva alla riva e riparte dall'altra fino al bordo", () => {
+    const w = pronta(), v = w.viaCarovane({ tipo: "chiatta", id: 1 })!;
+    expect(v.qua.at(-1)).toEqual(EST); expect(v.la[0]).toEqual(OVEST); expect(v.la.at(-1)![0]).toBe(0);
+    expect(v.qua.length).toBeGreaterThan(2); expect(v.la.length).toBeGreaterThan(2); // strade trovate, non linee dritte
+  });
+});

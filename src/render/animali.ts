@@ -89,6 +89,8 @@ export class AnimaliRenderer {
   private pronto = false;
 
   /** nomi: le specie di questo renderer (greggi e lavoro, oppure fauna selvatica), nell'ordine degli indici del worker */
+  /** quota su cui poggiano, se non è solo il terreno (ponti e chiatte) */
+  suolo: ((x: number, z: number) => number) | null = null;
   constructor(private terrain: TerrainRenderer, readonly nomi: readonly string[] = SPECIE_DISEGNO) {
     this.attrezzi = new Attrezzi(this.group);
     this.specie = nomi.map(() => null);
@@ -307,7 +309,7 @@ vec3 vatMix(int k) {
   private disegna(camera: THREE.Camera, spi: number, gx: number, gy: number, rot: number, clip: number, seme: number, taglia: number) {
     const s = this.specie[spi]; if (!s) return;
     const [x, z] = this.terrain.toScene(gx, gy);
-    const y = this.terrain.heightAt(x, z);
+    const y = this.suolo ? this.suolo(x, z) : this.terrain.heightAt(x, z);
     const d = Math.hypot(x - camera.position.x, z - camera.position.z, y - camera.position.y);
     const l = d < DIST[0] ? 0 : d < DIST[1] ? 1 : d < DIST[2] ? 2 : -1;
     if (l < 0 || !s.lod[l]) return;

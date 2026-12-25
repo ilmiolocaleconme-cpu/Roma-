@@ -1,0 +1,26 @@
+{
+  "_nota": "Chiatte dell'età regia. DECISO utente 2026-12-25: un fiume largo si passa solo con un ponte o una chiatta; all'inizio c'è la chiatta di Veio al vecchio guado; quella del villaggio porta persone, merci e carovane, è più lenta del ponte, vuole due traghettatori e con la piena si ferma. TUTTI i numeri sono [Ipotesi].",
+  "larghezzaFiumeM": 20,
+  "_larghezzaFiumeM": "DECISO utente 2026-12-25: oltre 20 m niente guado (Tevere 90-100, Aniene 34); i fossi si guadano",
+  "lavoratori": 8,
+  "traghettatori": 2,
+  "attesaM": 700,
+  "_attesaM": "aspettare la chiatta e passare costa quanto camminare 700 m, circa 10 minuti",
+  "livelloPienaCm": 680,
+  "_livelloPienaCm": "col Tevere da qui in su la chiatta resta a riva: con i livelli di oggi febbraio, marzo e dicembre",
+  "lunghezzaMaxM": 150,
+  "distanzaM": 12,
+  "fasi": [
+    { "nome": "approdi sulle due rive", "giornate": 20, "materiali": { "pietra": 600, "legnoDuro": 400 }, "mestiere": "costruttore" },
+    { "nome": "scafo e piano della chiatta", "giornate": 35, "materiali": { "travi": 1500, "legnoDuro": 800 }, "mestiere": "carpentiere" },
+    { "nome": "fune e prova sul fiume", "giornate": 5, "materiali": {}, "mestiere": "costruttore" }
+  ],
+  "corsa": { "asini": 2, "persone": 4, "tick": 12 },
+  "_corsa": "DECISO utente 2026-12-25: la chiatta corre lungo una corda tesa fra le due sponde e una carovana non passa in un colpo solo. Quanto porta una corsa e quanto dura; fra due corse cariche ce n'è una vuota di ritorno.",
+  "carovane": {
+    "_nota": "carico e durata del viaggio secondo dove si passa il Tevere. Con la chiatta di Veio tutto resta com'era prima.",
+    "veio": { "carico": 1, "tempo": 1 },
+    "chiatta": { "carico": 1.5, "tempo": 0.9 },
+    "ponte": { "carico": 2, "tempo": 0.8 }
+  }
+}
