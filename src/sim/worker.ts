@@ -244,10 +244,10 @@ function notteGreggi(w: World): boolean { const m = w.momentoDelGiorno(); return
 /** tick che mancano al rientro della sera (Infinity = è già sera, o l'era non ha le ore) */
 let rientro = { giorno: -1, tick: 0 };
 function ticksAlRientro(w: World): number {
-  const D = w.era.case?.giorno, T = w.era.tickPerGiorno; if (!D) return Infinity;
+  const D = w.era.case?.giorno, [ora, T] = w.giornata(); if (!D || !T) return Infinity;
   const giorno = w.calendar().giorno;
   if (rientro.giorno !== giorno) { let t = 0; while (t < T) { const m = momento(oraDelGiornoNotteVeloce(t, T, giorno, D), giorno, D); if (m === "rientro" || m === "sera") break; t += 5; } rientro = { giorno, tick: t }; }
-  const m = rientro.tick - (w.tick % T); return m > 0 ? m : Infinity;
+  const m = rientro.tick - ora; return m > 0 ? m : Infinity;
 }
 let moto: MotoGreggi | null = null, firmaGreggi = "", tickGreggi = 0;
 const celleZonaGreggi = new Map<string, Int32Array>();

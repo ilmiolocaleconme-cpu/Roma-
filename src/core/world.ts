@@ -981,12 +981,16 @@ export class World {
 
   /** Ora (0..24) della giornata simbolica: un passo dell'economia va da un'alba alla successiva (thread casa, giorno.ts). */
   oraDelGiorno(): number {
+    const [t, T] = this.giornata(), G = this.era.case?.giorno; if (!T) return 12;
+    return G ? oraDelGiornoNotteVeloce(t, T, this.calendar().giorno, G) : oraDelGiorno(t, T);
+  }
+  /** tick passati dall'alba di questa giornata simbolica, e quanti ne dura; 0, 0 = mondo senza persone */
+  giornata(): [number, number] {
     const e = this.economia;
-    if (!e) return 12;
+    if (!e) return [0, 0];
     const P = e.dati.passiPerAnno, k = e.passo % P, anno = Math.floor(e.passo / P), T = this.era.tickPerGiorno;
     const t0 = (anno * 365 + Math.floor((k * 365) / P)) * T, t1 = (anno * 365 + Math.floor(((k + 1) * 365) / P)) * T;
-    const G = this.era.case?.giorno;
-    return G ? oraDelGiornoNotteVeloce(this.tick - t0, Math.max(1, t1 - t0), this.calendar().giorno, G) : oraDelGiorno(this.tick - t0, Math.max(1, t1 - t0));
+    return [this.tick - t0, Math.max(1, t1 - t0)];
   }
   /** cosa fa la gente adesso (notte, alba, giorno, rientro, sera) e luce del cielo 0..1; null se l'era non ha il giorno */
   momentoDelGiorno(): null | { ora: number; momento: Momento; luce: number } {
