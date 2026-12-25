@@ -59,6 +59,14 @@ describe("tipi di ponte", () => {
   });
 });
 
+describe("tipi di ponte e barche insieme", () => {
+  it("sulla passerella passa la gente ma non le greggi e le carovane; sul ponte su pali tutti", () => {
+    const DI_LA: [number, number] = [570, 700], a = nuovo(); finito(a, "passerella");
+    expect(a.camminoDalVillaggio(DI_LA)).not.toBeNull(); expect(a.camminoDalVillaggio(DI_LA, true)).toBeNull(); expect(a.passaggioCarovane().tipo).not.toBe("ponte");
+    const b = nuovo(); finito(b, "pali"); expect(b.camminoDalVillaggio(DI_LA, true)).not.toBeNull(); expect(b.passaggioCarovane().tipo).toBe("ponte");
+  }, 60_000);
+});
+
 describe("piano smontabile", () => {
   it("si toglie e si rimette: chiude e riapre il passaggio, e il salvataggio lo ricorda", () => {
     const w = nuovo(), p = finito(w, "smontabile"); expect(p.tipo).toBe("smontabile");

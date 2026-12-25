@@ -12,7 +12,7 @@ import { impostaFuochi, MAX_FUOCHI } from "./fuochi_shader";
 export interface FuocoDisegno { id: number; tipo: string; x: number; y: number; /** altezza della fiamma da terra (m) */ zM: number; raggioM: number; acceso: boolean }
 
 /** focolare fuori dalla griglia del villaggio, in metri di scena (chiatte); fuori = il terreno lì non ha il bagliore: si disegna un alone */
-export interface FuocoLibero { x: number; y: number; z: number; raggioM: number; fuori: boolean }
+export interface FuocoLibero { x: number; y: number; z: number; raggioM: number; fuori: boolean; /** fiaccola su un palo: y è la cima */ fiaccola?: boolean }
 
 const MAX = 400, MAX_ALONI = 16;
 
@@ -62,7 +62,7 @@ export class LuciRenderer {
     }
     let a = 0;
     for (const f of this.liberi) {
-      if (n < MAX) this.mesh.setMatrixAt(n++, m4.compose(p.set(f.x, f.y + 0.12, f.z), q, s.set(1, 1.3, 1)));
+      if (n < MAX) this.mesh.setMatrixAt(n++, f.fiaccola ? m4.compose(p.set(f.x, f.y, f.z), q, s.set(0.3, 0.5, 0.3)) : m4.compose(p.set(f.x, f.y + 0.12, f.z), q, s.set(1, 1.3, 1)));
       if (f.fuori && a < MAX_ALONI) this.aloni.setMatrixAt(a++, m4.compose(p.set(f.x, f.y + 0.2, f.z), q, s.set(f.raggioM * 0.6, 1, f.raggioM * 0.6)));
     }
     this.aloni.count = a; this.aloni.instanceMatrix.needsUpdate = true;

@@ -594,13 +594,47 @@ DECISO utente 2026-12-25:
 - Corretti insieme: di notte canne ed erba non brillano più; le some degli asini stanno in groppa anche sulla chiatta.
 - **Limiti.** La capanna è solo disegno: non occupa terreno e non si può spostare. La chiatta di Antemnae non ha famiglie né conti, perché Antemnae non è simulata. La famiglia della chiatta resta di casa al villaggio: di notte dormono fuori solo i due uomini. **Fps sul telefono da misurare.**
 
+## Versione 76 (2026-12-25) — greggi in barca, capanna solo lontano dalle case
+
+DECISO utente 2026-12-25:
+
+- **Greggi a turni.** Pecore, capre e maiali a corsa: piroga 0, zattera 8, barca 12, chiatta 20, commerciale 30 [Ipotesi]; buoi, asini e cavalli contano come gli asini. Gli altri aspettano sulla riva, la barca torna vuota a prenderli. Sul ponte che regge il bestiame passano tutti insieme. Nessuno cammina più sull'acqua del Tevere.
+- **Dove dormono [Ipotesi, regola mia].** Prima lo stazzo o la stalla sulla riva del pascolo; se non c'è, quello oltre il fiume purché tutte le greggi di quel passaggio facciano al massimo 8 corse (`turniMaxSera`); se no il recinto di frasche sul pascolo. Con la piena o senza traghettatori restano di là. Chi passa in barca parte prima di sera, per finire prima del buio.
+- **Capanna dei traghettatori.** Una per passaggio, solo se la casa più vicina è oltre 300 m dalla riva (`vicinoM` [Ipotesi]). Più vicino: niente capanna, un falò per riva e quattro fiaccole; dormono a casa. Si decide quando il traghetto nasce e resta così (`Chiatta.vicino`). Vale anche per le chiatte di Antemnae.
+- **Accanto alla strada, mai sopra:** capanna ad almeno 7,5 m dal mezzo della strada disegnata, focolari a 4,5 m; una strada nuova li fa spostare. Tronchi attorno ai focolari: la sera i traghettatori ci si siedono.
+- Codice: `core/world.ts` (`passiGreggi`, `ripariGreggi`, `casaVicinaM`), `sim/greggi_moto.ts` (code, corse e posti a bordo, solo disegno), `render/chiatte.ts` (`accanto`, `campo`, `strada`), `render/pose_chiatta.ts` (`seduto`). Salvataggio sempre versione 22.
+- **Limiti.** Il tempo perso a passare non toglie erba né latte al gregge. Con una carovana sulla barca nello stesso momento la carovana ha la precedenza nel disegno. La strada fino all'approdo è una linea dritta. **Fps sul telefono da misurare.**
+
+## Versione 75 (2026-12-25) — cinque barche per passare il Tevere
+
+DECISO utente 2026-12-25 (disegno "Chiatte dell'Età Regia"): si comincia dalla piroga; portata e tipo crescono con l'esperienza di traghettatori e carpentieri; la barca nuova la ordina il giocatore e intanto la vecchia traghetta. Prima la traversata, poi il trasporto lungo il fiume.
+
+| Barca | Asini e persone a corsa | Esperienza traghettatore / carpentiere | Uomini | Carovane: carico, durata | Quando arriva* |
+| --- | --- | --- | --- | --- | --- |
+| Piroga | 0 e 3 | 0 / 0 | 1 | non passano | subito |
+| Zattera | 1 e 3 | 10 / 5 | 1 | ×1, ×1 | 7 mesi |
+| Barca a fondo piatto | 2 e 4 | 25 / 25 | 2 | ×1,25, ×0,95 | 2 anni |
+| Chiatta con fune | 3 e 6 | 40 / 40 | 2 | ×1,5, ×0,9 | 3 anni |
+| Chiatta commerciale | 4 e 8 | 60 / 60 | 2 | ×1,75, ×0,85 | 5 anni |
+
+*Una partita simulata con bottega del carpentiere e legna sempre pronta; ordinando appena si può. Numeri in `data/ponti/chiatte.json`, tutti [Ipotesi].
+
+- **Esperienza:** quella della famiglia che tiene il traghetto, e quella della famiglia di carpentieri migliore del villaggio. Cambiando famiglia si può perdere il diritto alla barca più grande, non quella già fatta.
+- **Riparazioni [Ipotesi, aggiunta mia]:** la barca consuma 2-12 kg di travi a settimana. Senza questo lavoro la bottega del carpentiere si fermava a 300 kg di scorta e in 8 anni di collaudo l'esperienza restava a 1: la zattera non sarebbe mai arrivata. **Senza bottega del carpentiere, o cantieri in legno, si resta alla piroga.**
+- **Piroga:** passano persone e merci a spalla. Asini, carovane e pascoli no: le carovane usano la chiatta di Antemnae, che resta 2 asini e 4 persone.
+- Codice: `core/chiatte.ts` (`scelte`, `ordina`, `prossima`, `ripara`), forme in `render/barche_geo.ts`, scheda del traghetto in `ui/persone.ts`. Salvataggio versione 22: i traghetti di prima diventano chiatte con la fune.
+- **Storia:** piroghe scavate in un tronco [Certo] nell'Italia preistorica; la fune da riva a riva in età regia è [Ipotesi]. Blocchi squadrati e tegole, che si vedono nel disegno, a Roma arrivano intorno al 650-600 a.C. [Probabile].
+- **Limiti.** Il numero di persone a corsa conta per le carovane e il disegno; per chi lavora di là conta il tempo perso a ogni passaggio (da 1.400 a 500 m di cammino), non c'è un tetto al giorno. A bordo non si vedono merci sciolte. Gli animali da lavoro assegnati a un posto oltre il fiume non sono controllati. **Fps sul telefono da misurare.**
+
+**Passo dopo: lungo il fiume.** Servono approdi, rotte, corrente (a monte si traina), carichi e chi li compra. Zattere di legname verso valle: primo caso semplice.
+
 ## Prossimo passo: produzioni
 
 Vedi `docs/PASSAGGIO_PRODUZIONI.md`: otto punti in ordine, con le misure di `tools/botteghe.ts`.
 
 ## Versione 77 (2026-12-25) — tipi di ponte
 
-Richiesta utente 2026-12-25: più tipologie di ponte per l'età regia, da estendere poi fino alla fine del mondo romano. Numeri 75 e 76 e salvataggio 22 lasciati alle barche (richiesta #71).
+Richiesta utente 2026-12-25: più tipologie di ponte per l'età regia, da estendere poi fino alla fine del mondo romano. Unita insieme alle barche (versioni 75 e 76).
 
 Il catalogo è `data/ponti/tipi.json`: ogni tipo cambia le misure e il lavoro di `eta_regia.json` e dichiara fonte e certezza. Costruisci → Strade → Ponte: si toccano due rive e si sceglie il tipo dal pannello.
 
@@ -614,6 +648,7 @@ Il catalogo è `data/ponti/tipi.json`: ogni tipo cambia le misure e il lavoro di
 - **Piano smontabile:** comando `pianoPonte`, dalla scheda del ponte. Tolto il piano non passa nessuno; chi lavora di là resta a casa e le carovane cambiano strada. Non si toglie se una carovana in viaggio conta su quel ponte. È immediato [semplificazione].
 - **Puntoni nel calcolo:** `ponti_solver.ts`, prova `puntone`. La spinta di lato su rive e pali con una campata sola carica non è verificata, e lo dice.
 - Salvataggio versione 23: campi `tipo` e `smontato` sul ponte. I ponti vecchi restano "su pali", con misure e impronta uguali.
+- **Con le barche:** sulla passerella, come in piroga, non passano greggi, asini e carovane (`World.passaggi`, `bestie`).
 - Test: `tests/ponti_tipi.test.ts`.
 
 **Per arrivare alla fine del mondo romano:** la voce `piuAvanti` del catalogo elenca cinque famiglie (pile di pietra e piano di legno, archi di pietra, ponte militare, ponte di barche, archi di legno su pile). Il gioco non le mostra. Un tipo che regge come quelli di oggi vuole solo una voce nei dati; arco, pile in muratura e barche vogliono anche una `struttura` nuova nel calcolo e nel disegno.

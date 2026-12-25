@@ -8,7 +8,12 @@ const IMBARCO = 0.2;
 
 export interface Punto { x: number; z: number }
 /** una traversata nel verso di marcia: riva di partenza e d'arrivo sul bordo dell'acqua */
-export interface Passo { via: Percorso; /** metri di strada delle due rive */ sDa: number; sA: number; /** +1 se la strada cresce nel verso di marcia */ verso: number; da: Punto; a: Punto; /** quanto è lunga la fila (m) */ fila: number }
+export interface Passo { via: Percorso; /** metri di strada delle due rive */ sDa: number; sA: number; /** +1 se la strada cresce nel verso di marcia */ verso: number; da: Punto; a: Punto; /** lunghezza della barca (m); assente = CHIATTA_M */ lunga?: number; /** quanto è lunga la fila (m) */ fila: number }
+/** dove si sta a bordo [avanti, di lato] in metri: bestie in mezzo (a coppie se la barca è larga), uomini davanti e dietro (il primo davanti: a poppa c'è chi spinge). k = quale del gruppo, n = quante bestie nel gruppo */
+export function postoABordo(k: number, n: number, asino: boolean, m: { lunga: number; larga: number }): [number, number] {
+  if (asino) { const due = m.larga >= 4 ? 2 : 1, file = Math.ceil(n / due); return [(file - 1) * 1.2 - Math.floor(k / due) * 2.4, due === 2 ? (k % 2 ? 0.75 : -0.75) : 0]; }
+  return [(k % 2 ? -1 : 1) * (m.lunga / 2 - 1.3), (k >> 1) ? -m.larga * 0.24 : m.larga * 0.09];
+}
 export interface InFila { dietro: number; lato: number }
 
 const liscio = (t: number) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
@@ -18,8 +23,8 @@ export function avantiChiatta(x: number): number {
   return c % 2 ? 1 - k : k;
 }
 /** mezzo della chiatta: attraccata sta tutta in acqua, con la punta sulla riva */
-export function mezzoChiatta(da: Punto, a: Punto, u: number): Punto & { dir: number } {
-  const L = Math.hypot(a.x - da.x, a.z - da.z) || 1, ux = (a.x - da.x) / L, uz = (a.z - da.z) / L, m = Math.min(CHIATTA_M.lunga / 2, L / 2), t = m + (L - 2 * m) * u;
+export function mezzoChiatta(da: Punto, a: Punto, u: number, lunga = CHIATTA_M.lunga): Punto & { dir: number } {
+  const L = Math.hypot(a.x - da.x, a.z - da.z) || 1, ux = (a.x - da.x) / L, uz = (a.z - da.z) / L, m = Math.min(lunga / 2, L / 2), t = m + (L - 2 * m) * u;
   return { x: da.x + ux * t, z: da.z + uz * t, dir: Math.atan2(ux, uz) };
 }
 /** gruppo di chi è i-esimo su n (dal primo della fila): i gruppi sono pari fra loro */
@@ -35,7 +40,7 @@ export function inTraversata(P: Passo, x: number, gruppo: number, m: InFila, pos
   const u = x - 2 * gruppo;
   if (u < 0) { inFila(P.via, P.sDa, P.verso, m, out); return "aspetta"; }
   if (u >= 1) { inFila(P.via, P.sA + P.verso * P.fila, P.verso, m, out); return "passato"; }
-  const b = mezzoChiatta(P.da, P.a, avantiChiatta(x)), s = Math.sin(b.dir), c = Math.cos(b.dir);
+  const b = mezzoChiatta(P.da, P.a, avantiChiatta(x), P.lunga), s = Math.sin(b.dir), c = Math.cos(b.dir);
   const px = b.x + s * posto[0] + c * posto[1], pz = b.z + c * posto[0] - s * posto[1];
   const k = u < IMBARCO ? 1 - liscio(u / IMBARCO) : u > 1 - IMBARCO ? liscio((u - 1 + IMBARCO) / IMBARCO) : 0;
   if (k > 0) inFila(P.via, u < 0.5 ? P.sDa : P.sA + P.verso * P.fila, P.verso, m, out); else out.dir = b.dir;
@@ -44,7 +49,7 @@ export function inTraversata(P: Passo, x: number, gruppo: number, m: InFila, pos
 }
 
 /** un punto dove si passa in chiatta: a e b = rive sul bordo dell'acqua, y = pelo dell'acqua (m) */
-export interface Passaggio { chiave: string; a: Punto; b: Punto; y: number }
+export interface Passaggio { chiave: string; a: Punto; b: Punto; y: number; /** barca; assente = CHIATTA_M */ misura?: { lunga: number; larga: number } }
 /** bordo dell'acqua sulle due rive, lungo la linea fra due punti a terra */
 export function rivaAcqua(a: [number, number], b: [number, number], terra: (x: number, z: number) => number, y: number): { a: Punto; b: Punto } {
   const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, p = (s: number) => ({ x: a[0] + ((b[0] - a[0]) * s) / L, z: a[1] + ((b[1] - a[1]) * s) / L });
