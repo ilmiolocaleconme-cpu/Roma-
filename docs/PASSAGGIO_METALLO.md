@@ -32,7 +32,7 @@ Domande da fare all'utente: quanto deve pesare la mancanza di ferro sui campi? G
 - La produzione si calcola nel nucleo; l'animazione la legge soltanto (DECISO).
 - Nessun numero inventato senza segno: [Ipotesi], [Probabile], [Certo], DECISO.
 - Vietato peggiorare la sopravvivenza: `tools/collaudo.ts --anni 4 --botteghe 1 --seme N`, semi 1-4, prima e dopo. Oggi i morti di fame sono 0.
-- Se cambia lo stato salvato, alzare `VERSIONE` in `src/core/save.ts` (ora 19) e i test che la controllano.
+- Se cambia lo stato salvato, alzare `VERSIONE` in `src/core/save.ts` (ora 20) e i test che la controllano.
 
 ## Restano aperti
 
@@ -43,7 +43,8 @@ Domande da fare all'utente: quanto deve pesare la mancanza di ferro sui campi? G
 | Miniere | I minatori non si vedono partire, agli scavi non lavora nessuno |
 | Via del sale | Comincia dal bordo sud della mappa, non dal villaggio |
 | Accompagnare i metalli | 24 minuti veri a 40×: manca una velocità più alta |
-| Mercato con bancarelle, galline, prodotti secchi | Chiesti dall'utente il 2026-12-25; verificare a che punto sono |
+| Mercato con bancarelle, galline, prodotti secchi | Fatti nella versione 73; da provare sul telefono |
+| Catena visibile e commercio con altri luoghi | `docs/PASSAGGIO_CATENA_COMMERCIO.md` |
 | Soldati e schiere | Dopo le carovane (DECISO) |
 | Rilievi veri | `docs/PASSAGGIO_ETRURIA.md` |
 

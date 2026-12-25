@@ -34,9 +34,13 @@ La catena deve funzionare passo passo, ogni passo si deve vedere, e il commercio
 7. **Luoghi veri:** Veio, Caere e Tolfa non producono e non consumano; la merce nasce alla partenza e sparisce al ritorno. Dare a ognuno scorte, produzione, bisogni e prezzi che seguono le scorte, nel nucleo e nel salvataggio. Una carovana carica solo quello che il luogo ha.
 8. **Luoghi nuovi:** il primo è il sale dalla foce del Tevere. Il sale non è ancora una merce; la strada c'è, ma parte dal bordo sud della mappa di Roma. Usi e quantità da decidere con l'utente.
 
+**Uso del metallo:** ha il suo passaggio, `docs/PASSAGGIO_METALLO.md`, e un'altra chat può averlo già preso. Tocca gli stessi dati di commercio dei punti 6-8: controllare `main` e i rami aperti prima di cambiarli.
+
+**Provare il gioco:** `tools/prova/pagina.sh` e `tools/prova/foto.py`, istruzioni in fondo a `docs/PASSAGGIO_METALLO.md`.
+
 ## Da chiedere all'utente
 
-- Quanto deve pesare il commercio? Oggi è piccolo: il fabbro consuma circa 9 kg di ferro l'anno.
+- Quanto deve pesare il commercio con gli altri luoghi?
 - I romani mandano carovane proprie, o arrivano solo gli altri?
 
 ## Vincoli
