@@ -44,7 +44,7 @@ Domande da fare all'utente: quanto deve pesare la mancanza di ferro sui campi? G
 | Via del sale | Comincia dal bordo sud della mappa, non dal villaggio |
 | Accompagnare i metalli | 24 minuti veri a 40×: manca una velocità più alta |
 | Mercato con bancarelle, galline, prodotti secchi | Fatti nella versione 73; da provare sul telefono |
-| Catena visibile e commercio con altri luoghi | `docs/PASSAGGIO_CATENA_COMMERCIO.md` |
+| Commercio con altri luoghi | `docs/PASSAGGIO_COMMERCIO.md` |
 | Soldati e schiere | Dopo le carovane (DECISO) |
 | Rilievi veri | `docs/PASSAGGIO_ETRURIA.md` |
 

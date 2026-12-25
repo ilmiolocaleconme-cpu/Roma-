@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "bilancio": "vite-node tools/bilancio.ts --",
     "collaudo": "vite-node tools/collaudo.ts --",
+    "botteghe": "vite-node tools/botteghe.ts --",
     "strategia": "vite-node tools/strategia.ts --"
   },
   "dependencies": {

@@ -79,7 +79,7 @@ describe("abitanti visibili in ogni lavoro", () => {
     argine(w);
     const r = buildNavMesh(w.size, w.cellCm, w.height, w.water, { gx0: 0, gy0: 0, cells: 1499, step: 4 }, 2);
     const T = e.dati.lavoro.trasporto!, pop = new Popolo(r.navMesh!, w.size, 2, { x: T.villaggioM[0], z: T.villaggioM[1] });
-    let firma = "", momento = "", controlli = 0, notti = 0;
+    let firma = "", momento = "", controlli = 0, portatori = 0, aiBanchi = 0, notti = 0;
     const visti = new Set<string>();
     for (let t = 0; t < 5 * PASSO; t++) {
       w.step();
@@ -94,17 +94,19 @@ describe("abitanti visibili in ogni lavoro", () => {
       let tot = 0, vicini = 0;
       for (const a of meteAbitanti(w)) {
         if (!a.posto || a.porta) continue; // chi porta la legna fa avanti e indietro
-        tot++;
         const i = dove.get(a.id);
         expect(i, `abitante ${a.id} non si vede`).toBeDefined();
         const gx = (s.xz[i! * 2] + 1500) / 2, gy = (1500 - s.xz[i! * 2 + 1]) / 2;
         const xs = Array.from(a.celle!, (c) => c % w.size), ys = Array.from(a.celle!, (c) => Math.floor(c / w.size)); // anche per le botteghe, che non hanno una zona
-        if ((gx > Math.min(...xs) - 20 && gx < Math.max(...xs) + 20 && gy > Math.min(...ys) - 20 && gy < Math.max(...ys) + 20)) vicini++;
+        const sulPosto = gx > Math.min(...xs) - 20 && gx < Math.max(...xs) + 20 && gy > Math.min(...ys) - 20 && gy < Math.max(...ys) + 20;
+        if (a.merce) { if (a.luogo === 1) { portatori++; if (sulPosto) aiBanchi++; } continue; } // giornata di mercato: porta la merce ai banchi, non è a un posto di lavoro
+        tot++; if (sulPosto) vicini++;
         visti.add(e.posti.find((p) => p.id === a.posto)!.tipo);
       }
       controlli++;
       expect(vicini / tot).toBeGreaterThan(0.95);
     }
+    expect(portatori).toBeGreaterThan(10); expect(aiBanchi / portatori).toBeGreaterThan(0.6); // la merce arriva a piedi, non solo nei conti
     expect(controlli).toBeGreaterThan(3); expect(notti).toBeGreaterThan(3);
     expect([...visti].sort()).toEqual(expect.arrayContaining(["bottega", "campo", "pascolo"]));
     pop.destroy();

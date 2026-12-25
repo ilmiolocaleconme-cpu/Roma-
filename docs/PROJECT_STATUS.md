@@ -568,7 +568,11 @@ Rifatto sopra la 72, semi 1-4: persone 200/235/219/225 → 199/235/219/225; mort
 - **Da provare sul telefono:** fps vicino al mercato, percorso della gente tra i banchi.
 - Calzari: senza calzolaio ora nessuno ne vende.
 
-**Quello che resta** (catena visibile, commercio con altri luoghi): `docs/PASSAGGIO_CATENA_COMMERCIO.md`.
+**Quello che resta** (commercio con altri luoghi, prova del mercato): `docs/PASSAGGIO_COMMERCIO.md`.
+
+## Prossimo passo: produzioni
+
+Vedi `docs/PASSAGGIO_PRODUZIONI.md`: otto punti in ordine, con le misure di `tools/botteghe.ts`.
 
 ## Prossimo passo: rilievi veri
 
