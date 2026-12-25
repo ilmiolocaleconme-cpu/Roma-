@@ -886,6 +886,20 @@ export class World {
       }
     if (cambiate) this.dirty.push({ x0, y0, x1: Math.min(S - 1, x0 + k - 1), y1: Math.min(S - 1, y0 + k - 1) });
   }
+  /** Chiatta finita: via canne e cespugli dagli approdi, dalla capanna e dai focolari (riva a = riva dei traghettatori, più larga). */
+  private liberaRive(c: { a: [number, number]; b: [number, number]; rive?: boolean }): void {
+    const S = this.size, m = this.cellCm / 100, dx = c.b[0] - c.a[0], dy = c.b[1] - c.a[1], L = Math.hypot(dx, dy) || 1;
+    for (const [q, s, lungo, largo] of [[c.a, -1, 24, 12], [c.b, 1, 14, 8]] as const) {
+      const ux = (dx / L) * s, uy = (dy / L) * s, r = Math.ceil((lungo + largo) / m), x0 = Math.max(0, q[0] - r), x1 = Math.min(S - 1, q[0] + r), y0 = Math.max(0, q[1] - r), y1 = Math.min(S - 1, q[1] + r);
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+        const av = ((x - q[0]) * ux + (y - q[1]) * uy) * m, lato = Math.abs((x - q[0]) * uy - (y - q[1]) * ux) * m, i = y * S + x;
+        if (av < -8 || av > lungo || lato > (av < 0 ? 5 : largo)) continue;
+        if (this.veg[i] === 4 || this.veg[i] === 2) this.veg[i] = this.water[i] > 0 ? 0 : 1;
+      }
+      this.dirty.push({ x0, y0, x1, y1 });
+    }
+    c.rive = true;
+  }
   /** L'economia taglia e disbosca sugli alberi veri. */
   collegaBosco(): void {
     const e = this.economia, b = this.bosco;
@@ -1300,7 +1314,8 @@ export class World {
       const G = (Math.floor(this.tick / this.era.tickPerGiorno) + this.era.giornoInizio) % 365, prima = this.ponti?.versione;
       if (this.ponti?.posto.size) this.ponti.giorno(this.mondoPonti(), G);
       const chiatta = !!this.chiatte?.lista.some((c) => c.cantiere) && this.chiatte.giorno(this.mondoPonti(), G);
-      if (chiatta || this.ponti?.versione !== prima) this.nuovoPassaggio(); }
+      if (chiatta || this.ponti?.versione !== prima) this.nuovoPassaggio();
+      for (const c of this.chiatte?.lista ?? []) if (!c.cantiere && !c.rive) this.liberaRive(c); }
     // un lavoro è finito o è cominciato in questo tick: chi è libero va subito dove serve
     if (this.economia?.daRiassegnare) { this.preparaEconomia(); this.economia.riassegna(this.giorniAlPasso()); }
     this.avanzaBosco();

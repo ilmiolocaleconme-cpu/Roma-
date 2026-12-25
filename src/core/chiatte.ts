@@ -24,6 +24,7 @@ export interface Chiatta {
   cantiere: StatoCantiere | null;
   /** cantiere aperto, poi posto dei traghettatori */ posto: number;
   /** di notte i focolari sulle due rive bruciano (legna presa all'ultimo passo) */ accesi?: boolean;
+  /** canne e cespugli tolti dagli approdi e intorno alla capanna */ rive?: boolean;
 }
 export interface ChiattaScheda {
   ok: boolean; motivo?: string; a: Cella; b: Cella; lunghezzaM: number;
@@ -150,7 +151,7 @@ export class ChiatteMondo {
   impronta(): number[] {
     const v = [0xc41a77, this.next, this.lista.length], n = (x: number) => Math.round(x * 1000);
     for (const c of this.lista) {
-      v.push(c.id, ...c.a, ...c.b, c.lunghezzaCm, c.posto, c.accesi ? 1 : 0);
+      v.push(c.id, ...c.a, ...c.b, c.lunghezzaCm, c.posto, (c.accesi ? 1 : 0) + (c.rive ? 2 : 0));
       const s = c.cantiere; if (s) v.push(-1, s.fase, Math.round(s.giornateFase * 1e6), n(s.arrivati.pietra ?? 0), n(s.arrivati.legnoDuro ?? 0), n(s.arrivati.travi ?? 0));
     }
     return v;
@@ -165,7 +166,7 @@ export class ChiatteMondo {
       const k = r.cantiere, p = posti.find((q) => q.id === r.posto);
       if (!Number.isInteger(r.id) || r.id >= s.next || !cella(r.a) || !cella(r.b) || !(r.lunghezzaCm > 0) || !p || (k ? !p.cantiere : p.tipo !== "traghetto")) male();
       if (k && (!Number.isInteger(k.fase) || k.fase < 0 || k.fase >= this.prev.fasi.length || !(k.giornateFase >= 0) || Object.values(k.arrivati ?? {}).some((v) => !((v as number) >= 0)))) male();
-      this.lista.push({ id: r.id, a: [r.a[0], r.a[1]], b: [r.b[0], r.b[1]], lunghezzaCm: r.lunghezzaCm, posto: r.posto, ...(r.accesi ? { accesi: true } : {}),
+      this.lista.push({ id: r.id, a: [r.a[0], r.a[1]], b: [r.b[0], r.b[1]], lunghezzaCm: r.lunghezzaCm, posto: r.posto, ...(r.accesi ? { accesi: true } : {}), ...(r.rive ? { rive: true } : {}),
         cantiere: k ? { fase: k.fase, giornateFase: k.giornateFase, arrivati: { ...k.arrivati }, ...(k.asciuga ? { asciuga: k.asciuga | 0 } : {}) } : null });
     }
     for (const p of posti) if (p.tipo === "traghetto" && !this.lista.some((c) => c.posto === p.id)) male();

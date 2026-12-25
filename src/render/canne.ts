@@ -2,6 +2,7 @@
 // molti steli (come l'erba), non come steli 3D uno per uno. Gli steli sottili 3D, a risoluzione da telefono,
 // diventavano pixel tremolanti e scuri; una carta con 40-60 steli dipinti costa 6 triangoli e resta leggibile.
 // Solo aspetto: dove crescono e quanti sono lo decide il bosco simulato (src/core/bosco.ts).
+import { conFuochi } from "./fuochi_shader";
 import * as THREE from "three";
 import { telefono } from "./scena";
 
@@ -107,7 +108,9 @@ export class Canneti {
           transformed.x += sin(uVento * 1.4 + wp.x * 0.3 + wp.z * 0.17) * k;
           transformed.z += cos(uVento * 1.1 + wp.z * 0.25) * k * 0.6;`);
         // normale verso l'alto anche sul retro della carta: altrimenti le carte viste da dietro diventano nere
-        sh.fragmentShader = sh.fragmentShader.replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\n  normal = normalize(vNormal);");
+        sh.fragmentShader = sh.fragmentShader.replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\n  normal = normalize(vNormal);")
+          .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n  totalEmissiveRadiance *= 1.0 - 0.93 * uFuochiNotte;"); // la luce finta del cielo di notte si spegne
+        conFuochi(sh);
       };
       const im = new THREE.InstancedMesh(ciuffo(w, h), mat, this.cap);
       im.count = 0; im.frustumCulled = false; im.receiveShadow = !telefono;

@@ -299,7 +299,7 @@ vec3 vatMix(int k) {
       const clip = CLIP_LAVORO[st] ?? 0;
       this.disegna(camera, sp, gx, gy, rot, clip, i + 7919, 1);
       if (st === LAVORO.traina && sp === bue) this.attrezzi.tronco(this.terrain, gx, gy, rot);
-      if ((st === LAVORO.bastoCarico || st === LAVORO.bastoVuoto) && sp === asino) this.attrezzi.basto(this.terrain, gx, gy, rot, st === LAVORO.bastoCarico);
+      if ((st === LAVORO.bastoCarico || st === LAVORO.bastoVuoto) && sp === asino) this.attrezzi.basto(this.terrain, this.suolo, gx, gy, rot, st === LAVORO.bastoCarico);
     }
     this.attrezzi.finisci();
     for (const s of this.specie) if (s) for (const lod of s.lod) {
@@ -418,8 +418,8 @@ class Attrezzi {
   }
 
   /** basto sul dorso dell'asino; le sacche piene sono gonfie, vuote afflosciate */
-  basto(T: TerrainRenderer, gx: number, gy: number, rot: number, pieno: boolean) {
-    const [x, z] = T.toScene(gx, gy), y = T.heightAt(x, z);
+  basto(T: TerrainRenderer, suolo: ((x: number, z: number) => number) | null, gx: number, gy: number, rot: number, pieno: boolean) {
+    const [x, z] = T.toScene(gx, gy), y = suolo ? suolo(x, z) : T.heightAt(x, z);
     this.metti(this.iBasto, x + Math.cos(rot) * 0.02, y + 0.98, z - Math.sin(rot) * 0.02, rot);
     if (pieno) this.metti(this.iSacche, x, y + 0.74, z, rot);
     else this.metti(this.iSacche, x, y + 0.84, z, rot, 0.8, 0.45, 0.7);
