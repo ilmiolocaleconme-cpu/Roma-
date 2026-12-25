@@ -7,6 +7,8 @@ import { Carta } from "./render/carta";
 import { altezzaDi, inquadraRegione, type Altezza } from "./render/altezze";
 import { Orizzonte } from "./render/orizzonte";
 import { PoderiRenderer } from "./render/poderi";
+import { OfficineRenderer } from "./render/officine";
+import { TIPI_NUOVI } from "./render/officine_geo";
 import { Territorio, type PaccoTerritorio } from "./core/territorio";
 import { Riquadri } from "./render/riquadri";
 import { Vie } from "./render/vie";
@@ -68,6 +70,8 @@ let edifici: EdificiRenderer | null = null; // capanne, granai… e loro cantier
 let edificiLista: EdificioInfo[] | null = null;
 let ponti: PontiRenderer | null = null; // ponti di legno (src/render/ponti.ts), stato dal nucleo
 let pontiLista: PonteInfo[] = [];
+let officine: OfficineRenderer | null = null; // cave, botteghe e deposito un passo alla volta, merci in viaggio (src/render/officine.ts)
+let ultimeOfficine: import("./sim/officine").OfficinaInfo[] = [];
 let poderi: PoderiRenderer | null = null; // capanne finite, tutte diverse, e orti di casa (src/render/poderi.ts)
 let basamenti: BasamentiRenderer | null = null; // pietre a secco ai bordi degli edifici spianati sui pendii
 let alberi: AlberiRenderer | null = null; // alberi e canneti del bosco (src/render/alberi.ts), stato dal nucleo
@@ -171,6 +175,8 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
       break;
     }
     case "carovana": ultimaCarovana = m; viaggiatori?.carovana.imposta(m.stato, m.prossimaGiorno); if (!m.stato) schedaCarovana.chiudi(); break;
+    case "officine": ultimeOfficine = m.lista; officine?.imposta(m.lista); luogo.officine(m.lista); break;
+    case "trasporti": officine?.viaggi(m.lista); break;
     case "saved": onSaved(m.json); break;
     case "hash": toast(`Impronta dello stato al tick ${m.tick}: ${m.hash}`, 5000); break;
     case "abitanti":
@@ -239,7 +245,7 @@ let caseFuori: EdificioInfo[] = [];
 function mostraEdifici() {
   if (!edificiLista) return;
   const tutti = caseFuori.length ? [...edificiLista, ...caseFuori] : edificiLista;
-  edifici?.imposta(tutti); basamenti?.imposta(tutti); poderi?.imposta(tutti);
+  edifici?.imposta(tutti); basamenti?.imposta(tutti.filter((e) => !TIPI_NUOVI.includes(e.tipo))); poderi?.imposta(tutti); officine?.edifici(edificiLista);
 }
 async function caricaTerritorio() {
   const r = await fetch(new URL("./territorio/roma_veio.json", document.baseURI).href);
@@ -344,10 +350,14 @@ function start(s: FullState) {
   if (edificiLista) edifici.imposta(edificiLista);
   basamenti = new BasamentiRenderer(terrain, new URL("./", document.baseURI).href);
   scene.add(basamenti.group);
-  if (edificiLista) basamenti.imposta(edificiLista);
+  if (edificiLista) basamenti.imposta(edificiLista.filter((e) => !TIPI_NUOVI.includes(e.tipo)));
   { const ed = edifici, p = poderi = new PoderiRenderer(terrain, new URL("./", document.baseURI).href, (o, e) => ed.posa(o, e.tipo, e.x, e.y, e.rot));
     ed.altrove = (e) => p.prende(e); scene.add(p.group); if (erba) { const e = erba, prima = e.escludi; e.escludi = (ix, iy) => p.coltivata(ix, iy) || !!prima?.(ix, iy); p.onCambio = () => e.rifai(); } }
   if (edificiLista) poderi.imposta(edificiLista);
+  { const p = poderi, ed = edifici; officine = new OfficineRenderer(terrain, p, abitanti, new URL("./", document.baseURI).href); scene.add(officine.group);
+    const o = officine, prima = ed.altrove; ed.altrove = (e) => o.prende(e) || !!prima?.(e); ed.fattiDaCodice = (t) => o.modelloFinito(t);
+    if (edificiLista) o.edifici(edificiLista); o.imposta(ultimeOfficine);
+    if (erba) { const e = erba, prima2 = e.escludi; e.escludi = (ix, iy) => o.occupata(ix, iy) || !!prima2?.(ix, iy); o.onCambio = () => e.rifai(); } }
   edifici.carica(new URL("./edifici/edifici.json", document.baseURI).href).then(() => { pannelloEdifici.impostaIcone(edifici!.icone()); edifici!.raccolto(ultimiCampi); edificiPronti = true; arredaCarta(); }).catch((err) => toast(`Edifici non caricati: ${err.message}`, 6000));
   works = new WorksRenderer(s, (x, y) => terrain!.toScene(x, y), terrain.cellMeters);
   scene.add(works.group);
@@ -361,7 +371,7 @@ function start(s: FullState) {
   apriTerritorio();
   $("loading").style.display = "none";
   // solo per i controlli automatici: pagina aperta con #debug
-  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, renderer, scene, parti: frameParts, get works() { return works; }, get ponti() { return pontiLista; }, get pontiR() { return ponti; }, alberi, get abitanti() { return abitanti; }, camera, get animali() { return animali; }, get fauna() { return fauna; }, get edifici() { return edifici; }, get basamenti() { return basamenti; }, get erba() { return erba; }, get edificiLista() { return edificiLista; }, get campi() { return ultimiCampi; }, get campiR() { return campi; }, get recinti() { return recinti; }, get riquadri() { return riquadri; }, get carta() { return carta; }, get territorio() { return territorio; }, get viaggiatori() { return viaggiatori; }, segui, get luci() { return luci; }, get evidenza() { return evidenza; }, get economia() { return ultimaEconomia; } };
+  if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, renderer, scene, parti: frameParts, get works() { return works; }, get trasporti() { return officine?.dove() ?? []; }, get ponti() { return pontiLista; }, get pontiR() { return ponti; }, alberi, get abitanti() { return abitanti; }, camera, get animali() { return animali; }, get fauna() { return fauna; }, get edifici() { return edifici; }, get basamenti() { return basamenti; }, get erba() { return erba; }, get edificiLista() { return edificiLista; }, get campi() { return ultimiCampi; }, get campiR() { return campi; }, get recinti() { return recinti; }, get riquadri() { return riquadri; }, get carta() { return carta; }, get territorio() { return territorio; }, get viaggiatori() { return viaggiatori; }, segui, get luci() { return luci; }, get evidenza() { return evidenza; }, get economia() { return ultimaEconomia; } };
   requestAnimationFrame(frame);
 }
 
@@ -475,6 +485,7 @@ function frame(now: number) {
   works?.update(); passo("opere");
   agents?.update(now); passo("soldati");
   abitanti.aggiorna(Math.min(0.1, (now - tAbitanti) / 1000), camera); tAbitanti = now; passo("abitanti");
+  officine?.update(camera, paused ? 0 : dtV, now / 1000); passo("botteghe");
   renderer.render(scene, camera); if (carta && carta.alfa > 0) carta.disegna(renderer, camera); passo("disegno");
   updateStats(now);
 }

@@ -277,6 +277,9 @@ export class AbitantiRenderer {
     out.set(a.x, a.y, a.z); return true;
   }
 
+  /** verso disegnato (radianti attorno all'asse verticale, 0 = +z) */
+  verso(id: number): number { return this.ab.get(id)?.yaw ?? 0; }
+
   aggiorna(dt: number, camera: THREE.Camera) {
     this.tempo += dt;
     if (!this.pronto) return;

@@ -4,14 +4,14 @@
     "_nota": "[Ipotesi] il villaggio del 753 è già abitato: ha i suoi attrezzi, vestiti e vasi. Attrezzi per adulto, merci in tutto.",
     "attrezziPerAdulto": { "zappa": 0.8, "falce": 0.8, "ascia": 0.2 },
     "attrezzi": { "vomere": 3 }, "statoAttrezzi": 0.9,
-    "merci": { "aratro": 3, "giogo": 3, "argilla": 300, "canne": 100, "lana": 60, "carbone": 40, "ferro": 6 },
+    "merci": { "aratro": 3, "giogo": 3, "argilla": 300, "canne": 100, "lana": 60, "carbone": 40, "ferro": 6, "corda": 12 },
     "raccoglitori": 4
   },
   "obiettivi": {
     "_nota": "scorta che le botteghe cercano di tenere quando il giocatore lascia 'decide la bottega'. Attrezzi: pezzi nel parco.",
-    "perPersona": { "argilla": 2.5, "canne": 0.8, "corteccia": 0.6, "robbia": 0.08, "guado": 0.3, "carbone": 0.8, "filato": 0.15, "tessuto": 0.15, "tessutoTinto": 0.05, "vasiImpasto": 0.4, "vasiTornio": 0.4, "cesti": 0.4, "formaggio": 8, "cuoio": 0.15, "calzari": 0.15, "otri": 0.03, "lana": 0.4 },
-    "perAdulto": { "zappa": 0.7, "falce": 0.7, "ascia": 0.15 },
-    "fissi": { "pietra": 1000, "vomere": 3, "aratro": 3, "giogo": 3, "carro": 1, "ferro": 20, "travi": 300 },
+    "perPersona": { "argilla": 2.5, "canne": 0.8, "corteccia": 0.6, "robbia": 0.08, "guado": 0.3, "carbone": 0.8, "filato": 0.15, "tessuto": 0.15, "tessutoTinto": 0.05, "vasiImpasto": 0.4, "vasiTornio": 0.4, "cesti": 0.4, "formaggio": 8, "cuoio": 0.15, "calzari": 0.15, "otri": 0.03, "lana": 0.4, "tunica": 0.15, "sandali": 0.1, "fibre": 0.1, "corda": 0.06 },
+    "perAdulto": { "zappa": 0.7, "falce": 0.7, "ascia": 0.15, "fibula": 0.05 },
+    "fissi": { "pietra": 1000, "vomere": 3, "aratro": 3, "giogo": 3, "carro": 1, "ferro": 20, "ruota": 2, "mineraleFerro": 60, "mineraleRame": 24, "rame": 3, "stagno": 0.5, "bronzo": 2, "lancia": 12, "spada": 2, "scudo": 8, "scudoDipinto": 4, "travi": 300 },
     "_travi": "[Ipotesi] 300 kg pronti, circa una trave da campata; con un ponte in cantiere la bottega ne fa quante ne mancano"
   },
   "riservaLegnaKgFamiglia": 150,
@@ -27,18 +27,19 @@
     "quotaMax": 0.3,
     "cibi": [
       { "merce": "latte", "kcal": 900, "quotaMax": 0.1 },
+      { "merce": "uva", "kcal": 690, "quotaMax": 0.03 },
       { "merce": "carne", "kcal": 2000, "quotaMax": 0.15 },
       { "merce": "formaggio", "kcal": 3500, "quotaMax": 0.08 },
       { "merce": "olio", "kcal": 8800, "quotaMax": 0.1 },
       { "merce": "vino", "kcal": 650, "quotaMax": 0.08 }
     ],
-    "vitaGiorni": { "latte": 15, "carne": 30, "formaggio": 300 },
+    "vitaGiorni": { "latte": 15, "carne": 30, "formaggio": 300, "uva": 40, "olive": 90, "lancia": 5000, "spada": 7000, "scudo": 3000, "scudoDipinto": 3000 },
     "_vita": "latte e carne arrivano una volta al mese (passo delle greggi): la vita è allungata per questo, non è quella vera del latte fresco"
   },
   "uso": {
     "_nota": "beni in uso alla gente: si consumano in 'durataAnni' e si rimpiazzano dalle merci, nell'ordine di 'beni'",
-    "vesti":      { "nome": "Vesti",           "perPersona": 1.2, "durataAnni": 3, "beni": ["tessuto", "tessutoTinto"] },
-    "calzari":    { "nome": "Calzari",         "perPersona": 0.5, "durataAnni": 2, "beni": ["calzari"] },
+    "vesti":      { "nome": "Vesti",           "perPersona": 1.2, "durataAnni": 3, "beni": ["tunica", "tessutoTinto"] },
+    "calzari":    { "nome": "Calzari",         "perPersona": 0.5, "durataAnni": 2, "beni": ["calzari", "sandali"] },
     "recipienti": { "nome": "Vasi e otri",     "perPersona": 3,   "durataAnni": 3, "beni": ["vasiTornio", "vasiImpasto", "otri"] },
     "cesti":      { "nome": "Cesti e stuoie",  "perPersona": 1,   "durataAnni": 2, "beni": ["cesti"] }
   },
@@ -46,18 +47,31 @@
     "_nota": "cosa succede quando un bene manca del tutto (in proporzione se manca in parte)",
     "freddoSenzaVesti": 0.3, "lavoroSenzaCalzari": 0.05, "perditeSenzaRecipienti": 0.25
   },
+  "armi": {
+    "_nota": "[Ipotesi] i pastori armati tengono lontani i lupi: con un'arma a testa i capi presi calano di questa parte. Gli scudi per ora servono ai mercanti e ai soldati che verranno",
+    "beni": ["lancia", "spada"], "scudi": ["scudo", "scudoDipinto"], "lupiMeno": 0.35
+  },
+  "trasporto": {
+    "_nota": "[Ipotesi] dalla bottega al deposito: un viaggio disegnato vale i viaggi veri di qualche giorno, per questo le portate sono alte. Il carro serve costruito (carpentiere) e un bue libero, l'asino libero dal lavoro; se no si va a spalla.",
+    "portataKg": { "persona": 250, "asino": 700, "carro": 3000 },
+    "velocitaMs": { "persona": 1.2, "asino": 1.1, "carro": 0.8 },
+    "pesoPezzo": { "vasiImpasto": 2, "vasiTornio": 2, "cesti": 1, "scudo": 5, "scudoDipinto": 5, "aratro": 25, "giogo": 10, "ruota": 35, "carro": 200, "tunica": 1, "calzari": 1, "sandali": 1, "fibula": 0.1, "altro": 2 },
+    "oraPartenza": 12, "minTick": 80, "maxTick": 700,
+    "_deposito": "col deposito coperto le merci che si guastano durano di più", "vitaDeposito": 1.5
+  },
+  "scavo": { "_nota": "[Ipotesi] ogni soglia di materiale cavato abbassa il fondo della cava di tanti centimetri", "sogliaKg": [3000, 12000, 30000, 60000], "cm": 45 },
   "durataGiornate": { "aratro": 300, "giogo": 500, "carro": 900 },
   "bonusCarro": 0.6,
   "sogliaRottura": 0.35,
   "_sogliaRottura": "sotto questo stato medio gli attrezzi non calano più tutti insieme: si rompono i peggiori (cala il numero)",
   "commercio": {
-    "_nota": "[Ipotesi] mercanti da Veio nei mesi buoni, un passaggio al mese, baratto senza moneta. Valori in kg di farro. Il metallo viene solo da qui (decisione di progetto: niente miniere nel Lazio).",
+    "_nota": "[Ipotesi] mercanti da Veio nei mesi buoni, un passaggio al mese, baratto senza moneta. Valori in kg di farro. Il metallo viene da qui o dai minatori mandati alla Tolfa (niente miniere nel Lazio); lo stagno solo da qui.",
     "mesi": [3, 4, 5, 6, 7, 8, 9],
-    "valore": { "farro": 1, "ferro": 25, "lana": 8, "tessuto": 40, "tessutoTinto": 80, "cuoio": 15, "calzari": 15, "vasiImpasto": 2, "vasiTornio": 4, "cesti": 2, "formaggio": 5, "zappa": 50, "falce": 25, "ascia": 60, "vomere": 45 },
-    "maxPerVisita": { "ferro": 15, "zappa": 4, "falce": 4, "ascia": 2, "vomere": 1 },
+    "valore": { "farro": 1, "ferro": 25, "lana": 8, "tessuto": 40, "tessutoTinto": 80, "cuoio": 15, "calzari": 15, "vasiImpasto": 2, "vasiTornio": 4, "cesti": 2, "formaggio": 5, "zappa": 50, "falce": 25, "ascia": 60, "vomere": 45, "rame": 30, "stagno": 60, "bronzo": 35, "fibula": 6, "sandali": 8, "scudo": 35, "scudoDipinto": 60 },
+    "maxPerVisita": { "ferro": 15, "rame": 4, "stagno": 1, "zappa": 4, "falce": 4, "ascia": 2, "vomere": 1 },
     "ricavo": 0.7,
     "_vendi": "la lana non si vende: serve per le vesti",
-    "vendi": ["tessutoTinto", "vasiTornio", "cesti", "vasiImpasto", "formaggio", "calzari", "cuoio", "farro"],
+    "vendi": ["tessutoTinto", "vasiTornio", "cesti", "vasiImpasto", "formaggio", "calzari", "cuoio", "fibula", "scudoDipinto", "farro"],
     "riservaVendita": 0.5,
     "riservaFarroGiorni": 270,
     "sogliaAttrezzi": 0.6,

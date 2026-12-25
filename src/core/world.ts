@@ -1,6 +1,6 @@
 // Nucleo di simulazione della fase 0. TypeScript puro: nessuna dipendenza grafica,
 // gira nel Web Worker del browser e in Node.js per i test.
-import { Grid } from "./base";
+import { Grid, SOIL } from "./base";
 import { EraData } from "./era";
 import { fnv1a, hex } from "./hash";
 import { Rng } from "./rng";
@@ -14,6 +14,7 @@ import { FIENO_TUTTO_ANNO, Greggi, VEG_PASCOLO_INIZIO, type EsitoMeseGreggi, typ
 import { AnimaliLavoro, SPECIE_LAVORO, type SpecieLavoro } from "./animali_lavoro";
 import { Colture, TIPI_COLTURA, type TipoColtura } from "./colture";
 import { Filiera } from "./filiera";
+import { strada, type Viaggio } from "./trasporti";
 import { Carovana } from "./carovana";
 import { vincoliPosto } from "./mestieri";
 import { Mercato } from "./mercato";
@@ -21,7 +22,7 @@ import { PontiMondo, Sponde, type MondoPerPonti } from "./ponti";
 import { contestoSito } from "./ponti_sito";
 import { celleLotto, posaConLotti, type Lotto } from "./orti";
 import { Fauna, type EsitoMeseFauna } from "./fauna";
-import { capienze, capiStazzo, contestoPosto, costoRiparazione, impronta, posaNelQuartiere, usura, type Rotazione } from "./edifici";
+import { capienze, capiStazzo, celleImpronta, contestoPosto, costoRiparazione, impronta, posaNelQuartiere, usura, type Rotazione } from "./edifici";
 import { assegnaCase, daRiparare, incendiFocolari } from "./case";
 import { luce, momento, oraDelGiorno, oraDelGiornoNotteVeloce, type Momento } from "./giorno";
 import { CantiereTerra, costoCella, improntaCantiere, NOME_CANTIERE, quotaStrato, quotaTrasportoTerra, restaGiornate, stratiCantiere } from "./cantieri_terra";
@@ -343,9 +344,10 @@ export class World {
     for (const p of e.posti) if (p.tipo === "coltura" && p.colturaId !== undefined) posto.set(p.colturaId, p);
     const r = C.passoMese(mese, anno, (c) => posto.get(c.id)?.fattoMese ?? 0);
     for (const p of posto.values()) p.fattoMese = 0;
-    // il torchio è implicito: il frutto diventa subito vino e olio [semplificazione]
-    if (r.fruttoKg.vite) { e.vinoL += C.vinoDaUva(r.fruttoKg.vite); this.prodottiColture.uvaKg += r.fruttoKg.vite; }
-    if (r.fruttoKg.olivo) { e.olioKg += C.olioDaOlive(r.fruttoKg.olivo); this.prodottiColture.oliveKg += r.fruttoKg.olivo; }
+    // uva e olive entrano nelle merci e si pigiano in casa (filiera.ts); senza filiera diventano subito vino e olio
+    const FI = e.filiera;
+    if (r.fruttoKg.vite) { if (FI) FI.aggiungi("uva", r.fruttoKg.vite); else e.vinoL += C.vinoDaUva(r.fruttoKg.vite); this.prodottiColture.uvaKg += r.fruttoKg.vite; }
+    if (r.fruttoKg.olivo) { if (FI) FI.aggiungi("olive", r.fruttoKg.olivo); else e.olioKg += C.olioDaOlive(r.fruttoKg.olivo); this.prodottiColture.oliveKg += r.fruttoKg.olivo; }
     this.prodottiColture.persoKg += r.persoKg;
     for (const id of r.piantate) { const c = C.coltura(id)!; this.registro.push({ tick: this.tick, testo: `${c.tipo === "vite" ? "vigna" : "oliveto"} piantato: ${c.piante} piante` }); }
     if (r.persoKg > 0) this.registro.push({ tick: this.tick, testo: `colture: ${r.persoKg} kg di frutto rimasti sulla pianta (raccolta non finita)` });
@@ -482,7 +484,9 @@ export class World {
     };
     // lupi: con la fauna vera passano solo in certi mesi (fattore 0 o più di 1, media 1); senza, media fissa 1
     // fuochi accesi vicino allo stazzo: i lupi stanno alla larga (fuochiAccesi.lupiVicinoAlFuoco)
-    const F = this.fauna, lupi = F || this.edifici?.accesi.size ? (g: Gregge) => (F ? F.fattoreLupi : 1) * this.lupiFuoco(g) : undefined;
+    // pastori con lancia o spada: ne prendono meno
+    const F = this.fauna, armi = ec?.filiera?.fattoreLupi(ec.posti.reduce((n, p) => n + (p.tipo === "pascolo" ? p.pastori ?? 0 : 0), 0)) ?? 1;
+    const lupi = F || armi < 1 || this.edifici?.accesi.size ? (g: Gregge) => (F ? F.fattoreLupi : 1) * armi * this.lupiFuoco(g) : undefined;
     const e = G.passoMese(mese, t, pastori, fienoDato, extra, lupi);
     // il fieno in scorta si guasta: poco nei fienili (fino alla loro capienza), di più all'aperto
     if (ec && ec.fienoKg > 0) {
@@ -946,8 +950,60 @@ export class World {
     return { ora, momento: momento(ora, g, G), luce: luce(ora, g, G) };
   }
 
+  private depositiMerci() { const E = this.edifici; return E ? E.lista.filter((b) => !b.cantiere && b.stato > 0 && !E.inDemolizione(b.id) && E.dati.edifici[b.tipo]?.funzione.depositoMerci) : []; }
+  /**
+   * Merci dalle botteghe al deposito più vicino (senza deposito: al centro del villaggio). Solo conti: chi parte, con cosa e quando
+   * arriva. Quello che è a bordo diventa scorta all'arrivo. Le cave si abbassano col materiale cavato.
+   */
+  private avanzaTrasporti(): void {
+    const e = this.economia, F = e?.filiera, E = this.edifici, D = F?.dati.trasporto;
+    if (!e || !F || !E || !D) return;
+    const T = F.trasporti;
+    for (const v of T.viaggi) if (this.tick >= v.arriva && Object.keys(v.merci).length) { F.consegna(e, v.merci); v.merci = {}; }
+    if (T.viaggi.some((v) => this.tick >= v.torna)) T.viaggi = T.viaggi.filter((v) => this.tick < v.torna);
+    if (this.tick % 10 !== 0) return;
+    if (T.scavo.size) this.abbassaCave();
+    if (!T.piazzali.size) return;
+    const md = this.momentoDelGiorno();
+    if (md && (md.momento !== "giorno" || md.ora < D.oraPartenza)) return;
+    const S = this.size, m = this.cellCm / 100, dep = this.depositiMerci(), villa = this.cellaVillaggio();
+    const centro = (b: { tipo: string; x: number; y: number; rot: Rotazione }): [number, number] => { const im = impronta(E.dati.edifici[b.tipo], b.x, b.y, b.rot); return [Math.round(im.x0 + (im.w - 1) / 2), Math.round(im.y0 + (im.h - 1) / 2)]; };
+    const capi = (sp: "asino" | "bue") => (this.greggi?.greggi.reduce((n, g) => n + (g.specie === sp ? g.adulti : 0), 0) ?? 0) - (this.animali?.alLavoro(sp) ?? 0);
+    const inGiro = (z: Viaggio["mezzo"]) => T.viaggi.filter((v) => v.mezzo === z).length;
+    let orti: Set<number> | null = null; // i recinti degli orti non si attraversano
+    const recintata = (i: number) => (orti ??= new Set(E.lista.flatMap((b) => (b.lotto ? celleImpronta({ x0: b.lotto[0], y0: b.lotto[1], w: b.lotto[2], h: b.lotto[3] }, S) : [])))).has(i);
+    for (const id of [...T.piazzali.keys()].sort((a, b) => a - b)) {
+      if (T.viaggi.some((v) => v.posto === id)) continue;
+      const p = e.posti.find((q) => q.id === id), b = p && E.lista.find((q) => q.id === p.edificio); if (!b) continue;
+      const da = centro(b), kg = T.pesoDi(T.piazzali.get(id)!);
+      let a = villa ?? da, d2 = Infinity;
+      for (const q of dep) { const c = centro(q), d = Math.hypot(c[0] - da[0], c[1] - da[1]); if (d < d2) { d2 = d; a = c; } }
+      const mezzo = kg > D.portataKg.asino && (F.merci.carro ?? 0) - inGiro("carro") >= 0.5 && capi("bue") - inGiro("carro") >= 1 ? "carro" : kg > D.portataKg.persona && capi("asino") - inGiro("asino") >= 1 ? "asino" : "persona";
+      const v = strada(S, da, a, (i) => E.cella[i] === 0 && this.opera[i] === 0 && this.water[i] < 300 && !recintata(i), this.height, (i) => (this.veg[i] === 3 ? 3 : this.veg[i] === 2 || this.veg[i] === 4 ? 2 : 1));
+      const dura = Math.round(Math.min(D.maxTick, Math.max(D.minTick, ((v.celle * m) / D.velocitaMs[mezzo]) * this.era.tickPerSecondo)));
+      T.viaggi.push({ posto: id, mezzo, merci: T.carica(id, D.portataKg[mezzo]), parte: this.tick, arriva: this.tick + dura, torna: this.tick + 2 * dura, via: v.via });
+    }
+  }
+  private abbassaCave(): void {
+    const E = this.edifici!, F = this.economia!.filiera!, D = F.dati.scavo; if (!D) return;
+    for (const [id, s] of F.trasporti.scavo) {
+      const b = E.lista.find((q) => q.id === id); if (!b) { F.trasporti.scavo.delete(id); continue; }
+      const voluto = D.sogliaKg.filter((k) => s.kg >= k).length; if (voluto <= s.livello) continue;
+      s.livello++;
+      const im = impronta(E.dati.edifici[b.tipo], b.x, b.y, b.rot), S = this.size;
+      // si scava dentro il bordo, solo nella metà dietro (lato opposto al piazzale di carico)
+      for (const i of celleImpronta({ x0: im.x0 + 1, y0: im.y0 + 1, w: im.w - 2, h: im.h - 2 }, S)) {
+        const dx = (i % S) - (im.x0 + (im.w - 1) / 2), dy = Math.floor(i / S) - (im.y0 + (im.h - 1) / 2), dietro = [dy, dx, -dy, -dx][b.rot & 3];
+        if (dietro > 0) this.height[i] -= D.cm;
+      }
+      this.dirty.push({ x0: im.x0, y0: im.y0, x1: im.x0 + im.w - 1, y1: im.y0 + im.h - 1 }); this.waterSim.wakeRect(im.x0, im.y0, im.x0 + im.w - 1, im.y0 + im.h - 1);
+      this.registro.push({ tick: this.tick, testo: `${E.dati.edifici[b.tipo].nome}: il fondo è sceso di ${Math.round(D.cm * s.livello) / 100} m, cavati ${Math.round(s.kg / 1000)} t` });
+    }
+  }
+
   /** quello che l'economia legge dal mondo e non salva: si ricalcola prima di ogni assegnazione, così dopo un caricamento è uguale */
   private preparaEconomia(): void {
+    if (this.economia!.filiera) this.economia!.filiera.depositi = this.depositiMerci().length;
     this.economia!.chiestoDaiCantieri ??= (m) => (m === "travi" ? this.ponti?.traviMancanti() ?? 0 : 0);
     this.economia!.cantiereGuidato ??= (id) => { const ed = this.edifici?.edificioDelPosto(id); return ed ? !this.edifici!.inDemolizione(ed.id) : !!this.ponti?.delPosto(id); };
     this.aggiornaAie();
@@ -1187,6 +1243,7 @@ export class World {
       for (const c of now) this.apply(c);
     }
     this.avanzaCarovana();
+    this.avanzaTrasporti();
     if (this.tick % this.era.tickPerGiorno === 0) { this.waterSim.onNewDay(this.calendar().giorno); this.avanzaEconomia(); this.avanzaCantieri(); this.avanzaFauna(); this.avanzaGreggi(); this.avanzaColture(); this.edifici?.giorno(this.mondoEdifici(), (Math.floor(this.tick / this.era.tickPerGiorno) + this.era.giornoInizio) % 365);
       if (this.ponti?.posto.size) this.ponti.giorno(this.mondoPonti(), (Math.floor(this.tick / this.era.tickPerGiorno) + this.era.giornoInizio) % 365); }
     // un lavoro è finito o è cominciato in questo tick: chi è libero va subito dove serve
@@ -1277,7 +1334,9 @@ export class World {
       vincoloBottega: (tipo, im) => {
         const m = w.mestiereDiEdificio(tipo);
         if (!m || !w.edifici) return null;
-        const v = vincoliPosto(w.era.mestieri!, m, contestoPosto(w.edifici.dati, im, w, w.edifici.lista, w.cellCm / 100));
+        const suoli: Record<string, number> = {}, cs = celleImpronta(im, w.size);
+        for (const i of cs) suoli[SOIL[w.soil[i]]] = (suoli[SOIL[w.soil[i]]] ?? 0) + 1 / cs.length;
+        const v = vincoliPosto(w.era.mestieri!, m, { ...contestoPosto(w.edifici.dati, im, w, w.edifici.lista, w.cellCm / 100), suoli });
         return v.ok ? null : v.motivo!;
       },
       distanzaM: (celle) => w.distanzaLavoro(celle).distanzaM,

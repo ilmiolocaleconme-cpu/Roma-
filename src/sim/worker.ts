@@ -1,4 +1,5 @@
 // Web Worker che ospita il nucleo: passo fisso di 10 tick al secondo, indipendente dagli fps.
+import { officine, trasporti } from "./officine";
 import { expandBase, Grid, parseBase } from "../core/base";
 import { ETA_REGIA } from "../core/era";
 import { loadWorld, saveWorld } from "../core/save";
@@ -486,9 +487,30 @@ function toccato(x: number, y: number): null | (Toccato & { celle: () => Int32Ar
 /** ultima zona mandata da evidenziare: le celle si rimandano solo se cambia */
 let ultimaEvid = "";
 
+// produzioni: passi, piazzali e viaggi letti dal nucleo (officine.ts); si mandano solo quando cambiano
+let firmaOfficine = "", ultimeOfficine = 0;
+function sendOfficine(now: number, forza = false) {
+  const w = world; if (!w || (!forza && now - ultimeOfficine < 700)) return;
+  ultimeOfficine = now;
+  const lista = officine(w), f = JSON.stringify(lista, (k, v) => (k === "q" ? Math.round(v * 24) : v));
+  if (!forza && f === firmaOfficine) return;
+  firmaOfficine = f; post({ t: "officine", lista });
+}
+/** chi porta le merci esce dalla folla: cammina sulla strada del suo viaggio */
+function conPortatori(w: World, s: ReturnType<Nav.Popolo["istantanea"]>) {
+  const V = trasporti(w); post({ t: "trasporti", lista: V });
+  if (!V.length) return s;
+  const via = new Set(V.map((v) => v.persona)), m = w.cellCm / 100, half = (w.size * m) / 2, tieni: number[] = [];
+  for (let i = 0; i < s.n; i++) if (!via.has(s.id[i])) tieni.push(i);
+  const n = tieni.length + V.length, o = { n, id: new Uint32Array(n), xz: new Float32Array(n * 2), y: new Float32Array(n), stato: new Uint8Array(n), tipo: new Uint8Array(n), dir: new Float32Array(n), mestiere: new Uint8Array(n), lavoro: new Uint8Array(n) };
+  tieni.forEach((i, k) => { o.id[k] = s.id[i]; o.xz[k * 2] = s.xz[i * 2]; o.xz[k * 2 + 1] = s.xz[i * 2 + 1]; o.y[k] = s.y[i]; o.stato[k] = s.stato[i]; o.tipo[k] = s.tipo[i]; o.dir[k] = s.dir[i]; o.mestiere[k] = s.mestiere[i]; o.lavoro[k] = s.lavoro[i]; });
+  V.forEach((v, j) => { const k = tieni.length + j, lato = v.mezzo === "persona" ? 0 : 1.3; // con le bestie cammina di fianco
+    o.id[k] = v.persona; o.xz[k * 2] = (v.x + 0.5) * m - half - v.dy * lato; o.xz[k * 2 + 1] = half - (v.y + 0.5) * m - v.dx * lato; o.stato[k] = 1; o.tipo[k] = v.tipo; o.dir[k] = Math.atan2(v.dx, -v.dy); });
+  return o;
+}
 function sendAbitanti() {
-  if (!popolo) return;
-  const s = popolo.istantanea();
+  if (!popolo) { if (world) post({ t: "trasporti", lista: trasporti(world) }); return; }
+  const s = world ? conPortatori(world, popolo.istantanea()) : popolo.istantanea();
   if (nav && world) { const P = pontiNav(world); if (P.length) nav.sulPiano(s.xz, P); }
   post({ t: "abitanti", ...s, stepMs: popolo.stepMs }, [s.id.buffer, s.xz.buffer, s.y.buffer, s.stato.buffer, s.tipo.buffer, s.dir.buffer, s.mestiere.buffer, s.lavoro.buffer]);
 }
@@ -573,14 +595,21 @@ function filieraInfo(w: World): EconomiaInfo["filiera"] {
   const note = new Set([...Object.keys(f.merci), ...f.attese.map((a) => a.merce)]);
   const voci = (o: Record<string, number>) => Object.entries(o).map(([k, v]) => `${Math.round(v * 10) / 10}${M.merci[k].unita === "kg" ? " kg di" : ""} ${M.merci[k].nome}`).join(", ");
   return {
-    merci: Object.keys(M.merci).filter((k) => note.has(k) && !M.merci[k].attrezzo).map((k) => ({ nome: M.merci[k].nome, unita: M.merci[k].unita, n: Math.round((f.merci[k] ?? 0) * 10) / 10, arrivo: Math.round(arrivo(k) * 10) / 10, obiettivo: Math.round(f.obiettivo(e, k)) })),
+    merci: Object.keys(M.merci).filter((k) => note.has(k) && !M.merci[k].attrezzo && k !== "vino" && k !== "olio").map((k) => ({ gruppo: M.gruppi?.[M.merci[k].gruppo ?? ""] ?? "Altro", nome: M.merci[k].nome, unita: M.merci[k].unita, n: Math.round((f.merci[k] ?? 0) * 10) / 10, arrivo: Math.round(arrivo(k) * 10) / 10, obiettivo: Math.round(f.obiettivo(e, k)) })),
     attrezzi: Object.keys(M.attrezzi.usatoDa).map((k) => ({ nome: M.merci[k].nome, n: Math.round(f.parco[k]?.n ?? 0), stato: Math.round((f.parco[k]?.stato ?? 0) * 100) / 100, servono: Math.round(f.obiettivo(e, k)) })),
     uso: f.voci().map(([k, u]) => ({ nome: u.nome, copertura: Math.round(f.copertura(k, e) * 100) / 100 })),
     macinato: Math.round(f.macinato * 100) / 100, companatico: Math.round(f.quotaCompanatico * 1000) / 1000,
     casa: f.casa.ricette.map((id) => M.mestieri.lavoroDiCasa.ricette[id].nome.toLowerCase()).join(", "),
     commercio: f.commercioAttivo, scambio: f.ultimoScambio ? `presi ${voci(f.ultimoScambio.comprato)}, dati ${voci(f.ultimoScambio.venduto)}` : null,
+    armi: armiInfo(e),
     daAvviare: Object.entries(M.mestieri).filter(([id, m]) => m.luogo.tipo === "zona" && !e.posti.some((p) => p.mestiere === id)).map(([id, m]) => ({ id, nome: m.nome })),
   };
+}
+function armiInfo(e: import("../core/economy").Economia): NonNullable<EconomiaInfo["filiera"]>["armi"] {
+  const f = e.filiera!, A = f.dati.armi;
+  if (!A) return null;
+  const n = (m: string[]) => m.reduce((t, k) => t + Math.round(f.merci[k] ?? 0), 0), pastori = e.posti.reduce((t, p) => t + (p.tipo === "pascolo" ? p.pastori ?? 0 : 0), 0);
+  return { armi: n(A.beni), scudi: n(A.scudi), dipinti: n(["scudoDipinto"]), uomini: e.famiglie.reduce((t, x) => t + x.uomini, 0), pastori, lupiMeno: Math.round((1 - f.fattoreLupi(pastori)) * 100) / 100 };
 }
 function bottegaInfo(e: import("../core/economy").Economia, p: import("../core/economy").Posto) {
   const f = e.filiera, m = f?.mestieri.mestieri[p.mestiere!];
@@ -771,8 +800,9 @@ function loop() {
     // terreno cambiato: nuova navmesh al cambio di giornata (costa ~2 s sul server; per blocchi più avanti)
     if (navMappaSporca && w.economia && `${w.economia.passo}` !== popoloFirma.split(":")[0]) costruisciPopolo();
     sincronizzaPopolo();
-    if (now - ultimoAbitanti > 200) { ultimoAbitanti = now; sendAbitanti(); }
   }
+  if (now - ultimoAbitanti > 200) { ultimoAbitanti = now; sendAbitanti(); }
+  sendOfficine(now);
   sendAvvisi();
   sendCarovana(now);
   if (now - lastWater > 400) { lastWater = now; flushWater(); }
@@ -800,7 +830,7 @@ ctx.onmessage = (e) => {
         sendBosco(true);
         aggiornaGreggi(true); sendGreggi(); aggiornaFauna(true);
         sendCampi(true);
-        sendEdifici(true); sendPonti(true);
+        sendEdifici(true); sendPonti(true); sendOfficine(0, true);
         sendCarovana(performance.now(), true);
         avviaPopolo().catch((err) => post({ t: "error", msg: `Abitanti: ${err instanceof Error ? err.message : String(err)}` }));
         last = performance.now();
@@ -891,7 +921,7 @@ ctx.onmessage = (e) => {
         sendBosco(true);
         aggiornaGreggi(true); sendGreggi(); aggiornaFauna(true);
         sendCampi(true);
-        sendEdifici(true); sendPonti(true);
+        sendEdifici(true); sendPonti(true); sendOfficine(0, true);
         sendCarovana(performance.now(), true);
         popolo?.destroy(); popolo = null; navMappa?.destroy(); navMappa = null;
         avviaPopolo().catch((err) => post({ t: "error", msg: `Abitanti: ${err instanceof Error ? err.message : String(err)}` }));

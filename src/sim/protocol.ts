@@ -118,12 +118,15 @@ export interface EconomiaInfo {
   mercato: null | { scambi: string; pagatoKg: number; tenore: number; livelli: { nome: string; n: number }[]; valoreGiornata: number };
   /** merci, attrezzi, beni in uso e scambi; null = l'era non ha la filiera */
   filiera: null | {
-    merci: { nome: string; n: number; unita: "kg" | "pezzi"; arrivo: number; obiettivo: number }[];
+    /** gruppo = titolo della sezione nel pannello */
+    merci: { gruppo: string; nome: string; n: number; unita: "kg" | "pezzi"; arrivo: number; obiettivo: number }[];
     attrezzi: { nome: string; n: number; stato: number; servono: number }[];
     uso: { nome: string; copertura: number }[];
     /** parte del farro macinata in casa e parte delle calorie da latte, carne, formaggio, olio e vino */
     macinato: number; companatico: number;
     casa: string; commercio: boolean; scambio: string | null;
+    /** armi e scudi del villaggio, pastori al lavoro e parte dei capi salvata dai lupi */
+    armi: { armi: number; scudi: number; dipinti: number; uomini: number; pastori: number; lupiMeno: number } | null;
     /** mestieri all'aperto che si possono ancora avviare */
     daAvviare: { id: string; nome: string }[];
   };
@@ -174,6 +177,9 @@ export type FromWorker =
   | { t: "status"; tick: number; anno: number; giorno: number; stepMs: number; memBytes: number; paused: boolean;
       acquaMs: number; acquaMax: number; zone: number; tratti: number; tevereCm: number; speed: number; foro: { ora: number; inizio: number }; acquaPersaM3: number;
       economia: EconomiaInfo | null }
+  /** produzioni a passi (piene quanto dice il nucleo) e viaggi delle merci: officine.ts */
+  | { t: "officine"; lista: import("./officine").OfficinaInfo[] }
+  | { t: "trasporti"; lista: import("./officine").TrasportoInfo[] }
   | { t: "bosco"; stato: StatoBosco }
   /** edifici (finiti e in cantiere); si manda quando cambia qualcosa */
   /** capi delle greggi da disegnare (posizioni in celle), ogni 10 tick */

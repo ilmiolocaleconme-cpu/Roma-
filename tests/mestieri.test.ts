@@ -47,7 +47,7 @@ describe("lavora", () => {
     expect(lavora(D, "conciatore", "cuoioBovino", { ...base, giornate: 3, scorte: { pelliBovine: 30, corteccia: 30 } }).prontiTraGiorni).toBeGreaterThanOrEqual(90);
   });
   it("l'ordine del giocatore ferma il lavoro", () => {
-    const e = lavora(D, "carpentiere", "giogo", { ...base, giornate: 100, scorte: { legnoDuro: 1000 }, lottiMax: 3 });
+    const e = lavora(D, "carpentiere", "giogo", { ...base, giornate: 100, scorte: { legnoDuro: 1000, corda: 10 }, lottiMax: 3 });
     expect(e.limite).toBe("ordine"); expect(e.lotti).toBe(3);
   });
   it("i pezzi si consegnano interi e il resto resta avviato", () => {

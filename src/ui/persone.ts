@@ -145,11 +145,12 @@ function bloccoFiliera(e: EconomiaInfo): string {
       <p class="pnota">Senza attrezzo si lavora a metà. Li fa e li ripara il fabbro (fucina, ferro, carbone); senza fabbro si comprano dai mercanti, pochi e cari.</p>
       <h3>Merci</h3>
       <table class="mtab"><tr><th></th><th>c'è</th><th>in arrivo</th><th>obiettivo</th></tr>
-      ${f.merci.map((m) => `<tr><td>${esc(m.nome)}</td><td>${n(m.n, m.unita)}</td><td>${m.arrivo ? n(m.arrivo, m.unita) : "—"}</td><td>${m.obiettivo ? n(m.obiettivo, m.unita) : "—"}</td></tr>`).join("")}</table>
+      ${[...new Set(f.merci.map((m) => m.gruppo))].sort((a, b) => a.localeCompare(b, "it")).map((g) => `<tr><th colspan="4">${esc(g)}</th></tr>${f.merci.filter((m) => m.gruppo === g).map((m) => `<tr><td>${esc(m.nome)}</td><td>${n(m.n, m.unita)}</td><td>${m.arrivo ? n(m.arrivo, m.unita) : "—"}</td><td>${m.obiettivo ? n(m.obiettivo, m.unita) : "—"}</td></tr>`).join("")}`).join("")}</table>
+      ${f.armi ? `<p>Armi ${f.armi.armi} · scudi ${f.armi.scudi}${f.armi.dipinti ? ` (${f.armi.dipinti} dipinti)` : ""} · uomini ${f.armi.uomini}</p><p class="pnota">${f.armi.lupiMeno > 0 ? `I ${f.armi.pastori} pastori sono armati: i lupi prendono il ${Math.round(f.armi.lupiMeno * 100)}% di capi in meno.` : "Con lance o spade i pastori tengono lontani i lupi: le fa il fabbro."} Gli scudi li fa il carpentiere, li dipinge il tintore; quelli dipinti si danno anche ai mercanti.</p>` : ""}
       <h3>Vita di casa</h3>
       <p>${f.uso.map((u) => `${esc(u.nome)} ${pc(u.copertura)}`).join(" · ")} · farro macinato ${pc(f.macinato)} · da latte, carne, formaggio, olio e vino ${pc(f.companatico)} del cibo</p>
       <p class="pnota">In casa si lavora con le braccia che restano libere${f.casa ? `: ${esc(f.casa)}` : ""}. Poche vesti = più morti di freddo; scalzi si lavora peggio; senza vasi e cesti il cibo di casa si guasta di più.</p>
-      ${f.daAvviare.length ? `<div class="prow">${f.daAvviare.map((m) => `<button data-a="mestiere" data-m="${m.id}">+ ${esc(m.nome)}</button>`).join("")}</div>` : ""}
+      ${f.daAvviare.length ? `<p class="pnota">Cave, canestrai, casaro, torchio, telaio, carbonaia e deposito si costruiscono da Costruisci → Edifici. I minatori partono per la Tolfa: rendono poco perché il viaggio è lungo, e servono solo se c'è una fucina.</p><div class="prow" style="flex-wrap:wrap">${f.daAvviare.map((m) => `<button data-a="mestiere" data-m="${m.id}">+ ${esc(m.nome)}</button>`).join("")}</div>` : ""}
       <div class="prow"><button data-a="commercio" data-on="${f.commercio ? 0 : 1}">${f.commercio ? "Ferma gli scambi con Veio" : "Riprendi gli scambi con Veio"}</button></div>
       ${f.scambio ? `<p class="pnota">Ultimo mercante: ${esc(f.scambio)}.</p>` : ""}`;
 }
@@ -215,7 +216,7 @@ export function creaPannelloPersone(send: (m: ToWorker) => void, mostra: (id: nu
         <tr><td>Legna nelle legnaie</td><td>${kg(M.legna.coperta)}</td><td>${kg(M.legna.capCoperta)}</td></tr>
         <tr><td>Legna in catasta all'aperto</td><td>${kg(M.legna.aperta)}${M.legna.oltre > 0 ? ` <b>+ ${kg(M.legna.oltre)} ammucchiata male</b>` : ""}</td><td>${cap(M.legna.capAperta)}</td></tr>
         <tr><td>Fieno (per le greggi d'inverno)</td><td>${kg(M.fieno.kg)}</td><td>${M.fieno.capFienili ? `${kg(M.fieno.capFienili)} al coperto` : "nessun fienile"}</td></tr>
-        ${M.vino || M.olio || e.posti.some((p) => p.tipo === "coltura") ? `<tr><td>Vino e olio (dalle vigne e dagli oliveti)</td><td>${Math.round(M.vino).toLocaleString("it-IT")} L · ${kg(M.olio)}</td><td>—</td></tr>` : ""}
+        ${M.vino || M.olio || e.posti.some((p) => p.tipo === "coltura") ? `<tr><td>Vino e olio (uva e olive si pigiano in casa)</td><td>${Math.round(M.vino).toLocaleString("it-IT")} L · ${kg(M.olio)}</td><td>—</td></tr>` : ""}
         <tr><td>Paglia (aie e sciolta)</td><td>${kg(M.paglia.aie + M.paglia.sciolta)}</td><td>—</td></tr>
         ${M.covoniSulleAie || M.pula ? `<tr><td>Sulle aie: covoni, grano, pula</td><td>${kg(M.covoniSulleAie)} · ${kg(e.granoSulleAie)} · ${kg(M.pula)}</td><td>—</td></tr>` : ""}
       </table>

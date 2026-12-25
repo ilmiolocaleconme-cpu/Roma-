@@ -1,6 +1,7 @@
 // Scheda di un luogo toccato sulla mappa in Guarda: un edificio (cantiere, aia, magazzino…) o la zona di un posto di lavoro.
 // Da qui si assegnano persone e animali (animali all'aia: portano i covoni; al cantiere: portano i materiali).
 // Non simula nulla: chiede al nucleo cosa c'è nella cella e mostra il riassunto che arriva con lo stato.
+import type { OfficinaInfo } from "../sim/officine";
 import datiEdifici from "../../data/edifici/eta_regia.json";
 import { capienzaEdificio, type EdificiDati, type Edificio, type Rotazione } from "../core/edifici";
 import type { EdificioInfo } from "../core/edifici_mondo";
@@ -23,7 +24,13 @@ export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => v
   const body = document.getElementById("luogobody")!;
   const titolo = document.getElementById("luogotitolo")!;
   let cosa: null | { kind: "edificio" | "posto" | "gregge" | "quartiere" | "ponte"; id: number } = null;
-  let eco: EconomiaInfo | null = null, edifici: EdificioInfo[] = [], ponti: PonteInfo[] = [];
+  let eco: EconomiaInfo | null = null, edifici: EdificioInfo[] = [], ponti: PonteInfo[] = [], officine: OfficinaInfo[] = [];
+  /** i passi della produzione in un edificio, con le quantità vere, e il viaggio verso il deposito */
+  const bloccoPassi = (id: number) => {
+    const o = officine.find((q) => q.ed === id); if (!o) return "";
+    const lavora = o.passi.some((p) => p.attivo);
+    return `<ol class="passi">${o.passi.map((p) => `<li class="${p.attivo ? "ora" : ""}"><span>${esc(p.nome)}${p.testo ? ` · <b>${esc(p.testo)}</b>` : ""}</span><i style="width:${Math.round(p.q * 100)}%"></i></li>`).join("")}</ol>${o.scavo ? `<p class="pnota">Il fondo della cava è sceso di ${(o.scavo * 0.45).toLocaleString("it-IT", { maximumFractionDigits: 1 })} m.</p>` : ""}${o.viaggio ? `<p>${esc(o.viaggio)}.</p>` : ""}${o.tipo === "deposito" ? "" : `<p class="pnota">${lavora ? "" : "Adesso non si lavora: è sera, oppure le scorte bastano o manca una materia. "}Le merci pronte partono dopo mezzogiorno: contano come scorta quando arrivano al deposito, o al centro del villaggio se il deposito non c'è.</p>`}`;
+  };
   let firma = "", firmaProva = "", confermaDemol = 0;
   /** risposta del nucleo alla prova di ampliamento, per edificio */
   let amplia: null | { id: number; ok: boolean; motivo?: string } = null;
@@ -196,7 +203,7 @@ export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => v
         <p class="pnota">Riacceso, riparte dalla prossima giornata se c'è legna.</p>`;
     }
     const pb = e.posti.find((q) => q.bottega?.edificio === ed.id), bottega = pb ? bloccoPosto(pb, e) : "";
-    body.innerHTML = `${bottega}${casa}${fuoco}${dentro}${righe.length ? `<p>Capienza: ${righe.join(" · ")}</p>` : ""}${aia}${bloccoCampate(ed, e)}${!righe.length && !aia && !bottega && !casa && !fuoco && !dentro && !d?.campata ? "<p>Finito.</p>" : ""}${demol}`;
+    body.innerHTML = `${bloccoPassi(ed.id)}${bottega}${casa}${fuoco}${dentro}${righe.length ? `<p>Capienza: ${righe.join(" · ")}</p>` : ""}${aia}${bloccoCampate(ed, e)}${!righe.length && !aia && !bottega && !casa && !fuoco && !dentro && !d?.campata && !officine.some((o) => o.ed === ed.id) ? "<p>Finito.</p>" : ""}${demol}`;
   }
 
   return {
@@ -209,6 +216,7 @@ export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => v
     },
     economia(e: EconomiaInfo | null) { eco = e; disegna(); },
     edifici(l: EdificioInfo[]) { edifici = l; disegna(); },
+    officine(l: OfficinaInfo[]) { officine = l; if (cosa?.kind === "edificio" && l.some((o) => o.ed === cosa!.id)) disegna(); },
     ponti(l: PonteInfo[]) { ponti = l; if (cosa?.kind === "ponte") disegna(); },
     /** esito della prova (o del comando) di ampliamento */
     esitoDemolisci(m: { id: number; ok: boolean; motivo?: string }) { if (!m.ok) { amplia = null; firma = ""; } disegna(); },

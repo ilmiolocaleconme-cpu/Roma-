@@ -14,6 +14,7 @@
     "_nota": "una giornata fuori casa vale tanti kg di farro; al massimo questa parte in prodotti del lavoro, poi cibo, poi altre merci",
     "valoreGiornata": 1.6, "quotaProdotto": 0.5,
     "prodotti": { "taglio": ["legna"], "pascolo": ["formaggio", "latte", "lana", "carne"], "raccoglitore": [] },
+    "mai": ["ferro", "rame", "bronzo", "lancia", "spada", "scudo", "scudoDipinto", "fibula", "sandali"], "_mai": "restano alla comunità: metallo, armi e i sandali che vanno a chi è scalzo",
     "altre": ["formaggio", "carne", "vasiTornio", "calzari", "tessutoTinto", "legna"]
   },
   "valore": { "fave": 1, "legna": 0.02, "latte": 0.3, "carne": 2, "ortaggi": 0.25, "frutta": 0.5, "miele": 5, "otri": 6 },
