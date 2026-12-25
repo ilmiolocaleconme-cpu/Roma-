@@ -11,6 +11,7 @@ import { telefono } from "./scena";
 import { woodTexture } from "./works";
 import { FUNE_ALTA, FUNE_LATO, GESTO_CHIATTA } from "./pose_chiatta";
 import type { FuocoLibero } from "./luci";
+import { conFuochi } from "./fuochi_shader";
 
 const VICINO = 2500, PIANO = 0.55, CORDA = PIANO + FUNE_ALTA; // m: piano della chiatta e corda sopra l'acqua
 const PASSO_MS = 0.6, SOSTA_S = 14;               // quando non c'è nessuna carovana va e viene piano
@@ -51,6 +52,7 @@ export class Chiatte {
   constructor(private terra: (x: number, z: number) => number, base = "./") {
     const tex = (f: string, n: number) => { const t = new THREE.TextureLoader().load(`${base}poderi/${f}`); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(n, 1); return t; };
     this.mat = { graticcio: new THREE.MeshLambertMaterial({ map: tex("graticcio_col.jpg", 5), side: THREE.DoubleSide }), paglia: new THREE.MeshLambertMaterial({ map: tex("paglia_col.jpg", 6), side: THREE.DoubleSide }), buio: new THREE.MeshLambertMaterial({ color: 0x1b1410 }) };
+    for (const m of [...Object.values(this.mat), this.pietra, this.brace]) m.onBeforeCompile = (sh) => conFuochi(sh); // di notte prendono la luce del focolare
     this.legno = new THREE.MeshLambertMaterial({ map: woodTexture() }); this.legno.color.setRGB(0.78, 0.86, 0.95);
   }
   /** posto asciutto e in piano dietro una riva: a `m` metri dall'acqua, spostato di lato */
