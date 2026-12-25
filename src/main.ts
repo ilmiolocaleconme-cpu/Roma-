@@ -12,6 +12,8 @@ import { Riquadri } from "./render/riquadri";
 import { Vie } from "./render/vie";
 import { Viaggiatori } from "./render/viaggiatori";
 import { creaSegui } from "./ui/segui";
+import { creaSchedaCarovana } from "./ui/carovana";
+import { dataDelGiorno } from "./ui/data";
 import { Erba } from "./render/erba";
 import { CampiRenderer } from "./render/campi";
 import { LuciRenderer, type FuocoDisegno } from "./render/luci";
@@ -168,6 +170,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
       $("tevere").textContent = `${(m.tevereCm / 100).toFixed(2).replace(".", ",")} m${m.speed > 1 ? ` · tempo ×${m.speed}` : ""}`;
       break;
     }
+    case "carovana": ultimaCarovana = m; viaggiatori?.carovana.imposta(m.stato, m.prossimaGiorno); if (!m.stato) schedaCarovana.chiudi(); break;
     case "saved": onSaved(m.json); break;
     case "hash": toast(`Impronta dello stato al tick ${m.tick}: ${m.hash}`, 5000); break;
     case "abitanti":
@@ -179,6 +182,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
       if (m.celle && m.cosa) { celleZone.set(`${m.cosa.kind}:${m.cosa.id}`, { celle: m.celle, size: m.size! }); if (celleZone.size > 6) celleZone.delete(celleZone.keys().next().value!); }
       if (m.hover) { sottoMouse = m.cosa ? `${m.cosa.kind}:${m.cosa.id}` : ""; aggiornaEvidenza(); break; }
       selezionata = m.cosa ? `${m.cosa.kind}:${m.cosa.id}` : "";
+      schedaCarovana.chiudi();
       if (luogo.apri(m.cosa)) scheda.chiudi(); else luogo.chiudi(); // toccare altrove spegne il giallo
       aggiornaEvidenza();
       break;
@@ -193,7 +197,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
       $("lavok").toggleAttribute("disabled", m.entrano <= 0);
       break;
     }
-    case "avviso": toast(m.testo.replace(/^comando lavoro rifiutato: /, "Non si può: ").replace(/^campo/, "Campo"), 5000); break;
+    case "avviso": toast(m.testo.replace(/^mercanti in viaggio (.*)$/, "Mercanti $1: arrivano a Roma tra poco. Segui → Mercanti di Veio").replace(/^comando lavoro rifiutato: /, "Non si può: ").replace(/^campo/, "Campo"), 5000); break;
     case "demolisciEsito":
       luogo.esitoDemolisci(m);
       toast(m.ok ? "Demolizione avviata: le persone del posto smontano dall'alto in basso" : `Demolizione rifiutata: ${m.motivo ?? ""}`);
@@ -228,6 +232,8 @@ let riquadri: Riquadri | null = null;     // terreno a riquadri da 3 km che si p
 let vie: Vie | null = null;
 let carta: Carta | null = null;           // vista lontanissima, tutto da Roma a Veio (src/render/carta.ts)
 let viaggiatori: Viaggiatori | null = null;
+let ultimaCarovana: Extract<FromWorker, { t: "carovana" }> | null = null; // può arrivare prima del territorio
+let tempoMandato: number | null = null, tCarovana = 0;
 let tevere0: number | null = null;
 let caseFuori: EdificioInfo[] = [];
 function mostraEdifici() {
@@ -256,7 +262,8 @@ function apriTerritorio() {
   mostraEdifici();
   viaggiatori = new Viaggiatori(scene, t, T, new URL("./", document.baseURI).href);
   if (boscoStato) alberi?.imposta(boscoStato); // il bosco si ridisegna anche oltre il bordo
-  segui.apri(T, viaggiatori);
+  if (ultimaCarovana) viaggiatori.carovana.imposta(ultimaCarovana.stato, ultimaCarovana.prossimaGiorno);
+  segui.apri(T, viaggiatori); segui.onCarovana = apriCarovana;
   carta = new Carta(T); segui.onCitta = (x, z) => orbit?.vai("lontano", { x, z, yaw: orbit.yaw });
   const c = carta; window.setTimeout(() => c.prepara(), 3000); // a partita avviata: così il primo volo non scatta
   arredaCarta();
@@ -293,7 +300,9 @@ loadBase().catch((err) => { $("loading").textContent = `Impossibile caricare il 
 
 /** il villaggio sul Palatino: circa 370 m a est del centro dell'area (metri di scena) */
 const VILLAGGIO = { x: 370, z: 0 };
-const segui = creaSegui(); // seguire carovana, schiera, fiume o strada (src/ui/segui.ts)
+const segui = creaSegui((t) => toast(t, 5000)); // seguire carovana, schiera, fiume o strada (src/ui/segui.ts)
+const schedaCarovana = creaSchedaCarovana(() => segui.seguiCarovana());
+function apriCarovana() { if (viaggiatori?.carovana.attiva) { scheda.chiudi(); luogo.chiudi(); schedaCarovana.apri(viaggiatori.carovana); } }
 let boscoStato: StatoBosco | null = null; // ultimo stato del bosco mandato dal nucleo (può arrivare prima della scena)
 
 function start(s: FullState) {
@@ -430,6 +439,9 @@ function frame(now: number) {
   viaggiatori?.aggiorna(dtV, camera, paused ? 0 : segui.ritmo);
   if (carta) segui.rilievo = carta.rilievo;
   segui.passo(dtV, orbit);
+  // accompagnando la carovana il tempo rallenta; quando la si lascia (in qualunque modo) torna normale
+  if (segui.tempo !== tempoMandato) { tempoMandato = segui.tempo; send({ t: "segui", ritmo: tempoMandato }); }
+  if (now - tCarovana > 400) { tCarovana = now; schedaCarovana.aggiorna(segui.conCarovana); }
   orbit.passo(dtV);
   orbit.apply();
   segnaAltezza();
@@ -449,9 +461,10 @@ function frame(now: number) {
   luci?.update(orbit.target, now / 1000, scena.luceGiorno); passo("luci");
   alberi?.update(camera, orbit.target, now / 1000); passo("alberi");
   const dtA = Math.min(0.1, (now - prevFrame) / 1000);
-  if (animali) animali.ritmo = speed;
+  const svelto = segui.conCarovana && ultimaCarovana?.stato && ultimaCarovana.stato.fase !== "sosta" ? 1 : speed; // a tempo rallentato la gente va al suo passo
+  if (animali) animali.ritmo = svelto;
   animali?.aggiorna(camera, dtA);
-  if (fauna) { fauna.ritmo = speed; fauna.aggiorna(camera, dtA); }
+  if (fauna) { fauna.ritmo = svelto; fauna.aggiorna(camera, dtA); }
   // la selvaggina si muove intorno al punto guardato: si dice al worker quando ci si sposta di più di 100 m
   if (terrain && Territorio.dentro(orbit.target.x, orbit.target.z) && Math.hypot(orbit.target.x - vistaMandata.x, orbit.target.z - vistaMandata.y) > 100) {
     vistaMandata = { x: orbit.target.x, y: orbit.target.z };
@@ -1044,7 +1057,9 @@ const up = (e: PointerEvent) => {
   if (wasPan && tocco && pts.size === 0 && performance.now() - tocco.t < 400 && Math.hypot(e.clientX - tocco.x, e.clientY - tocco.y) < 10) {
     const g = groundAt(tocco.x, tocco.y);
     const chi = orbit ? toccaAbitante(tocco.x, tocco.y) : null;
-    if (chi !== null) { luogo.chiudi(); abitanti.evidenzia(chi); scheda.apri(chi); }
+    const T = territorio, t = terrain;
+    if (mode === "guarda" && T && t && viaggiatori?.toccaCarovana(tocco.x, tocco.y, camera, (x, z) => (Territorio.dentro(x, z) ? t.heightAt(x, z) : T.quota(x, z)))) apriCarovana();
+    else if (chi !== null) { luogo.chiudi(); schedaCarovana.chiudi(); abitanti.evidenzia(chi); scheda.apri(chi); }
     else if (g && gateNear(g[0], g[1])) { send({ t: "paratoia", x: g[0], y: g[1] }); toast("Apro o chiudo"); }
     // altrimenti: edificio o zona di un posto di lavoro sotto il dito → scheda con persone e animali
     else if (g && mode === "guarda") send({ t: "tocca", x: g[0], y: g[1] });
@@ -1330,13 +1345,6 @@ async function onSaved(json: string) {
 }
 
 // ---------- pannello Magazzini (ex Persone: economia) ----------
-/** giorno dell'anno (1..365) → "21 apr" */
-function dataDelGiorno(g: number): string {
-  const L = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31], M = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
-  let d = g, m = 0;
-  while (m < 11 && d > L[m]) { d -= L[m]; m++; }
-  return `${d} ${M[m]}`;
-}
 const scheda = creaSchedaAbitante(send, () => abitanti.evidenzia(null));
 const luogo = creaSchedaLuogo(send, () => { selezionata = ""; aggiornaEvidenza(); }, (p) => {
   // ridisegnare una zona: stesso disegno dei posti nuovi, ma Conferma manda la zona nuova per quel posto

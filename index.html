@@ -48,6 +48,7 @@ body:has(#seguibar:not([hidden])) #foro{display:none!important}
 #cartelli div{position:absolute;left:0;top:0;white-space:nowrap;font-size:12px;font-weight:600;color:#fff6e2;background:rgba(43,32,24,.72);border-radius:5px;padding:2px 7px}
 #cartelli .luogo{background:none;font-size:14px;text-shadow:0 1px 3px #000,0 0 6px rgba(0,0,0,.7)}
 #cartelli .carta{font-size:17px;padding:10px 8px 4px;pointer-events:auto;cursor:pointer}
+#cartelli .carov{pointer-events:auto;cursor:pointer;padding:8px 10px}
 #cartelli .fiume{background:none;font-size:13px;font-style:italic;color:#cfeaf0;text-shadow:0 1px 3px #000,0 0 6px rgba(0,0,0,.7)}
 #toast{left:50%;top:max(8px,env(safe-area-inset-top));transform:translateX(-50%);padding:8px 14px;display:none;max-width:70vw;text-align:center}
 #crowdbadge{left:50%;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 66px);transform:translateX(-50%);padding:6px 14px;font-weight:700;font-size:16px;color:#fff;background:rgba(150,30,20,.88);white-space:nowrap}
@@ -88,6 +89,12 @@ body:has(#seguibar:not([hidden])) #foro{display:none!important}
 #abitante .prow{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-top:5px}
 #abitante select{max-width:220px}
 #abitante .pnota{font-size:11px;opacity:.8}
+#carovana{left:calc(max(8px,env(safe-area-inset-left)) + 70px);bottom:max(8px,env(safe-area-inset-bottom));width:min(340px,calc(100vw - 90px));max-height:42vh;overflow:auto;padding:8px 10px;font-size:13px;z-index:5}
+#carovana[hidden],#carovana button[hidden],#seguibar button[hidden]{display:none}
+#carovana .phead{display:flex;justify-content:space-between;align-items:center}
+#carovana p{margin:4px 0}#carovana .pnota{font-size:12px;opacity:.85}
+body:has(#seguibar:not([hidden])) #carovana{bottom:calc(max(8px,env(safe-area-inset-bottom)) + 116px)}
+@media (orientation:portrait){body:has(#seguibar:not([hidden])) #carovana{bottom:calc(max(8px,env(safe-area-inset-bottom)) + 212px)}}
 #luogo{left:calc(max(8px,env(safe-area-inset-left)) + 70px);bottom:max(8px,env(safe-area-inset-bottom));width:min(360px,calc(100vw - 90px));max-height:50vh;overflow:auto;padding:8px 10px;font-size:13px;z-index:5}
 #luogo[hidden]{display:none}
 #luogo .phead{display:flex;justify-content:space-between;align-items:center}
@@ -221,6 +228,11 @@ body:has(#edifici:not([hidden])) #foro,body:has(#edifici:not([hidden])) #credit{
 <div id="luogo" class="panel" hidden role="dialog" aria-label="Luogo toccato">
   <div class="phead"><b id="luogotitolo">Luogo</b><button id="luogoX" aria-label="Chiudi">✕</button></div>
   <div id="luogobody"></div>
+</div>
+<div id="carovana" class="panel" hidden role="dialog" aria-label="Mercanti di Veio">
+  <div class="phead"><b>Mercanti di Veio</b><button id="carovanaX" aria-label="Chiudi">✕</button></div>
+  <div id="carovanabody"></div>
+  <button id="carovanasegui">Accompagna</button>
 </div>
 <div id="abitante" class="panel" hidden role="dialog" aria-label="Abitante">
   <div class="phead"><b>Abitante</b><button id="abitanteX" aria-label="Chiudi">✕</button></div>

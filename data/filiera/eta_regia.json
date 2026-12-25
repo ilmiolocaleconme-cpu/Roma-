@@ -59,6 +59,8 @@
     "vendi": ["tessutoTinto", "vasiTornio", "cesti", "vasiImpasto", "formaggio", "calzari", "cuoio", "farro"],
     "riservaVendita": 0.5,
     "riservaFarroGiorni": 270,
-    "sogliaAttrezzi": 0.6
+    "sogliaAttrezzi": 0.6,
+    "_viaggio": "durate in tick (10 al secondo a 1×): 30 s da Veio a Roma, 15 s di sosta e baratto, 30 s di ritorno. Tempo della giornata visibile, non passo d'asino vero (circa 4 ore). Carico alla partenza: maxPerVisita.",
+    "viaggio": { "andataTick": 300, "sostaTick": 150, "ritornoTick": 300 }
   }
 }
