@@ -17,6 +17,7 @@ import { poligonoInCelle } from "../core/poligono";
 import { quotaTrasportoTerra } from "../core/cantieri_terra";
 import { capienzaEdificio, celleImpronta, impronta } from "../core/edifici";
 import acqueJson from "../../data/terrain/palatino_acque.json";
+import type { QualeCarovana } from "../core/carovana";
 import type { AbitanteInfo, EconomiaInfo, FromWorker, StatoBosco, ToWorker } from "./protocol";
 import type * as Nav from "./nav";
 import { capanneServono, fattoreNascite, puoDividersi } from "../core/case";
@@ -41,9 +42,9 @@ let lastStatus = 0;
 let lastWater = 0;
 let speed = 1;
 /** si accompagna la carovana: quota della velocità normale; vale solo mentre cammina (carovana ferma o arrivata = tempo normale) */
-let ritmoSegui: number | null = null;
+let ritmoSegui: number | null = null, qualeSegui: QualeCarovana = "veio";
 let tickMsPrima = 100, motoAcc = 0;
-const accompagna = (w: World) => ritmoSegui !== null && !!w.carovana && w.carovana.fase !== "sosta";
+const accompagna = (w: World) => { const c = ritmoSegui === null ? null : w.carovanaDi(qualeSegui); return !!c && c.fase !== "sosta"; };
 const tickAlSecondo = (w: World) => w.era.tickPerSecondo * (accompagna(w) ? ritmoSegui! : speed);
 let waterMsAvg = 0;
 let waterMsMax = 0;
@@ -731,22 +732,24 @@ function sendBosco(forza = false) {
 }
 
 /** carovana per il disegno e la scheda: posizione con la frazione di tick, così a tempo rallentato non va a scatti */
-let ultimaCarovana = 0, carovanaVista = "";
-function sendCarovana(now: number, forza = false) {
+const inviate: Record<QualeCarovana, { t: number; firma: string }> = { veio: { t: 0, firma: "" }, metalli: { t: 0, firma: "" } };
+function sendCarovana(now: number, forza = false) { sendUna("veio", now, forza); sendUna("metalli", now, forza); }
+function sendUna(quale: QualeCarovana, now: number, forza: boolean) {
   const w = world; if (!w) return;
-  const c = w.carovana;
+  const c = w.carovanaDi(quale), I = inviate[quale];
   if (!c) {
-    const p = w.prossimaCarovana(), firma = `-${p}`;
-    if (!forza && firma === carovanaVista) return;
-    carovanaVista = firma;
-    post({ t: "carovana", stato: null, prossimaGiorno: p === null ? null : giornoAnno(w, p) }); return;
+    const f = w.economia?.filiera, senzaFabbro = quale === "metalli" && !!f?.commercioAttivo && !f.haFabbro(w.economia!);
+    const p = quale === "veio" ? w.prossimaCarovana() : w.prossimaMetalli(), firma = `-${p}${senzaFabbro}`;
+    if (!forza && firma === I.firma) return;
+    I.firma = firma;
+    post({ t: "carovana", quale, senzaFabbro, stato: null, prossimaGiorno: p === null ? null : giornoAnno(w, p) }); return;
   }
   const firma = `${c.fase}${paused}${accompagna(w)}${speed}`;
-  if (!forza && firma === carovanaVista && now - ultimaCarovana < 100) return;
-  carovanaVista = firma; ultimaCarovana = now;
+  if (!forza && firma === I.firma && now - I.t < 100) return;
+  I.firma = firma; I.t = now;
   const tps = paused ? 0 : tickAlSecondo(w), verso = c.fase === "andata" ? -1 : c.fase === "ritorno" ? 1 : 0, q = 1 / c.durata();
   const fraz = Math.min(1, acc / tickMsPrima);
-  post({ t: "carovana", prossimaGiorno: null, stato: { fase: c.fase, quota: Math.min(1, Math.max(0, c.quota() + verso * q * fraz)), velQuota: verso * q * tps, velNormale: q * w.era.tickPerSecondo,
+  post({ t: "carovana", quale, senzaFabbro: false, prossimaGiorno: null, stato: { fase: c.fase, quota: Math.min(1, Math.max(0, c.quota() + verso * q * fraz)), velQuota: verso * q * tps, velNormale: q * w.era.tickPerSecondo,
     restaS: tps > 0 ? (c.resta() - fraz) / tps : null, giornoFine: giornoAnno(w, w.tick + c.resta()),
     carico: elencoMerci(w, c.carico), preso: c.scambio && elencoMerci(w, c.scambio.comprato), dato: c.scambio && elencoMerci(w, c.scambio.venduto) } });
 }
@@ -903,7 +906,7 @@ ctx.onmessage = (e) => {
         break;
       }
       case "speed": speed = m.x === 5 ? 5 : 1; break; // il tick in corso si riscala nel ciclo
-      case "segui": ritmoSegui = typeof m.ritmo === "number" && m.ritmo > 0 && m.ritmo <= 1 ? m.ritmo : null; break;
+      case "segui": ritmoSegui = typeof m.ritmo === "number" && m.ritmo > 0 && m.ritmo <= 1 ? m.ritmo : null; qualeSegui = m.quale === "metalli" ? "metalli" : "veio"; break;
       case "pause": paused = m.paused; last = performance.now(); break;
       case "save": {
         if (!world) return;

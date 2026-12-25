@@ -87,7 +87,7 @@ describe("catena", () => {
       const { e, f } = villaggio();
       f.merci.ferro = 0; f.merci.cesti = 400; f.commercioAttivo = attivo; bottega(e, "fabbro", 0); f.dopoLavoro(e, 12, 5, 0, 0);
       expect(f.mercantiAttesi).toBe(attivo); expect(f.merci.ferro ?? 0).toBe(0); // chiamati, non ancora arrivati
-      const carico = f.caricoMercanti(); if (f.mercantiAttesi) f.scambia(e, carico);
+      const carico = { ...D.commercio.metalli!.maxPerVisita }; if (f.mercantiAttesi) f.scambia(e, carico);
       expect((f.merci.ferro ?? 0) > 0).toBe(attivo); expect(f.merci.cesti < 200).toBe(attivo);
     }
   });
@@ -163,7 +163,7 @@ describe("filiera nel mondo", () => {
     cmd({ op: "macella", gregge: g.id, n: 1 });
     expect(g.adulti).toBe(n - 1); expect(e.filiera!.merci.carne).toBeGreaterThan(100); expect(e.filiera!.merci.pelliBovine).toBe(30);
     const s = JSON.parse(JSON.stringify(saveWorld(w, BASE_ID)));
-    expect(s.versione).toBe(17);
+    expect(s.versione).toBe(18);
     const w2 = loadWorld(s, grid, ETA_REGIA, BASE_ID);
     for (let t = 0; t < DAY * 26; t++) { w.step(); w2.step(); }
     expect(w2.stateHash()).toBe(w.stateHash());

@@ -15,7 +15,7 @@ import { AnimaliLavoro, SPECIE_LAVORO, type SpecieLavoro } from "./animali_lavor
 import { Colture, TIPI_COLTURA, type TipoColtura } from "./colture";
 import { Filiera } from "./filiera";
 import { strada, type Viaggio } from "./trasporti";
-import { Carovana } from "./carovana";
+import { Carovana, type QualeCarovana } from "./carovana";
 import { vincoliPosto } from "./mestieri";
 import { Mercato } from "./mercato";
 import { PontiMondo, Sponde, type MondoPerPonti } from "./ponti";
@@ -182,6 +182,8 @@ export class World {
   edifici: EdificiMondo | null = null;
   /** mercanti di Veio in viaggio con le loro merci; null = nessuno in strada */
   carovana: Carovana | null = null;
+  /** carovana dei metalli, dalle miniere della Tolfa */
+  carovanaMetalli: Carovana | null = null;
   /** ponti e loro cantieri; null se l'era non ne ha */
   ponti: PontiMondo | null = null;
   private _sponde: Sponde | null = null;
@@ -1035,6 +1037,7 @@ export class World {
       this.aggiornaBotteghe();
       this.ultimoEsito = e.step();
       if (e.filiera?.mercantiAttesi) { e.filiera.mercantiAttesi = false; this.partonoMercanti(); }
+      if (e.filiera && this.passoMetalli(e.passo - 1) && e.filiera.commercioAttivo && e.filiera.haFabbro(e)) this.partonoMetalli();
       for (const v of this.ultimoEsito.partenze ?? []) this.registro.push({ tick: this.tick, testo: `una famiglia se ne va (${v.persone} persone): ${CAUSA_TESTO[v.causa]}` });
       this.bruciaFuochi(this.ultimoEsito.giorni);
       this.dopoPassoCase(this.ultimoEsito.giorni);
@@ -1071,20 +1074,43 @@ export class World {
     this.carovana = new Carovana(f.dati.commercio.viaggio, f.caricoMercanti());
     this.registro.push({ tick: this.tick, testo: `mercanti in viaggio da Veio con ${this.vociMerci(this.carovana.carico)}` });
   }
-  private avanzaCarovana(): void {
-    const c = this.carovana, e = this.economia, f = e?.filiera;
+  private partonoMetalli(): void {
+    const f = this.economia!.filiera!, D = f.dati.commercio.metalli!;
+    if (this.carovanaMetalli) return;
+    this.carovanaMetalli = new Carovana(D.viaggio, { ...D.maxPerVisita });
+    this.registro.push({ tick: this.tick, testo: `mercanti in viaggio dalla Tolfa con ${this.vociMerci(this.carovanaMetalli.carico)}` });
+  }
+  carovanaDi(q: QualeCarovana): Carovana | null { return q === "veio" ? this.carovana : this.carovanaMetalli; }
+  private avanzaCarovana(q: QualeCarovana): void {
+    const c = this.carovanaDi(q), e = this.economia, f = e?.filiera;
     if (!c || !e || !f) return;
-    const ev = c.avanza();
+    const ev = c.avanza(), da = q === "veio" ? "da Veio" : "dalla Tolfa";
     if (ev === "arrivata") {
       c.scambio = f.commercioAttivo ? f.scambia(e, c.carico) : null; // scambi fermati mentre era in strada: torna com'è venuta
-      this.registro.push({ tick: this.tick, testo: c.scambio ? `mercanti da Veio: presi ${this.vociMerci(c.scambio.comprato)} in cambio di ${this.vociMerci(c.scambio.venduto)}` : "mercanti da Veio: nessuno scambio" });
-    } else if (ev === "tornata") this.carovana = null;
+      this.registro.push({ tick: this.tick, testo: c.scambio ? `mercanti ${da}: presi ${this.vociMerci(c.scambio.comprato)} in cambio di ${this.vociMerci(c.scambio.venduto)}` : `mercanti ${da}: nessuno scambio` });
+    } else if (ev === "tornata") { if (q === "veio") this.carovana = null; else this.carovanaMetalli = null; }
+  }
+  /** primo giorno (dall'inizio) del passo di economia k */
+  private inizioPasso(k: number): number { const P = this.economia!.dati.passiPerAnno; return Math.floor(k / P) * 365 + Math.floor(((k % P) * 365) / P); }
+  /** nel passo k cade il giorno del mese in cui parte la carovana dei metalli? Si ricava dal calendario: niente da salvare */
+  private passoMetalli(k: number): boolean {
+    const D = this.economia?.filiera?.dati.commercio.metalli; if (!D) return false;
+    const a = this.inizioPasso(k), n = this.inizioPasso(k + 1) - a;
+    for (let i = 0; i < n; i++) { const g = (a + i + this.era.giornoInizio) % 365, m = meseDi(g); if (g - MESE_INIZIO[m] + 1 === D.giornoDelMese) return D.mesi.includes(m); }
+    return false;
+  }
+  /** tick in cui partirà la prossima carovana dei metalli; null = scambi fermi o nessun fabbro a Roma */
+  prossimaMetalli(): number | null {
+    const e = this.economia, f = e?.filiera;
+    if (!e || !f?.commercioAttivo || !f.haFabbro(e)) return null;
+    for (let k = e.passo; k <= e.passo + e.dati.passiPerAnno; k++) if (this.passoMetalli(k)) return this.inizioPasso(k + 1) * this.era.tickPerGiorno;
+    return null;
   }
   /** tick in cui partirà la prossima carovana, se niente cambia; null = scambi fermi o niente commercio nell'era */
   prossimaCarovana(): number | null {
     const e = this.economia, f = e?.filiera;
     if (!e || !f?.commercioAttivo) return null;
-    const P = e.dati.passiPerAnno, inizio = (k: number) => Math.floor(k / P) * 365 + Math.floor(((k % P) * 365) / P);
+    const P = e.dati.passiPerAnno, inizio = (k: number) => this.inizioPasso(k);
     let visto = f.meseMercato;
     for (let k = e.passo; k <= e.passo + P; k++) {
       const mese = meseDi((inizio(k) + this.era.giornoInizio) % 365);
@@ -1242,7 +1268,7 @@ export class World {
       this.pending = later;
       for (const c of now) this.apply(c);
     }
-    this.avanzaCarovana();
+    this.avanzaCarovana("veio"); this.avanzaCarovana("metalli");
     this.avanzaTrasporti();
     if (this.tick % this.era.tickPerGiorno === 0) { this.waterSim.onNewDay(this.calendar().giorno); this.avanzaEconomia(); this.avanzaCantieri(); this.avanzaFauna(); this.avanzaGreggi(); this.avanzaColture(); this.edifici?.giorno(this.mondoEdifici(), (Math.floor(this.tick / this.era.tickPerGiorno) + this.era.giornoInizio) % 365);
       if (this.ponti?.posto.size) this.ponti.giorno(this.mondoPonti(), (Math.floor(this.tick / this.era.tickPerGiorno) + this.era.giornoInizio) % 365); }
@@ -1915,6 +1941,7 @@ export class World {
     if (this.fauna && conFauna) parti.push(0xfa07, parseInt(this.fauna.impronta(), 16) >>> 0, this.faunaMese);
     if (this.colture?.colture.length) { const P = this.prodottiColture; parti.push(0xc017, parseInt(this.colture.impronta(), 16) >>> 0, this.coltureMese, P.uvaKg, P.oliveKg, P.persoKg); }
     if (this.carovana) parti.push(...this.carovana.impronta());
+    if (this.carovanaMetalli) parti.push(0x3e7a, ...this.carovanaMetalli.impronta());
     return parti.length === 1 ? w : hex(fnv1a([new Uint32Array(parti.map((v) => v >>> 0))]));
   }
   /** impronta dei salvataggi di versione 5 (mondo + economia, senza bosco) */

@@ -1,10 +1,10 @@
 // "Segui": la vista accompagna una comitiva in viaggio, il Tevere o una strada attraverso i riquadri del territorio.
-// Accompagnando la carovana dei mercanti il tempo del gioco rallenta (tempo): il messaggio al nucleo lo manda main.ts.
+// Accompagnando una carovana il tempo del gioco rallenta (tempo): il messaggio al nucleo lo manda main.ts.
 import * as THREE from "three";
 import { Percorso, Territorio } from "../core/territorio";
 import { CARTA_PIENA } from "../render/carta";
 import type { OrbitCam } from "../render/camera";
-import type { Comitiva, Viaggiatori } from "../render/viaggiatori";
+import { CarovanaVista, type Comitiva, type Viaggiatori } from "../render/viaggiatori";
 import type { CarovanaInfo } from "../sim/protocol";
 import { dataDelGiorno } from "./data";
 
@@ -23,7 +23,7 @@ export function creaSegui(avvisa: (testo: string) => void = () => {}) {
 
   const mostraVel = () => velB.forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.v! === vel)));
   velB.forEach((b) => b.addEventListener("click", () => { vel = +b.dataset.v!; mostraVel(); }));
-  const eCarovana = (m: Meta | null = meta) => !!m?.comitiva && m.comitiva === V?.carovana;
+  const carovanaDi = (m: Meta | null = meta) => (m?.comitiva instanceof CarovanaVista ? m.comitiva : null);
   const lascia = () => { if (!meta) return; meta = null; vel = 1; barra.hidden = true; };
   $("seguistop").addEventListener("click", lascia);
   $("seguiverso").addEventListener("click", () => { auto = true; if (meta?.comitiva) { meta.comitiva.verso *= -1; meta.comitiva.sosta = 0; } else verso = -verso; });
@@ -32,8 +32,8 @@ export function creaSegui(avvisa: (testo: string) => void = () => {}) {
 
   let arrivo = false;
   function scegli(m: Meta) {
-    const c = eCarovana(m);
-    if (c && !m.comitiva!.attiva) { const g = V!.carovana.prossimaGiorno; chiudi(); avvisa(g ? `Nessun mercante in strada. I prossimi partono da Veio il ${dataDelGiorno(g)}` : "Gli scambi con Veio sono fermi: nessun mercante in viaggio"); return; }
+    const cv = carovanaDi(m), c = !!cv;
+    if (cv && !cv.attiva) { const g = cv.prossimaGiorno; chiudi(); avvisa(cv.senzaFabbro ? "La carovana dei metalli viene solo se a Roma lavora un fabbro: costruisci una fucina" : g ? `${cv.nome}: nessuno in strada. ${cv.casa.da} si riparte il ${dataDelGiorno(g)}` : "Gli scambi sono fermi: nessun mercante in viaggio"); return; }
     meta = m; auto = true; arrivo = true; verso = 1; vel = c ? 10 : 1;
     // la carovana la guida il nucleo: niente inversione, e a 1× ci vorrebbero 4 ore vere
     $("seguiverso").hidden = c; velB[0].hidden = c;
@@ -50,11 +50,12 @@ export function creaSegui(avvisa: (testo: string) => void = () => {}) {
     /** quante volte più svelte vanno le comitive: si accelera solo mentre se ne segue una */
     get ritmo() { return meta?.comitiva ? vel : 1; },
     /** quota del tempo normale mentre si accompagna la carovana, null = tempo normale */
-    get tempo(): number | null { return eCarovana() ? V!.carovana.ritmoTempo(vel) : null; },
-    get conCarovana() { return eCarovana(); },
-    seguiCarovana() { if (V) scegli({ nome: V.carovana.nome, comitiva: V.carovana }); },
+    get tempo(): number | null { return carovanaDi()?.ritmoTempo(vel) ?? null; },
+    /** la carovana che si sta accompagnando */
+    get conCarovana() { return carovanaDi(); },
+    seguiCarovana(c: CarovanaVista) { scegli({ nome: c.nome, comitiva: c }); },
     /** toccato il nome della carovana sulla mappa */
-    onCarovana: null as (() => void) | null,
+    onCarovana: null as ((c: CarovanaVista) => void) | null,
     lascia, scegli,
     giraAMano() { auto = false; },
     apri(t: Territorio, vg: Viaggiatori) {
@@ -71,14 +72,13 @@ export function creaSegui(avvisa: (testo: string) => void = () => {}) {
       cartello("Roma", "luogo", () => ({ x: 370, z: 0 }), 1200, 9000, 25);
       for (const m of t.miniere) cartello(m.nome, `luogo miniera ${m.tipo}`, () => m, 90, 9000, 18);
       for (const c of t.dati.citta) cartello(c.nome, "luogo", () => c, 250, 9000, 25);
-      for (const c of vg.comitive) { cartello(c.nome, c === vg.carovana ? "carov" : "", () => c.pos, 60, 3500, 5); segni[segni.length - 1].attivo = () => c.attiva; }
-      segni.find((g) => g.tipo === "carov")!.el.addEventListener("click", () => this.onCarovana?.());
+      for (const c of vg.comitive) { const v = carovanaDi({ nome: c.nome, comitiva: c }); cartello(c.nome, v ? "carov" : "", () => c.pos, 60, 3500, 5); const g = segni[segni.length - 1]; g.attivo = () => c.attiva; if (v) g.el.addEventListener("click", () => this.onCarovana?.(v)); }
       for (const [nome, i, a] of [["Tevere", 0, 0.62], ["Aniene", 2, 0.55], ["Cremera", 3, 0.72]] as [string, number, number][]) { const f = t.fiumi[i]; if (f) { const q = f.punto(f.lunghezza * a); cartello(nome, "fiume", () => q, 1e9, 1e9, 0); } }
       if (t.lago) { const l = t.lago; cartello(l.nome, "fiume", () => l, 1e9, 1e9, 0); cartello("Mar Tirreno", "fiume mare", () => ({ x: -41000, z: 6500 }), 1e9, 1e9, 0); cartello("Foce del Tevere", "fiume", () => ({ x: -18600, z: 13200 }), 1e9, 1e9, 0); }
     },
     passo(dt: number, orbit: OrbitCam) {
       if (!T || !V) return;
-      if (meta?.comitiva && !meta.comitiva.attiva) { lascia(); avvisa("I mercanti sono arrivati a Veio: il tempo torna normale"); }
+      if (meta?.comitiva && !meta.comitiva.attiva) { const c = carovanaDi(); lascia(); avvisa(`${c ? `${c.nome}: arrivata ${c.casa.a}` : "Arrivati"}. Il tempo torna normale`); }
       if (meta) {
         if (meta.comitiva) Object.assign(p, meta.comitiva.pos);
         else { const L = meta.via!.lunghezza; s += LINEA_MS * vel * verso * dt; if (s < 0 || s > L) { s = Math.min(L, Math.max(0, s)); verso = -verso; } meta.via!.punto(s, p); if (verso < 0) p.dir += Math.PI; }
@@ -90,8 +90,8 @@ export function creaSegui(avvisa: (testo: string) => void = () => {}) {
         if ((tScritta -= dt) <= 0) {
           tScritta = 0.4; const l = T.luogo(orbit.target.x, orbit.target.z), [c, r] = Territorio.riquadro(orbit.target.x, orbit.target.z);
           const dove = !c && !r ? "mappa di Roma" : `riquadro ${[r && `${Math.abs(r)} ${r > 0 ? "nord" : "sud"}`, c && `${Math.abs(c)} ${c > 0 ? "est" : "ovest"}`].filter(Boolean).join(", ")}`;
-          const i = eCarovana() ? V.carovana.info : null;
-          $("seguidove").textContent = i ? `${l.km.toLocaleString("it-IT", { maximumFractionDigits: 1, minimumFractionDigits: 1 })} km da ${l.nome} · ${i.fase === "andata" ? "a Roma" : i.fase === "sosta" ? "riparte" : "a Veio"} ${traQuanto(i)}` : `${l.km.toLocaleString("it-IT", { maximumFractionDigits: 1, minimumFractionDigits: 1 })} km da ${l.nome} · ${dove}`;
+          const cv = carovanaDi(), i = cv?.info ?? null;
+          $("seguidove").textContent = i ? `${l.km.toLocaleString("it-IT", { maximumFractionDigits: 1, minimumFractionDigits: 1 })} km da ${l.nome} · ${i.fase === "andata" ? "a Roma" : i.fase === "sosta" ? "riparte" : cv!.casa.a} ${traQuanto(i)}` : `${l.km.toLocaleString("it-IT", { maximumFractionDigits: 1, minimumFractionDigits: 1 })} km da ${l.nome} · ${dove}`;
         }
       }
       // cartelli: nomi delle comitive e dei villaggi, in coordinate di schermo

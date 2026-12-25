@@ -25,7 +25,9 @@ export interface FilieraDati {
   /** viaggi dalla bottega al deposito e cave che si abbassano (trasporti.ts) */
   trasporto?: TrasportoDati & { vitaDeposito: number }; scavo?: ScavoDati;
   durataGiornate: MerciKg; bonusCarro: number; sogliaRottura: number;
-  commercio: { mesi: number[]; valore: MerciKg; maxPerVisita: MerciKg; ricavo: number; vendi: string[]; riservaVendita: number; riservaFarroGiorni: number; sogliaAttrezzi: number; viaggio: ViaggioDati };
+  commercio: { mesi: number[]; valore: MerciKg; maxPerVisita: MerciKg; ricavo: number; vendi: string[]; riservaVendita: number; riservaFarroGiorni: number; sogliaAttrezzi: number; viaggio: ViaggioDati;
+    /** carovana dei metalli dalle miniere della Tolfa: parte a metà mese, solo se a Roma c'è un fabbro */
+    metalli?: { mesi: number[]; giornoDelMese: number; maxPerVisita: MerciKg; viaggio: ViaggioDati } };
 }
 export interface UsoDati { nome: string; perPersona: number; durataAnni: number; beni: string[] }
 /** posto = bottega con un edificio: a cottura finita la merce esce nel suo piazzale */
@@ -338,13 +340,15 @@ export class Filiera {
   }
   /** quello che i mercanti caricano a Veio: non sanno cosa serve, portano di tutto */
   caricoMercanti(): MerciKg { return { ...this.dati.commercio.maxPerVisita }; }
+  /** a Roma lavora un fabbro: compra metallo, e la carovana della Tolfa ha un motivo per venire */
+  haFabbro(e: Economia): boolean { return e.posti.some((p) => p.tipo === "bottega" && p.mestiere === "fabbro"); }
   /**
    * Baratto all'arrivo: metallo per il fabbro, attrezzi finiti se il fabbro non c'è; si paga con quello che avanza.
    * `carico` è la merce a bordo della carovana: quello che si compra ne esce, quello che si dà in cambio ci sale.
    */
   scambia(e: Economia, carico: MerciKg): Scambio | null {
     const K = this.dati.commercio, voglio: [string, number][] = [];
-    if (e.posti.some((p) => p.tipo === "bottega" && p.mestiere === "fabbro")) for (const t of ["ferro", "stagno", "rame"]) voglio.push([t, this.obiettivo(e, t) - this.conta(t)]);
+    if (this.haFabbro(e)) for (const t of ["ferro", "stagno", "rame"]) voglio.push([t, this.obiettivo(e, t) - this.conta(t)]);
     else for (const t of Object.keys(this.mestieri.attrezzi.usatoDa)) voglio.push([t, Math.floor(this.obiettivo(e, t) * K.sogliaAttrezzi - this.conta(t))]);
     const s: Scambio = { comprato: {}, venduto: {} };
     for (const [m, q0] of voglio) {

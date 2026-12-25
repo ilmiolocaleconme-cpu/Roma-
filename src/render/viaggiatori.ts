@@ -1,9 +1,10 @@
-// Comitive in viaggio sulle strade del territorio: una carovana di mercanti e una schiera di Veio.
-// La carovana la muove il nucleo (src/core/carovana.ts): qui arriva dov'è e quanto va svelta, e fra un messaggio e l'altro la
+// Comitive in viaggio sulle strade del territorio: i mercanti di Veio, la carovana dei metalli e una schiera di Veio.
+// Le carovane le muove il nucleo (src/core/carovana.ts): qui arriva dov'è e quanto va svelta, e fra un messaggio e l'altro la
 // posizione si prolunga. La schiera è ancora SOLO DISEGNO: va e viene sulla strada e non combatte.
 // La posizione è in metri sulla strada intera, non dentro una mappa: passando da un riquadro all'altro non succede niente.
 import * as THREE from "three";
-import type { Percorso, Territorio } from "../core/territorio";
+import type { QualeCarovana } from "../core/carovana";
+import { Percorso, type Territorio } from "../core/territorio";
 import { LAVORO, AnimaliRenderer } from "./animali";
 import { AbitantiRenderer } from "./abitanti";
 import type { TerrainRenderer } from "./terrain";
@@ -37,13 +38,16 @@ export class Comitiva {
   }
 }
 
-/** La carovana dei mercanti: posizione e merci dal nucleo. La strada parte da Roma (s = 0) e finisce a Veio. */
+/** Una carovana: posizione e merci dal nucleo. La strada parte da Roma (s = 0) e finisce al paese da cui viene (casa). */
 export class CarovanaVista extends Comitiva {
   info: CarovanaInfo | null = null;
+  senzaFabbro = false;
+  constructor(readonly quale: QualeCarovana, /** "Veio", "la Tolfa": con le preposizioni già fatte */ readonly casa: { nome: string; da: string; a: string }, nome: string, via: Percorso, gente: Membro[], asini: Capo[]) { super(quale, nome, via, gente, asini, 1); }
   prossimaGiorno: number | null = null;
   attiva = false;
   private s0 = 0; private v = 0; private t0 = 0;
-  imposta(i: CarovanaInfo | null, prossima: number | null) {
+  imposta(i: CarovanaInfo | null, prossima: number | null, senzaFabbro = false) {
+    this.senzaFabbro = senzaFabbro;
     const nuova = !this.info && !!i;
     this.info = i; this.prossimaGiorno = prossima; this.attiva = !!i;
     if (!i) return;
@@ -64,6 +68,8 @@ export class CarovanaVista extends Comitiva {
 
 export class Viaggiatori {
   readonly carovana: CarovanaVista;
+  /** dalle miniere della Tolfa; manca se il territorio largo non è stato caricato */
+  readonly metalli: CarovanaVista | null;
   readonly comitive: Comitiva[];
   /** gente degli altri villaggi: va avanti e indietro fra due capanne, solo per non vederli vuoti */
   private villici: { cx: number; cz: number; ax: number; az: number; bx: number; bz: number; l: number; t: number; tipo: number }[] = [];
@@ -77,9 +83,13 @@ export class Viaggiatori {
     const mercanti = [[-2.5, 0.3, 0], [3.6, 1.1, 0], [8.4, -1.1, 0], [13.2, 1.1, 1], [18, -1.1, 0], [23.4, 0.4, 2], [25, -0.8, 0]].map(([dietro, lato, tipo]) => ({ dietro, lato, tipo, mestiere: 0 }));
     const soldati = Array.from({ length: 48 }, (_, i) => ({ dietro: Math.floor(i / 3) * 2 + (i % 5) * 0.12, lato: (i % 3 - 1) * 1.05, tipo: 0, mestiere: 4 }));
     this.popola(T);
-    this.carovana = new CarovanaVista("carovana", "Mercanti di Veio", T.strade[0], mercanti, fila(5, 4.8, 1), 1);
+    this.carovana = new CarovanaVista("veio", { nome: "Veio", da: "Da Veio", a: "a Veio" }, "Mercanti di Veio", T.strade[0], mercanti, fila(5, 4.8, 1));
+    // il metallo pesa: più asini, e tre uomini armati di scorta in testa e in coda
+    const miniere = T.dati.strade.find((s) => s.nome.startsWith("Via delle miniere"));
+    const portatori = Array.from({ length: 12 }, (_, i) => ({ dietro: i * 3.3 - 2, lato: i % 2 ? 1.1 : -1.1, tipo: i % 5 === 4 ? 1 : 0, mestiere: i < 2 || i === 11 ? 4 : 0 }));
+    this.metalli = miniere ? new CarovanaVista("metalli", { nome: "la Tolfa", da: "Dalla Tolfa", a: "alla Tolfa" }, "Carovana dei metalli", new Percorso("Via dei metalli", [...T.dati.strade[0].p, ...miniere.p]), portatori, fila(8, 4.6, 2)) : null;
     this.comitive = [
-      this.carovana,
+      this.carovana, ...(this.metalli ? [this.metalli] : []),
       new Comitiva("schiera", "Schiera di Veio", T.strade[2], soldati, fila(3, 4, 37), 0.1),
     ];
   }
@@ -132,9 +142,12 @@ export class Viaggiatori {
     }
     this.gente.imposta(m); this.bestie.impostaLavoroLista(asini);
   }
-  /** il dito ha toccato la carovana? (persone o asini, entro 34 px) */
-  toccaCarovana(sx: number, sy: number, camera: THREE.Camera, quota: (x: number, z: number) => number): boolean {
-    const c = this.carovana; if (!c.attiva || Math.hypot(c.pos.x - camera.position.x, c.pos.z - camera.position.z) > VICINO) return false;
+  /** la carovana sotto il dito (persone o asini, entro 34 px) */
+  toccaCarovana(sx: number, sy: number, camera: THREE.Camera, quota: (x: number, z: number) => number): CarovanaVista | null {
+    return [this.carovana, this.metalli].find((c) => c && this.toccata(c, sx, sy, camera, quota)) ?? null;
+  }
+  private toccata(c: CarovanaVista, sx: number, sy: number, camera: THREE.Camera, quota: (x: number, z: number) => number): boolean {
+    if (!c.attiva || Math.hypot(c.pos.x - camera.position.x, c.pos.z - camera.position.z) > VICINO) return false;
     const o = { x: 0, z: 0, dir: 0 }, v = new THREE.Vector3();
     return [...c.gente, ...c.asini].some((m) => {
       c.punto(m.dietro, m.lato, o); v.set(o.x, quota(o.x, o.z) + 0.9, o.z).project(camera);
