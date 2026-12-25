@@ -1361,11 +1361,16 @@ export class World {
     return c ? { tipo: "chiatta", id: c.id } : veio;
   }
   private nuovaCarovana(viaggio: ViaggioDati, merci: Record<string, number>): Carovana {
-    const p = this.passaggioCarovane(), k = this.era.chiatte?.carovane[p.tipo].carico ?? 1, M = this.economia!.filiera!.mestieri.merci;
+    const p = this.passaggioCarovane(), qua = this.viaCarovane(p)?.qua;
+    if (qua) { // metri dal villaggio alla riva, sulla strada intera
+      let m = 0; for (let i = 1; i < qua.length; i++) m += Math.hypot(qua[i][0] - qua[i - 1][0], qua[i][1] - qua[i - 1][1]) * (this.cellCm / 100);
+      p.quota = Math.round(Math.min(0.9, Math.max(0.002, m / viaggio.stradaVillaggioM)) * 1e4) / 1e4;
+    }
+    const k = this.era.chiatte?.carovane[p.tipo].carico ?? 1, M = this.economia!.filiera!.mestieri.merci;
     return new Carovana(viaggio, Object.fromEntries(Object.entries(merci).map(([m, q]) => [m, M[m]?.unita === "pezzi" ? Math.floor(q * k) : q * k])), this.era.chiatte, p);
   }
   /** strada delle carovane dentro la mappa (celle), quando non passano da Veio: dal villaggio alla riva, e dall'altra riva al bordo ovest.
-   *  Serve solo al disegno. */
+   *  Serve al disegno, e la prima parte dice quanto è lontano il fiume. */
   viaCarovane(p: Passaggio): { qua: [number, number][]; la: [number, number][] } | null {
     const q = p.tipo === "ponte" ? this.ponti?.lista.find((x) => x.id === p.id) : p.tipo === "chiatta" ? this.chiatte?.lista.find((x) => x.id === p.id) : undefined, v = this.cellaVillaggio();
     if (!q || !v) return null;

@@ -776,7 +776,7 @@ function sendUna(quale: QualeCarovana, now: number, forza: boolean) {
   const tps = paused ? 0 : tickAlSecondo(w), verso = c.fase === "andata" ? -1 : c.fase === "ritorno" ? 1 : 0, q = c.passo(), tr = c.traversata(), corse = tr ? 1 / w.era.chiatte!.corsa.tick : 0;
   const fraz = Math.min(1, acc / tickMsPrima);
   post({ t: "carovana", quale, senzaFabbro: false, prossimaGiorno: null, stato: { fase: c.fase, quota: Math.min(1, Math.max(0, c.quota() + (tr ? 0 : verso * q * fraz))), velQuota: tr ? 0 : verso * q * tps,
-    passaggio: { ...c.passaggio, via: viaDi(w, c.passaggio), quotaFiume: c.dati.quotaFiume }, traversata: tr && { ...tr, t: tr.t + corse * fraz, vel: corse * tps, velNormale: corse * w.era.tickPerSecondo }, velNormale: q * w.era.tickPerSecondo,
+    passaggio: { ...c.passaggio, via: viaDi(w, c.passaggio), quotaFiume: c.quotaFiume }, traversata: tr && { ...tr, t: tr.t + corse * fraz, vel: corse * tps, velNormale: corse * w.era.tickPerSecondo }, velNormale: q * w.era.tickPerSecondo,
     restaS: tps > 0 ? (c.resta() - fraz) / tps : null, giornoFine: giornoAnno(w, w.tick + c.resta()),
     carico: elencoMerci(w, c.carico), preso: c.scambio && elencoMerci(w, c.scambio.comprato), dato: c.scambio && elencoMerci(w, c.scambio.venduto) } });
 }

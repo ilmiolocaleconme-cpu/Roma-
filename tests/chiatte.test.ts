@@ -97,6 +97,14 @@ describe("carovane sul Tevere", () => {
       expect(Math.abs(q0 - v.quotaFiume)).toBeLessThan(0.01);
     }
   });
+  it("con la chiatta del villaggio il fiume sta dov'è davvero: vicino a Roma, non al vecchio guado", () => {
+    const w = pronta(); di(w).traghettatori = 2; const c = (w as unknown as { nuovaCarovana(v: typeof F.viaggio, m: object): Carovana }).nuovaCarovana(F.viaggio, {});
+    const via = w.viaCarovane(c.passaggio)!.qua; let m = 0; for (let i = 1; i < via.length; i++) m += Math.hypot(via[i][0] - via[i - 1][0], via[i][1] - via[i - 1][1]) * 2;
+    expect(c.passaggio.tipo).toBe("chiatta"); expect(c.quotaFiume).toBeCloseTo(m / F.viaggio.stradaVillaggioM, 3); expect(c.quotaFiume).toBeLessThan(0.1);
+    while (!c.traversata()) c.avanza();
+    expect(Math.abs(c.quota() - c.quotaFiume)).toBeLessThan(0.01);
+    const d = Carovana.carica(F.viaggio, JSON.parse(JSON.stringify(c.salva())), () => true, D); expect(d.impronta()).toEqual(c.impronta()); expect(d.traversata()).toEqual(c.traversata());
+  });
   it("sul ponte si passa senza fermarsi, con più merci e più in fretta", () => {
     const c = new Carovana(F.viaggio, {}, D, { tipo: "ponte", id: 1 });
     expect(c.durata()).toBeLessThan(F.viaggio.andataTick); expect(D.carovane.ponte.carico).toBeGreaterThan(D.carovane.chiatta.carico);

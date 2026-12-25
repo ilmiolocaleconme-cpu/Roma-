@@ -32,7 +32,7 @@ export class Chiatte {
   private geo = scafo(); private legno: THREE.MeshLambertMaterial; private corda = new THREE.MeshLambertMaterial({ color: 0xb79c6c });
   private delta = 0;
   constructor(private terra: (x: number, z: number) => number) {
-    this.legno = new THREE.MeshLambertMaterial({ map: woodTexture() }); this.legno.color.setRGB(1.6, 1.55, 1.45);
+    this.legno = new THREE.MeshLambertMaterial({ map: woodTexture() }); this.legno.color.setRGB(0.78, 0.86, 0.95);
   }
   private crea(p: Passaggio): Vista {
     const nave = new THREE.Mesh(this.geo, this.legno); nave.castShadow = !telefono; nave.receiveShadow = true;

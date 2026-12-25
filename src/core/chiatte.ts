@@ -7,7 +7,8 @@ import { distanzaSegmenti, giornataCantiere, mancaLegno, restaCantiere, type Mon
 
 /** dove una carovana passa il Tevere: chiatta di Veio al vecchio guado, oppure ponte o chiatta del villaggio */
 export type TipoPassaggio = "veio" | "chiatta" | "ponte";
-export interface Passaggio { tipo: TipoPassaggio; /** ponte o chiatta del villaggio; 0 = quella di Veio */ id: number }
+export interface Passaggio { tipo: TipoPassaggio; /** ponte o chiatta del villaggio; 0 = quella di Veio */ id: number;
+  /** a che punto della strada si passa il Tevere (0 = Roma); assente = al vecchio guado di Veio */ quota?: number }
 export interface ChiatteDati {
   /** oltre questa larghezza (m) un fiume non si passa a piedi */ larghezzaFiumeM: number;
   lavoratori: number; traghettatori: number; attesaM: number; livelloPienaCm: number; lunghezzaMaxM: number; distanzaM: number;

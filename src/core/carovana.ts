@@ -11,7 +11,8 @@ import type { ChiatteDati, Passaggio, TipoPassaggio } from "./chiatte";
 
 export interface ViaggioDati { andataTick: number; sostaTick: number; ritornoTick: number;
   /** quanti sono: decide quante corse di chiatta servono */ persone: number; asini: number;
-  /** a che punto della strada c'è il Tevere (0 = Roma) */ quotaFiume: number }
+  /** a che punto della strada c'è il vecchio guado sul Tevere (0 = Roma) */ quotaFiume: number;
+  /** strada intera passando dal ponte o dalla chiatta del villaggio (m) */ stradaVillaggioM: number }
 /** Il fiume si passa a gruppi: corsa pari = chiatta carica, dispari = torna vuota a prendere gli altri. t = 0..1 dentro la corsa. */
 export interface Traversata { corsa: number; gruppi: number; t: number }
 export type QualeCarovana = "veio" | "metalli";
@@ -31,6 +32,8 @@ export class Carovana {
     if (f === "sosta") return this.dati.sostaTick;
     return Math.round((f === "andata" ? this.dati.andataTick : this.dati.ritornoTick) * (this.chiatte?.carovane[this.passaggio.tipo].tempo ?? 1));
   }
+  /** a che punto della strada passa il Tevere: la chiatta del villaggio è molto più vicina a Roma del vecchio guado */
+  get quotaFiume(): number { return this.passaggio.quota ?? this.dati.quotaFiume; }
   /** quanti gruppi servono per passare con la chiatta; 0 = c'è un ponte, si passa tutti in fila */
   gruppi(): number {
     const C = this.chiatte?.corsa; if (!C || this.passaggio.tipo === "ponte") return 0;
@@ -38,7 +41,7 @@ export class Carovana {
   }
   /** tick fermi sul fiume (dentro la durata del viaggio) e tick di cammino prima di arrivarci */
   private fiume(): { prima: number; fermi: number } {
-    const n = this.gruppi(), T = this.durata(), fermi = n ? Math.min(Math.floor(T * 0.5), (2 * n - 1) * this.chiatte!.corsa.tick) : 0, q = this.dati.quotaFiume;
+    const n = this.gruppi(), T = this.durata(), fermi = n ? Math.min(Math.floor(T * 0.5), (2 * n - 1) * this.chiatte!.corsa.tick) : 0, q = this.quotaFiume;
     return { prima: Math.round((T - fermi) * (this.fase === "andata" ? 1 - q : q)), fermi };
   }
   /** sta passando il fiume con la chiatta? */
@@ -70,7 +73,7 @@ export class Carovana {
   impronta(): number[] {
     const v = [0xca50, FASI.indexOf(this.fase), this.fatto];
     const merci = (o: MerciKg) => { v.push(-1); for (const k of Object.keys(o).sort()) { for (let i = 0; i < k.length; i++) v.push(k.charCodeAt(i)); v.push(Math.round(o[k] * 1e6)); } };
-    if (this.passaggio.tipo !== "veio") v.push(-2, this.passaggio.tipo === "ponte" ? 1 : 2, this.passaggio.id);
+    if (this.passaggio.tipo !== "veio") v.push(-2, this.passaggio.tipo === "ponte" ? 1 : 2, this.passaggio.id, Math.round(this.quotaFiume * 1e4));
     merci(this.carico); if (this.scambio) { merci(this.scambio.comprato); merci(this.scambio.venduto); }
     return v;
   }
@@ -86,8 +89,8 @@ export class Carovana {
       return { ...o };
     };
     const p = s.passaggio, tipi: TipoPassaggio[] = ["ponte", "chiatta"];
-    if (p && (!chiatte || !tipi.includes(p.tipo) || !Number.isInteger(p.id))) throw male();
-    const c = new Carovana(dati, merci(s.carico), chiatte, p ? { tipo: p.tipo, id: p.id } : undefined);
+    if (p && (!chiatte || !tipi.includes(p.tipo) || !Number.isInteger(p.id) || (p.quota !== undefined && !(p.quota > 0 && p.quota < 1)))) throw male();
+    const c = new Carovana(dati, merci(s.carico), chiatte, p ? { ...p } : undefined);
     if (!FASI.includes(s.fase)) throw male();
     c.fase = s.fase;
     if (!Number.isInteger(s.fatto) || s.fatto < 0 || s.fatto >= c.durata()) throw male();

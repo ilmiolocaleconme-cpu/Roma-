@@ -76,12 +76,12 @@
     "riservaFarroGiorni": 270,
     "sogliaAttrezzi": 0.6,
     "_viaggio": "durate in tick (10 al secondo a 1×): 30 s da Veio a Roma, 15 s di sosta e baratto, 30 s di ritorno. Tempo della giornata visibile, non passo d'asino vero (circa 4 ore). Carico alla partenza: maxPerVisita.",
-    "viaggio": { "andataTick": 300, "sostaTick": 150, "ritornoTick": 300, "persone": 7, "asini": 5, "quotaFiume": 0.36 },
+    "viaggio": { "andataTick": 300, "sostaTick": 150, "ritornoTick": 300, "persone": 7, "asini": 5, "quotaFiume": 0.36, "stradaVillaggioM": 19600 },
     "metalli": {
       "_nota": "[Ipotesi] seconda carovana, dalle miniere della Tolfa per Caere e Veio (circa 73 km): ferro e rame già fusi. Parte a metà mese, così non incrocia i mercanti di Veio, e solo se a Roma lavora un fabbro. Durate: 60 s, 20 s, 60 s a 1×.",
       "mesi": [3, 4, 5, 6, 7, 8, 9], "giornoDelMese": 15,
       "maxPerVisita": { "ferro": 25, "rame": 6 },
-      "viaggio": { "andataTick": 600, "sostaTick": 200, "ritornoTick": 600, "persone": 12, "asini": 8, "quotaFiume": 0.09 }
+      "viaggio": { "andataTick": 600, "sostaTick": 200, "ritornoTick": 600, "persone": 12, "asini": 8, "quotaFiume": 0.09, "stradaVillaggioM": 76100 }
     }
   }
 }
