@@ -404,7 +404,9 @@ Richiesta utente 2026-12-24. Ramo `claude/carovana-veio`, nato dalla versione 63
 
 **Limiti.** A 10× un viaggio dura circa 24 minuti veri, a 40× circa 6. Quando non la si accompagna va a 600 m/s: da vicino è un lampo, si segue meglio da Lontanissimo col suo nome. Un viaggio al mese, cioè circa un minuto ogni 13. La schiera di Veio resta solo disegno. Il carico non conta quanti asini servono. Fps sul telefono da misurare.
 
-## Ponti, passo 1: i mestieri nelle fasi (2026-12-25, ramo `claude/ponti-mestieri`, da unire solo col sì dell'utente)
+## Versione 67 (2026-12-25) — ponti, passo 1: mestieri, esperienza che resta, travi
+
+Unita a `main` col sì dell'utente. **Mai provata a schermo né sul telefono prima dell'unione.**
 
 Decisioni utente 2026-12-25: senza carpentieri il ponte si fa, più lento e con campate corte; due mestieri che esistono già (carpentiere, costruttore); l'esperienza da carpentiere conta anche negli edifici; nel Palatino il ponte resta disponibile da subito, la mappa strategica non cambia.
 
@@ -429,7 +431,7 @@ Ponte di prova di 39 m, legna sempre pronta:
 | 0, con la bottega del carpentiere aperta insieme al ponte | 8 | 167 |
 
 - **L'esperienza non si perde** (DECISO utente 2026-12-25): vale per tutti i mestieri, `esperienzaPerditaPerPasso` passa da 0,058 a 0. Una famiglia nuova parte ancora con l'80% di quella dei genitori. Su 60 anni × 20 partite × 4 strategie nessuna estinzione, né prima né dopo; collaudo di 4 anni su 16 partite: persone 240,8 → 242,8, differenza dentro il caso.
-- **Le travi sono un prodotto** (DECISO utente 2026-12-25): merce `travi`, ricetta del carpentiere, 2 kg di legna per kg di trave come nella mappa strategica (gli scarti si perdono). Servono per le travi delle campate dei ponti; edifici, pali e piano usano ancora il legno.
+- **Le travi sono un prodotto** (DECISO utente 2026-12-25): merce `travi`, ricetta del carpentiere, 2 kg di legna per kg di trave come nella mappa strategica (gli scarti si perdono). Servono solo per le travi delle campate dei ponti (DECISO utente 2026-12-25): edifici, pali e piano usano ancora il legno.
   - Il cantiere prende prima quelle della bottega. Quelle che mancano le squadra da sé, così il ponte si fa anche senza bottega.
   - Il lavoro totale non cambia: le 30 giornate a tonnellata di prima sono 20 per squadrare e 10 per mettere in opera [Ipotesi]. Nella mappa strategica un addetto fa 3.000 kg in 200 giornate, cioè molto più lento: i due numeri non sono allineati.
   - Il ponte di prova chiede 52 t di legna invece di 43,4, per gli scarti.
