@@ -14,10 +14,10 @@ import type { FuocoLibero } from "./luci";
 
 const VICINO = 2500, PIANO = 0.55, CORDA = PIANO + FUNE_ALTA; // m: piano della chiatta e corda sopra l'acqua
 const PASSO_MS = 0.6, SOSTA_S = 14;               // quando non c'è nessuna carovana va e viene piano
-export interface Barcaiolo { x: number; z: number; dir: number; passeggero: boolean; /** gesto (pose_chiatta.ts), null = sta fermo */ gesto: number | null; /** persona del villaggio, null = di un altro insediamento */ id: number | null }
+export interface Barcaiolo { x: number; z: number; dir: number; passeggero: boolean; /** gesto (pose_chiatta.ts), null = sta fermo */ gesto: number | null; /** persona del villaggio, null = di un altro insediamento */ id: number | null; /** m/s della chiatta */ vel: number }
 type Momento = "notte" | "alba" | "giorno" | "rientro" | "sera";
 interface Vista extends Passaggio { nave: THREE.Mesh; riva: THREE.Group; u: number; t: number; va: boolean; gente: number; mossa: boolean; occupata: number;
-  /** riva dei traghettatori (0 = a, 1 = b), da che insediamento vengono, chi sono e se oggi ci sono */ casa: 0 | 1; di: string; uomini: number[]; ci: boolean; accesi: boolean; verso: 1 | -1;
+  /** riva dei traghettatori (0 = a, 1 = b), da che insediamento vengono, chi sono e se oggi ci sono */ casa: 0 | 1; di: string; uomini: number[]; ci: boolean; accesi: boolean; verso: 1 | -1; vel: number;
   capanna: THREE.Vector3; fuochi: THREE.Vector3[]; baracca: THREE.Group }
 
 const box = (w: number, h: number, l: number, x: number, y: number, z: number) => { const g = new THREE.BoxGeometry(w, h, l); g.translate(x, y, z); return g; };
@@ -79,7 +79,7 @@ export class Chiatte {
   }
   private crea(p: Passaggio, casa: 0 | 1, di: string): Vista {
     const nave = new THREE.Mesh(this.geo, this.legno); nave.castShadow = !telefono; nave.receiveShadow = true;
-    const v: Vista = { ...p, nave, riva: new THREE.Group(), u: 1, t: 0, va: false, gente: 0, mossa: false, occupata: -1, casa, di, uomini: [], ci: false, accesi: false, verso: 1, capanna: new THREE.Vector3(), fuochi: [], baracca: new THREE.Group() };
+    const v: Vista = { ...p, nave, riva: new THREE.Group(), u: 1, t: 0, va: false, gente: 0, mossa: false, occupata: -1, casa, di, uomini: [], ci: false, accesi: false, verso: 1, vel: 0, capanna: new THREE.Vector3(), fuochi: [], baracca: new THREE.Group() };
     this.campo(v);
     // due pali piantati sulle sponde e la corda tesa fra loro, con un po' di pancia
     const m = mezzoChiatta(p.a, p.b, 0), ux = Math.sin(m.dir), uz = Math.cos(m.dir), lx = uz, lz = -ux, W = CHIATTA_M.larga / 2 - 0.25, y0 = p.y + CORDA;
@@ -156,7 +156,7 @@ export class Chiatte {
         const T = L / PASSO_MS, giro = 2 * (T + SOSTA_S); v.t = (v.t + dt) % giro;
         v.u = v.t < T ? v.t / T : v.t < T + SOSTA_S ? 1 : v.t < 2 * T + SOSTA_S ? 1 - (v.t - T - SOSTA_S) / T : 0;
       }
-      v.mossa = Math.abs(v.u - prima) > 1e-6; if (v.mossa) v.verso = v.u > prima ? 1 : -1; this.posa(v);
+      v.mossa = Math.abs(v.u - prima) > 1e-6; if (dt > 0) v.vel += ((Math.abs(v.u - prima) * L) / dt - v.vel) * Math.min(1, dt * 8); if (v.mossa) v.verso = v.u > prima ? 1 : -1; this.posa(v);
     }
   }
   /** I due traghettatori: uno tira la corda, l'altro spinge col bastone lungo. La sera stanno al fuoco, di notte dormono nella capanna, con la piena sono a casa. */
@@ -166,10 +166,10 @@ export class Chiatte {
     const id = (k: number) => v.uomini[k] ?? null, n = v.chiave[0] === "v" ? Math.min(2, v.uomini.length) : 2;
     if (!lavora) {
       if (this.momento_ === "notte") return [];
-      const f = v.fuochi[0]; return [0, 1].slice(0, n).map((k) => { const g = 0.9 + k * 1.7, x = f.x + Math.cos(g) * 1.5, z = f.z + Math.sin(g) * 1.5; return { x, z, dir: Math.atan2(f.x - x, f.z - z), passeggero: false, gesto: null, id: id(k) }; });
+      const f = v.fuochi[0]; return [0, 1].slice(0, n).map((k) => { const g = 0.9 + k * 1.7, x = f.x + Math.cos(g) * 1.5, z = f.z + Math.sin(g) * 1.5; return { x, z, dir: Math.atan2(f.x - x, f.z - z), passeggero: false, gesto: null, id: id(k), vel: 0 }; });
     }
     const m = mezzoChiatta(v.a, v.b, v.u), s = Math.sin(m.dir), c = Math.cos(m.dir), W = CHIATTA_M.larga / 2 - 0.25 - FUNE_LATO, d = v.verso, dir = m.dir + (d < 0 ? Math.PI : 0);
-    const metti = (av: number, lato: number, gesto: number, k: number): Barcaiolo => ({ x: m.x + s * av + c * lato, z: m.z + c * av - s * lato, dir, passeggero: false, gesto, id: id(k) });
+    const metti = (av: number, lato: number, gesto: number, k: number): Barcaiolo => ({ x: m.x + s * av + c * lato, z: m.z + c * av - s * lato, dir, passeggero: false, gesto, id: id(k), vel: v.vel });
     // la corda è sempre dallo stesso lato della chiatta: a sinistra di chi va da a verso b, a destra al ritorno
     return [metti(d * 1.6, W, d > 0 ? GESTO_CHIATTA.funeSx : GESTO_CHIATTA.funeDx, 0), metti(-d * 3.4, -(CHIATTA_M.larga / 2 - 0.5), d > 0 ? GESTO_CHIATTA.bastoneDx : GESTO_CHIATTA.bastoneSx, 1)].slice(0, n);
   }
@@ -179,7 +179,7 @@ export class Chiatte {
     for (const v of [...this.fisse, ...this.mie]) {
       if (v.nave.position.y < -500 || !v.nave.visible || v.nave.scale.y < 0.99) continue;
       o.push(...this.uominiDi(v));
-      if (v.occupata < 1 && v.va && !this.buio) { const m = mezzoChiatta(v.a, v.b, v.u), s = Math.sin(m.dir), c = Math.cos(m.dir); for (let k = 0; k < v.gente; k++) { const av = k * 1.4 - 1.4, l = -0.5 + (k % 2) * 0.8; o.push({ x: m.x + s * av + c * l, z: m.z + c * av - s * l, dir: m.dir, passeggero: true, gesto: null, id: null }); } }
+      if (v.occupata < 1 && v.va && !this.buio) { const m = mezzoChiatta(v.a, v.b, v.u), s = Math.sin(m.dir), c = Math.cos(m.dir); for (let k = 0; k < v.gente; k++) { const av = k * 1.4 - 1.4, l = -0.5 + (k % 2) * 0.8; o.push({ x: m.x + s * av + c * l, z: m.z + c * av - s * l, dir: m.dir, passeggero: true, gesto: null, id: null, vel: 0 }); } }
     }
     return o;
   }

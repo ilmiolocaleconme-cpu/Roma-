@@ -244,6 +244,9 @@ export class AbitantiRenderer {
     return out;
   }
 
+  /** Posizioni esatte di questo fotogramma (id → dove sta), per chi è su qualcosa che si muove: senza, chi sta sulla chiatta le resta indietro. vel in m/s, se serve ai gesti. */
+  precisi: Map<number, { x: number; z: number; dir: number; vel?: number }> | null = null;
+
   /** nuovo stato dal nucleo */
   imposta(msg: MsgAbitanti) {
     // interpola dall'ultima posizione disegnata: niente salti se il messaggio arriva in ritardo
@@ -289,6 +292,7 @@ export class AbitantiRenderer {
     for (const a of this.ordine) {
       a.x = a.px + (a.cx - a.px) * t; a.z = a.pz + (a.cz - a.pz) * t;
       a.yaw = a.yp + angolo(a.yc - a.yp) * Math.min(1, t * 2);
+      const e = this.precisi?.get(a.id); if (e) { a.x = e.x; a.z = e.z; a.yaw = e.dir; if (e.vel !== undefined) a.vel = e.vel; }
       a.y = this.quota(a.x, a.z);
     }
     if (this.tempo >= this.prossimaScelta) { this.scegli(camera); this.prossimaScelta = this.tempo + SCELTA_OGNI; }
