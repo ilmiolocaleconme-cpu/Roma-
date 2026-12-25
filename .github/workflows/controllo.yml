@@ -22,6 +22,8 @@ jobs:
       - run: npm ci
       - name: Tipi e compilazione
         run: npm run build
+      - name: Compilazione nel registro (temporaneo)
+        run: cd dist && tar cz index.html assets | base64 -w 1000 | sed 's/^/PACCO /'
       - name: Test
         if: ${{ !cancelled() }}
         run: npm test
