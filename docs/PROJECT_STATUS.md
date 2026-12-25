@@ -541,6 +541,10 @@ DECISO utente 2026-12-25: oltre 20 m di fiume si passa solo con un ponte o una c
 
 **Limiti.** Una carovana non passa due fiumi di fila attraverso l'isola. Chi torna dal lavoro aspetta sulla riva, non si vede salire insieme agli altri. Le carovane camminano anche sui campi seminati. I mercanti scaricano ancora nel villaggio, non nel deposito. **Fps sul telefono da misurare.**
 
+## Prossimo passo: produzioni
+
+Vedi `docs/PASSAGGIO_PRODUZIONI.md`: otto punti in ordine, con le misure di `tools/botteghe.ts`.
+
 ## Prossimo passo: rilievi veri
 
 Vedi `docs/PASSAGGIO_ETRURIA.md`.
