@@ -125,6 +125,9 @@ export class OfficineRenderer {
     return g;
   }
 
+  /** dove sono adesso i trasporti (per inquadrarli): mezzo, x, z, verso */
+  dove(): [string, number, number, number][] { return this.viaggi_.map((v) => { const [x, z] = this.terrain.toScene(v.x, v.y); return [v.carico ? v.mezzo : `${v.mezzo} vuoto`, x, z, Math.atan2(v.dx, -v.dy)]; }); }
+
   update(camera: THREE.Camera, dt: number, tempo: number) {
     const cp = camera.position; let scelto: Sito | null = null, dMin = Infinity;
     for (const s of this.siti.values()) {

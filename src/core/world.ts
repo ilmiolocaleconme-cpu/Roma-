@@ -970,6 +970,8 @@ export class World {
     const centro = (b: { tipo: string; x: number; y: number; rot: Rotazione }): [number, number] => { const im = impronta(E.dati.edifici[b.tipo], b.x, b.y, b.rot); return [Math.round(im.x0 + (im.w - 1) / 2), Math.round(im.y0 + (im.h - 1) / 2)]; };
     const capi = (sp: "asino" | "bue") => (this.greggi?.greggi.reduce((n, g) => n + (g.specie === sp ? g.adulti : 0), 0) ?? 0) - (this.animali?.alLavoro(sp) ?? 0);
     const inGiro = (z: Viaggio["mezzo"]) => T.viaggi.filter((v) => v.mezzo === z).length;
+    let orti: Set<number> | null = null; // i recinti degli orti non si attraversano
+    const recintata = (i: number) => (orti ??= new Set(E.lista.flatMap((b) => (b.lotto ? celleImpronta({ x0: b.lotto[0], y0: b.lotto[1], w: b.lotto[2], h: b.lotto[3] }, S) : [])))).has(i);
     for (const id of [...T.piazzali.keys()].sort((a, b) => a - b)) {
       if (T.viaggi.some((v) => v.posto === id)) continue;
       const p = e.posti.find((q) => q.id === id), b = p && E.lista.find((q) => q.id === p.edificio); if (!b) continue;
@@ -977,7 +979,7 @@ export class World {
       let a = villa ?? da, d2 = Infinity;
       for (const q of dep) { const c = centro(q), d = Math.hypot(c[0] - da[0], c[1] - da[1]); if (d < d2) { d2 = d; a = c; } }
       const mezzo = kg > D.portataKg.asino && (F.merci.carro ?? 0) - inGiro("carro") >= 0.5 && capi("bue") - inGiro("carro") >= 1 ? "carro" : kg > D.portataKg.persona && capi("asino") - inGiro("asino") >= 1 ? "asino" : "persona";
-      const v = strada(S, da, a, (i) => E.cella[i] === 0 && this.opera[i] === 0 && this.water[i] < 300, this.height);
+      const v = strada(S, da, a, (i) => E.cella[i] === 0 && this.opera[i] === 0 && this.water[i] < 300 && !recintata(i), this.height, (i) => (this.veg[i] === 3 ? 3 : this.veg[i] === 4 ? 2 : 1));
       const dura = Math.round(Math.min(D.maxTick, Math.max(D.minTick, ((v.celle * m) / D.velocitaMs[mezzo]) * this.era.tickPerSecondo)));
       T.viaggi.push({ posto: id, mezzo, merci: T.carica(id, D.portataKg[mezzo]), parte: this.tick, arriva: this.tick + dura, torna: this.tick + 2 * dura, via: v.via });
     }

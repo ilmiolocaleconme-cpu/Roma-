@@ -96,9 +96,9 @@ export class Trasporti {
 
 /**
  * Strada fra due celle che gira attorno a case, opere e acqua (A* a passi di 2 celle, 8 direzioni). Se non c'è, linea dritta.
- * libera(i) = la cella si calpesta; i due estremi valgono sempre.
+ * libera(i) = la cella si calpesta; i due estremi valgono sempre. fatica(i) >= 1 = quanto pesa passarci (nel bosco di più).
  */
-export function strada(size: number, da: [number, number], a: [number, number], libera: (i: number) => boolean, quota: ArrayLike<number>): { via: [number, number][]; celle: number } {
+export function strada(size: number, da: [number, number], a: [number, number], libera: (i: number) => boolean, quota: ArrayLike<number>, fatica: (i: number) => number = () => 1): { via: [number, number][]; celle: number } {
   const P = 2, M = 60, dritta = { via: [da, a], celle: Math.hypot(a[0] - da[0], a[1] - da[1]) * 1.15 };
   const x0 = Math.max(0, Math.min(da[0], a[0]) - M), y0 = Math.max(0, Math.min(da[1], a[1]) - M);
   const w = Math.floor((Math.min(size - 1, Math.max(da[0], a[0]) + M) - x0) / P) + 1, h = Math.floor((Math.min(size - 1, Math.max(da[1], a[1]) + M) - y0) / P) + 1;
@@ -120,7 +120,7 @@ export function strada(size: number, da: [number, number], a: [number, number], 
       if ((!dx && !dy) || x + dx < 0 || y + dy < 0 || x + dx >= w || y + dy >= h) continue;
       const m = (y + dy) * w + x + dx, i = cella(m);
       if (chiuso[m] || (!libera(i) && !vicino(m, S) && !vicino(m, G))) continue;
-      const passo = Math.hypot(dx, dy), salita = Math.abs(quota[i] - quota[cella(n)]) / (passo * 400), c = costo[n] + passo * (1 + 4 * salita);
+      const passo = Math.hypot(dx, dy), salita = Math.abs(quota[i] - quota[cella(n)]) / (passo * 400), c = costo[n] + passo * (fatica(i) + 4 * salita);
       if (c + 1e-9 < costo[m]) { costo[m] = c; prima[m] = n; metti([c + stima(m), m]); }
     }
   }
