@@ -1,5 +1,6 @@
 // Pannello del ponte (BB-01): due tocchi sulle rive, proposta del nucleo, piccole modifiche, Costruisci.
 // Non calcola niente: mostra la scheda che arriva dal nucleo (PonteScheda) e rimanda le scelte del giocatore.
+import type { ChiattaScheda } from "../core/chiatte";
 import type { PonteInfo, PonteScheda } from "../core/ponti";
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
@@ -18,19 +19,24 @@ const CSS = `
 #ponti .sp{flex:1}
 `;
 
-export interface PannelloPonti { apri(): void; chiudi(): void; esito(s: PonteScheda): void; messaggio(t: string): void }
+export interface PannelloPonti { apri(): void; /** proposta di una chiatta */ chiatta(s: ChiattaScheda): void; chiudi(): void; esito(s: PonteScheda): void; messaggio(t: string): void }
 
 /** @param chiedi nuova proposta con altre campate o larghezza; @param costruisci conferma; @param chiuso torna a Guarda */
-export function creaPannelloPonti(chiedi: (campate: number | undefined, larghezzaCm: number) => void, costruisci: (campate: number, larghezzaCm: number) => void, chiuso: () => void): PannelloPonti {
+export function creaPannelloPonti(chiedi: (campate: number | undefined, larghezzaCm: number) => void, costruisci: (campate: number, larghezzaCm: number) => void, chiuso: () => void, costruisciChiatta: () => void): PannelloPonti {
   const st = document.createElement("style"); st.textContent = CSS; document.head.appendChild(st);
   const el = document.createElement("div"); el.id = "ponti"; el.hidden = true; document.body.appendChild(el);
-  let s: PonteScheda | null = null, msg = "";
+  let s: PonteScheda | null = null, c: ChiattaScheda | null = null, msg = "";
   const disegna = () => {
     let h = `<div class="str">`;
-    if (!s || !s.campate) h += `<div>${esc(s?.motivo ? `Qui non si può: ${s.motivo}. Tocca di nuovo la prima riva.` : msg)}</div><div class="r"><span class="sp"></span><button data-a="x" aria-label="Chiudi">✕</button></div>`;
+    if (c?.ok) h += `<b>Chiatta per ${c.lunghezzaM.toLocaleString("it-IT")} m di fiume</b><div>${t(c.legnaKg)} di legna (con ${t(c.traviKg)} di travi) · ${t(c.pietraKg)} di pietra · circa ${c.giorniStimati} giorni con 8 persone, senza soste</div>
+      <div>Corre lungo una corda tesa fra le due rive. Vuole ${c.traghettatori} traghettatori sempre: sono braccia in meno nei campi.</div>
+      <div>Passano persone, merci e carovane. Le carovane a gruppi, due asini alla volta.</div>
+      <div class="av">Con la piena si ferma (${esc(c.mesiPiena)}): chi lavora di là resta a casa. Un ponte è più veloce e non si ferma.</div>
+      <div class="r"><span class="sp"></span><button data-a="chiatta" class="on">Costruisci</button><button data-a="x" aria-label="Chiudi">✕</button></div>`;
+    else if (c) h += `<div>${esc(`Qui non si può: ${c.motivo}. Tocca di nuovo la prima riva.`)}</div><div class="r"><span class="sp"></span><button data-a="x" aria-label="Chiudi">✕</button></div>`;
+    else if (!s || !s.campate) h += `<div>${esc(s?.motivo ? `Qui non si può: ${s.motivo}. Tocca di nuovo la prima riva.` : msg)}</div><div class="r"><span class="sp"></span><button data-a="x" aria-label="Chiudi">✕</button></div>`;
     else {
-      const giorni = Math.ceil(s.giornate / (20 * 0.75));
-      h += `<b>Ponte di ${s.lunghezzaM.toLocaleString("it-IT")} m</b><div>${s.campate} campate da ${s.luceM.toLocaleString("it-IT")} m · ${t(s.legnoKg)} di legno · ${t(s.pietraKg)} di pietra · ${s.giornate.toLocaleString("it-IT")} giornate (circa ${giorni} giorni con 20 persone esperte)</div>`;
+      h += `<b>Ponte di ${s.lunghezzaM.toLocaleString("it-IT")} m</b><div>${s.campate} campate da ${s.luceM.toLocaleString("it-IT")} m · ${t(s.legnoKg)} di legna (con ${t(s.traviKg)} di travi: le squadra il carpentiere in bottega, o il cantiere) · ${t(s.pietraKg)} di pietra · ${s.giornate.toLocaleString("it-IT")} giornate (circa ${s.giorniStimati} giorni con le 20 persone più esperte che ci sono, senza soste)</div>`;
       h += `<ul>${s.classi.map((c) => `<li>${esc(c.nome[0].toUpperCase() + c.nome.slice(1))}: <span style="color:${COLORE[c.verdetto]}">${c.testo}</span>${c.verdetto === "stabile" ? "" : ` · ${esc(c.causa)}`}</li>`).join("")}</ul>`;
       if (s.mesiPali !== "tutto l'anno") h += `<div>Pali nel fiume: ${esc(s.mesiPali)}</div>`;
       for (const a of s.avvisi) h += `<div class="av">${esc(a[0].toUpperCase() + a.slice(1))}</div>`;
@@ -44,16 +50,18 @@ export function creaPannelloPonti(chiedi: (campate: number | undefined, larghezz
   el.addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest("button"); if (!b || b.disabled) return;
     if (b.dataset.a === "x") { api.chiudi(); chiuso(); return; }
+    if (b.dataset.a === "chiatta") { costruisciChiatta(); return; }
     if (!s) return;
     if (b.dataset.a === "meno" || b.dataset.a === "piu") chiedi(s.campate + (b.dataset.a === "piu" ? 1 : -1), s.larghezzaCm);
     else if (b.dataset.a === "larg") chiedi(undefined, Number(b.dataset.l));
     else if (b.dataset.a === "ok") costruisci(s.campate, s.larghezzaCm);
   });
   const api: PannelloPonti = {
-    apri() { s = null; msg = "Tocca la prima riva, sulla terra asciutta vicino all'acqua."; el.hidden = false; disegna(); },
-    chiudi() { el.hidden = true; s = null; },
-    esito(x) { s = x; if (!el.hidden) disegna(); },
-    messaggio(x) { s = null; msg = x; if (!el.hidden) disegna(); },
+    apri() { s = null; c = null; msg = "Tocca la prima riva, sulla terra asciutta vicino all'acqua."; el.hidden = false; disegna(); },
+    chiudi() { el.hidden = true; s = null; c = null; },
+    chiatta(x) { c = x; s = null; if (!el.hidden) disegna(); },
+    esito(x) { s = x; c = null; if (!el.hidden) disegna(); },
+    messaggio(x) { s = null; c = null; msg = x; if (!el.hidden) disegna(); },
   };
   return api;
 }

@@ -5,9 +5,10 @@ import type { Fase, Posto } from "../core/economy";
 import { celleImpronta, impronta } from "../core/edifici";
 import type { World } from "../core/world";
 import type { MetaPersona } from "./nav";
+import { cellaDelPasso, PASSI, passoAttivo } from "./officine";
 
 /** figura (render/abitanti.ts): 0 nessuna, 1 campo, 2 bosco, 3 pascolo */
-const MESTIERE: Record<Posto["tipo"], number> = { campo: 1, fieno: 1, coltura: 1, bosco: 2, pascolo: 3, cantiere: 0, bottega: 0 };
+const MESTIERE: Record<Posto["tipo"], number> = { campo: 1, fieno: 1, coltura: 1, bosco: 2, pascolo: 3, cantiere: 0, bottega: 0, traghetto: 0 };
 /** gesto (render/abitanti.ts): 0 zappa o scavo, 1 semina, 2 falce, 3 scure */
 const GESTO: Partial<Record<Fase, number>> = { semina: 1, mietitura: 2, fienagione: 2, raccoltaFrutti: 2, taglio: 3 };
 
@@ -19,7 +20,8 @@ export function firmaMete(w: World): string {
   const e = w.economia!;
   let fronte = 0;
   for (const k of w.cantieri.values()) fronte += Math.floor(k.fatte / 100);
-  return `${e.mercato?.fase ?? ""}:${w.ponti?.versione ?? 0}:${e.passo}:${e.revisione}:${e.case.size}:${e.posti.length}:${[...e.diretti].join(",")}:${e.famiglie.length}:${fronte}`;
+  const ora = e.filiera?.trasporti && w.edifici?.lista.some((b) => PASSI[b.tipo]) ? Math.floor(w.momentoDelGiorno()?.ora ?? 0) : 0; // col passare delle ore si passa al passo dopo
+  return `${e.mercato?.fase ?? ""}:${w.ponti?.versione ?? 0}.${w.chiatte?.versione ?? 0}:${e.passo}:${e.revisione}:${e.case.size}:${e.posti.length}:${[...e.diretti].join(",")}:${e.famiglie.length}:${fronte}:${ora}`;
 }
 
 /** cella dell'aia dove si batte il grano di questo campo, se l'aia ha già covoni */
@@ -31,10 +33,17 @@ function celleAia(w: World, p: Posto): Int32Array | null {
 
 const chiHaCelle = new WeakMap<World, Map<string, { passo: number; celle: Int32Array | null }>>();
 /** Botteghe senza zona disegnata: l'edificio, oppure all'aperto il posto adatto più vicino al villaggio
- *  (canne e argilla: canneto; carbone: bosco). null = niente di adatto, si resta al villaggio. */
+ *  (canne e argilla: canneto; carbone: bosco; minatori: via, fuori mappa). null = niente di adatto, si resta al villaggio. */
 function celleBottega(w: World, p: Posto): Int32Array | null {
   const E = w.edifici, ed = p.edificio !== undefined ? E?.lista.find((b) => b.id === p.edificio) : undefined;
+  if (E && ed && PASSI[ed.tipo]) {
+    // accanto al passo che si fa a quest'ora (se no a quello che si fa tutto il giorno, o davanti all'edificio)
+    const k = passoAttivo(w, ed.tipo), P = PASSI[ed.tipo], d = P[k] ?? P.find((q) => q.tipo === "lavoro") ?? P[0], [cx, cy] = cellaDelPasso(w, ed, d.pos), out: number[] = [];
+    for (let y = Math.round(cy) - 1; y <= Math.round(cy) + 1; y++) for (let x = Math.round(cx) - 1; x <= Math.round(cx) + 1; x++) if (x >= 0 && y >= 0 && x < w.size && y < w.size) out.push(y * w.size + x);
+    return Int32Array.from(out);
+  }
   if (E && ed) return Int32Array.from(celleImpronta(impronta(E.dati.edifici[ed.tipo], ed.x, ed.y, ed.rot), w.size));
+  if (p.mestiere === "minatore") return null;
   const veg = p.mestiere === "raccoglitore" ? 4 : 3, passo = w.economia!.passo;
   let m = chiHaCelle.get(w); if (!m) chiHaCelle.set(w, m = new Map());
   const v = m.get(p.mestiere!);
@@ -78,7 +87,7 @@ export function meteAbitanti(w: World): MetaPersona[] {
     if (v === undefined) {
       const x = p.zona.reduce((t, q) => t + q[0], 0) / p.zona.length, y = p.zona.reduce((t, q) => t + q[1], 0) / p.zona.length;
       const r = w.camminoDalVillaggio([Math.floor(x), Math.floor(y)]);
-      ingressi.set(p.id, v = r?.ultimo ? scena(r.uscita === r.ultimo.a ? r.ultimo.b : r.ultimo.a) : null);
+      ingressi.set(p.id, v = r?.ultimo ? scena(r.ultimo.extra !== undefined ? r.uscita! /* chiatta: si vede sbarcare */ : r.uscita === r.ultimo.a ? r.ultimo.b : r.ultimo.a) : null);
     }
     return v;
   };
@@ -98,6 +107,9 @@ export function meteAbitanti(w: World): MetaPersona[] {
     const suoi = tutti.filter((a) => a.famiglia === fam && a.tipo < 3).sort((a, b) => voto(a) - voto(b) || a.id - b.id);
     suoi.filter((a, k) => k === 0 || (k === 1 && a.posto <= 0)).forEach((a) => portano.add(a.id));
   }
+  const tipoDi = (p: Posto) => (p.tipo === "bottega" && p.edificio !== undefined ? w.edifici?.lista.find((b) => b.id === p.edificio)?.tipo ?? "" : "");
+  const passo = (p: Posto) => (tipoDi(p) ? passoAttivo(w, tipoDi(p)) : -2);
+  const gestoBottega = (p: Posto) => PASSI[tipoDi(p)]?.[passo(p)]?.gesto;
   return tutti.map((a) => {
     const p = a.posto > 0 ? posti.get(a.posto) : undefined, casa = casaDi(a.famiglia);
     if (piazza && casa && portano.has(a.id)) {
@@ -108,7 +120,7 @@ export function meteAbitanti(w: World): MetaPersona[] {
     const c = celleDi(p, a.fase);
     // trebbiatura con l'aia: finché ci sono covoni nel campo metà li porta, gli altri battono sull'aia
     const sullAia = !!c.aia && (p.covoniKg <= 0 || a.id % 2 === 0);
-    return { id: a.id, tipo: a.tipo, posto: p.id, lavora: !!a.fase, celle: sullAia ? c.aia : c.campo, luogo: sullAia ? 1 : 0,
-      ...(p.extraPonteM ? { ingresso: ingressoDi(p) } : {}), porta: a.fase === "taglio" && !(p.disbosca && p.debbio), casa, mestiere: MESTIERE[p.tipo], gesto: a.fase ? GESTO[a.fase] ?? 0 : 0 };
+    return { id: a.id, tipo: a.tipo, posto: p.id, lavora: !!a.fase, celle: sullAia ? c.aia : c.campo, luogo: sullAia ? 1 : passo(p) + 2,
+      ...(p.extraPonteM ? { ingresso: ingressoDi(p) } : {}), porta: a.fase === "taglio" && !(p.disbosca && p.debbio), casa, mestiere: MESTIERE[p.tipo], gesto: gestoBottega(p) ?? (a.fase ? GESTO[a.fase] ?? 0 : 0) };
   });
 }

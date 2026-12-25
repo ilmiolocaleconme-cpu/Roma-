@@ -127,6 +127,16 @@ describe("posti di lavoro", () => {
   });
 });
 
+describe("l'esperienza non si perde", () => {
+  it("chi fa altro tiene quello che sa (DECISO utente 2026-12-25)", () => {
+    const D = datiEtaRegia as unknown as EconomiaDati, e = Economia.nuova(D, 5);
+    for (const f of e.famiglie) f.esperienza = { carpentiere: 12, boscaiolo: 40 };
+    for (let k = 0; k < D.passiPerAnno * 2; k++) e.step();
+    expect(e.famiglie.length).toBeGreaterThan(0);
+    for (const f of e.famiglie) expect(f.esperienza).toMatchObject({ carpentiere: 12, boscaiolo: 40 });
+  });
+});
+
 describe("partenza", () => {
   it("si parte con i campi già seminati e chi gioca prudente, con un'aia accanto ai campi, non muore di fame nei primi 5 anni", () => {
     const e = Economia.nuova(DATI_GIOCO, 1);

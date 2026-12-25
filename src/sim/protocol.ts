@@ -1,3 +1,4 @@
+import type { QualeCarovana } from "../core/carovana";
 // Messaggi tra interfaccia (thread principale) e nucleo (Web Worker).
 export type ToWorker =
   | { t: "init"; base: ArrayBuffer; seed: number }
@@ -13,7 +14,7 @@ export type ToWorker =
   | { t: "fossato"; punti: [number, number][]; larghezzaCm: number; profonditaCm: number; fondoInizioCm?: number; fondoFineCm?: number }
   | { t: "speed"; x: number }
   /** si accompagna la carovana: ritmo = quota della velocità normale (0..1) finché è in cammino; null = tempo normale */
-  | { t: "segui"; ritmo: number | null }
+  | { t: "segui"; ritmo: number | null; quale: QualeCarovana }
   | { t: "opera"; punti: [number, number][]; tipo: "argine" | "palizzata" | "muro" | "paratoia" | "diga" | "chiavica"; altezzaCm: number; cimaCm?: number; boccaCm?: number }
   | { t: "paratoia"; x: number; y: number }
   | { t: "lavoro"; op: import("../core/world").ComandoLavoro }
@@ -32,6 +33,8 @@ export type ToWorker =
   /** il giocatore spegne (acceso false) o riaccende un falò o una fiaccola */
   | { t: "fuoco"; id: number; acceso: boolean }
   /** zona per abitazioni: prova = quante capanne ci stanno (non cambia nulla) */
+  /** chiatta fra due rive: prova = proposta da mostrare */
+  | { t: "chiatta"; prova: boolean; a: [number, number]; b: [number, number] }
   /** ponte fra due rive (celle toccate): prova = proposta da mostrare (non cambia nulla); senza campate sceglie il nucleo */
   | { t: "ponte"; prova: boolean; a: [number, number]; b: [number, number]; campate?: number; larghezzaCm?: number }
   | { t: "quartiere"; op: import("../core/world").ComandoQuartiere | { op: "prova"; zona: [number, number][] } };
@@ -75,7 +78,7 @@ export interface EconomiaInfo {
     /** vino (L) e olio (kg) dalle vigne e dagli oliveti */
     vino: number; olio: number;
   };
-  posti: { id: number; tipo: "campo" | "bosco" | "cantiere" | "pascolo" | "fieno" | "coltura" | "bottega"; /** solo fieno: ettari falciati in questa stagione */ falciatoHa?: number;
+  posti: { id: number; tipo: "campo" | "bosco" | "cantiere" | "pascolo" | "fieno" | "coltura" | "bottega" | "traghetto"; /** oltre il fiume, e oggi non si passa */ isolato?: boolean; /** solo traghetto */ traghetto?: { presenti: number; ferma: string | null }; /** solo fieno: ettari falciati in questa stagione */ falciatoHa?: number;
     /** solo vigna/oliveto: stato delle piante e del lavoro */
     vigna?: { pianta: "vite" | "olivo"; piante: number; anni: number; fase: string; daPiantare: number; piantaTot: number; cura: number; fruttoAppeso: number; lavoroMese: string | null; giornateMese: number; fatteMese: number; primoFruttoAnni: number; mesiPianta: number[]; mesiRaccolta: number[] }; coltura?: string; ettari: number; voluti: number; priorita: number; pulitoHa: number; aratoHa: number; arato2Ha: number; erpicatoHa: number; seminatoHa: number; sarchiatoHa: number; raccoltoHa: number; covoniKg: number;
     /** metri dal villaggio, zona disegnata sulla mappa (vertici in celle), parte del lavoro che resta dopo il cammino (0..1) */
@@ -85,7 +88,8 @@ export interface EconomiaInfo {
     /** disboscamento fatto per questo campo (stessa zona) */
     perCampo?: number;
     /** solo cantiere: che opera è, quanto è fatto (0..1), giornate-uomo che mancano, linea tracciata (celle) */
-    cantiere?: { nome: string; fatto: number; strato: number; strati: number; restaGiornate: number; traccia: [number, number][]; chiusa: boolean };
+    cantiere?: { nome: string; fatto: number; strato: number; strati: number; restaGiornate: number; traccia: [number, number][]; chiusa: boolean;
+      /** mestiere che guida la fase ed esperienza media (0-100) di chi ci lavora; assente = opere di terra e demolizioni */ guida?: string; esperienza?: number };
     /** animali da lavoro sul posto */
     animali: { bue: number; asino: number; cavallo: number };
     /** cantiere di un edificio: id dell'edificio (gli animali possono portare i materiali) */
@@ -117,12 +121,15 @@ export interface EconomiaInfo {
   mercato: null | { scambi: string; pagatoKg: number; tenore: number; livelli: { nome: string; n: number }[]; valoreGiornata: number };
   /** merci, attrezzi, beni in uso e scambi; null = l'era non ha la filiera */
   filiera: null | {
-    merci: { nome: string; n: number; unita: "kg" | "pezzi"; arrivo: number; obiettivo: number }[];
+    /** gruppo = titolo della sezione nel pannello */
+    merci: { gruppo: string; nome: string; n: number; unita: "kg" | "pezzi"; arrivo: number; obiettivo: number }[];
     attrezzi: { nome: string; n: number; stato: number; servono: number }[];
     uso: { nome: string; copertura: number }[];
     /** parte del farro macinata in casa e parte delle calorie da latte, carne, formaggio, olio e vino */
     macinato: number; companatico: number;
     casa: string; commercio: boolean; scambio: string | null;
+    /** armi e scudi del villaggio, pastori al lavoro e parte dei capi salvata dai lupi */
+    armi: { armi: number; scudi: number; dipinti: number; uomini: number; pastori: number; lupiMeno: number } | null;
     /** mestieri all'aperto che si possono ancora avviare */
     daAvviare: { id: string; nome: string }[];
   };
@@ -154,11 +161,15 @@ export interface CampoCelle {
   stati: Uint8Array; covoniKg: Float32Array;
 }
 
-/** Carovana dei mercanti di Veio (src/core/carovana.ts): dov'è, cosa porta, quando arriva. */
+/** Una carovana (src/core/carovana.ts): dov'è, cosa porta, quando arriva. */
 export interface CarovanaInfo {
   fase: "andata" | "sosta" | "ritorno";
-  /** posto sulla strada (0 = Roma, 1 = Veio), quanto cambia al secondo vero, e quota di strada al secondo a 1× */
+  /** posto sulla strada (0 = Roma, 1 = il paese di partenza), quanto cambia al secondo vero, e quota di strada al secondo a 1× */
   quota: number; velQuota: number; velNormale: number;
+  /** dove passa il Tevere; via = strada nella mappa di Roma (celle), assente con la chiatta di Veio */
+  passaggio: import("../core/chiatte").Passaggio & { via: { qua: [number, number][]; la: [number, number][] } | null; quotaFiume: number };
+  /** sta passando il fiume a gruppi: vel = corse al secondo adesso, velNormale = a velocità normale */
+  traversata: (import("../core/carovana").Traversata & { vel: number; velNormale: number }) | null;
   /** secondi veri alla fine della fase al ritmo di adesso (null = pausa) e giorno dell'anno (1..365) in cui finisce */
   restaS: number | null; giornoFine: number;
   carico: string; preso: string | null; dato: string | null;
@@ -166,13 +177,16 @@ export interface CarovanaInfo {
 
 export type FromWorker =
   /** quando è in strada circa 10 volte al secondo; null = nessuno in viaggio, col giorno in cui parte la prossima */
-  | { t: "carovana"; stato: CarovanaInfo | null; prossimaGiorno: number | null }
+  | { t: "carovana"; quale: QualeCarovana; stato: CarovanaInfo | null; prossimaGiorno: number | null; /** non viene perché a Roma non c'è un fabbro */ senzaFabbro: boolean }
   | ({ t: "ready" | "loaded" } & FullState)
   | { t: "patch"; x0: number; y0: number; w: number; h: number; height: Int32Array; water: Uint16Array; veg: Uint8Array; opera: Uint8Array }
   | { t: "water"; x0: number; y0: number; w: number; h: number; water: Uint16Array }
   | { t: "status"; tick: number; anno: number; giorno: number; stepMs: number; memBytes: number; paused: boolean;
       acquaMs: number; acquaMax: number; zone: number; tratti: number; tevereCm: number; speed: number; foro: { ora: number; inizio: number }; acquaPersaM3: number;
       economia: EconomiaInfo | null }
+  /** produzioni a passi (piene quanto dice il nucleo) e viaggi delle merci: officine.ts */
+  | { t: "officine"; lista: import("./officine").OfficinaInfo[] }
+  | { t: "trasporti"; lista: import("./officine").TrasportoInfo[] }
   | { t: "bosco"; stato: StatoBosco }
   /** edifici (finiti e in cantiere); si manda quando cambia qualcosa */
   /** capi delle greggi da disegnare (posizioni in celle), ogni 10 tick */
@@ -190,6 +204,8 @@ export type FromWorker =
   | { t: "ampliaEsito"; id: number; prova: boolean; ok: boolean; motivo?: string }
   /** ponti finiti e in cantiere, quando cambia qualcosa; e risposta a "ponte" */
   | { t: "ponti"; lista: import("../core/ponti").PonteInfo[] }
+  | { t: "chiatte"; lista: import("../core/chiatte").ChiattaInfo[]; /** quota del pelo del Tevere (cm) */ livelloCm: number; /** quanti adulti lavorano oltre il fiume */ diLa: number }
+  | { t: "chiattaEsito"; prova: boolean; scheda: import("../core/chiatte").ChiattaScheda }
   | { t: "ponteEsito"; prova: boolean; scheda: import("../core/ponti").PonteScheda }
   /** un comando che il nucleo ha rifiutato, col motivo (dal registro) */
   | { t: "avviso"; testo: string }

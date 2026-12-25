@@ -33,7 +33,8 @@
     "efficienzaBase": 0.6,
     "efficienzaEsperto": 1.0,
     "esperienzaGuadagnoPerPasso": 1.15,
-    "esperienzaPerditaPerPasso": 0.058,
+    "esperienzaPerditaPerPasso": 0,
+    "_esperienzaPerdita": "DECISO utente 2026-12-25: l'esperienza non si perde, vale per tutti i mestieri. Prima calava di 0,058 a settimana (circa 3 punti l'anno) in chi non faceva quel mestiere.",
     "colture": {
       "farro": {
         "semina": [
@@ -112,6 +113,8 @@
     "cantieri": {
       "_nota": "[Ipotesi] opere di terra fatte a mano con attrezzi di legno e ferro e ceste: scavo con la terra lasciata a lato, riporto con terra presa vicino, muro a secco in pietra grezza, palizzata (pali già tagliati: il legname non si conta ancora). Da verificare con il ricercatore storico. Il thread edifici usa 6 giornate per metro di dislivello su una cella da 2 m (spianare e portare via la terra, ~0,7 m³ al giorno).",
       "mestiere": "costruttore", "lavoratoriIniziali": 10,
+      "valeCome": { "costruttore": ["carpentiere"] },
+      "_valeCome": "chi è esperto da carpentiere lo è anche da costruttore, non il contrario (nota del carpentiere in data/mestieri).",
       "m3ScavoGiornata": 1.5, "m3RiportoGiornata": 1.0, "m3MuroGiornata": 0.5, "giornatePalizzataCella": 1.5,
       "raccoltaKgGiornata": { "paglia": 100, "argilla": 300, "pietra": 200 }, "quotaTrasportoRaccolta": 0.5, "distanzaRaccoltaM": 300, "quotaTrasportoTerra": {"alza": 0.5, "argine": 0.5, "diga": 0.5, "muro": 0.3}, "distanzaTerraM": 60, "kgM3Terra": 1600, "kgM3Pietra": 2000, "demolizioneQuota": 0.25, "recuperoLegno": 0.5, "_notaDemolizione": "[Ipotesi] DECISO utente 2026-12-15: demolizione come cantiere al contrario (prima le campate, poi le fasi dall'ultima alla prima). Smontare costa un quarto delle giornate della costruzione; torna nella scorta metà del legno (pali e travi riusabili), paglia e argilla si perdono. Numeri da verificare.", "_notaTerra": "[Ipotesi] richiesta utente 2026-12-15: animali anche sulle opere di terra. Riporto, argine e diga: metà della giornata è portare la terra presa a ~60 m; muro: 30% portare le pietre. Palizzata: i pali escono dalla legna in scorta, il trasporto non si conta ancora. Scavo e fossato: la terra resta a lato, niente da portare. Terra 1600 kg/m³, pietra a secco 2000 kg/m³.", "_notaAnimali": "[Ipotesi] con asini o buoi sul cantiere i costruttori scavano e caricano soltanto: metà della giornata di raccolta era trasporto, a 300 m dal cantiere; gli animali portano fino al loro carico per viaggio e le guide non raccolgono.",
       "_raccolta": "[Ipotesi] kg che un costruttore raccoglie e porta al cantiere degli edifici in una giornata (taglio di paglia/canne, scavo di argilla, raccolta di pietre vicino al cantiere); il legno esce dalla legna in scorta. In attesa della scelta utente sui materiali."

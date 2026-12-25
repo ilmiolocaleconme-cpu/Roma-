@@ -404,25 +404,144 @@ Richiesta utente 2026-12-24. Ramo `claude/carovana-veio`, nato dalla versione 63
 
 **Limiti.** A 10× un viaggio dura circa 24 minuti veri, a 40× circa 6. Quando non la si accompagna va a 600 m/s: da vicino è un lampo, si segue meglio da Lontanissimo col suo nome. Un viaggio al mese, cioè circa un minuto ogni 13. La schiera di Veio resta solo disegno. Il carico non conta quanti asini servono. Fps sul telefono da misurare.
 
-## Prossimo passo: rilievi veri
+## Versione 67 (2026-12-25) — ponti, passo 1: mestieri, esperienza che resta, travi
 
-Vedi `docs/PASSAGGIO_ETRURIA.md`.
+Unita a `main` col sì dell'utente. **Mai provata a schermo né sul telefono prima dell'unione.**
 
-2026-12-23: tecniche dall'uso per popolo (`Popolo.tecniche`, salvataggio v4). Catena: giornate sulle palizzate e terrapieni → carpenteria (300.000 giornate [Ipotesi]); chi la sa squadra travi dalla legna (2 kg di legna per 1 kg di trave, scarti persi, merce nuova `travi`); le giornate dei carpentieri insegnano il ponte di legno (100.000 [Ipotesi]); ogni inverno le tecniche passano ai vicini in pace (+1,5% per vicino). Il ponte costa 40 t di travi + 20 t di legna, riservate all'avvio. 2026-12-24 (utente): carpentieri e botteghe del carpentiere. Le travi si squadrano solo nelle botteghe (3 carpentieri ciascuna, 60 giornate e 1,8 t di legna come l'edificio del Palatino, usura 10%/anno e riparazione); chi sa la carpenteria ne apre quante ne servono ai suoi carpentieri (0,4% degli uomini) [Ipotesi]. Su 6 semi: Latini carpenteria ~728, ponte ~699 a.C.; Romani ~660 o dopo; primo ponte 693–661 a.C. o nessuno in 100 anni. Ancora un po' prima del Sublicio (~640 a.C.).
+Decisioni utente 2026-12-25: senza carpentieri il ponte si fa, più lento e con campate corte; due mestieri che esistono già (carpentiere, costruttore); l'esperienza da carpentiere conta anche negli edifici; nel Palatino il ponte resta disponibile da subito, la mappa strategica non cambia.
 
-## Versione 66 (2026-12-25) — case tutte diverse e orti che si vedono
+| Cosa | Dove | Note |
+| --- | --- | --- |
+| Chi guida ogni fase del ponte | `data/ponti`, `progetto.mestieri` | Carpentiere: travi, piano, parapetti. Costruttore: rive, pali, collaudo |
+| Chi guida ogni fase degli edifici | `data/edifici`, `cantiere.guida` | Carpentiere nelle fasi col legno duro [Ipotesi], costruttore nelle altre |
+| Resa di chi lavora ed esperienza | `economy.ts`: `guidaCantiere`, `pratica` | La squadra si sceglie a inizio settimana col mestiere della fase in corso. Se la fase cambia, le giornate in conto si ricalcolano. Impara solo chi lavora davvero, giorno per giorno: prima contava tutta la settimana anche a cantiere fermo |
+| Il carpentiere vale come costruttore, non il contrario | `data/economia`, `cantieri.valeCome` | Come diceva la nota nei dati dei mestieri |
+| Campata più lunga secondo la famiglia più brava | `ponti.ts`, `luceSaputaCm` | 5 m senza esperienza, 9 m da 30 punti in su [Ipotesi] |
+| Pannelli | `src/ui/ponti.ts`, `persone.ts` | Giorni stimati con chi c'è davvero (prima la stima contava solo gente alla resa massima); avviso sulle campate; mestiere che guida ed esperienza media |
 
-Richiesta utente 2026-12-25: abitazioni sempre diverse, col terreno annesso, nello stile della capanna di paglia con orto recintato. **Solo aspetto: rese, scambi e salvataggi non cambiano** (DECISO utente: la produzione resta uguale).
+Ponte di prova di 39 m, legna sempre pronta:
 
-- `src/render/poderi_geo.ts`: capanne e orti fatti dal codice. 6 forme (ovale, tonda, angoli tondi, colmo, abside, del capo) × 3 varianti; forma e variante dipendono dall'id, quindi restano le stesse per tutta la partita.
-- L'orto (20×20 m) mostra il prodotto scelto toccando la capanna: ortaggi = aiuole miste, legumi = fave e piante sui sostegni, frutta = alberi, miele = arnie ed erbe. In cantiere o senza famiglia c'è solo il recinto. Segue il terreno.
-- `src/render/poderi.ts`: vicino, un modello diverso per orto (al massimo 4 sul telefono, 10 sul PC, uno per fotogramma); oltre, tutti gli orti in un pezzo solo. L'erba non cresce sulle aiuole. Sostituisce `recinti_orti.ts` e `recinti_geo.ts`.
-- `src/render/edifici.ts` continua a disegnare cantieri, icone e anteprima di posa: finito il cantiere la capanna prende il suo aspetto.
-- Il mercato tra famiglie di ortaggi, frutta e miele c'è già dalla versione 61 (`src/core/mercato.ts`). Manca un mercato comandato dal giocatore.
-- Triangoli da vicino: casa 6-12 mila sul PC e 3-6 mila sul telefono, orto 9-13 mila sul telefono. **Fps sul telefono da misurare.**
-- Forme delle capanne [Probabile], disposizione di aiuole e arnie [Ipotesi]. Niente olivi: nel gioco arrivano dal 650 a.C.
+| Esperienza da carpentiere | Campate | Giorni |
+| --- | --- | --- |
+| Prima di questa modifica | 6 | 153 |
+| 0 | 8 | 181 |
+| 12 (la famiglia più brava dopo il primo ponte) | 6 | 146 |
+| 30 | 6 | 131 |
+| 100 | 6 | 96 |
+| 0, con la bottega del carpentiere aperta insieme al ponte | 8 | 167 |
 
-## Versione 67 (2026-12-25) — mercato comune con i banchi, e poche famiglie con una specialità
+- **L'esperienza non si perde** (DECISO utente 2026-12-25): vale per tutti i mestieri, `esperienzaPerditaPerPasso` passa da 0,058 a 0. Una famiglia nuova parte ancora con l'80% di quella dei genitori. Su 60 anni × 20 partite × 4 strategie nessuna estinzione, né prima né dopo; collaudo di 4 anni su 16 partite: persone 240,8 → 242,8, differenza dentro il caso.
+- **Le travi sono un prodotto** (DECISO utente 2026-12-25): merce `travi`, ricetta del carpentiere, 2 kg di legna per kg di trave come nella mappa strategica (gli scarti si perdono). Per ora servono solo per le travi delle campate dei ponti: edifici, pali e piano usano ancora il legno. Più avanti serviranno per molti edifici e altri usi (DECISO utente 2026-12-25; quali e quando è da decidere). Per aprirle agli edifici servono: il materiale `travi` nelle fasi di `data/edifici`, la squadratura in cantiere come in `ponti.ts` (`giorno`), la richiesta alla bottega in `chiestoDaiCantieri` (`world.ts`, oggi conta solo i ponti), l'impronta dei salvataggi e il collaudo della legna.
+  - Il cantiere prende prima quelle della bottega. Quelle che mancano le squadra da sé, così il ponte si fa anche senza bottega.
+  - Il lavoro totale non cambia: le 30 giornate a tonnellata di prima sono 20 per squadrare e 10 per mettere in opera [Ipotesi]. Nella mappa strategica un addetto fa 3.000 kg in 200 giornate, cioè molto più lento: i due numeri non sono allineati.
+  - Il ponte di prova chiede 52 t di legna invece di 43,4, per gli scarti.
+  - La bottega tiene 300 kg pronti e, con un ponte in cantiere, fa quelle che mancano. Con 1.000 kg di scorta gli abitanti calavano (243,5 → 239,3 su 12 partite); con 300 no (244,9 → 245,0 su 16).
+  - Un ponte già in cantiere nei salvataggi vecchi si finisce col legno che chiedeva.
+- **La bottega da sola forma poco:** fatte le scorte resta senza lavoro. Ci si forma soprattutto costruendo, oppure scegliendo la ricetta "Squadrare travi", che va avanti finché c'è legna oltre la riserva.
+- Equilibrio, `tools/collaudo.ts`, 4 anni, 28 partite (seme 1-24, con e senza botteghe), prima → dopo: persone 243,0 → 239,9 (differenza −3,1 ± 1,8: piccola, forse caso; nei primi due anni è zero); morti di fame 0 → 0, di freddo 16,2 → 16,3; edifici finiti uguali.
+- Salvataggio versione 16 (mestiere che guida il cantiere). I salvataggi 15 si caricano; un ponte già cominciato tiene le sue campate.
+- **Limiti:** in una giornata guida il mestiere della fase con cui si comincia; le demolizioni e le opere di terra restano del costruttore; asce e squadre separate arrivano col passo 2.
+
+## Versione 68 (2026-12-25) — produzioni complete
+
+Richiesta utente 2026-12-25: latte, formaggi, olio, attrezzi, armi, pelli, argilla, cave, canneti, vimini, uva e vino, corde, vesti e sandali, scudi colorati, carri, ruote, pietra, ferro, bronzo. Ramo `claude/produzioni-complete`. Tutto nei dati (`data/mestieri`, `data/filiera`); numeri tutti [Ipotesi].
+
+| Catena | Chi | A cosa serve |
+| --- | --- | --- |
+| Uva → vino, olive → olio (prima erano immediati) | in casa, prima della macina (`subito`) | si beve e si mangia; l'uva anche fresca |
+| Fibre → corda | raccoglitori, casa | gioghi, carri, sandali |
+| Tessuto → vesti cucite | casa | sostituiscono il tessuto grezzo contro il freddo |
+| Cuoio + corda → sandali | conciatore | vanno a chi è scalzo; i calzari restano paga e mercato |
+| Ruote + corda + legno → carro | carpentiere | stesso legno e stesse giornate di prima in tutto |
+| Legno + cuoio → scudo → scudo dipinto (robbia o guado) | carpentiere, tintore | scambio con Veio; ai soldati quando verranno |
+| Lancia di ferro, spada di bronzo | fabbro | pastori armati: fino al 35% di capi in meno ai lupi |
+| Minerale → ferro, rame; rame + stagno → bronzo | minatori, fabbro | attrezzi, armi, fibule da scambiare |
+| Cava di tufo e argilla | cavatori, cavatori d'argilla | scorta di 30 t e 15 t anche senza cantieri |
+| Canneto | canestrai e cordai | 1,5 t; oltre la scorta dei cesti coprono i tetti se manca la paglia |
+
+C'erano già: latte, formaggio, concia, calzari, otri, vasi, cesti, tinture, attrezzi, carri.
+
+- **Ferro:** la decisione «niente miniere nel Lazio» resta. I minatori vanno ai monti della Tolfa, fuori mappa, e rendono poco (2 kg di minerale a giornata, 10 kg per 1 kg di ferro). Lo stagno arriva solo da Veio. Da confermare con l'utente.
+- **Pannello Magazzini:** merci divise per gruppo, riga di armi e scudi.
+- **Salvataggio versione 17**: i vecchi si caricano; quelli nuovi non si aprono nelle versioni precedenti.
+- **Equilibrio**, `tools/collaudo.ts`, 4 anni, semi 1, 2, 3, 753 con e senza botteghe: prima 239 persone in media, dopo 239, con tutti gli edifici nuovi (`--cave 1`) 240. Morti di fame 0 in tutte.
+
+### Produzioni visibili, stoccaggio e trasporto
+
+Richiesta utente 2026-12-25: tutto visibile, produzione a passi, stoccaggio e trasporto. **Regola (DECISO utente): i calcoli si fanno nel nucleo, l'animazione li legge soltanto.** Un test confronta lo stesso mondo con e senza disegno: impronta identica.
+
+| Cosa | Dove |
+| --- | --- |
+| Piazzale di ogni bottega, viaggi, strada attorno a case e acqua, cave che si abbassano | `src/core/trasporti.ts`, `world.ts` (`avanzaTrasporti`, `abbassaCave`) |
+| Passi di ogni produzione: nome, ore, posto, merci | `data/officine/eta_regia.json` |
+| Dal nucleo al disegno (sola lettura) | `src/sim/officine.ts` |
+| Modelli dei passi, fatti dal codice | `src/render/officine_geo.ts` |
+| Disegno, carichi, fuoco e fumo | `src/render/officine.ts` |
+
+- **Edifici nuovi:** cava di tufo (solo sul tufo), cava d'argilla (solo nel fondovalle), canestrai e cordai, casaro, torchio, telaio, carbonaia, deposito. Fornace, fucina, conceria, carpentiere e tintoria hanno i passi davanti all'ingresso.
+- **Viaggi:** la merce esce nel piazzale, parte dopo mezzogiorno a spalla (250 kg), con l'asino (700) o col carro (3 t, serve un carro costruito e un bue libero) e diventa scorta **all'arrivo**. Senza deposito va al centro del villaggio. Col deposito le merci che si guastano durano 1,5 volte tanto. Un viaggio disegnato vale i viaggi di qualche giorno [Ipotesi].
+- Quello che la stessa bottega riusa (cuoio, ferro, filato, tessuto, ruote) resta lì: non viaggia.
+- **Cave:** a 3, 12, 30 e 60 t cavate il fondo scende di 45 cm nel terreno vero.
+- **Triangoli** sul telefono da vicino: 600-8.400 per edificio, un pezzo per materiale; oltre 55 m un pezzo solo, oltre 330 m niente.
+
+**Limiti.** Le materie prime non fanno il viaggio di andata: la bottega le prende dalla scorta comune. Sulle strade lunghe il tratto in mezzo si salta, come per i lavoratori. Alberi e canne davanti alle botteghe vecchie non si tagliano da soli. Gli scudi non proteggono finché non ci sono soldati. I minatori non partono a vista. Vigne e olivi vogliono anni: il collaudo di 4 anni non misura vino e olio. **Fps sul telefono da misurare.**
+
+## Versione 69 (2026-12-25) — caricamento iniziale, mare e miniere
+
+Richieste utente 2026-12-25: all'avvio si vedevano da 1 a 9 fps, serve una fase di caricamento; il territorio deve arrivare al mare e ai primi giacimenti di rame e ferro. Solo aspetto: nucleo, salvataggi e regole non cambiano.
+
+| Cosa | Dove | Note |
+| --- | --- | --- |
+| Schermata iniziale con barra | `src/ui/avvio.ts`, `carica()` in `main.ts` | Il tempo del gioco resta fermo. Si apre quando tutto è pronto e 15 fotogrammi di fila stanno sotto 45 ms, o dopo 6 s di prova; al massimo 60 s |
+| Territorio largo 78×69 km, 100 m per punto | `tools/territorio/tirreno.py`, `public/territorio/tirreno.json`, `Territorio.allarga` | Sta intorno a `roma_veio.json`, che non cambia; bordo sfumato di 900 m. Se il file manca resta Roma-Veio |
+| Mare, stagni di Ostia e Maccarese, lago di Bracciano | `Territorio.riva`, `Riquadri.mare` | Foce del Tevere a nord di Ostia, come fra VIII e V secolo a.C. (Giraudi 2007) [Probabile] |
+| Caere, Tarquinia, Pyrgi, Ficana, Elceto; quattro strade nuove | `tirreno.py` | Tracciati e numero di capanne [Ipotesi]. Due strade sono nel menu Segui |
+| Miniera di rame (Malinverno) e di ferro (Tolfa) | `Territorio.scavato`, `Riquadri.sassi` | A circa 55 km da Roma. Minerali documentati; scavi, posizione al metro e uso nel 753 a.C. [Ipotesi] |
+| Vista lontanissima su tutto | `altezze.ts` (`inquadraTutto`), `carta.ts` | Lontanissimo una volta: Roma e Veio; di nuovo: tutto |
+| Capanne degli altri villaggi solo entro 9,5 km | `scegliCase()` in `main.ts` | Prima si gestivano tutte sempre |
+
+**Limiti.** Dalle miniere non si estrae ancora niente e nessuno ci lavora. La Via del sale parte dal bordo sud della mappa di Roma, non dal villaggio. Rilievo e costa sono approssimati.
+
+## Versione 70 (2026-12-25) — carovana dei metalli dalla Tolfa
+
+Approvata dall'utente il 2026-12-25. Prima il metallo arrivava coi mercanti di Veio; ora lo porta una carovana sua, dalle miniere della Tolfa per Caere e Veio (circa 73 km), con lo stesso meccanismo della prima.
+
+| Cosa | Dove | Note |
+| --- | --- | --- |
+| Seconda carovana nel nucleo | `world.ts` (`carovanaMetalli`, `passoMetalli`), `carovana.ts` | Parte nel passo che contiene il 15 del mese, da aprile a ottobre, solo se a Roma c'è un fabbro. Non incrocia i mercanti di Veio |
+| Carico e durate | `data/filiera`, `commercio.metalli` | 25 kg di ferro e 6 di rame [Ipotesi]; 60 s, 20 s, 60 s a 1× |
+| Veio porta attrezzi, stagno e solo 5 kg di ferro | `commercio.maxPerVisita` | Prima 15 di ferro e 4 di rame |
+| Disegno, scheda e Segui | `viaggiatori.ts`, `ui/carovana.ts`, `ui/segui.ts` | 8 asini, 12 persone, scorta armata |
+
+- Salvataggio versione 18; i vecchi si caricano.
+- Equilibrio, `tools/collaudo.ts --anni 4 --botteghe 1`, semi 1-4, prima e dopo: persone, famiglie, nati e morti uguali in ogni anno; ferro comprato circa 36 kg in 4 anni, come prima.
+
+**Limiti.** Il fabbro consuma poco: circa 9 kg di ferro l'anno, quindi la carovana riporta a casa gran parte del carico. Si paga soprattutto in farro; il sale non è ancora una merce. Caere, Veio e Tolfa non sono simulate: il metallo nasce alla partenza. A 40× accompagnarla fino a Roma richiede circa 24 minuti veri.
+
+## Versione 71 (2026-12-25) — la partita comincia dall'alto
+
+Richiesta utente 2026-12-25. Finito il caricamento si apre la vista lontanissima, con Roma in basso e Veio in alto (`iniziaDallAlto` in `main.ts`). Lontano, Medio e Vicino scendono sul villaggio, che si prepara durante il caricamento. Se il territorio non si carica, si comincia sul villaggio come prima.
+
+## Versione 72 (2026-12-25) — chiatte: un fiume largo non si passa a piedi
+
+DECISO utente 2026-12-25: oltre 20 m di fiume si passa solo con un ponte o una chiatta (Tevere 90-100 m, Aniene 34 m); i fossi si guadano. La chiatta corre lungo una corda tesa da una riva all'altra e una carovana non passa in un colpo solo.
+
+| Cosa | Dove | Note |
+| --- | --- | --- |
+| Chiatta di Veio al vecchio guado, già presente all'inizio | `src/render/chiatte.ts`, `core/traversata.ts` (`passaggiStrade`) | Ce n'è una anche sull'Aniene, solo da vedere |
+| Chiatta del villaggio: Costruisci → Strade → Chiatta, si toccano le due rive | `core/chiatte.ts`, comando `chiatta`, `ui/ponti.ts` | Fino a 150 m. Approdi (costruttore), scafo con travi (carpentiere), corda. Per 39,5 m: circa 26 giorni in 8 |
+| Due traghettatori fissi | `economy.ts`, posto `traghetto` | Senza di loro, o con la piena (febbraio, marzo, dicembre), è ferma: chi lavora di là resta a casa |
+| Carovane a gruppi: 2 asini e 4 persone per corsa, la chiatta torna vuota, gli altri aspettano | `core/carovana.ts` (`gruppi`, `traversata`) | Veio 3 gruppi (5 corse), metalli 4 (7 corse). La sosta sta dentro la durata del viaggio |
+| Scelta del passaggio alla partenza: ponte, poi chiatta del villaggio, poi quella di Veio | `world.ts` (`passaggioCarovane`, `nuovaCarovana`) | Carico ×2 / ×1,5 / ×1; durata ×0,8 / ×0,9 / ×1. Il ponte deve reggere il bestiame |
+| Lavoratori, merci e greggi passano solo da ponte o chiatta | `ponti.ts` (`Sponde`), `world.ts` | Aspettare e passare costa come 700 m a piedi |
+
+- Numeri in `data/ponti/chiatte.json`, tutti [Ipotesi] tranne quelli segnati DECISO. Salvataggio versione 19; i vecchi si caricano, ma chi aveva lavori oltre il Tevere senza ponte li trova fermi.
+- Equilibrio, `tools/collaudo.ts --anni 4`, semi 1-4: uguale a prima finché non si costruisce una chiatta.
+- Visto in un browser a 390 px con disegno software: chiatta di Veio, chiatta del villaggio, strada col ponte, pannelli.
+
+**Limiti.** Una carovana non passa due fiumi di fila attraverso l'isola. Chi torna dal lavoro aspetta sulla riva, non si vede salire insieme agli altri. Le carovane camminano anche sui campi seminati. I mercanti scaricano ancora nel villaggio, non nel deposito. **Fps sul telefono da misurare.**
+
+## Versione 73 (2026-12-25) — mercato comune con i banchi, e poche famiglie con una specialità
 
 Richiesta utente 2026-12-25: solo alcune proprietà con galline o prodotti secchi, nel periodo giusto; un mercato comune con bancarelle e merce portata lì davvero.
 
@@ -441,8 +560,30 @@ Richiesta utente 2026-12-25: solo alcune proprietà con galline o prodotti secch
 
 **Errore corretto:** le famiglie con meno persone di prima vendevano calzari che avevano già in uso: calzari nati dal nulla (senza calzolaio, seme 1, ne passavano di mano 251 in 4 anni; ora 0). Il test del mercato ora conta tutte le merci prima e dopo. Per questo il tenore di vita scende rispetto alla 66.
 
-Equilibrio, 4 anni, semi 1-6, versione 66 → 67: persone 200/235/219/225/214/225 → 199/235/219/226/214/224; morti di fame 0 → 0; di freddo 28/24/23/16/24/17 → 28/24/23/16/24/17. Tenore, semi 1 e 4: 41,4 e 37,4 nella 66; 32,0 e 31,2 nella 66 col solo errore corretto; 33,1 e 31,8 nella 67.
+Equilibrio prima di unire le versioni 67-72, 4 anni, semi 1-6, 66 → mercato: persone 200/235/219/225/214/225 → 199/235/219/226/214/224; morti di fame 0 → 0; di freddo 28/24/23/16/24/17 → 28/24/23/16/24/17. Tenore, semi 1 e 4: 41,4 e 37,4 nella 66; 32,0 e 31,2 nella 66 col solo errore corretto; 33,1 e 31,8 col mercato.
 
-- Salvataggio versione 16. I vecchi si caricano.
+Rifatto sopra la 72, semi 1-4: persone 200/235/219/225 → 199/235/219/225; morti di fame 0 → 0; di freddo 28/24/23/16, uguali.
+
+- Salvataggio versione 20. I vecchi si caricano.
 - **Da provare sul telefono:** fps vicino al mercato, percorso della gente tra i banchi.
 - Calzari: senza calzolaio ora nessuno ne vende.
+
+**Quello che resta** (catena visibile, commercio con altri luoghi): `docs/PASSAGGIO_CATENA_COMMERCIO.md`.
+
+## Prossimo passo: rilievi veri
+
+Vedi `docs/PASSAGGIO_ETRURIA.md`.
+
+2026-12-23: tecniche dall'uso per popolo (`Popolo.tecniche`, salvataggio v4). Catena: giornate sulle palizzate e terrapieni → carpenteria (300.000 giornate [Ipotesi]); chi la sa squadra travi dalla legna (2 kg di legna per 1 kg di trave, scarti persi, merce nuova `travi`); le giornate dei carpentieri insegnano il ponte di legno (100.000 [Ipotesi]); ogni inverno le tecniche passano ai vicini in pace (+1,5% per vicino). Il ponte costa 40 t di travi + 20 t di legna, riservate all'avvio. 2026-12-24 (utente): carpentieri e botteghe del carpentiere. Le travi si squadrano solo nelle botteghe (3 carpentieri ciascuna, 60 giornate e 1,8 t di legna come l'edificio del Palatino, usura 10%/anno e riparazione); chi sa la carpenteria ne apre quante ne servono ai suoi carpentieri (0,4% degli uomini) [Ipotesi]. Su 6 semi: Latini carpenteria ~728, ponte ~699 a.C.; Romani ~660 o dopo; primo ponte 693–661 a.C. o nessuno in 100 anni. Ancora un po' prima del Sublicio (~640 a.C.).
+
+## Versione 66 (2026-12-25) — case tutte diverse e orti che si vedono
+
+Richiesta utente 2026-12-25: abitazioni sempre diverse, col terreno annesso, nello stile della capanna di paglia con orto recintato. **Solo aspetto: rese, scambi e salvataggi non cambiano** (DECISO utente: la produzione resta uguale).
+
+- `src/render/poderi_geo.ts`: capanne e orti fatti dal codice. 6 forme (ovale, tonda, angoli tondi, colmo, abside, del capo) × 3 varianti; forma e variante dipendono dall'id, quindi restano le stesse per tutta la partita.
+- L'orto (20×20 m) mostra il prodotto scelto toccando la capanna: ortaggi = aiuole miste, legumi = fave e piante sui sostegni, frutta = alberi, miele = arnie ed erbe. In cantiere o senza famiglia c'è solo il recinto. Segue il terreno.
+- `src/render/poderi.ts`: vicino, un modello diverso per orto (al massimo 4 sul telefono, 10 sul PC, uno per fotogramma); oltre, tutti gli orti in un pezzo solo. L'erba non cresce sulle aiuole. Sostituisce `recinti_orti.ts` e `recinti_geo.ts`.
+- `src/render/edifici.ts` continua a disegnare cantieri, icone e anteprima di posa: finito il cantiere la capanna prende il suo aspetto.
+- Il mercato tra famiglie di ortaggi, frutta e miele c'è già dalla versione 61 (`src/core/mercato.ts`). Manca un mercato comandato dal giocatore.
+- Triangoli da vicino: casa 6-12 mila sul PC e 3-6 mila sul telefono, orto 9-13 mila sul telefono. **Fps sul telefono da misurare.**
+- Forme delle capanne [Probabile], disposizione di aiuole e arnie [Ipotesi]. Niente olivi: nel gioco arrivano dal 650 a.C.

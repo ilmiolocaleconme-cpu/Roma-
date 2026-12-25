@@ -2,50 +2,68 @@
   "_nota": "Mestieri dell'età regia (753-509 a.C.), elenco confermato da Giuss il 2026-12-15. Base: collegi di Numa in Plutarco, Numa 17 (suonatori, orafi, carpentieri, tintori, calzolai, conciatori, fabbri del bronzo, vasai): che Plutarco li elenchi è certo, che risalgano a Numa è leggenda. Orafo e suonatori rimandati. Tutte le quantità sono [Ipotesi] salvo dove 'certezza' dice altro: vanno tarate col simulatore di bilanciamento. Unità: kg, tranne le merci con unita 'pezzi'. Livelli: 1 in casa, 2 specialista, 3 bottega (collegio).",
   "efficienzaLuogo": { "casa": 0.7, "zona": 1.0, "edificio": 1.0 },
   "esperienza": { "efficienzaBase": 0.6, "efficienzaEsperto": 1.2 },
+  "gruppi": { "cibo": "Cibo e bevande", "vesti": "Lana, stoffe e vesti", "pelli": "Pelli e cuoio", "terra": "Argilla, pietra e canne", "legno": "Legno, carri e corde", "metallo": "Metalli", "armi": "Armi e scudi" },
   "merci": {
-    "lana":          { "nome": "lana sucida",          "unita": "kg" },
-    "lino":          { "nome": "lino (steli)",         "unita": "kg" },
-    "filato":        { "nome": "filato",               "unita": "kg" },
-    "tessuto":       { "nome": "tessuto grezzo",       "unita": "kg" },
-    "tessutoTinto":  { "nome": "tessuto tinto",        "unita": "kg" },
-    "robbia":        { "nome": "radice di robbia",     "unita": "kg" },
-    "guado":         { "nome": "foglie di guado",      "unita": "kg" },
-    "farro":         { "nome": "farro",                "unita": "kg" },
-    "farina":        { "nome": "farro macinato",       "unita": "kg" },
-    "argilla":       { "nome": "argilla",              "unita": "kg" },
-    "vasiImpasto":   { "nome": "vasi d'impasto",       "unita": "pezzi" },
-    "vasiTornio":    { "nome": "vasi al tornio",       "unita": "pezzi" },
-    "canne":         { "nome": "canne e vimini",       "unita": "kg" },
-    "cesti":         { "nome": "cesti e stuoie",       "unita": "pezzi" },
-    "legna":         { "nome": "legna da ardere",      "unita": "kg" },
-    "legnoDuro":     { "nome": "legno duro",           "unita": "kg" },
-    "carbone":       { "nome": "carbone di legna",     "unita": "kg" },
-    "ferro":         { "nome": "ferro in barre (da Veio)",   "unita": "kg" },
-    "bronzo":        { "nome": "bronzo in pani (da Veio)",   "unita": "kg" },
-    "pelliBovine":   { "nome": "pelli di bue fresche", "unita": "kg" },
-    "pelliOvine":    { "nome": "pelli piccole fresche (pecora, capra, maiale)", "unita": "kg" },
-    "corteccia":     { "nome": "corteccia di quercia", "unita": "kg" },
-    "cuoio":         { "nome": "cuoio",                "unita": "kg" },
-    "calzari":       { "nome": "calzari (paia)",       "unita": "pezzi" },
-    "otri":          { "nome": "otri",                 "unita": "pezzi" },
-    "zappa":         { "nome": "zappa",                "unita": "pezzi", "attrezzo": true },
-    "falce":         { "nome": "falcetto",             "unita": "pezzi", "attrezzo": true },
-    "ascia":         { "nome": "ascia",                "unita": "pezzi", "attrezzo": true },
-    "vomere":        { "nome": "punta d'aratro in ferro", "unita": "pezzi", "attrezzo": true },
-    "lancia":        { "nome": "punta di lancia",      "unita": "pezzi" },
-    "fibula":        { "nome": "fibula di bronzo",     "unita": "pezzi" },
-    "aratro":        { "nome": "aratro di legno",      "unita": "pezzi" },
-    "giogo":         { "nome": "giogo",                "unita": "pezzi" },
-    "carro":         { "nome": "carro a due ruote",    "unita": "pezzi" },
-    "pietra":        { "nome": "pietra grezza",        "unita": "kg" },
-    "latte":         { "nome": "latte (litri)",        "unita": "kg" },
-    "formaggio":     { "nome": "formaggio",            "unita": "kg" },
-    "carne":         { "nome": "carne",                "unita": "kg" },
-    "ortaggi":       { "nome": "ortaggi",              "unita": "kg" },
-    "frutta":        { "nome": "frutta",               "unita": "kg" },
-    "miele":         { "nome": "miele",                "unita": "kg" },
-    "uova":          { "nome": "uova",                 "unita": "kg" },
-    "fruttaSecca":   { "nome": "frutta secca",         "unita": "kg" }
+    "lana":          { "nome": "lana sucida",          "unita": "kg", "gruppo": "vesti" },
+    "lino":          { "nome": "lino (steli)",         "unita": "kg", "gruppo": "vesti" },
+    "filato":        { "nome": "filato",               "unita": "kg", "gruppo": "vesti" },
+    "tessuto":       { "nome": "tessuto grezzo",       "unita": "kg", "gruppo": "vesti" },
+    "tessutoTinto":  { "nome": "tessuto tinto",        "unita": "kg", "gruppo": "vesti" },
+    "robbia":        { "nome": "radice di robbia",     "unita": "kg", "gruppo": "vesti" },
+    "guado":         { "nome": "foglie di guado",      "unita": "kg", "gruppo": "vesti" },
+    "farro":         { "nome": "farro",                "unita": "kg", "gruppo": "cibo" },
+    "farina":        { "nome": "farro macinato",       "unita": "kg", "gruppo": "cibo" },
+    "argilla":       { "nome": "argilla",              "unita": "kg", "gruppo": "terra" },
+    "vasiImpasto":   { "nome": "vasi d'impasto",       "unita": "pezzi", "gruppo": "terra" },
+    "vasiTornio":    { "nome": "vasi al tornio",       "unita": "pezzi", "gruppo": "terra" },
+    "canne":         { "nome": "canne e vimini",       "unita": "kg", "gruppo": "terra" },
+    "cesti":         { "nome": "cesti e stuoie",       "unita": "pezzi", "gruppo": "terra" },
+    "travi":         { "nome": "travi squadrate",      "unita": "kg", "gruppo": "legno" },
+    "legna":         { "nome": "legna da ardere",      "unita": "kg", "gruppo": "legno" },
+    "legnoDuro":     { "nome": "legno duro",           "unita": "kg", "gruppo": "legno" },
+    "carbone":       { "nome": "carbone di legna",     "unita": "kg", "gruppo": "legno" },
+    "ferro":         { "nome": "ferro in barre",   "unita": "kg", "gruppo": "metallo" },
+    "bronzo":        { "nome": "bronzo",   "unita": "kg", "gruppo": "metallo" },
+    "pelliBovine":   { "nome": "pelli di bue fresche", "unita": "kg", "gruppo": "pelli" },
+    "pelliOvine":    { "nome": "pelli piccole fresche (pecora, capra, maiale)", "unita": "kg", "gruppo": "pelli" },
+    "corteccia":     { "nome": "corteccia di quercia", "unita": "kg", "gruppo": "pelli" },
+    "cuoio":         { "nome": "cuoio",                "unita": "kg", "gruppo": "pelli" },
+    "calzari":       { "nome": "calzari (paia)",       "unita": "pezzi", "gruppo": "pelli" },
+    "otri":          { "nome": "otri",                 "unita": "pezzi", "gruppo": "pelli" },
+    "zappa":         { "nome": "zappa",                "unita": "pezzi", "gruppo": "metallo", "attrezzo": true },
+    "falce":         { "nome": "falcetto",             "unita": "pezzi", "gruppo": "metallo", "attrezzo": true },
+    "ascia":         { "nome": "ascia",                "unita": "pezzi", "gruppo": "metallo", "attrezzo": true },
+    "vomere":        { "nome": "punta d'aratro in ferro", "unita": "pezzi", "gruppo": "metallo", "attrezzo": true },
+    "lancia":        { "nome": "punta di lancia",      "unita": "pezzi", "gruppo": "armi" },
+    "fibula":        { "nome": "fibula di bronzo",     "unita": "pezzi", "gruppo": "metallo" },
+    "aratro":        { "nome": "aratro di legno",      "unita": "pezzi", "gruppo": "legno" },
+    "giogo":         { "nome": "giogo",                "unita": "pezzi", "gruppo": "legno" },
+    "carro":         { "nome": "carro a due ruote",    "unita": "pezzi", "gruppo": "legno" },
+    "pietra":        { "nome": "pietra grezza",        "unita": "kg", "gruppo": "terra" },
+    "latte":         { "nome": "latte (litri)",        "unita": "kg", "gruppo": "cibo" },
+    "formaggio":     { "nome": "formaggio",            "unita": "kg", "gruppo": "cibo" },
+    "carne":         { "nome": "carne",                "unita": "kg", "gruppo": "cibo" },
+    "ortaggi":       { "nome": "ortaggi",              "unita": "kg", "gruppo": "cibo" },
+    "frutta":        { "nome": "frutta",               "unita": "kg", "gruppo": "cibo" },
+    "miele":         { "nome": "miele",                "unita": "kg", "gruppo": "cibo" },
+    "uva":           { "nome": "uva",                  "unita": "kg", "gruppo": "cibo" },
+    "olive":         { "nome": "olive",                "unita": "kg", "gruppo": "cibo" },
+    "vino":          { "nome": "vino (litri)",         "unita": "kg", "gruppo": "cibo" },
+    "olio":          { "nome": "olio",                 "unita": "kg", "gruppo": "cibo" },
+    "tunica":        { "nome": "vesti cucite (tuniche e mantelli)", "unita": "pezzi", "gruppo": "vesti" },
+    "sandali":       { "nome": "sandali (paia)",       "unita": "pezzi", "gruppo": "pelli" },
+    "fibre":         { "nome": "fibre di ginestra e tiglio", "unita": "kg", "gruppo": "legno" },
+    "corda":         { "nome": "corda",                "unita": "kg", "gruppo": "legno" },
+    "ruota":         { "nome": "ruota piena di legno", "unita": "pezzi", "gruppo": "legno" },
+    "mineraleFerro": { "nome": "minerale di ferro",    "unita": "kg", "gruppo": "metallo" },
+    "mineraleRame":  { "nome": "minerale di rame",     "unita": "kg", "gruppo": "metallo" },
+    "rame":          { "nome": "rame",                 "unita": "kg", "gruppo": "metallo" },
+    "stagno":        { "nome": "stagno (da Veio)",     "unita": "kg", "gruppo": "metallo" },
+    "spada":         { "nome": "spada corta di bronzo", "unita": "pezzi", "gruppo": "armi" },
+    "scudo":         { "nome": "scudo di legno e cuoio", "unita": "pezzi", "gruppo": "armi" },
+    "scudoDipinto":  { "nome": "scudo dipinto",        "unita": "pezzi", "gruppo": "armi" },
+    "uova":          { "nome": "uova",                 "unita": "kg", "gruppo": "cibo" },
+    "fruttaSecca":   { "nome": "frutta secca",         "unita": "kg", "gruppo": "cibo" }
   },
   "mestieri": {
     "lavoroDiCasa": {
@@ -53,13 +71,17 @@
       "luogo": { "tipo": "casa" },
       "certezza": "[Certo] pesi da telaio e fusaiole si trovano nelle capanne laziali dell'VIII secolo; macine a sella in ogni casa [Probabile]",
       "ricette": {
+        "cucire":    { "nome": "Cucire vesti",       "ingressi": { "tessuto": 1 },   "prodotti": { "tunica": 1 },     "giornate": 1 },
+        "corda":     { "nome": "Intrecciare corde",  "ingressi": { "fibre": 1.5 },   "prodotti": { "corda": 1 },      "giornate": 1.5 },
         "filare":    { "nome": "Filare la lana",     "ingressi": { "lana": 1.2 },    "prodotti": { "filato": 1 },     "giornate": 12 },
         "filareLino":{ "nome": "Filare il lino",     "ingressi": { "lino": 3 },      "prodotti": { "filato": 1 },     "giornate": 15 },
         "tessere":   { "nome": "Tessere al telaio",  "ingressi": { "filato": 1 },    "prodotti": { "tessuto": 1 },    "giornate": 6 },
         "macinare":  { "nome": "Macinare il farro",  "ingressi": { "farro": 1 },     "prodotti": { "farina": 0.95 }, "giornate": 0.2 },
         "vasiImpasto": { "nome": "Vasi d'impasto (cotti nel fuoco aperto)", "ingressi": { "argilla": 3, "legna": 2 }, "prodotti": { "vasiImpasto": 1 }, "giornate": 0.4, "attesaGiorni": 7 },
         "cesti":     { "nome": "Cesti e stuoie",     "ingressi": { "canne": 1.5 },   "prodotti": { "cesti": 1 },      "giornate": 0.5 },
-        "formaggio": { "nome": "Fare il formaggio",  "ingressi": { "latte": 6 },     "prodotti": { "formaggio": 1 },  "giornate": 0.3 }
+        "formaggio": { "nome": "Fare il formaggio",  "ingressi": { "latte": 6 },     "prodotti": { "formaggio": 1 },  "giornate": 0.3 },
+        "vino":      { "nome": "Pigiare l'uva",      "ingressi": { "uva": 100 },     "prodotti": { "vino": 70 },      "giornate": 0.4, "attesaGiorni": 20, "subito": true },
+        "olio":      { "nome": "Schiacciare e torchiare le olive", "ingressi": { "olive": 100 }, "prodotti": { "olio": 15 }, "giornate": 2, "subito": true }
       }
     },
     "raccoglitore": {
@@ -72,7 +94,81 @@
         "canne":     { "nome": "Tagliare canne",       "ingressi": {}, "prodotti": { "canne": 60 },     "giornate": 1 },
         "corteccia": { "nome": "Scortecciare querce",  "ingressi": {}, "prodotti": { "corteccia": 30 }, "giornate": 1 },
         "robbia":    { "nome": "Raccogliere robbia",   "ingressi": {}, "prodotti": { "robbia": 4 },     "giornate": 1 },
-        "guado":     { "nome": "Raccogliere guado",    "ingressi": {}, "prodotti": { "guado": 20 },     "giornate": 1 }
+        "guado":     { "nome": "Raccogliere guado",    "ingressi": {}, "prodotti": { "guado": 20 },     "giornate": 1 },
+        "fibre":     { "nome": "Raccogliere fibre da corda", "ingressi": {}, "prodotti": { "fibre": 8 }, "giornate": 1 }
+      }
+    },
+    "cavatore": {
+      "nome": "Cavatori di tufo", "livello": 2, "chi": ["uomini"],
+      "luogo": { "tipo": "edificio", "edificio": "cava_tufo" }, "vincoli": { "suolo": ["tufo"], "distanzaCaseMinM": 20 }, "scava": true,
+      "certezza": "[Probabile] il tufo dei colli di Roma si cava dall'età regia; blocchi squadrati veri solo dal VI secolo. Rese [Ipotesi]: più dei raccoglitori perché si lavora su un fronte aperto",
+      "scorta": { "pietra": 30000 },
+      "ricette": {
+        "pietra":  { "nome": "Cavare tufo",     "ingressi": {}, "prodotti": { "pietra": 350 },  "giornate": 1 }
+      }
+    },
+    "argillaio": {
+      "nome": "Cavatori d'argilla", "livello": 2, "chi": ["uomini"],
+      "luogo": { "tipo": "edificio", "edificio": "cava_argilla" }, "vincoli": { "suolo": ["argilla", "alluvionale", "fango"] }, "scava": true,
+      "certezza": "[Probabile] argille e limi del fondovalle (Velabro, riva del Tevere) usati per vasi e capanne; rese [Ipotesi]",
+      "scorta": { "argilla": 15000 },
+      "ricette": {
+        "argilla": { "nome": "Cavare e pestare argilla", "ingressi": {}, "prodotti": { "argilla": 450 }, "giornate": 1 }
+      }
+    },
+    "cannaiolo": {
+      "nome": "Canestrai e cordai", "livello": 2, "chi": ["uomini", "donne"],
+      "luogo": { "tipo": "edificio", "edificio": "canestraio" }, "vincoli": { "acquaEntroM": 150 },
+      "certezza": "[Probabile] canne e salici delle paludi del Velabro e del Tevere per cesti, stuoie e tetti; rese [Ipotesi]",
+      "scorta": { "canne": 1500 },
+      "ricette": {
+        "canne": { "nome": "Tagliare il canneto", "ingressi": {}, "prodotti": { "canne": 90 }, "giornate": 1 },
+        "cesti": { "nome": "Intrecciare cesti e stuoie", "ingressi": { "canne": 1.5 }, "prodotti": { "cesti": 1 }, "giornate": 0.5 },
+        "corda": { "nome": "Torcere corde", "ingressi": { "fibre": 1.5 }, "prodotti": { "corda": 1 }, "giornate": 1.5 }
+      }
+    },
+    "casaro": {
+      "nome": "Casaro", "livello": 2, "chi": ["uomini", "donne"],
+      "luogo": { "tipo": "edificio", "edificio": "caseificio" },
+      "certezza": "[Certo] colatoi e bollitoi da latte in terracotta sono comuni nell'Italia dell'età del bronzo e del ferro; una bottega a parte è [Ipotesi]",
+      "ricette": {
+        "formaggio": { "nome": "Fare il formaggio", "ingressi": { "latte": 6 }, "prodotti": { "formaggio": 1 }, "giornate": 0.3 }
+      }
+    },
+    "vinaio": {
+      "nome": "Vinai e oliandoli", "livello": 2, "chi": ["uomini", "donne"],
+      "luogo": { "tipo": "edificio", "edificio": "torchio" },
+      "certezza": "[Probabile] pigiatura in vasca e torchio a leva; per l'VIII secolo a Roma la bottega è [Ipotesi]",
+      "ricette": {
+        "vino": { "nome": "Pigiare l'uva", "ingressi": { "uva": 100 }, "prodotti": { "vino": 70 }, "giornate": 0.4, "attesaGiorni": 20, "subito": true },
+        "olio": { "nome": "Schiacciare e torchiare le olive", "ingressi": { "olive": 100 }, "prodotti": { "olio": 15 }, "giornate": 2, "subito": true }
+      }
+    },
+    "tessitore": {
+      "nome": "Filatrici e tessitrici", "livello": 2, "chi": ["donne"],
+      "luogo": { "tipo": "edificio", "edificio": "tessitoria" },
+      "certezza": "[Certo] fusaiole e pesi da telaio nelle capanne e nelle tombe laziali; un laboratorio comune è [Ipotesi]",
+      "ricette": {
+        "cucire":  { "nome": "Cucire vesti", "ingressi": { "tessuto": 1 }, "prodotti": { "tunica": 1 }, "giornate": 1 },
+        "filare":  { "nome": "Filare la lana", "ingressi": { "lana": 1.2 }, "prodotti": { "filato": 1 }, "giornate": 12 },
+        "tessere": { "nome": "Tessere al telaio", "ingressi": { "filato": 1 }, "prodotti": { "tessuto": 1 }, "giornate": 6 }
+      }
+    },
+    "carbonaiaFissa": {
+      "nome": "Carbonaia", "livello": 2, "chi": ["uomini"],
+      "luogo": { "tipo": "edificio", "edificio": "carbonaia" }, "vincoli": { "distanzaCaseMinM": 30 },
+      "certezza": "[Probabile] resa della carbonaia a cumulo 15-25% del peso della legna",
+      "ricette": {
+        "carbone": { "nome": "Cuocere la carbonaia", "ingressi": { "legna": 5 }, "prodotti": { "carbone": 1 }, "giornate": 0.03, "attesaGiorni": 12 }
+      }
+    },
+    "minatore": {
+      "nome": "Minatori ai monti della Tolfa", "livello": 2, "chi": ["uomini"],
+      "luogo": { "tipo": "zona", "zona": "tolfa" },
+      "certezza": "[Probabile] nel Lazio e sotto Roma non c'è ferro da cavare; i giacimenti più vicini di ferro e rame sono ai monti della Tolfa, circa 60 km, in terra etrusca. [Ipotesi] la spedizione e le rese: sono al netto del viaggio e del trasporto, per questo sono basse",
+      "ricette": {
+        "ferro": { "nome": "Cavare minerale di ferro", "ingressi": {}, "prodotti": { "mineraleFerro": 2 }, "giornate": 1 },
+        "rame":  { "nome": "Cavare minerale di rame",  "ingressi": {}, "prodotti": { "mineraleRame": 1.5 }, "giornate": 1 }
       }
     },
     "carbonaio": {
@@ -87,7 +183,7 @@
     "fabbro": {
       "nome": "Fabbro del ferro e del bronzo", "livello": 2, "chi": ["uomini"],
       "luogo": { "tipo": "edificio", "edificio": "fucina" },
-      "certezza": "[Certo] nel Lazio niente miniere: metallo dal commercio con l'Etruria (decisione di progetto). Rese e consumi [Ipotesi]",
+      "certezza": "[Certo] nel Lazio niente miniere: metallo dal commercio con l'Etruria (decisione di progetto) o, dalla versione 66, minerale portato dai minatori mandati alla Tolfa. Rese e consumi [Ipotesi]",
       "vincoli": { "distanzaCaseMinM": 15 },
       "rischioFuocoAnno": 0.08,
       "ricette": {
@@ -96,7 +192,11 @@
         "ascia":   { "nome": "Forgiare un'ascia",      "ingressi": { "ferro": 1.6, "carbone": 10 }, "prodotti": { "ascia": 1 },  "giornate": 2 },
         "vomere":  { "nome": "Forgiare una punta d'aratro", "ingressi": { "ferro": 1.2, "carbone": 8 }, "prodotti": { "vomere": 1 }, "giornate": 1.5 },
         "lancia":  { "nome": "Forgiare una punta di lancia", "ingressi": { "ferro": 0.5, "carbone": 5 }, "prodotti": { "lancia": 1 }, "giornate": 1 },
-        "fibula":  { "nome": "Fondere una fibula",     "ingressi": { "bronzo": 0.05, "carbone": 1, "argilla": 0.5 }, "prodotti": { "fibula": 1 }, "giornate": 0.5 }
+        "fibula":  { "nome": "Fondere una fibula",     "ingressi": { "bronzo": 0.05, "carbone": 1, "argilla": 0.5 }, "prodotti": { "fibula": 1 }, "giornate": 0.5 },
+        "spada":   { "nome": "Fondere una spada corta", "ingressi": { "bronzo": 0.8, "carbone": 6, "argilla": 2 }, "prodotti": { "spada": 1 }, "giornate": 3 },
+        "ferro":   { "nome": "Ridurre il minerale di ferro", "ingressi": { "mineraleFerro": 10, "carbone": 10 }, "prodotti": { "ferro": 1 }, "giornate": 1.5 },
+        "rame":    { "nome": "Fondere il minerale di rame", "ingressi": { "mineraleRame": 12, "carbone": 8 }, "prodotti": { "rame": 1 }, "giornate": 1.5 },
+        "bronzo":  { "nome": "Legare rame e stagno", "ingressi": { "rame": 0.9, "stagno": 0.1, "carbone": 1 }, "prodotti": { "bronzo": 1 }, "giornate": 0.3 }
       },
       "riparazione": { "nome": "Riparare e affilare attrezzi", "puntiPerGiornata": 0.6, "ingressi": { "ferro": 0.1, "carbone": 2 } }
     },
@@ -121,6 +221,7 @@
         "cuoioBovino": { "nome": "Conciare pelli di bue",    "ingressi": { "pelliBovine": 3, "corteccia": 3 }, "prodotti": { "cuoio": 1 }, "giornate": 1, "attesaGiorni": 180 },
         "cuoioOvino":  { "nome": "Conciare pelli di pecora", "ingressi": { "pelliOvine": 3, "corteccia": 2 },  "prodotti": { "cuoio": 1 }, "giornate": 1.2, "attesaGiorni": 90 },
         "calzari":     { "nome": "Cucire calzari",           "ingressi": { "cuoio": 0.6 }, "prodotti": { "calzari": 1 }, "giornate": 1 },
+        "sandali":     { "nome": "Fare sandali",             "ingressi": { "cuoio": 0.3, "corda": 0.05 }, "prodotti": { "sandali": 1 }, "giornate": 0.5 },
         "otri":        { "nome": "Cucire otri",              "ingressi": { "cuoio": 1.5 }, "prodotti": { "otri": 1 },    "giornate": 1 }
       }
     },
@@ -131,10 +232,13 @@
       "rischioFuocoAnno": 0.02,
       "ricette": {
         "aratro": { "nome": "Fare un aratro", "ingressi": { "legnoDuro": 25 },  "prodotti": { "aratro": 1 }, "giornate": 4 },
-        "giogo":  { "nome": "Fare un giogo",  "ingressi": { "legnoDuro": 10 },  "prodotti": { "giogo": 1 },  "giornate": 2 },
-        "carro":  { "nome": "Fare un carro",  "ingressi": { "legnoDuro": 160, "ferro": 2 }, "prodotti": { "carro": 1 }, "giornate": 20 }
+        "giogo":  { "nome": "Fare un giogo",  "ingressi": { "legnoDuro": 10, "corda": 0.5 },  "prodotti": { "giogo": 1 },  "giornate": 2 },
+        "ruota":  { "nome": "Fare una ruota", "ingressi": { "legnoDuro": 35 },  "prodotti": { "ruota": 1 },  "giornate": 4 },
+        "carro":  { "nome": "Fare un carro",  "ingressi": { "legnoDuro": 90, "ruota": 2, "corda": 3, "ferro": 2 }, "prodotti": { "carro": 1 }, "giornate": 12 },
+        "scudo":  { "nome": "Fare uno scudo", "ingressi": { "legnoDuro": 6, "cuoio": 1.5 }, "prodotti": { "scudo": 1 }, "giornate": 2 },
+        "travi":  { "nome": "Squadrare travi", "ingressi": { "legnoDuro": 200 }, "prodotti": { "travi": 100 }, "giornate": 2 }
       },
-      "_nota": "Il carpentiere esperto è anche il costruttore dei cantieri: l'esperienza 'carpentiere' vale come esperienza da costruttore (aggancio da fare con edifici/economy)."
+      "_nota": "Il carpentiere esperto è anche il costruttore dei cantieri: l'esperienza 'carpentiere' vale come esperienza da costruttore (cantieri.valeCome in data/economia). Guida le fasi in legno di edifici e ponti."
     },
     "tintore": {
       "nome": "Tintore", "livello": 2, "chi": ["donne", "uomini"],
@@ -144,14 +248,16 @@
       "inquinaAcqua": "torbida",
       "ricette": {
         "rosso": { "nome": "Tingere di rosso (robbia)", "ingressi": { "tessuto": 1, "robbia": 0.8, "legna": 3 }, "prodotti": { "tessutoTinto": 1 }, "giornate": 1 },
-        "blu":   { "nome": "Tingere di blu (guado)",    "ingressi": { "tessuto": 1, "guado": 5, "legna": 2 },    "prodotti": { "tessutoTinto": 1 }, "giornate": 1.5, "attesaGiorni": 3 }
+        "blu":   { "nome": "Tingere di blu (guado)",    "ingressi": { "tessuto": 1, "guado": 5, "legna": 2 },    "prodotti": { "tessutoTinto": 1 }, "giornate": 1.5, "attesaGiorni": 3 },
+        "scudiRossi": { "nome": "Dipingere scudi di rosso", "ingressi": { "scudo": 1, "robbia": 0.4 }, "prodotti": { "scudoDipinto": 1 }, "giornate": 0.5 },
+        "scudiBlu":   { "nome": "Dipingere scudi di blu",   "ingressi": { "scudo": 1, "guado": 2 },    "prodotti": { "scudoDipinto": 1 }, "giornate": 0.5 }
       }
     }
   },
   "attrezzi": {
     "_nota": "Gli attrezzi si consumano col lavoro (stato 1 = nuovo, 0 = inservibile). Sotto 1 il lavoro rende meno; il fabbro li riporta su. [Ipotesi]",
     "usuraPerGiornata": { "zappa": 0.003, "falce": 0.004, "ascia": 0.004, "vomere": 0.005 },
-    "usatoDa": { "zappa": ["campo"], "falce": ["mietitura"], "ascia": ["bosco", "carpentiere"], "vomere": ["aratro"] },
+    "usatoDa": { "zappa": ["campo", "cavatore", "argillaio", "minatore"], "falce": ["mietitura", "cannaiolo"], "ascia": ["bosco", "carpentiere"], "vomere": ["aratro"] },
     "efficienzaSenza": 0.5,
     "malusUsura": 0.4
   }

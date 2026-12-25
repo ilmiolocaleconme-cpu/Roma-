@@ -27,6 +27,8 @@ import mercatoEtaRegia from "../../data/mercato/eta_regia.json";
 import type { MercatoDati } from "./mercato";
 import pontiEtaRegia from "../../data/ponti/eta_regia.json";
 import type { PontiDati } from "./ponti";
+import chiatteEtaRegia from "../../data/ponti/chiatte.json";
+import type { ChiatteDati } from "./chiatte";
 
 export interface EraData {
   id: string;
@@ -58,6 +60,8 @@ export interface EraData {
   mercato?: MercatoDati;
   /** ponti (BB-001): ponti.ts, con ponti_sito.ts e ponti_solver.ts; assente = niente ponti */
   ponti?: PontiDati;
+  /** chiatte (chiatte.ts); vogliono anche i ponti */
+  chiatte?: ChiatteDati;
   /** edifici costruibili (capanne, granai…); assente = niente edifici */
   edifici?: EdificiDati;
   /** casa degli abitanti (thread casa): capanne per famiglia, nascite col tetto, divisioni, immigrati; assente = niente case */
@@ -97,6 +101,7 @@ export const ETA_REGIA: EraData = {
   terra: terraEtaRegia as unknown as TerraDati,
   mercato: mercatoEtaRegia as unknown as MercatoDati,
   ponti: pontiEtaRegia as unknown as PontiDati,
+  chiatte: chiatteEtaRegia as unknown as ChiatteDati,
   acqua: {
     tickPerPasso: 10,
     sottopassi: 8,

@@ -1,6 +1,6 @@
 // Nucleo di simulazione della fase 0. TypeScript puro: nessuna dipendenza grafica,
 // gira nel Web Worker del browser e in Node.js per i test.
-import { Grid } from "./base";
+import { Grid, SOIL } from "./base";
 import { EraData } from "./era";
 import { fnv1a, hex } from "./hash";
 import { Rng } from "./rng";
@@ -14,14 +14,16 @@ import { FIENO_TUTTO_ANNO, Greggi, VEG_PASCOLO_INIZIO, type EsitoMeseGreggi, typ
 import { AnimaliLavoro, SPECIE_LAVORO, type SpecieLavoro } from "./animali_lavoro";
 import { Colture, TIPI_COLTURA, type TipoColtura } from "./colture";
 import { Filiera } from "./filiera";
-import { Carovana } from "./carovana";
+import { strada, type Viaggio } from "./trasporti";
+import { Carovana, type ViaggioDati, type QualeCarovana } from "./carovana";
 import { vincoliPosto } from "./mestieri";
 import { Mercato } from "./mercato";
 import { PontiMondo, Sponde, type MondoPerPonti } from "./ponti";
+import { ChiatteMondo, type Attraversamento, type Passaggio } from "./chiatte";
 import { contestoSito } from "./ponti_sito";
 import { celleLotto, posaConLotti, type Lotto } from "./orti";
 import { Fauna, type EsitoMeseFauna } from "./fauna";
-import { capienze, capiStazzo, contestoPosto, costoRiparazione, impronta, posaNelQuartiere, usura, type Rotazione } from "./edifici";
+import { capienze, capiStazzo, celleImpronta, contestoPosto, costoRiparazione, impronta, posaNelQuartiere, usura, type Rotazione } from "./edifici";
 import { assegnaCase, daRiparare, incendiFocolari } from "./case";
 import { luce, momento, oraDelGiorno, oraDelGiornoNotteVeloce, type Momento } from "./giorno";
 import { CantiereTerra, costoCella, improntaCantiere, NOME_CANTIERE, quotaStrato, quotaTrasportoTerra, restaGiornate, stratiCantiere } from "./cantieri_terra";
@@ -55,7 +57,9 @@ export type Command =
   /** zona per abitazioni (richiesta utente 2026-12-15): disegnata come i campi; dentro le capanne le posa posaNelQuartiere, ognuna è un cantiere */
   | { tick: number; kind: "quartiere"; op: ComandoQuartiere }
   /** ponte fra due rive (celle toccate); senza campate lo sceglie il nucleo. Diventa un cantiere */
-  | { tick: number; kind: "ponte"; a: [number, number]; b: [number, number]; campate?: number; larghezzaCm?: number };
+  | { tick: number; kind: "ponte"; a: [number, number]; b: [number, number]; campate?: number; larghezzaCm?: number }
+  /** chiatta fra due rive (celle toccate). Diventa un cantiere */
+  | { tick: number; kind: "chiatta"; a: [number, number]; b: [number, number] };
 
 export type ComandoQuartiere =
   | { op: "crea"; zona: Poligono; capanne: number }
@@ -181,8 +185,12 @@ export class World {
   edifici: EdificiMondo | null = null;
   /** mercanti di Veio in viaggio con le loro merci; null = nessuno in strada */
   carovana: Carovana | null = null;
+  /** carovana dei metalli, dalle miniere della Tolfa */
+  carovanaMetalli: Carovana | null = null;
   /** ponti e loro cantieri; null se l'era non ne ha */
   ponti: PontiMondo | null = null;
+  /** chiatte del villaggio; null se l'era non ne ha */
+  chiatte: ChiatteMondo | null = null;
   private _sponde: Sponde | null = null;
   /** zone per abitazioni; la prima è la radura del villaggio di partenza */
   quartieri: Quartiere[] = [];
@@ -210,6 +218,7 @@ export class World {
     }
     if (era.edifici) this.edifici = new EdificiMondo(era.edifici, this.size);
     if (era.ponti) this.ponti = new PontiMondo(era.ponti);
+    if (era.ponti && era.chiatte) this.chiatte = new ChiatteMondo(era.chiatte, era.ponti);
     this.collegaBosco();
     this.raduraVillaggio();
     this.capanneIniziali();
@@ -344,9 +353,10 @@ export class World {
     for (const p of e.posti) if (p.tipo === "coltura" && p.colturaId !== undefined) posto.set(p.colturaId, p);
     const r = C.passoMese(mese, anno, (c) => posto.get(c.id)?.fattoMese ?? 0);
     for (const p of posto.values()) p.fattoMese = 0;
-    // il torchio è implicito: il frutto diventa subito vino e olio [semplificazione]
-    if (r.fruttoKg.vite) { e.vinoL += C.vinoDaUva(r.fruttoKg.vite); this.prodottiColture.uvaKg += r.fruttoKg.vite; }
-    if (r.fruttoKg.olivo) { e.olioKg += C.olioDaOlive(r.fruttoKg.olivo); this.prodottiColture.oliveKg += r.fruttoKg.olivo; }
+    // uva e olive entrano nelle merci e si pigiano in casa (filiera.ts); senza filiera diventano subito vino e olio
+    const FI = e.filiera;
+    if (r.fruttoKg.vite) { if (FI) FI.aggiungi("uva", r.fruttoKg.vite); else e.vinoL += C.vinoDaUva(r.fruttoKg.vite); this.prodottiColture.uvaKg += r.fruttoKg.vite; }
+    if (r.fruttoKg.olivo) { if (FI) FI.aggiungi("olive", r.fruttoKg.olivo); else e.olioKg += C.olioDaOlive(r.fruttoKg.olivo); this.prodottiColture.oliveKg += r.fruttoKg.olivo; }
     this.prodottiColture.persoKg += r.persoKg;
     for (const id of r.piantate) { const c = C.coltura(id)!; this.registro.push({ tick: this.tick, testo: `${c.tipo === "vite" ? "vigna" : "oliveto"} piantato: ${c.piante} piante` }); }
     if (r.persoKg > 0) this.registro.push({ tick: this.tick, testo: `colture: ${r.persoKg} kg di frutto rimasti sulla pianta (raccolta non finita)` });
@@ -424,11 +434,13 @@ export class World {
       const celle = poligonoInCelle(g.zona, S);
       if (!celle.length) continue;
       let cx = 0, cy = 0; for (const c of celle) { cx += c % S; cy += Math.floor(c / S); } cx /= celle.length; cy /= celle.length;
+      const riva = this.ponti ? this.sponde.diCella(celle[celle.length >> 1]) : 0;
       const capi = g.adulti + g.giovani;
       let meglio: { id: number; x: number; y: number; d: number; cap: number } | null = null;
       for (const ed of ED?.lista ?? []) {
         if (ed.cantiere || ed.stato <= 0) continue;
         const grande = g.specie === "bue" || g.specie === "asino" || g.specie === "cavallo";
+        if (riva && this.sponde.di([ed.x, ed.y]) !== riva) continue; // di notte non si passa il fiume col gregge
         const cap = capiStazzo(ED!.dati, ed, g.specie) + (grande ? capienze(ED!.dati, [ed]).capiBovini : 0) - (usati.get(ed.id) ?? 0);
         if (cap <= 0) continue;
         const d = Math.hypot(ed.x - cx, ed.y - cy);
@@ -483,7 +495,9 @@ export class World {
     };
     // lupi: con la fauna vera passano solo in certi mesi (fattore 0 o più di 1, media 1); senza, media fissa 1
     // fuochi accesi vicino allo stazzo: i lupi stanno alla larga (fuochiAccesi.lupiVicinoAlFuoco)
-    const F = this.fauna, lupi = F || this.edifici?.accesi.size ? (g: Gregge) => (F ? F.fattoreLupi : 1) * this.lupiFuoco(g) : undefined;
+    // pastori con lancia o spada: ne prendono meno
+    const F = this.fauna, armi = ec?.filiera?.fattoreLupi(ec.posti.reduce((n, p) => n + (p.tipo === "pascolo" ? p.pastori ?? 0 : 0), 0)) ?? 1;
+    const lupi = F || armi < 1 || this.edifici?.accesi.size ? (g: Gregge) => (F ? F.fattoreLupi : 1) * armi * this.lupiFuoco(g) : undefined;
     const e = G.passoMese(mese, t, pastori, fienoDato, extra, lupi);
     // il fieno in scorta si guasta: poco nei fienili (fino alla loro capienza), di più all'aperto
     if (ec && ec.fienoKg > 0) {
@@ -973,8 +987,70 @@ export class World {
     return { ora, momento: momento(ora, g, G), luce: luce(ora, g, G) };
   }
 
+  private depositiMerci() { const E = this.edifici; return E ? E.lista.filter((b) => !b.cantiere && b.stato > 0 && !E.inDemolizione(b.id) && E.dati.edifici[b.tipo]?.funzione.depositoMerci) : []; }
+  /**
+   * Merci dalle botteghe al deposito più vicino (senza deposito: al centro del villaggio). Solo conti: chi parte, con cosa e quando
+   * arriva. Quello che è a bordo diventa scorta all'arrivo. Le cave si abbassano col materiale cavato.
+   */
+  private avanzaTrasporti(): void {
+    const e = this.economia, F = e?.filiera, E = this.edifici, D = F?.dati.trasporto;
+    if (!e || !F || !E || !D) return;
+    const T = F.trasporti;
+    for (const v of T.viaggi) if (this.tick >= v.arriva && Object.keys(v.merci).length) { F.consegna(e, v.merci); v.merci = {}; }
+    if (T.viaggi.some((v) => this.tick >= v.torna)) T.viaggi = T.viaggi.filter((v) => this.tick < v.torna);
+    if (this.tick % 10 !== 0) return;
+    if (T.scavo.size) this.abbassaCave();
+    if (!T.piazzali.size) return;
+    const md = this.momentoDelGiorno();
+    if (md && (md.momento !== "giorno" || md.ora < D.oraPartenza)) return;
+    const S = this.size, m = this.cellCm / 100, dep = this.depositiMerci(), villa = this.cellaVillaggio();
+    const centro = (b: { tipo: string; x: number; y: number; rot: Rotazione }): [number, number] => { const im = impronta(E.dati.edifici[b.tipo], b.x, b.y, b.rot); return [Math.round(im.x0 + (im.w - 1) / 2), Math.round(im.y0 + (im.h - 1) / 2)]; };
+    const capi = (sp: "asino" | "bue") => (this.greggi?.greggi.reduce((n, g) => n + (g.specie === sp ? g.adulti : 0), 0) ?? 0) - (this.animali?.alLavoro(sp) ?? 0);
+    const inGiro = (z: Viaggio["mezzo"]) => T.viaggi.filter((v) => v.mezzo === z).length;
+    let orti: Set<number> | null = null; // i recinti degli orti non si attraversano
+    const recintata = (i: number) => (orti ??= new Set(E.lista.flatMap((b) => (b.lotto ? celleImpronta({ x0: b.lotto[0], y0: b.lotto[1], w: b.lotto[2], h: b.lotto[3] }, S) : [])))).has(i);
+    for (const id of [...T.piazzali.keys()].sort((a, b) => a - b)) {
+      if (T.viaggi.some((v) => v.posto === id)) continue;
+      const p = e.posti.find((q) => q.id === id), b = p && E.lista.find((q) => q.id === p.edificio); if (!b) continue;
+      const da = centro(b), kg = T.pesoDi(T.piazzali.get(id)!);
+      let a = villa ?? da, d2 = Infinity;
+      const oggi = this.passaggi(true); let via = this.sponde.cammino(da, a, oggi); if (via) d2 = dep.length ? Infinity : 0;
+      for (const q of dep) { const c = centro(q), r = this.sponde.cammino(da, c, oggi); if (r && r.celle < d2) { d2 = r.celle; a = c; via = r; } }
+      if (!via && this.sponde.di(da) && this.sponde.di(a)) continue; // di là dal fiume e oggi non si passa: la merce aspetta nel piazzale
+      const mezzo = kg > D.portataKg.asino && (F.merci.carro ?? 0) - inGiro("carro") >= 0.5 && capi("bue") - inGiro("carro") >= 1 ? "carro" : kg > D.portataKg.persona && capi("asino") - inGiro("asino") >= 1 ? "asino" : "persona";
+      // a tratti: fino alla riva, sul ponte o sulla chiatta, e di nuovo a terra
+      const tappe = [da, ...(via?.passi ?? []), a], v = { via: [] as [number, number][], celle: 0 };
+      for (let k = 0; k + 1 < tappe.length; k += 2) {
+        const t = this.stradaLibera(tappe[k], tappe[k + 1], recintata); v.via.push(...t.via); v.celle += t.celle;
+        if (k + 2 < tappe.length) v.celle += Math.hypot(tappe[k + 2][0] - tappe[k + 1][0], tappe[k + 2][1] - tappe[k + 1][1]) + (oggi.find((q) => [q.a, q.b].includes(tappe[k + 1]))?.extra ?? 0);
+      }
+      const dura = Math.round(Math.min(D.maxTick, Math.max(D.minTick, ((v.celle * m) / D.velocitaMs[mezzo]) * this.era.tickPerSecondo)));
+      T.viaggi.push({ posto: id, mezzo, merci: T.carica(id, D.portataKg[mezzo]), parte: this.tick, arriva: this.tick + dura, torna: this.tick + 2 * dura, via: v.via });
+    }
+  }
+  private abbassaCave(): void {
+    const E = this.edifici!, F = this.economia!.filiera!, D = F.dati.scavo; if (!D) return;
+    for (const [id, s] of F.trasporti.scavo) {
+      const b = E.lista.find((q) => q.id === id); if (!b) { F.trasporti.scavo.delete(id); continue; }
+      const voluto = D.sogliaKg.filter((k) => s.kg >= k).length; if (voluto <= s.livello) continue;
+      s.livello++;
+      const im = impronta(E.dati.edifici[b.tipo], b.x, b.y, b.rot), S = this.size;
+      // si scava dentro il bordo, solo nella metà dietro (lato opposto al piazzale di carico)
+      for (const i of celleImpronta({ x0: im.x0 + 1, y0: im.y0 + 1, w: im.w - 2, h: im.h - 2 }, S)) {
+        const dx = (i % S) - (im.x0 + (im.w - 1) / 2), dy = Math.floor(i / S) - (im.y0 + (im.h - 1) / 2), dietro = [dy, dx, -dy, -dx][b.rot & 3];
+        if (dietro > 0) this.height[i] -= D.cm;
+      }
+      this.dirty.push({ x0: im.x0, y0: im.y0, x1: im.x0 + im.w - 1, y1: im.y0 + im.h - 1 }); this.waterSim.wakeRect(im.x0, im.y0, im.x0 + im.w - 1, im.y0 + im.h - 1);
+      this.registro.push({ tick: this.tick, testo: `${E.dati.edifici[b.tipo].nome}: il fondo è sceso di ${Math.round(D.cm * s.livello) / 100} m, cavati ${Math.round(s.kg / 1000)} t` });
+    }
+  }
+
   /** quello che l'economia legge dal mondo e non salva: si ricalcola prima di ogni assegnazione, così dopo un caricamento è uguale */
   private preparaEconomia(): void {
+    if (this.economia!.filiera) this.economia!.filiera.depositi = this.depositiMerci().length;
+    this.economia!.chiestoDaiCantieri ??= (m) => (m === "travi" ? (this.ponti?.traviMancanti() ?? 0) + (this.chiatte?.traviMancanti() ?? 0) : 0);
+    this.economia!.isolato ??= (p) => this.isolato(p);
+    this.economia!.cantiereGuidato ??= (id) => { const ed = this.edifici?.edificioDelPosto(id); return ed ? !this.edifici!.inDemolizione(ed.id) : !!this.ponti?.delPosto(id) || !!this.chiatte?.delPosto(id); };
     this.aggiornaAie();
     this.aggiornaCase();
     this.economia!.fienagione = this.greggi ? this.greggi.dati.fienagione : null;
@@ -1004,6 +1080,7 @@ export class World {
       this.aggiornaBotteghe();
       this.ultimoEsito = e.step();
       if (e.filiera?.mercantiAttesi) { e.filiera.mercantiAttesi = false; this.partonoMercanti(); }
+      if (e.filiera && this.passoMetalli(e.passo - 1) && e.filiera.commercioAttivo && e.filiera.haFabbro(e)) this.partonoMetalli();
       for (const v of this.ultimoEsito.partenze ?? []) this.registro.push({ tick: this.tick, testo: `una famiglia se ne va (${v.persone} persone): ${CAUSA_TESTO[v.causa]}` });
       this.bruciaFuochi(this.ultimoEsito.giorni);
       this.dopoPassoCase(this.ultimoEsito.giorni);
@@ -1037,23 +1114,46 @@ export class World {
   private partonoMercanti(): void {
     const f = this.economia!.filiera!;
     if (this.carovana) return; // un viaggio dura molto meno di un mese: qui non si arriva mai con le durate di oggi
-    this.carovana = new Carovana(f.dati.commercio.viaggio, f.caricoMercanti());
+    this.carovana = this.nuovaCarovana(f.dati.commercio.viaggio, f.caricoMercanti());
     this.registro.push({ tick: this.tick, testo: `mercanti in viaggio da Veio con ${this.vociMerci(this.carovana.carico)}` });
   }
-  private avanzaCarovana(): void {
-    const c = this.carovana, e = this.economia, f = e?.filiera;
+  private partonoMetalli(): void {
+    const f = this.economia!.filiera!, D = f.dati.commercio.metalli!;
+    if (this.carovanaMetalli) return;
+    this.carovanaMetalli = this.nuovaCarovana(D.viaggio, D.maxPerVisita);
+    this.registro.push({ tick: this.tick, testo: `mercanti in viaggio dalla Tolfa con ${this.vociMerci(this.carovanaMetalli.carico)}` });
+  }
+  carovanaDi(q: QualeCarovana): Carovana | null { return q === "veio" ? this.carovana : this.carovanaMetalli; }
+  private avanzaCarovana(q: QualeCarovana): void {
+    const c = this.carovanaDi(q), e = this.economia, f = e?.filiera;
     if (!c || !e || !f) return;
-    const ev = c.avanza();
+    const ev = c.avanza(), da = q === "veio" ? "da Veio" : "dalla Tolfa";
     if (ev === "arrivata") {
       c.scambio = f.commercioAttivo ? f.scambia(e, c.carico) : null; // scambi fermati mentre era in strada: torna com'è venuta
-      this.registro.push({ tick: this.tick, testo: c.scambio ? `mercanti da Veio: presi ${this.vociMerci(c.scambio.comprato)} in cambio di ${this.vociMerci(c.scambio.venduto)}` : "mercanti da Veio: nessuno scambio" });
-    } else if (ev === "tornata") this.carovana = null;
+      this.registro.push({ tick: this.tick, testo: c.scambio ? `mercanti ${da}: presi ${this.vociMerci(c.scambio.comprato)} in cambio di ${this.vociMerci(c.scambio.venduto)}` : `mercanti ${da}: nessuno scambio` });
+    } else if (ev === "tornata") { if (q === "veio") this.carovana = null; else this.carovanaMetalli = null; }
+  }
+  /** primo giorno (dall'inizio) del passo di economia k */
+  private inizioPasso(k: number): number { const P = this.economia!.dati.passiPerAnno; return Math.floor(k / P) * 365 + Math.floor(((k % P) * 365) / P); }
+  /** nel passo k cade il giorno del mese in cui parte la carovana dei metalli? Si ricava dal calendario: niente da salvare */
+  private passoMetalli(k: number): boolean {
+    const D = this.economia?.filiera?.dati.commercio.metalli; if (!D) return false;
+    const a = this.inizioPasso(k), n = this.inizioPasso(k + 1) - a;
+    for (let i = 0; i < n; i++) { const g = (a + i + this.era.giornoInizio) % 365, m = meseDi(g); if (g - MESE_INIZIO[m] + 1 === D.giornoDelMese) return D.mesi.includes(m); }
+    return false;
+  }
+  /** tick in cui partirà la prossima carovana dei metalli; null = scambi fermi o nessun fabbro a Roma */
+  prossimaMetalli(): number | null {
+    const e = this.economia, f = e?.filiera;
+    if (!e || !f?.commercioAttivo || !f.haFabbro(e)) return null;
+    for (let k = e.passo; k <= e.passo + e.dati.passiPerAnno; k++) if (this.passoMetalli(k)) return this.inizioPasso(k + 1) * this.era.tickPerGiorno;
+    return null;
   }
   /** tick in cui partirà la prossima carovana, se niente cambia; null = scambi fermi o niente commercio nell'era */
   prossimaCarovana(): number | null {
     const e = this.economia, f = e?.filiera;
     if (!e || !f?.commercioAttivo) return null;
-    const P = e.dati.passiPerAnno, inizio = (k: number) => Math.floor(k / P) * 365 + Math.floor(((k % P) * 365) / P);
+    const P = e.dati.passiPerAnno, inizio = (k: number) => this.inizioPasso(k);
     let visto = f.meseMercato;
     for (let k = e.passo; k <= e.passo + P; k++) {
       const mese = meseDi((inizio(k) + this.era.giornoInizio) % 365);
@@ -1126,7 +1226,7 @@ export class World {
   private aggiornaAree(): void {
     const e = this.economia!;
     for (const p of e.posti) {
-      if (!p.zona || p.tipo === "cantiere" || p.tipo === "pascolo" || p.tipo === "coltura" || p.tipo === "bottega") continue; // le piante non si spostano
+      if (!p.zona || p.tipo === "cantiere" || p.tipo === "pascolo" || p.tipo === "coltura" || p.tipo === "bottega" || p.tipo === "traghetto") continue; // le piante non si spostano
       const ha = this.ettariCelle(p.tipo, this.celleDelPosto(p));
       if (ha === p.ettari) continue;
       if (p.tipo === "campo") e.setEttari(p.id, ha); else p.ettari = ha;
@@ -1211,9 +1311,13 @@ export class World {
       this.pending = later;
       for (const c of now) this.apply(c);
     }
-    this.avanzaCarovana();
+    this.avanzaCarovana("veio"); this.avanzaCarovana("metalli");
+    this.avanzaTrasporti();
     if (this.tick % this.era.tickPerGiorno === 0) { this.waterSim.onNewDay(this.calendar().giorno); this.avanzaEconomia(); this.avanzaCantieri(); this.avanzaFauna(); this.avanzaGreggi(); this.avanzaColture(); this.edifici?.giorno(this.mondoEdifici(), (Math.floor(this.tick / this.era.tickPerGiorno) + this.era.giornoInizio) % 365);
-      if (this.ponti?.posto.size) this.ponti.giorno(this.mondoPonti(), (Math.floor(this.tick / this.era.tickPerGiorno) + this.era.giornoInizio) % 365); }
+      const G = (Math.floor(this.tick / this.era.tickPerGiorno) + this.era.giornoInizio) % 365, prima = this.ponti?.versione;
+      if (this.ponti?.posto.size) this.ponti.giorno(this.mondoPonti(), G);
+      const chiatta = !!this.chiatte?.lista.some((c) => c.cantiere) && this.chiatte.giorno(this.mondoPonti(), G);
+      if (chiatta || this.ponti?.versione !== prima) this.nuovoPassaggio(); }
     // un lavoro è finito o è cominciato in questo tick: chi è libero va subito dove serve
     if (this.economia?.daRiassegnare) { this.preparaEconomia(); this.economia.riassegna(this.giorniAlPasso()); }
     this.avanzaBosco();
@@ -1229,6 +1333,7 @@ export class World {
     if (c.kind === "fuoco") { this.edifici?.accendi(c.id | 0, !!c.acceso); return; }
     if (c.kind === "quartiere") { this.applyQuartiere(c.op); return; }
     if (c.kind === "ponte") { this.ponti?.posa(this.mondoPonti(), [c.a[0] | 0, c.a[1] | 0], [c.b[0] | 0, c.b[1] | 0], { campate: c.campate, larghezzaCm: c.larghezzaCm }); return; }
+    if (c.kind === "chiatta") { this.chiatte?.posa(this.mondoPonti(), [c.a[0] | 0, c.a[1] | 0], [c.b[0] | 0, c.b[1] | 0]); return; }
     if (c.kind === "edificio") { this.edifici?.posa(this.mondoEdifici(), String(c.tipo), c.x | 0, c.y | 0, ((c.rot | 0) & 3) as Rotazione); return; }
     if ((c.kind === "scava" || c.kind === "alza" || c.kind === "fossato" || c.kind === "opera") && this.cantieriAttivi && this.economia?.dati.lavoro.cantieri) { this.creaCantiere(c); return; }
     this.applyNow(c);
@@ -1245,7 +1350,65 @@ export class World {
   /** cammino dal villaggio a un punto passando dai ponti aperti: null = oltre il fiume, non ci si arriva */
   camminoDalVillaggio(c: [number, number]) {
     const v = this.cellaVillaggio();
-    return v ? this.sponde.cammino(v, c, this.ponti?.aperti() ?? []) : null;
+    return v ? this.sponde.cammino(v, c, this.passaggi()) : null;
+  }
+  /** ponti aperti e chiatte finite; soloOggi = senza le chiatte ferme (piena, niente traghettatori) */
+  passaggi(soloOggi = false): Attraversamento[] {
+    const C = this.chiatte, extra = C ? C.dati.attesaM / (this.cellCm / 100) : 0, l = this.waterSim.riverLevel;
+    return [...(this.ponti?.aperti() ?? []), ...(C?.aperte().filter((c) => !soloOggi || !C.ferma(c, this.economia, l)).map((c) => ({ a: c.a, b: c.b, extra })) ?? [])];
+  }
+  /** il posto è oltre un fiume che oggi non si passa? */
+  private isolato(p: Posto): boolean {
+    if (!this.chiatte?.lista.length) return false; // solo ponti: quello che è aperto resta aperto
+    const v = this.cellaVillaggio(), c = this.cellaPosto(p); if (!v || !c) return false;
+    const t = this.sponde.di(c); if (!t || t === this.sponde.di(v)) return false;
+    return !this.sponde.cammino(v, c, this.passaggi(true));
+  }
+  /** una cella di terra del posto: il suo edificio o il mezzo della zona */
+  private cellaPosto(p: Posto): [number, number] | null {
+    const b = p.tipo === "cantiere" ? this.edifici?.edificioDelPosto(p.id) : p.edificio !== undefined ? this.edifici?.lista.find((q) => q.id === p.edificio) : undefined;
+    if (b) return [b.x, b.y];
+    const ps = this.cantieri.get(p.id)?.celle ?? (p.zona ? this.celleDelPosto(p) : null); if (!ps?.length) return null;
+    const k = ps[ps.length >> 1]; return [k % this.size, Math.floor(k / this.size)];
+  }
+  /** si è aperto un ponte o una chiatta: i posti oltre il fiume prendono la strada più corta */
+  private nuovoPassaggio(): void {
+    for (const p of this.economia?.posti ?? []) if (p.extraPonteM && p.zona) {
+      const d = this.distanzaLavoro(this.celleDelPosto(p)); p.distanzaM = d.distanzaM;
+      if (d.extraPonteM) p.extraPonteM = d.extraPonteM; else delete p.extraPonteM;
+    }
+  }
+  /** dove passano il Tevere le carovane che partono adesso: un ponte che regge gli asini, se no la chiatta del villaggio, se no quella di Veio */
+  passaggioCarovane(): Passaggio {
+    const v = this.cellaVillaggio(), veio: Passaggio = { tipo: "veio", id: 0 }; if (!v || !this.chiatte) return veio;
+    const casa = this.sponde.di(v), la = this.sponde.diFronte(casa);
+    const unisce = (p: { a: [number, number]; b: [number, number] }) => { const a = this.sponde.di(p.a), b = this.sponde.di(p.b); return (a === casa && b === la) || (a === la && b === casa); };
+    const ponte = this.ponti?.aperti().find((p) => unisce(p) && this.ponti!.esito(p).ammesse.includes("bestiame")); if (ponte) return { tipo: "ponte", id: ponte.id };
+    const c = this.chiatte.aperte().find((q) => unisce(q) && !this.chiatte!.ferma(q, this.economia, this.waterSim.riverLevel));
+    return c ? { tipo: "chiatta", id: c.id } : veio;
+  }
+  private nuovaCarovana(viaggio: ViaggioDati, merci: Record<string, number>): Carovana {
+    const p = this.passaggioCarovane(), qua = this.viaCarovane(p)?.qua;
+    if (qua) { // metri dal villaggio alla riva, sulla strada intera
+      let m = 0; for (let i = 1; i < qua.length; i++) m += Math.hypot(qua[i][0] - qua[i - 1][0], qua[i][1] - qua[i - 1][1]) * (this.cellCm / 100);
+      p.quota = Math.round(Math.min(0.9, Math.max(0.002, m / viaggio.stradaVillaggioM)) * 1e4) / 1e4;
+    }
+    const k = this.era.chiatte?.carovane[p.tipo].carico ?? 1, M = this.economia!.filiera!.mestieri.merci;
+    return new Carovana(viaggio, Object.fromEntries(Object.entries(merci).map(([m, q]) => [m, M[m]?.unita === "pezzi" ? Math.floor(q * k) : q * k])), this.era.chiatte, p);
+  }
+  /** strada delle carovane dentro la mappa (celle), quando non passano da Veio: dal villaggio alla riva, e dall'altra riva al bordo ovest.
+   *  Serve al disegno, e la prima parte dice quanto è lontano il fiume. */
+  viaCarovane(p: Passaggio): { qua: [number, number][]; la: [number, number][] } | null {
+    const q = p.tipo === "ponte" ? this.ponti?.lista.find((x) => x.id === p.id) : p.tipo === "chiatta" ? this.chiatte?.lista.find((x) => x.id === p.id) : undefined, v = this.cellaVillaggio();
+    if (!q || !v) return null;
+    const S = this.size, casa = this.sponde.di(v), [a, b] = this.sponde.di(q.a) === casa ? [q.a, q.b] : [q.b, q.a], t = this.sponde.di(b);
+    let y = S - 1; while (y > 0 && this.sponde.diCella(y * S) !== t) y--; // dove la riva di là tocca il bordo ovest, più a nord che si può
+    const esce: [number, number] = [0, Math.max(0, y - 25)];
+    return { qua: this.stradaLibera(v, a).via, la: this.stradaLibera(b, esce).via };
+  }
+  private stradaLibera(da: [number, number], a: [number, number], recintata: (i: number) => boolean = () => false) {
+    const E = this.edifici;
+    return strada(this.size, da, a, (i) => (E?.cella[i] ?? 0) === 0 && this.opera[i] === 0 && this.water[i] < 300 && !recintata(i), this.height, (i) => (this.veg[i] === 3 ? 3 : this.veg[i] === 2 || this.veg[i] === 4 ? 2 : 1));
   }
   /** motivo per cui non si lavora su queste celle (oltre il Tevere senza ponte); null = si può */
   oltreFiume(celle: ArrayLike<number>): string | null {
@@ -1257,14 +1420,14 @@ export class World {
       const t = this.sponde.diCella(celle[k]);
       if (t === casa || t === 0 || viste.has(t)) continue;
       viste.add(t);
-      if (!this.camminoDalVillaggio([celle[k] % S, Math.floor(celle[k] / S)])) return "è oltre il Tevere: serve prima un ponte finito";
+      if (!this.camminoDalVillaggio([celle[k] % S, Math.floor(celle[k] / S)])) return "è oltre il Tevere: serve prima un ponte o una chiatta";
     }
     return null;
   }
   /** distanza di lavoro (m, col fattore del percorso) passando dal ponte se serve, e quanto è più lunga della linea d'aria */
   private distanzaLavoro(celle: ArrayLike<number>): { distanzaM: number; extraPonteM?: number } {
     const T = this.economia?.dati.lavoro.trasporto, dritta = distanzaCelle(celle, this.size, this.cellCm, T);
-    if (!T || !this.ponti?.lista.length || !celle.length) return { distanzaM: dritta };
+    if (!T || !(this.ponti?.lista.length || this.chiatte?.lista.length) || !celle.length) return { distanzaM: dritta };
     const S = this.size, k = celle[celle.length >> 1], r = this.camminoDalVillaggio([k % S, Math.floor(k / S)]);
     if (!r?.ultimo) return { distanzaM: dritta };
     const extra = Math.max(0, Math.round((r.celle * this.cellCm / 100) * T.fattorePercorso) - distanzaCelle([k], S, this.cellCm, T));
@@ -1274,7 +1437,7 @@ export class World {
   mondoPonti(): MondoPerPonti {
     const w = this;
     return { get tick() { return w.tick; }, economia: w.economia, registro: w.registro, sito: () => contestoSito(w),
-      raggiunta: (c) => !!w.camminoDalVillaggio(c), distanzaM: (c) => w.distanzaLavoro([c[1] * w.size + c[0]]).distanzaM };
+      raggiunta: (c) => !!w.camminoDalVillaggio(c), distanzaM: (c) => w.distanzaLavoro([c[1] * w.size + c[0]]).distanzaM, altri: () => [...(w.ponti?.lista ?? []), ...(w.chiatte?.lista ?? [])] };
   }
 
   /** Vista del mondo per gli edifici (posa, taglio, spianamento). */
@@ -1302,7 +1465,9 @@ export class World {
       vincoloBottega: (tipo, im) => {
         const m = w.mestiereDiEdificio(tipo);
         if (!m || !w.edifici) return null;
-        const v = vincoliPosto(w.era.mestieri!, m, contestoPosto(w.edifici.dati, im, w, w.edifici.lista, w.cellCm / 100));
+        const suoli: Record<string, number> = {}, cs = celleImpronta(im, w.size);
+        for (const i of cs) suoli[SOIL[w.soil[i]]] = (suoli[SOIL[w.soil[i]]] ?? 0) + 1 / cs.length;
+        const v = vincoliPosto(w.era.mestieri!, m, { ...contestoPosto(w.edifici.dati, im, w, w.edifici.lista, w.cellCm / 100), suoli });
         return v.ok ? null : v.motivo!;
       },
       distanzaM: (celle) => w.distanzaLavoro(celle).distanzaM,
@@ -1430,7 +1595,7 @@ export class World {
     if (c.kind === "opera") { this.applyWork(c); return; }
     if (c.kind === "paratoia") { this.toggleGate(c.x | 0, c.y | 0); return; }
     if (c.kind === "lavoro") { this.applyLavoro(c.op); return; }
-    if (c.kind === "edificio" || c.kind === "amplia" || c.kind === "demolisci" || c.kind === "fuoco" || c.kind === "quartiere" || c.kind === "ponte") return;
+    if (c.kind === "edificio" || c.kind === "amplia" || c.kind === "demolisci" || c.kind === "fuoco" || c.kind === "quartiere" || c.kind === "ponte" || c.kind === "chiatta") return;
     const r = Math.max(1, Math.min(40, c.raggio | 0));
     const amount = Math.max(1, Math.min(500, c.cm | 0)) * (c.kind === "scava" ? -1 : 1);
     const r2 = r * r;
@@ -1824,7 +1989,7 @@ export class World {
           // chiudere un campo nel bosco chiude anche il suo disboscamento
           for (const d of e.posti.filter((q) => q.perCampo !== undefined && q.perCampo === pc?.id)) e.chiudiPosto(d.id);
         }
-          e.chiudiPosto(o.id | 0); e.pulisciDiretti(); this.cantieri.delete(o.id | 0); this.edifici?.chiudiPosto(o.id | 0); this.ponti?.chiudiPosto(o.id | 0); this.animali?.togliPosto(o.id | 0); this.registro.push({ tick: this.tick, testo: `posto ${o.id | 0} chiuso` }); break;
+          e.chiudiPosto(o.id | 0); e.pulisciDiretti(); this.cantieri.delete(o.id | 0); this.edifici?.chiudiPosto(o.id | 0); this.ponti?.chiudiPosto(o.id | 0); this.chiatte?.chiudiPosto(o.id | 0); this.animali?.togliPosto(o.id | 0); this.registro.push({ tick: this.tick, testo: `posto ${o.id | 0} chiuso` }); break;
         case "dirigi": e.dirigi(o.persona | 0, o.posto === null ? null : Math.max(0, o.posto | 0)); break;
         case "animali": {
           const A = this.animali, sp = o.specie, p = e.posti.find((q) => q.id === (o.id | 0));
@@ -1875,6 +2040,7 @@ export class World {
     if (this.edifici?.lista.length || (this.edifici?.next ?? 1) > 1) parti.push(...this.edifici!.impronta());
     // ponti: solo se ce ne sono (salvataggi vecchi: impronta uguale)
     if (this.ponti && (this.ponti.lista.length || this.ponti.next > 1)) parti.push(...this.ponti.impronta());
+    if (this.chiatte && (this.chiatte.lista.length || this.chiatte.next > 1)) parti.push(...this.chiatte.impronta());
     if (this.quartieri.length || this.nextQuartiere > 1) { parti.push(0x7175, this.nextQuartiere, this.quartieri.length); for (const q of this.quartieri) { parti.push(q.id, q.zona.length); for (const [x, y] of q.zona) parti.push(x, y); } }
     if (this.animali && (this.animali.assegnati.size || this.animali.cavalliDaSoma)) parti.push(0xa1a7, parseInt(hex(fnv1a([new TextEncoder().encode(this.animali.impronta())])), 16) >>> 0);
     if (this.greggi && conGreggi) { const P = this.prodottiGreggi; parti.push(0x6e66, parseInt(this.greggi.impronta(), 16) >>> 0, this.greggiMese, P.latte, P.lana, P.letame, P.carne); }
@@ -1882,6 +2048,7 @@ export class World {
     if (this.fauna && conFauna) parti.push(0xfa07, parseInt(this.fauna.impronta(), 16) >>> 0, this.faunaMese);
     if (this.colture?.colture.length) { const P = this.prodottiColture; parti.push(0xc017, parseInt(this.colture.impronta(), 16) >>> 0, this.coltureMese, P.uvaKg, P.oliveKg, P.persoKg); }
     if (this.carovana) parti.push(...this.carovana.impronta());
+    if (this.carovanaMetalli) parti.push(0x3e7a, ...this.carovanaMetalli.impronta());
     return parti.length === 1 ? w : hex(fnv1a([new Uint32Array(parti.map((v) => v >>> 0))]));
   }
   /** impronta dei salvataggi di versione 5 (mondo + economia, senza bosco) */

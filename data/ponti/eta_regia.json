@@ -69,9 +69,15 @@
     "pietraRivaKg": 1200,
     "giornateRiva": 30,
     "giornateCollaudo": 10,
-    "giornatePerTonnellata": { "pali": 60, "travi": 30, "piano": 30, "rifiniture": 30 },
+    "giornatePerTonnellata": { "pali": 60, "travi": 10, "piano": 30, "rifiniture": 30 },
     "_giornatePerTonnellata": "gli edifici del gioco chiedono da 7 a 24 giornate per tonnellata di legno; nel fiume di più",
+    "squadratura": { "legnaPerKg": 2, "giornatePerTonnellata": 20 },
+    "_squadratura": "DECISO utente 2026-12-25: le travi sono un prodotto. 2 kg di legna per kg di trave come nella mappa strategica (gli scarti si perdono). Le 30 giornate a tonnellata di prima sono divise in 20 per squadrare e 10 per mettere in opera [Ipotesi]. Stessi numeri della ricetta 'travi' in data/mestieri.",
     "lavoratori": 20,
-    "distanzaPontiM": 10
+    "distanzaPontiM": 10,
+    "mestieri": { "rive": "costruttore", "pali": "costruttore", "travi": "carpentiere", "piano": "carpentiere", "rifiniture": "carpentiere", "collaudo": "costruttore" },
+    "_mestieri": "DECISO utente 2026-12-25: due mestieri che esistono già. Il carpentiere guida travi, piano e parapetti; i pali li guida chi ha esperienza di cantiere (costruttore). Gli altri fanno manovalanza.",
+    "campateEsperienza": { "mestiere": "carpentiere", "luceSenzaCm": 500, "esperienzaPiena": 30 },
+    "_campateEsperienza": "DECISO utente 2026-12-25: senza carpentieri il ponte si fa, più lento e con campate corte. Numeri [Ipotesi]: 5 m senza esperienza, 9 m (luceMaxCm) quando la famiglia più brava arriva a esperienzaPiena, in mezzo in proporzione."
   }
 }

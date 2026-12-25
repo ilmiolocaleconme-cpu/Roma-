@@ -31,10 +31,10 @@ describe("dati della filiera", () => {
   });
   it("ogni materia prima ha una fonte e ogni prodotto un uso (eccezioni dichiarate)", () => {
     const ricette = Object.values(M.mestieri).flatMap((m) => Object.values(m.ricette)), f = new Filiera(D, M);
-    const fonti = new Set([...ricette.flatMap((r) => Object.keys(r.prodotti)), "latte", "carne", "lana", "pelliBovine", "pelliOvine", "legna", "legnoDuro", "farro", ...Object.keys(D.commercio.maxPerVisita)]);
-    const usi = new Set([...ricette.flatMap((r) => Object.keys(r.ingressi)), ...f.voci().flatMap(([, u]) => u.beni), ...D.companatico.cibi.map((c) => c.merce), ...Object.keys(M.attrezzi.usatoDa), "farina", "pietra", ...Object.keys(D.durataGiornate)]);
-    expect([...new Set(ricette.flatMap((r) => Object.keys(r.ingressi)))].filter((k) => !fonti.has(k)).sort()).toEqual(["bronzo", "lino"]);
-    expect([...new Set(ricette.flatMap((r) => Object.keys(r.prodotti)))].filter((k) => !usi.has(k)).sort()).toEqual(["fibula", "lancia"]);
+    const fonti = new Set([...ricette.flatMap((r) => Object.keys(r.prodotti)), "latte", "carne", "lana", "pelliBovine", "pelliOvine", "legna", "legnoDuro", "farro", "uva", "olive", ...Object.keys(D.commercio.maxPerVisita)]);
+    const usi = new Set([...ricette.flatMap((r) => Object.keys(r.ingressi)), ...f.voci().flatMap(([, u]) => u.beni), ...D.companatico.cibi.map((c) => c.merce), ...Object.keys(M.attrezzi.usatoDa), "farina", "pietra", "travi", ...Object.keys(D.durataGiornate), ...D.armi!.beni, ...D.commercio.vendi]);
+    expect([...new Set(ricette.flatMap((r) => Object.keys(r.ingressi)))].filter((k) => !fonti.has(k)).sort()).toEqual(["lino"]);
+    expect([...new Set(ricette.flatMap((r) => Object.keys(r.prodotti)))].filter((k) => !usi.has(k)).sort()).toEqual([]);
   });
 });
 
@@ -87,7 +87,7 @@ describe("catena", () => {
       const { e, f } = villaggio();
       f.merci.ferro = 0; f.merci.cesti = 400; f.commercioAttivo = attivo; bottega(e, "fabbro", 0); f.dopoLavoro(e, 12, 5, 0, 0);
       expect(f.mercantiAttesi).toBe(attivo); expect(f.merci.ferro ?? 0).toBe(0); // chiamati, non ancora arrivati
-      const carico = f.caricoMercanti(); if (f.mercantiAttesi) f.scambia(e, carico);
+      const carico = { ...D.commercio.metalli!.maxPerVisita }; if (f.mercantiAttesi) f.scambia(e, carico);
       expect((f.merci.ferro ?? 0) > 0).toBe(attivo); expect(f.merci.cesti < 200).toBe(attivo);
     }
   });
@@ -101,6 +101,48 @@ describe("catena", () => {
     expect(c.stateHash()).toBe(e.stateHash());
     passi(e, 30); passi(c, 30);
     expect(c.stateHash()).toBe(e.stateHash());
+  });
+});
+
+describe("catene nuove (versione 66)", () => {
+  it("uva e olive si pigiano in casa: vino dopo la fermentazione, olio subito, scorte intere", () => {
+    const { e, f } = villaggio();
+    f.aggiungi("uva", 2000); f.aggiungi("olive", 500); passi(e, 1);
+    expect(e.olioKg).toBeGreaterThan(20); expect(e.vinoL).toBe(0); expect(f.attese.some((a) => a.merce === "vino")).toBe(true);
+    passi(e, 5);
+    expect(e.vinoL).toBeGreaterThan(0); expect(f.prodotto["lavoroDiCasa.vino"]).toBeGreaterThan(1200); expect(f.prodotto["lavoroDiCasa.vino"]).toBeLessThanOrEqual(1400); // un po' d'uva si mangia, il vino si beve
+    expect(Number.isInteger(e.vinoL) && Number.isInteger(e.olioKg)).toBe(true);
+  });
+  it("minerale + carbone → ferro e rame; rame + stagno → bronzo → spada, senza mercanti", () => {
+    const { e, f } = villaggio();
+    f.commercioAttivo = false; f.merci.ferro = 0; f.aggiungi("mineraleFerro", 100); f.aggiungi("mineraleRame", 60); f.aggiungi("stagno", 1); f.aggiungi("carbone", 600);
+    bottega(e, "fabbro", 2); passi(e, 15);
+    for (const k of ["ferro", "rame", "bronzo", "spada", "lancia"]) expect(f.prodotto[`fabbro.${k}`], k).toBeGreaterThan(0);
+  });
+  it("legno e cuoio → scudo → scudo dipinto; ruote e corda → carro", () => {
+    const { e, f } = villaggio();
+    f.aggiungi("cuoio", 60); f.aggiungi("robbia", 20); f.aggiungi("ferro", 20);
+    bottega(e, "carpentiere", 3); bottega(e, "tintore", 2); passi(e, 14);
+    expect(f.merci.scudoDipinto).toBeGreaterThan(0); expect(f.prodotto["carpentiere.ruota"]).toBeGreaterThanOrEqual(2); expect(f.merci.carro).toBeGreaterThan(0);
+  });
+  it("fibre → corde → sandali: chi è scalzo li riceve", () => {
+    const { e, f } = villaggio();
+    e.mercato = undefined as never; f.uso.calzari = 0; f.merci.corda = 0; f.aggiungi("cuoio", 40); f.aggiungi("fibre", 20);
+    bottega(e, "conciatore", 3); passi(e, 3);
+    expect(f.prodotto["lavoroDiCasa.corda"]).toBeGreaterThan(0); expect(f.prodotto["conciatore.sandali"]).toBeGreaterThan(5); expect(f.copertura("calzari", e)).toBeGreaterThan(0);
+  });
+  it("la cava riempie la sua scorta anche senza cantieri e poi si ferma; i minatori senza fucina non partono", () => {
+    const { e, f } = villaggio();
+    const c = bottega(e, "cavatore", 6), m = bottega(e, "minatore", 4); passi(e, 30);
+    const S = M.mestieri.cavatore.scorta!.pietra; expect(f.merci.pietra).toBeGreaterThan(S * 0.98); expect(f.merci.pietra).toBeLessThan(S * 1.05);
+    expect(f.esiti.get(c.id)!.fermo).toContain("scorte piene"); expect(f.merci.mineraleFerro ?? 0).toBe(0); expect(f.esiti.get(m.id)!.fermo).toBeTruthy();
+  });
+  it("pastori armati: meno capi ai lupi; finita la paglia i tetti si fanno di canne", () => {
+    const { e, f } = villaggio();
+    expect(f.fattoreLupi(10)).toBe(1); f.aggiungi("lancia", 5);
+    expect(f.fattoreLupi(10)).toBeCloseTo(1 - D.armi!.lupiMeno / 2); expect(f.fattoreLupi(4)).toBeCloseTo(1 - D.armi!.lupiMeno);
+    e.pagliaKg = 50; f.merci.canne = f.obiettivo(e, "canne") + 200;
+    expect(e.materialePronto("paglia")).toBeGreaterThanOrEqual(249); expect(e.prendiMateriale("paglia", 100)).toBe(100); expect(e.pagliaKg).toBe(0);
   });
 });
 
@@ -121,7 +163,7 @@ describe("filiera nel mondo", () => {
     cmd({ op: "macella", gregge: g.id, n: 1 });
     expect(g.adulti).toBe(n - 1); expect(e.filiera!.merci.carne).toBeGreaterThan(100); expect(e.filiera!.merci.pelliBovine).toBe(30);
     const s = JSON.parse(JSON.stringify(saveWorld(w, BASE_ID)));
-    expect(s.versione).toBe(16);
+    expect(s.versione).toBe(20);
     const w2 = loadWorld(s, grid, ETA_REGIA, BASE_ID);
     for (let t = 0; t < DAY * 26; t++) { w.step(); w2.step(); }
     expect(w2.stateHash()).toBe(w.stateHash());

@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { expandBase, Grid, parseBase } from "../src/core/base";
+import { Carovana } from "../src/core/carovana";
 import { ETA_REGIA } from "../src/core/era";
 import { loadWorld, saveWorld } from "../src/core/save";
 import { World } from "../src/core/world";
@@ -25,9 +26,11 @@ describe("carovana di Veio", () => {
     expect(V.andataTick / ETA_REGIA.tickPerSecondo).toBe(30);
     const { w } = partenza();
     expect(w.carovana!.quota()).toBe(1);
-    vai(w, V.andataTick / 2); expect(w.carovana!.quota()).toBeCloseTo(0.5, 6);
+    // a metà viaggio ha già camminato fino quasi al Tevere: la sosta per la chiatta sta dentro i 30 secondi
+    const fermi = 5 * ETA_REGIA.chiatte!.corsa.tick, meta = V.andataTick / 2 / (V.andataTick - fermi);
+    vai(w, V.andataTick / 2); expect(w.carovana!.quota()).toBeCloseTo(1 - meta, 6);
     vai(w, V.andataTick / 2); expect(w.carovana!.fase).toBe("sosta"); expect(w.carovana!.quota()).toBe(0);
-    vai(w, V.sostaTick + V.ritornoTick / 2); expect(w.carovana!.fase).toBe("ritorno"); expect(w.carovana!.quota()).toBeCloseTo(0.5, 6);
+    vai(w, V.sostaTick + V.ritornoTick / 2); expect(w.carovana!.fase).toBe("ritorno"); expect(w.carovana!.quota()).toBeCloseTo((V.ritornoTick / 2 - fermi) / (V.ritornoTick - fermi), 6);
     vai(w, V.ritornoTick / 2); expect(w.carovana).toBeNull();
     expect(w.prossimaCarovana()!).toBeGreaterThan(w.tick);
   }, 60_000);
@@ -74,5 +77,44 @@ describe("carovana di Veio", () => {
     const { w } = partenza(), s = JSON.parse(JSON.stringify(saveWorld(w, BASE_ID)));
     for (const guasto of [{ fatto: 9999 }, { fase: "volo" }, { carico: { oro: 3 } }, { carico: { ferro: -1 } }])
       expect(() => loadWorld({ ...s, carovana: { ...s.carovana, ...guasto } }, grid, ETA_REGIA, BASE_ID)).toThrow();
+  }, 60_000);
+});
+
+describe("carovana dei metalli dalla Tolfa", () => {
+  const D = ETA_REGIA.filiera!.commercio.metalli!;
+  /** mondo con un fabbro a Roma, portato alla partenza della prima carovana dei metalli */
+  function conFabbro(seme = 1) {
+    const w = new World(grid, ETA_REGIA, seme), e = w.economia!, f = e.filiera!;
+    expect(w.prossimaMetalli()).toBeNull();
+    e.posti.push({ ...e.creaPosto("bosco", 0, 0), id: 900, tipo: "bottega", mestiere: "fabbro" } as never);
+    return { w, e, f };
+  }
+  it("senza un fabbro non parte; col fabbro parte nel giorno previsto e non incrocia i mercanti di Veio", () => {
+    const solo = new World(grid, ETA_REGIA, 1); for (let t = 0; t < 12000; t++) { solo.step(); expect(solo.carovanaMetalli).toBeNull(); }
+    const { w } = conFabbro(), previsto = w.prossimaMetalli()!; let visti = 0;
+    for (let t = 0; t < 22000; t++) {
+      const prima = w.carovanaMetalli; w.step();
+      if (!prima && w.carovanaMetalli) { if (!visti) expect(w.tick).toBe(previsto); visti++; }
+      if (w.carovanaMetalli) expect(w.carovana).toBeNull();
+    }
+    expect(visti).toBeGreaterThanOrEqual(2);
+  }, 120_000);
+  it("porta ferro e rame, si pagano con quello che avanza e i conti tornano", () => {
+    const { w, f } = conFabbro();
+    for (let t = 0; t < 12000 && !w.carovanaMetalli; t++) w.step();
+    const c = w.carovanaMetalli!, porta = { ...c.carico }; expect(porta).toEqual(D.maxPerVisita);
+    f.merci.ferro = 0; f.merci.rame = 0; f.merci.cesti = 2000;
+    vai(w, D.viaggio.andataTick);
+    const s = c.scambio!; expect(c.fase).toBe("sosta"); expect(s.comprato.ferro).toBeGreaterThan(0); expect(s.comprato.rame).toBeGreaterThan(0);
+    expect(f.merci.ferro).toBeCloseTo(s.comprato.ferro, 6);
+    for (const k of new Set([...Object.keys(porta), ...Object.keys(s.venduto)])) expect(c.carico[k] ?? 0, k).toBeCloseTo((porta[k] ?? 0) - (s.comprato[k] ?? 0) + (s.venduto[k] ?? 0), 6);
+    vai(w, D.viaggio.sostaTick + D.viaggio.ritornoTick); expect(w.carovanaMetalli).toBeNull();
+  }, 60_000);
+  it("salvata per strada riprende dallo stesso punto; guasta si rifiuta", () => {
+    const w = new World(grid, ETA_REGIA, 4); vai(w, 50); w.carovanaMetalli = new Carovana(D.viaggio, { ...D.maxPerVisita }); vai(w, 333);
+    const c = copia(w); expect(c.stateHash()).toBe(w.stateHash()); expect(c.carovanaMetalli!.salva()).toEqual(w.carovanaMetalli!.salva());
+    vai(c, 500); vai(w, 500); expect(c.stateHash()).toBe(w.stateHash());
+    const s = JSON.parse(JSON.stringify(saveWorld(w, BASE_ID)));
+    expect(() => loadWorld({ ...s, carovanaMetalli: { ...s.carovanaMetalli, fatto: 99999 } }, grid, ETA_REGIA, BASE_ID)).toThrow();
   }, 60_000);
 });
