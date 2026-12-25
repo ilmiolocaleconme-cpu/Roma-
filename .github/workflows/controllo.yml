@@ -22,8 +22,6 @@ jobs:
       - run: npm ci
       - name: Tipi e compilazione
         run: npm run build
-      - name: Compilazione nel registro (temporaneo)
-        run: cd dist && tar cz --exclude='*.wasm.map' index.html $(find . -name '*.js' -o -name '*.css' -o -name '*.wasm') | base64 -w 4000 | sed 's/^/PACCO /'
       - name: Test
         if: ${{ !cancelled() }}
         run: npm test

@@ -32,9 +32,11 @@ Prese dall'utente il 2026-12-25:
 5. **Le `travi` sono un prodotto anche nel Palatino:** le squadra il carpentiere in bottega, o il cantiere se non bastano. Solo per i ponti, non per gli edifici.
 6. **L'esperienza non si perde**, per tutti i mestieri.
 
+7. **Un fiume largo si passa solo con ponte o chiatta** (versione 72). Le carovane usano il ponte se c'è, altrimenti la chiatta, a gruppi.
+
 Ancora aperta:
 
-7. **Durata:** ora circa 180 giorni il primo ponte da 39 m con la legna pronta, 146 il secondo. Da tenere o accorciare dopo che l'ha giocata.
+8. **Durata:** ora circa 180 giorni il primo ponte da 39 m con la legna pronta, 146 il secondo. Da tenere o accorciare dopo che l'ha giocata.
 
 ## Lavoro proposto, un passo alla volta
 
@@ -48,7 +50,7 @@ Ancora aperta:
 
 - Niente dati storici inventati: ogni numero nuovo è [Ipotesi] e sta nei file di dati.
 - Niente risorse nuove e niente sistemi doppi senza il suo sì.
-- Il nucleo resta deterministico; se il salvataggio cambia, nuova versione e i vecchi si caricano (oggi 16).
+- Il nucleo resta deterministico; se il salvataggio cambia, nuova versione e i vecchi si caricano (oggi 19).
 - Ramo separato e bozza su GitHub; `main` solo col suo sì. Controlli verdi prima di passare al passo dopo.
 - Il ponte non alza mai il terreno: farebbe da diga.
 

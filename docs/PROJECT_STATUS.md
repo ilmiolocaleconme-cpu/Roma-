@@ -522,6 +522,25 @@ Approvata dall'utente il 2026-12-25. Prima il metallo arrivava coi mercanti di V
 
 Richiesta utente 2026-12-25. Finito il caricamento si apre la vista lontanissima, con Roma in basso e Veio in alto (`iniziaDallAlto` in `main.ts`). Lontano, Medio e Vicino scendono sul villaggio, che si prepara durante il caricamento. Se il territorio non si carica, si comincia sul villaggio come prima.
 
+## Versione 72 (2026-12-25) — chiatte: un fiume largo non si passa a piedi
+
+DECISO utente 2026-12-25: oltre 20 m di fiume si passa solo con un ponte o una chiatta (Tevere 90-100 m, Aniene 34 m); i fossi si guadano. La chiatta corre lungo una corda tesa da una riva all'altra e una carovana non passa in un colpo solo.
+
+| Cosa | Dove | Note |
+| --- | --- | --- |
+| Chiatta di Veio al vecchio guado, già presente all'inizio | `src/render/chiatte.ts`, `core/traversata.ts` (`passaggiStrade`) | Ce n'è una anche sull'Aniene, solo da vedere |
+| Chiatta del villaggio: Costruisci → Strade → Chiatta, si toccano le due rive | `core/chiatte.ts`, comando `chiatta`, `ui/ponti.ts` | Fino a 150 m. Approdi (costruttore), scafo con travi (carpentiere), corda. Per 39,5 m: circa 26 giorni in 8 |
+| Due traghettatori fissi | `economy.ts`, posto `traghetto` | Senza di loro, o con la piena (febbraio, marzo, dicembre), è ferma: chi lavora di là resta a casa |
+| Carovane a gruppi: 2 asini e 4 persone per corsa, la chiatta torna vuota, gli altri aspettano | `core/carovana.ts` (`gruppi`, `traversata`) | Veio 3 gruppi (5 corse), metalli 4 (7 corse). La sosta sta dentro la durata del viaggio |
+| Scelta del passaggio alla partenza: ponte, poi chiatta del villaggio, poi quella di Veio | `world.ts` (`passaggioCarovane`, `nuovaCarovana`) | Carico ×2 / ×1,5 / ×1; durata ×0,8 / ×0,9 / ×1. Il ponte deve reggere il bestiame |
+| Lavoratori, merci e greggi passano solo da ponte o chiatta | `ponti.ts` (`Sponde`), `world.ts` | Aspettare e passare costa come 700 m a piedi |
+
+- Numeri in `data/ponti/chiatte.json`, tutti [Ipotesi] tranne quelli segnati DECISO. Salvataggio versione 19; i vecchi si caricano, ma chi aveva lavori oltre il Tevere senza ponte li trova fermi.
+- Equilibrio, `tools/collaudo.ts --anni 4`, semi 1-4: uguale a prima finché non si costruisce una chiatta.
+- Visto in un browser a 390 px con disegno software: chiatta di Veio, chiatta del villaggio, strada col ponte, pannelli.
+
+**Limiti.** Una carovana non passa due fiumi di fila attraverso l'isola. Chi torna dal lavoro aspetta sulla riva, non si vede salire insieme agli altri. Le carovane camminano anche sui campi seminati. I mercanti scaricano ancora nel villaggio, non nel deposito. **Fps sul telefono da misurare.**
+
 ## Prossimo passo: rilievi veri
 
 Vedi `docs/PASSAGGIO_ETRURIA.md`.
