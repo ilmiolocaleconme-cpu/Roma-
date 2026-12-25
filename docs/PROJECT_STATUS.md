@@ -598,6 +598,28 @@ DECISO utente 2026-12-25:
 
 Vedi `docs/PASSAGGIO_PRODUZIONI.md`: otto punti in ordine, con le misure di `tools/botteghe.ts`.
 
+## Versione 77 (2026-12-25) — tipi di ponte
+
+Richiesta utente 2026-12-25: più tipologie di ponte per l'età regia, da estendere poi fino alla fine del mondo romano. Numeri 75 e 76 e salvataggio 22 lasciati alle barche (richiesta #71).
+
+Il catalogo è `data/ponti/tipi.json`: ogni tipo cambia le misure e il lavoro di `eta_regia.json` e dichiara fonte e certezza. Costruisci → Strade → Ponte: si toccano due rive e si sceglie il tipo dal pannello.
+
+| Tipo | Chi passa | Esperienza da carpentiere | Sul passaggio da 39 m, carpentieri esperti | Fonte |
+| --- | --- | --- | --- | --- |
+| Passerella | solo a piedi | 0 | 6 campate, 14,6 t di legna, 457 giornate | nessun resto [Ipotesi] |
+| Ponte su pali | tutti | 0 | 6 campate, 48,5 t, 1.508 giornate | nome del Sublicio, sublica = palo |
+| Smontabile | tutti | 15 | 6 campate, 48,5 t, 1.880 giornate | Plinio 36, 100; Dionigi 3, 45 |
+| A puntoni | tutti | 30 | 4 campate, 56,8 t, 1.737 giornate | San Giovenale, ponte della Spina, seconda metà VII sec. a.C. |
+
+- **Piano smontabile:** comando `pianoPonte`, dalla scheda del ponte. Tolto il piano non passa nessuno; chi lavora di là resta a casa e le carovane cambiano strada. Non si toglie se una carovana in viaggio conta su quel ponte. È immediato [semplificazione].
+- **Puntoni nel calcolo:** `ponti_solver.ts`, prova `puntone`. La spinta di lato su rive e pali con una campata sola carica non è verificata, e lo dice.
+- Salvataggio versione 23: campi `tipo` e `smontato` sul ponte. I ponti vecchi restano "su pali", con misure e impronta uguali.
+- Test: `tests/ponti_tipi.test.ts`.
+
+**Per arrivare alla fine del mondo romano:** la voce `piuAvanti` del catalogo elenca cinque famiglie (pile di pietra e piano di legno, archi di pietra, ponte militare, ponte di barche, archi di legno su pile). Il gioco non le mostra. Un tipo che regge come quelli di oggi vuole solo una voce nei dati; arco, pile in muratura e barche vogliono anche una `struttura` nuova nel calcolo e nel disegno.
+
+**Limiti.** Le esperienze richieste e i costi sono [Ipotesi]. Chi è già di là quando si toglie il piano non viene bloccato: torna a casa col salto dei percorsi. Fps sul telefono da misurare.
+
 ## Prossimo passo: rilievi veri
 
 Vedi `docs/PASSAGGIO_ETRURIA.md`.

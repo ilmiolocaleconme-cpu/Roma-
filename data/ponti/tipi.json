@@ -1,0 +1,37 @@
+{
+  "_nota": "Tipi di ponte. Ogni tipo cambia solo le misure e il lavoro di data/ponti/eta_regia.json ('misure' sostituisce le voci di 'progetto'). Le fonti dicono che cosa si sa davvero; TUTTI i numeri sono [Ipotesi] di gioco. Per aggiungere un'epoca: un tipo nuovo qui, e se regge in un modo nuovo (arco, barche) anche la sua struttura nel calcolo.",
+  "predefinito": "pali",
+  "tipi": {
+    "passerella": {
+      "nome": "Passerella", "descrizione": "Stretta e veloce da fare. Passa solo gente a piedi: niente bestie, carri o carovane.",
+      "certezza": "[Ipotesi]", "fonte": "Forma semplice ricostruita: per Roma in età regia non ci sono resti.",
+      "struttura": "travi", "passaggi": ["aPiedi"], "esperienza": 0,
+      "misure": { "larghezzeCm": [150, 200], "larghezzaCm": 150, "luceMaxCm": 700, "traveDiametroCm": 22, "travePassoCm": 75, "paloDiametroCm": 22, "paliPassoCm": 150, "traversaCm": 22, "pianoCm": 6, "pietraRivaKg": 300, "giornateRiva": 8, "giornateCollaudo": 3 }
+    },
+    "pali": {
+      "nome": "Ponte su pali", "descrizione": "Pali piantati nel fiume, travi e tavole. Largo abbastanza per i carri.",
+      "certezza": "[Probabile]", "fonte": "Il nome Sublicio viene da sublica, palo (Festo): i pali sono attestati, le misure no.",
+      "struttura": "travi", "passaggi": ["aPiedi", "bestiame", "carro", "colonna"], "esperienza": 0, "misure": {}
+    },
+    "smontabile": {
+      "nome": "Ponte smontabile", "descrizione": "Come il ponte su pali, ma a incastro e senza ferro: il piano si toglie e si rimette, per chiudere il Tevere.",
+      "certezza": "[Probabile]", "fonte": "Ponte Sublicio, che la tradizione dà ad Anco Marcio: Plinio, Storia naturale 36, 100; Dionigi 3, 45. Nessun resto trovato.",
+      "struttura": "travi", "passaggi": ["aPiedi", "bestiame", "carro", "colonna"], "esperienza": 15, "smontabile": true,
+      "misure": { "giornatePerTonnellata": { "pali": 60, "travi": 18, "piano": 45, "rifiniture": 40 } }
+    },
+    "puntoni": {
+      "nome": "Ponte a puntoni", "descrizione": "Travi oblique sorreggono il piano da sotto: campate lunghe e meno pali nell'acqua, ma più legno e carpentieri bravi.",
+      "certezza": "[Probabile]", "fonte": "San Giovenale (Etruria), ponte della Spina, seconda metà del VII sec. a.C.: incassi delle travi nella roccia, ricostruito a puntoni. Era su una valle, non su un fiume grande.",
+      "struttura": "puntoni", "passaggi": ["aPiedi", "bestiame", "carro", "colonna"], "esperienza": 30,
+      "puntoni": { "diametroCm": 26, "pendenza": 0.6, "scesaMaxCm": 250, "luceRidotta": 0.45, "_nota": "partono dagli appoggi e reggono le travi a un terzo della campata; luceRidotta = parte della campata che la trave porta da sola (un terzo se gli appoggi fossero rigidi, qui di più per prudenza)" },
+      "misure": { "luceMinCm": 700, "luceMaxCm": 1300, "pietraRivaKg": 2400, "giornateRiva": 45, "giornatePerTonnellata": { "pali": 60, "travi": 25, "piano": 30, "rifiniture": 30 }, "campateEsperienza": { "mestiere": "carpentiere", "luceSenzaCm": 700, "esperienzaPiena": 60 } }
+    }
+  },
+  "piuAvanti": [
+    { "nome": "Pile di pietra e piano di legno", "quando": "dal 179 a.C.", "esempio": "Ponte Emilio, prima fase", "certezza": "[Probabile]", "manca": "struttura: pile in muratura nel fiume" },
+    { "nome": "Ponte ad archi di pietra", "quando": "dal 142 a.C.", "esempio": "Ponte Emilio rifatto in pietra", "certezza": "[Probabile]", "manca": "struttura: arco e centina di legno" },
+    { "nome": "Ponte militare su pali inclinati", "quando": "55 a.C.", "esempio": "Ponte di Cesare sul Reno", "certezza": "[Certo]", "manca": "corrente del fiume ed esercito" },
+    { "nome": "Ponte di barche", "quando": "da verificare", "esempio": "da scegliere con una fonte", "certezza": "[Ipotesi]", "manca": "struttura: appoggi che galleggiano; da unire alle barche" },
+    { "nome": "Archi di legno su pile in muratura", "quando": "circa 105 d.C.", "esempio": "Ponte di Traiano sul Danubio", "certezza": "[Certo]", "manca": "struttura: arco di legno e pile in calcestruzzo" }
+  ]
+}

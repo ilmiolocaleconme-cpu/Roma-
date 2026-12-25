@@ -36,7 +36,9 @@ export type ToWorker =
   /** chiatta fra due rive: prova = proposta da mostrare */
   | { t: "chiatta"; prova: boolean; a: [number, number]; b: [number, number] }
   /** ponte fra due rive (celle toccate): prova = proposta da mostrare (non cambia nulla); senza campate sceglie il nucleo */
-  | { t: "ponte"; prova: boolean; a: [number, number]; b: [number, number]; campate?: number; larghezzaCm?: number }
+  | { t: "ponte"; prova: boolean; a: [number, number]; b: [number, number]; campate?: number; larghezzaCm?: number; tipo?: string }
+  /** toglie o rimette il piano di un ponte smontabile */
+  | { t: "pianoPonte"; id: number; togli: boolean }
   | { t: "quartiere"; op: import("../core/world").ComandoQuartiere | { op: "prova"; zona: [number, number][] } };
 
 /** Scheda di un abitante (solo lettura). */

@@ -3,7 +3,7 @@
 //
 // Ogni verifica dà U = carico / (portata / sicurezza). U cresce in linea retta col carico, quindi "quanto può passare"
 // si ricava senza tentativi. Quando il carico supera la portata intera il pezzo cede, e si sa quale e perché.
-// Solo somme, prodotti e divisioni (niente seni, potenze o radici): identico su ogni dispositivo.
+// Solo somme, prodotti, divisioni e Math.sqrt (esatta ovunque): niente seni o potenze, identico su ogni dispositivo.
 //
 // Non verificati, perché il gioco non ha i dati: scalzamento dei pali (niente corrente) e cedimento lento del terreno.
 import type { Suolo } from "./ponti_sito";
@@ -40,11 +40,13 @@ export interface ProgettoPonte {
   traversaCm: number;
   pianoCm: number;
   controventi: boolean;
+  /** travi oblique che sorreggono ogni trave a un terzo della campata, da tutti e due gli appoggi (ponte a puntoni) */
+  puntoni?: { diametroCm: number; /** quanto più in basso del piano partono */ scesaCm: number; /** parte della campata che la trave porta da sola */ luceRidotta: number };
   /** 0..100: legno consumato regge meno; assente = nuovo */
   condizione?: number;
 }
 
-export type Prova = "flessioneTrave" | "deformazione" | "flessionePiano" | "flessioneTraversa" | "collegamento" | "compressionePalo" | "portanzaPalo" | "stabilitaLaterale";
+export type Prova = "flessioneTrave" | "deformazione" | "flessionePiano" | "flessioneTraversa" | "collegamento" | "compressionePalo" | "portanzaPalo" | "stabilitaLaterale" | "puntone";
 export type Verdetto = "stabile" | "conLimiti" | "aRischio" | "nonRegge";
 
 export interface Verifica {
@@ -72,6 +74,7 @@ const NOME: Record<Prova, string> = {
   flessioneTrave: "le travi si piegano troppo", deformazione: "il piano si abbassa troppo a metà campata", flessionePiano: "le tavole del piano non reggono la ruota",
   flessioneTraversa: "la traversa sopra i pali si piega troppo", collegamento: "gli appoggi legati delle travi non tengono", compressionePalo: "i pali si piegano sotto il peso",
   portanzaPalo: "il letto del fiume non tiene i pali", stabilitaLaterale: "la fila di pali ondeggia di lato",
+  puntone: "i puntoni si piegano sotto il peso",
 };
 export const NOME_VERDETTO: Record<Verdetto, string> = { stabile: "stabile", conLimiti: "con limiti", aRischio: "a rischio", nonRegge: "non regge" };
 
@@ -86,6 +89,7 @@ function controlla(p: ProgettoPonte, D: CalcoloPontiDati): void {
   if (p.file.length !== p.campateCm.length - 1) throw new Error(`Servono ${p.campateCm.length - 1} file di pali per ${p.campateCm.length} campate, non ${p.file.length}`);
   if (![p.larghezzaCm, p.travi.diametroCm, p.traversaCm, p.pianoCm].every(pos) || !Number.isInteger(p.travi.numero) || p.travi.numero < 2) throw new Error("Misure del ponte non valide (almeno due travi)");
   for (const f of p.file) if (!Number.isInteger(f.pali) || f.pali < 2 || ![f.diametroCm, f.altezzaCm].every(pos) || !(f.infissoCm >= 0) || D.suoli[f.suolo] === undefined) throw new Error("Fila di pali non valida (almeno due pali)");
+  if (p.puntoni && (![p.puntoni.diametroCm, p.puntoni.scesaCm].every(pos) || !(p.puntoni.luceRidotta > 0 && p.puntoni.luceRidotta <= 1))) throw new Error("Puntoni non validi");
   if (!(c >= 0 && c <= 100)) throw new Error("Condizione del ponte fuori da 0..100");
 }
 
@@ -102,10 +106,16 @@ function verifica(p: ProgettoPonte, D: CalcoloPontiDati, kgM2: number, kgMezzo: 
   // peso proprio di un metro di trave con la sua striscia di piano, e folla sulla stessa striscia (kN/m)
   const proprio = (passo * h + tondoA(d)) * L.densitaKgM3 * g, folla = passo * kgM2 * g, P = kgMezzo * quotaTrave * g;
   p.campateCm.forEach((cm, k) => {
-    const l = cm / 100, w = proprio + folla, EI = E * tondoI(d), dove = { campata: k };
+    const intera = cm / 100, l = intera * (p.puntoni?.luceRidotta ?? 1), w = proprio + folla, EI = E * tondoI(d), dove = { campata: k };
     metti("flessioneTrave", dove, (w * l * l) / 8 + (P * l) / 4, fm * tondoW(d), "kNm", D.sicurezza.legno);
-    metti("deformazione", dove, 100 * ((5 * w * l * l * l * l) / (384 * EI) + (P * l * l * l) / (48 * EI)), cm * D.frecciaMaxSuLuce, "cm", D.sicurezza.deformazione);
+    metti("deformazione", dove, 100 * ((5 * w * l * l * l * l) / (384 * EI) + (P * l * l * l) / (48 * EI)), 100 * l * D.frecciaMaxSuLuce, "cm", D.sicurezza.deformazione);
     metti("collegamento", dove, (w * l) / 2 + P, D.collegamentoKN * stato, "kN", D.sicurezza.collegamenti); // carro sull'appoggio
+    if (p.puntoni) {
+      // ogni puntone regge un terzo della campata più il carro tutto sopra di lui; più è coricato, più spinge
+      const Q = p.puntoni, dq = Q.diametroCm / 100, giu = Q.scesaCm / 100, oriz = intera / 3, lungo = Math.sqrt(oriz * oriz + giu * giu);
+      const N = ((w * intera) / 3 + P) * (lungo / giu), eulero = (PI * PI * E * stato * tondoI(dq)) / (lungo * lungo), schiaccia = fc * tondoA(dq);
+      metti("puntone", dove, N, (schiaccia * eulero) / (schiaccia + eulero), "kN", D.sicurezza.legno);
+    }
     // tavole appoggiate su due travi: ruota nel mezzo, oppure folla
     const b = D.tavolaLarghezzaCm / 100, wt = b * (h * L.densitaKgM3 + kgM2) * g;
     metti("flessionePiano", dove, (wt * passo * passo) / 8 + (kgRuota * g * passo) / 4, (fm * b * h * h) / 6, "kNm", D.sicurezza.legno);
@@ -162,7 +172,8 @@ export function calcolaPonte(p: ProgettoPonte, D: CalcoloPontiDati): EsitoPonte 
   return { classi, ammesse: CLASSI.filter((c) => classi[c].verdetto === "stabile" || classi[c].verdetto === "conLimiti"),
     portataMezzoKg: massimo(verifica(p, D, 0, prova, C.quotaTrave ?? 0, ((C.kgRuota ?? 0) / (C.kgInMezzo || 1)) * prova)),
     portataFollaKgM2: massimo(verifica(p, D, prova, 0, 0, 0)),
-    nonVerificate: ["scalzamento dei pali: il gioco non ha la corrente del fiume", "cedimento lento del terreno: si conosce solo il suolo in superficie"] };
+    nonVerificate: ["scalzamento dei pali: il gioco non ha la corrente del fiume", "cedimento lento del terreno: si conosce solo il suolo in superficie",
+      ...(p.puntoni ? ["spinta di lato dei puntoni su rive e pali quando è carica una campata sola"] : [])] };
 }
 
 /** Luce più lunga (cm, a passi di 50) che con questi pezzi resta entro i limiti per quel passaggio; 0 = nessuna.

@@ -57,7 +57,9 @@ export type Command =
   /** zona per abitazioni (richiesta utente 2026-12-15): disegnata come i campi; dentro le capanne le posa posaNelQuartiere, ognuna è un cantiere */
   | { tick: number; kind: "quartiere"; op: ComandoQuartiere }
   /** ponte fra due rive (celle toccate); senza campate lo sceglie il nucleo. Diventa un cantiere */
-  | { tick: number; kind: "ponte"; a: [number, number]; b: [number, number]; campate?: number; larghezzaCm?: number }
+  | { tick: number; kind: "ponte"; a: [number, number]; b: [number, number]; campate?: number; larghezzaCm?: number; /** assente = ponte su pali */ tipo?: string }
+  /** toglie o rimette il piano di un ponte smontabile */
+  | { tick: number; kind: "pianoPonte"; id: number; togli: boolean }
   /** chiatta fra due rive (celle toccate). Diventa un cantiere */
   | { tick: number; kind: "chiatta"; a: [number, number]; b: [number, number] };
 
@@ -1342,7 +1344,8 @@ export class World {
     if (c.kind === "demolisci") { this.edifici?.demolisci(this.mondoEdifici(), c.id | 0); return; }
     if (c.kind === "fuoco") { this.edifici?.accendi(c.id | 0, !!c.acceso); return; }
     if (c.kind === "quartiere") { this.applyQuartiere(c.op); return; }
-    if (c.kind === "ponte") { this.ponti?.posa(this.mondoPonti(), [c.a[0] | 0, c.a[1] | 0], [c.b[0] | 0, c.b[1] | 0], { campate: c.campate, larghezzaCm: c.larghezzaCm }); return; }
+    if (c.kind === "ponte") { this.ponti?.posa(this.mondoPonti(), [c.a[0] | 0, c.a[1] | 0], [c.b[0] | 0, c.b[1] | 0], { campate: c.campate, larghezzaCm: c.larghezzaCm, tipo: c.tipo }); return; }
+    if (c.kind === "pianoPonte") { this.ponti?.piano(this, c.id | 0, !!c.togli, this.ponteInUso(c.id | 0)); return; }
     if (c.kind === "chiatta") { this.chiatte?.posa(this.mondoPonti(), [c.a[0] | 0, c.a[1] | 0], [c.b[0] | 0, c.b[1] | 0]); return; }
     if (c.kind === "edificio") { this.edifici?.posa(this.mondoEdifici(), String(c.tipo), c.x | 0, c.y | 0, ((c.rot | 0) & 3) as Rotazione); return; }
     if ((c.kind === "scava" || c.kind === "alza" || c.kind === "fossato" || c.kind === "opera") && this.cantieriAttivi && this.economia?.dati.lavoro.cantieri) { this.creaCantiere(c); return; }
@@ -1362,14 +1365,14 @@ export class World {
     const v = this.cellaVillaggio();
     return v ? this.sponde.cammino(v, c, this.passaggi()) : null;
   }
-  /** ponti aperti e chiatte finite; soloOggi = senza le chiatte ferme (piena, niente traghettatori) */
+  /** ponti e chiatte finiti; soloOggi = senza i ponti col piano tolto e le chiatte ferme (piena, niente traghettatori) */
   passaggi(soloOggi = false): Attraversamento[] {
     const C = this.chiatte, extra = C ? C.dati.attesaM / (this.cellCm / 100) : 0, l = this.waterSim.riverLevel;
-    return [...(this.ponti?.aperti() ?? []), ...(C?.aperte().filter((c) => !soloOggi || !C.ferma(c, this.economia, l)).map((c) => ({ a: c.a, b: c.b, extra })) ?? [])];
+    return [...((soloOggi ? this.ponti?.aperti() : this.ponti?.finiti()) ?? []), ...(C?.aperte().filter((c) => !soloOggi || !C.ferma(c, this.economia, l)).map((c) => ({ a: c.a, b: c.b, extra })) ?? [])];
   }
   /** il posto è oltre un fiume che oggi non si passa? */
   private isolato(p: Posto): boolean {
-    if (!this.chiatte?.lista.length) return false; // solo ponti: quello che è aperto resta aperto
+    if (!this.chiatte?.lista.length && !this.ponti?.lista.some((q) => q.smontato)) return false; // solo ponti interi: quello che è aperto resta aperto
     const v = this.cellaVillaggio(), c = this.cellaPosto(p); if (!v || !c) return false;
     const t = this.sponde.di(c); if (!t || t === this.sponde.di(v)) return false;
     return !this.sponde.cammino(v, c, this.passaggi(true));
@@ -1388,6 +1391,8 @@ export class World {
       if (d.extraPonteM) p.extraPonteM = d.extraPonteM; else delete p.extraPonteM;
     }
   }
+  /** una carovana in viaggio conta su questo ponte (andata, sosta o ritorno) */
+  private ponteInUso(id: number): boolean { return [this.carovana, this.carovanaMetalli].some((c) => c?.passaggio.tipo === "ponte" && c.passaggio.id === id); }
   /** dove passano il Tevere le carovane che partono adesso: un ponte che regge gli asini, se no la chiatta del villaggio, se no quella di Veio */
   passaggioCarovane(): Passaggio {
     const v = this.cellaVillaggio(), veio: Passaggio = { tipo: "veio", id: 0 }; if (!v || !this.chiatte) return veio;
@@ -1605,7 +1610,7 @@ export class World {
     if (c.kind === "opera") { this.applyWork(c); return; }
     if (c.kind === "paratoia") { this.toggleGate(c.x | 0, c.y | 0); return; }
     if (c.kind === "lavoro") { this.applyLavoro(c.op); return; }
-    if (c.kind === "edificio" || c.kind === "amplia" || c.kind === "demolisci" || c.kind === "fuoco" || c.kind === "quartiere" || c.kind === "ponte" || c.kind === "chiatta") return;
+    if (c.kind === "edificio" || c.kind === "amplia" || c.kind === "demolisci" || c.kind === "fuoco" || c.kind === "quartiere" || c.kind === "ponte" || c.kind === "pianoPonte" || c.kind === "chiatta") return;
     const r = Math.max(1, Math.min(40, c.raggio | 0));
     const amount = Math.max(1, Math.min(500, c.cm | 0)) * (c.kind === "scava" ? -1 : 1);
     const r2 = r * r;

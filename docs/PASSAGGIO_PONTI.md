@@ -34,9 +34,11 @@ Prese dall'utente il 2026-12-25:
 
 7. **Un fiume largo si passa solo con ponte o chiatta** (versione 72). Le carovane usano il ponte se c'è, altrimenti la chiatta, a gruppi.
 
+8. **Più tipi di ponte** (versione 77): passerella, su pali, smontabile, a puntoni, in `data/ponti/tipi.json`; più avanti le altre epoche romane.
+
 Ancora aperta:
 
-8. **Durata:** ora circa 180 giorni il primo ponte da 39 m con la legna pronta, 146 il secondo. Da tenere o accorciare dopo che l'ha giocata.
+9. **Durata:** ora circa 180 giorni il primo ponte da 39 m con la legna pronta, 146 il secondo. Da tenere o accorciare dopo che l'ha giocata.
 
 ## Lavoro proposto, un passo alla volta
 

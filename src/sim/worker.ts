@@ -171,7 +171,7 @@ function infoCantiere(w: World, p: import("../core/economy").Posto) {
   const ponte = k ? undefined : w.ponti?.delPosto(p.id);
   if (ponte) {
     const i = w.ponti!.info().find((q) => q.id === ponte.id)!, pr = w.ponti!.prev.get(ponte.id)!, s = ponte.cantiere!;
-    return { nome: `Ponte di ${Math.round(i.lunghezzaCm / 100)} m — ${i.fase}${i.fermo.length ? ` (fermo: ${i.fermo.join(", ")})` : ""}`,
+    return { nome: `${i.nome}, ${Math.round(i.lunghezzaCm / 100)} m — ${i.fase}${i.fermo.length ? ` (fermo: ${i.fermo.join(", ")})` : ""}`,
       fatto: (pr.fasi.slice(0, s.fase).reduce((t, f) => t + f.giornate, 0) + s.giornateFase) / pr.giornateTotali, strato: s.fase + 1, strati: pr.fasi.length,
       restaGiornate: Math.ceil(pr.fasi.slice(s.fase).reduce((t, f) => t + f.giornate, 0) - s.giornateFase), traccia: [ponte.a, ponte.b], chiusa: false };
   }
@@ -428,7 +428,7 @@ let registroVisto = 0;
 function sendAvvisi() {
   const R = world?.registro;
   if (!R) return;
-  for (; registroVisto < R.length; registroVisto++) if (/^mercanti in viaggio|rifiutat|nel bosco:|disboscamento finito|zona ridisegnata|se ne va|terra assegnata/.test(R[registroVisto].testo)) post({ t: "avviso", testo: R[registroVisto].testo });
+  for (; registroVisto < R.length; registroVisto++) if (/^piano del ponte|^ponte: (il piano|questo|sta passando)|^mercanti in viaggio|rifiutat|nel bosco:|disboscamento finito|zona ridisegnata|se ne va|terra assegnata/.test(R[registroVisto].testo)) post({ t: "avviso", testo: R[registroVisto].testo });
 }
 
 /** falò e fiaccole per il disegno della luce di notte (thread animali): solo quando cambiano */
@@ -937,7 +937,7 @@ ctx.onmessage = (e) => {
       case "ponte": {
         if (!world?.ponti) return;
         const n = (v: unknown) => (Number.isFinite(v) ? Math.round(v as number) : undefined), q = (c: unknown): [number, number] => (Array.isArray(c) ? [c[0] | 0, c[1] | 0] : [-1, -1]);
-        const a = q(m.a), b = q(m.b), scelte = { campate: n(m.campate), larghezzaCm: n(m.larghezzaCm) };
+        const a = q(m.a), b = q(m.b), scelte = { campate: n(m.campate), larghezzaCm: n(m.larghezzaCm), ...(typeof m.tipo === "string" ? { tipo: m.tipo } : {}) };
         const r = world.ponti.prova(world.mondoPonti(), a, b, scelte);
         post({ t: "ponteEsito", prova: !!m.prova, scheda: schedaPonte(r, world.ponti.dati) });
         if (!m.prova && r.ok) {
@@ -945,6 +945,13 @@ ctx.onmessage = (e) => {
           if (paused) world.step();
           sincronizzaPopolo(); sendPonti();
         }
+        break;
+      }
+      case "pianoPonte": {
+        if (!world?.ponti) return;
+        world.enqueue({ tick: world.tick + 1, kind: "pianoPonte", id: m.id | 0, togli: !!m.togli });
+        if (paused) world.step();
+        sincronizzaPopolo(); sendPonti();
         break;
       }
       case "chiatta": {

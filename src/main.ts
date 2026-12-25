@@ -1179,7 +1179,8 @@ const up = (e: PointerEvent) => {
       if (rive.length !== 1) { rive = []; ponti?.anteprima(null); }
       rive.push(g); ponti?.punti(rive);
       if (rive.length === 1) pannelloPonti.messaggio("Ora tocca la riva di fronte.");
-      else send({ t: mode === "chiatta" ? "chiatta" : "ponte", prova: true, a: rive[0], b: rive[1] });
+      else if (mode === "chiatta") send({ t: "chiatta", prova: true, a: rive[0], b: rive[1] });
+      else send({ t: "ponte", prova: true, a: rive[0], b: rive[1], tipo: tipoPonte });
     }
   }
   if (wasTool && mode === "edifici") {
@@ -1250,8 +1251,10 @@ holdButton("tiltu", [0, 0.015]); holdButton("tiltd", [0, -0.015]);
 
 /** rive toccate per il ponte (celle) */
 let rive: [number, number][] = [];
-const pannelloPonti = creaPannelloPonti((campate, larghezzaCm) => { if (rive.length === 2) send({ t: "ponte", prova: true, a: rive[0], b: rive[1], campate, larghezzaCm }); },
-  (campate, larghezzaCm) => { if (rive.length === 2) send({ t: "ponte", prova: false, a: rive[0], b: rive[1], campate, larghezzaCm }); },
+/** ultimo tipo di ponte guardato: resta scelto toccando altre rive */
+let tipoPonte = "pali";
+const pannelloPonti = creaPannelloPonti((campate, larghezzaCm, tipo) => { tipoPonte = tipo; if (rive.length === 2) send({ t: "ponte", prova: true, a: rive[0], b: rive[1], campate, larghezzaCm, tipo }); },
+  (campate, larghezzaCm, tipo) => { if (rive.length === 2) send({ t: "ponte", prova: false, a: rive[0], b: rive[1], campate, larghezzaCm, tipo }); },
   () => { barra.attivo({ mode: "guarda" }); setMode("guarda"); },
   () => { if (rive.length === 2) send({ t: "chiatta", prova: false, a: rive[0], b: rive[1] }); });
 
@@ -1382,7 +1385,7 @@ $("ponteBtn").addEventListener("click", () => {
   const p = pontiLista[0], c = p ? [(p.a[0] + p.b[0]) / 2, (p.a[1] + p.b[1]) / 2] : [596, 707]; // senza ponti: la stretta del Tevere a valle dell'isola
   const [x, z] = terrain.toScene(c[0], c[1]);
   orbit.target.set(x, 0, z); orbit.dist = 90;
-  if (!p) toast("Nessun ponte ancora: qui il Tevere è stretto. Costruisci → Strade → Ponte di legno", 6000);
+  if (!p) toast("Nessun ponte ancora: qui il Tevere è stretto. Costruisci → Strade → Ponte", 6000);
 });
 let speed = 1;
 $("speed").addEventListener("click", () => {

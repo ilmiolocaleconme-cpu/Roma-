@@ -44,6 +44,7 @@ export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => v
     if (!b) return;
     if (b.dataset.a === "amplia") { send({ t: "amplia", id: Number(b.dataset.id) }); b.disabled = true; return; }
     // demolire non si annulla senza perdere il lavoro: serve un secondo tocco di conferma
+    if (b.dataset.a === "pianoPonte") { send({ t: "pianoPonte", id: Number(b.dataset.id), togli: b.dataset.togli === "1" }); b.disabled = true; return; }
     if (b.dataset.a === "demolisci") { confermaDemol = Number(b.dataset.id); firma = ""; disegna(); return; }
     if (b.dataset.a === "demolisciOk") { send({ t: "demolisci", id: Number(b.dataset.id) }); confermaDemol = 0; b.disabled = true; return; }
     if (b.dataset.a === "capMeno" || b.dataset.a === "capPiu") { nCapanne = Math.max(1, Math.min(40, nCapanne + (b.dataset.a === "capPiu" ? 1 : -1))); firma = ""; disegna(); return; }
@@ -106,7 +107,7 @@ export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => v
     if (cosa.kind === "ponte") {
       const id = cosa.id, p = ponti.find((q) => q.id === id);
       if (!p) { chiudi(); return; }
-      titolo.textContent = "Ponte di legno";
+      titolo.textContent = p.nome;
       body.innerHTML = testoPonte(p, Object.fromEntries(Object.entries(datiPonti.calcolo.carichi).map(([k, v]) => [k, v.nome])));
       return;
     }

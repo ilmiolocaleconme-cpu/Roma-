@@ -22,7 +22,7 @@ const CSS = `
 export interface PannelloPonti { apri(): void; /** proposta di una chiatta */ chiatta(s: ChiattaScheda): void; chiudi(): void; esito(s: PonteScheda): void; messaggio(t: string): void }
 
 /** @param chiedi nuova proposta con altre campate o larghezza; @param costruisci conferma; @param chiuso torna a Guarda */
-export function creaPannelloPonti(chiedi: (campate: number | undefined, larghezzaCm: number) => void, costruisci: (campate: number, larghezzaCm: number) => void, chiuso: () => void, costruisciChiatta: () => void): PannelloPonti {
+export function creaPannelloPonti(chiedi: (campate: number | undefined, larghezzaCm: number | undefined, tipo: string) => void, costruisci: (campate: number, larghezzaCm: number, tipo: string) => void, chiuso: () => void, costruisciChiatta: () => void): PannelloPonti {
   const st = document.createElement("style"); st.textContent = CSS; document.head.appendChild(st);
   const el = document.createElement("div"); el.id = "ponti"; el.hidden = true; document.body.appendChild(el);
   let s: PonteScheda | null = null, c: ChiattaScheda | null = null, msg = "";
@@ -36,14 +36,15 @@ export function creaPannelloPonti(chiedi: (campate: number | undefined, larghezz
     else if (c) h += `<div>${esc(`Qui non si può: ${c.motivo}. Tocca di nuovo la prima riva.`)}</div><div class="r"><span class="sp"></span><button data-a="x" aria-label="Chiudi">✕</button></div>`;
     else if (!s || !s.campate) h += `<div>${esc(s?.motivo ? `Qui non si può: ${s.motivo}. Tocca di nuovo la prima riva.` : msg)}</div><div class="r"><span class="sp"></span><button data-a="x" aria-label="Chiudi">✕</button></div>`;
     else {
-      h += `<b>Ponte di ${s.lunghezzaM.toLocaleString("it-IT")} m</b><div>${s.campate} campate da ${s.luceM.toLocaleString("it-IT")} m · ${t(s.legnoKg)} di legna (con ${t(s.traviKg)} di travi: le squadra il carpentiere in bottega, o il cantiere) · ${t(s.pietraKg)} di pietra · ${s.giornate.toLocaleString("it-IT")} giornate (circa ${s.giorniStimati} giorni con le 20 persone più esperte che ci sono, senza soste)</div>`;
+      if (s.tipi.length > 1) h += `<div class="r" role="group" aria-label="Tipo di ponte" style="margin:0 0 6px">${s.tipi.map((q) => `<button data-a="tipo" data-t="${q.id}" class="${q.id === s!.tipo ? "on" : ""}" aria-pressed="${q.id === s!.tipo}">${esc(q.nome)}</button>`).join("")}</div>`;
+      h += `<div>${esc(s.descrizione)}</div><b>${esc(s.nome)}, ${s.lunghezzaM.toLocaleString("it-IT")} m</b><div>${s.campate} ${s.campate === 1 ? "campata" : "campate"} da ${s.luceM.toLocaleString("it-IT")} m · ${t(s.legnoKg)} di legna (con ${t(s.traviKg)} di travi: le squadra il carpentiere in bottega, o il cantiere) · ${t(s.pietraKg)} di pietra · ${s.giornate.toLocaleString("it-IT")} giornate (circa ${s.giorniStimati} giorni con le 20 persone più esperte che ci sono, senza soste)</div>`;
       h += `<ul>${s.classi.map((c) => `<li>${esc(c.nome[0].toUpperCase() + c.nome.slice(1))}: <span style="color:${COLORE[c.verdetto]}">${c.testo}</span>${c.verdetto === "stabile" ? "" : ` · ${esc(c.causa)}`}</li>`).join("")}</ul>`;
       if (s.mesiPali !== "tutto l'anno") h += `<div>Pali nel fiume: ${esc(s.mesiPali)}</div>`;
       for (const a of s.avvisi) h += `<div class="av">${esc(a[0].toUpperCase() + a.slice(1))}</div>`;
       if (!s.ok && s.motivo) h += `<div style="color:${COLORE.nonRegge}">Non si può costruire: ${esc(s.motivo)}</div>`;
       h += `<div class="r"><span>Campate</span><button data-a="meno" aria-label="Meno campate" ${s.campate <= s.campateMin ? "disabled" : ""}>−</button><button data-a="piu" aria-label="Più campate" ${s.campate >= s.campateMax ? "disabled" : ""}>+</button>` +
-        [300, 400, 500].map((l) => `<button data-a="larg" data-l="${l}" class="${s!.larghezzaCm === l ? "on" : ""}" aria-label="Largo ${l / 100} metri">${l / 100} m</button>`).join("") +
-        `<span class="sp"></span><button data-a="ok" class="on" ${s.ok ? "" : "disabled"}>Costruisci</button><button data-a="x" aria-label="Chiudi">✕</button></div><div>Modello di gioco, non un calcolo per ponti veri. Numeri [Ipotesi].</div>`;
+        s.larghezzeCm.map((l) => `<button data-a="larg" data-l="${l}" class="${s!.larghezzaCm === l ? "on" : ""}" aria-label="Largo ${(l / 100).toLocaleString("it-IT")} metri">${(l / 100).toLocaleString("it-IT")} m</button>`).join("") +
+        `<span class="sp"></span><button data-a="ok" class="on" ${s.ok ? "" : "disabled"}>Costruisci</button><button data-a="x" aria-label="Chiudi">✕</button></div><div style="opacity:.8">Fonte: ${esc(s.fonte)}</div><div style="opacity:.8">Modello di gioco, non un calcolo per ponti veri. Numeri [Ipotesi].</div>`;
     }
     el.innerHTML = h + "</div>";
   };
@@ -52,9 +53,10 @@ export function creaPannelloPonti(chiedi: (campate: number | undefined, larghezz
     if (b.dataset.a === "x") { api.chiudi(); chiuso(); return; }
     if (b.dataset.a === "chiatta") { costruisciChiatta(); return; }
     if (!s) return;
-    if (b.dataset.a === "meno" || b.dataset.a === "piu") chiedi(s.campate + (b.dataset.a === "piu" ? 1 : -1), s.larghezzaCm);
-    else if (b.dataset.a === "larg") chiedi(undefined, Number(b.dataset.l));
-    else if (b.dataset.a === "ok") costruisci(s.campate, s.larghezzaCm);
+    if (b.dataset.a === "meno" || b.dataset.a === "piu") chiedi(s.campate + (b.dataset.a === "piu" ? 1 : -1), s.larghezzaCm, s.tipo);
+    else if (b.dataset.a === "tipo") chiedi(undefined, undefined, b.dataset.t!);
+    else if (b.dataset.a === "larg") chiedi(undefined, Number(b.dataset.l), s.tipo);
+    else if (b.dataset.a === "ok") costruisci(s.campate, s.larghezzaCm, s.tipo);
   });
   const api: PannelloPonti = {
     apri() { s = null; c = null; msg = "Tocca la prima riva, sulla terra asciutta vicino all'acqua."; el.hidden = false; disegna(); },
@@ -68,6 +70,8 @@ export function creaPannelloPonti(chiedi: (campate: number | undefined, larghezz
 
 /** scheda di un ponte finito, per il riquadro del luogo toccato */
 export function testoPonte(p: PonteInfo, nomi: Record<string, string>): string {
-  return `<p>${Math.round(p.lunghezzaCm / 100)} m, ${p.campateCm.length} campate, largo ${p.larghezzaCm / 100} m.</p><p>Passano: ${p.ammesse.map((c) => esc(nomi[c] ?? c)).join(", ") || "nessuno"}.</p>
+  const piano = p.smontato ? `<p><b>Piano tolto:</b> nessuno passa. Chi lavora di là resta a casa.</p><div class="prow"><button data-a="pianoPonte" data-id="${p.id}" data-togli="0">Rimetti il piano</button></div>`
+    : p.smontabile ? `<div class="prow"><button data-a="pianoPonte" data-id="${p.id}" data-togli="1">Togli il piano</button></div><p class="pnota">Chiude il Tevere: non passano più lavoratori, bestie e carovane finché non lo rimetti.</p>` : "";
+  return piano + `<p>${Math.round(p.lunghezzaCm / 100)} m, ${p.campateCm.length} ${p.campateCm.length === 1 ? "campata" : "campate"}, largo ${(p.larghezzaCm / 100).toLocaleString("it-IT")} m.</p><p>Passano: ${p.ammesse.map((c) => esc(nomi[c] ?? c)).join(", ") || "nessuno"}.</p>
     <p class="pnota">La riva di là ora si può lavorare: disegna campi, tagli e pascoli. Il cammino passa dal ponte e toglie ore di lavoro. Il ponte non si consuma ancora (prototipo).</p>`;
 }
