@@ -52,7 +52,7 @@ describe("cantiere vivo", () => {
     }
     expect(ok).toBe(true); passi(w, DAY); const p = posa(w); passi(w, DAY * 2);
     expect(p.viaggi!.map((v) => v.da)).toContain("dal taglio del bosco");
-    const [x, y] = p.piazza!, k = y * w.size + x; expect(w.water[k]).toBe(0); expect(w.opera[k]).toBe(0); expect(w.sponde.di([x, y])).toBe(w.sponde.di(EST));
+    const [x, y] = p.piazza!, k = y * w.size + x; expect(w.water[k]).toBe(0); expect(w.opera[k]).toBe(0); const S = (w as unknown as { sponde: { di(c: [number, number]): number } }).sponde; expect(S.di([x, y])).toBe(S.di(EST));
   });
   it("salvare e ricaricare a metà cantiere dà lo stesso seguito; guardare non cambia i conti", () => {
     const w = nuovo(), p = posa(w); passi(w, DAY * 6); expect(p.pila).toBeDefined();
