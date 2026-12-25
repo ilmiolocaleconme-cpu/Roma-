@@ -73,6 +73,8 @@ export interface CampataDati {
 export interface EdificiDati {
   cantiere: {
     mestiere: string;
+    /** chi guida una fase, secondo il materiale che usa (es. legno duro → carpentiere); le altre fasi sono del mestiere generico */
+    guida?: Partial<Record<Materiale, string>>;
     taglioGiornateCella: Record<string, number>;
     legnaKgCellaTagliata: Record<string, number>;
     /** canne tagliate dal canneto: vanno nel cantiere come paglia per il tetto */
@@ -241,6 +243,13 @@ export function preventivo(dati: EdificiDati, tipo: string, celle: number[], c: 
     fasi, giornateTotali: fasi.reduce((s, f) => s + f.giornate, 0), materialiKg: { ...d.materialiKg },
     legnaDalTaglioKg: legna, pagliaDalTaglioKg: canne, riduzioneEsperienza: rid, quotaSpiano: Math.round(somma / celle.length),
   };
+}
+
+/** mestiere che guida una fase del cantiere di un edificio */
+export function mestiereFase(dati: EdificiDati, f: FaseCantiere | undefined): string {
+  const G = dati.cantiere.guida;
+  if (f && G) for (const m of MATERIALI) if (G[m] && (f.materiali[m] ?? 0) > 0) return G[m]!;
+  return dati.cantiere.mestiere;
 }
 
 export interface StatoCantiere {

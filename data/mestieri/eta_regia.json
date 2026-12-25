@@ -132,7 +132,7 @@
         "giogo":  { "nome": "Fare un giogo",  "ingressi": { "legnoDuro": 10 },  "prodotti": { "giogo": 1 },  "giornate": 2 },
         "carro":  { "nome": "Fare un carro",  "ingressi": { "legnoDuro": 160, "ferro": 2 }, "prodotti": { "carro": 1 }, "giornate": 20 }
       },
-      "_nota": "Il carpentiere esperto è anche il costruttore dei cantieri: l'esperienza 'carpentiere' vale come esperienza da costruttore (aggancio da fare con edifici/economy)."
+      "_nota": "Il carpentiere esperto è anche il costruttore dei cantieri: l'esperienza 'carpentiere' vale come esperienza da costruttore (cantieri.valeCome in data/economia). Guida le fasi in legno di edifici e ponti."
     },
     "tintore": {
       "nome": "Tintore", "livello": 2, "chi": ["donne", "uomini"],

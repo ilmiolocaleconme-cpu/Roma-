@@ -948,6 +948,7 @@ export class World {
 
   /** quello che l'economia legge dal mondo e non salva: si ricalcola prima di ogni assegnazione, così dopo un caricamento è uguale */
   private preparaEconomia(): void {
+    this.economia!.cantiereGuidato ??= (id) => { const ed = this.edifici?.edificioDelPosto(id); return ed ? !this.edifici!.inDemolizione(ed.id) : !!this.ponti?.delPosto(id); };
     this.aggiornaAie();
     this.aggiornaCase();
     this.economia!.fienagione = this.greggi ? this.greggi.dati.fienagione : null;

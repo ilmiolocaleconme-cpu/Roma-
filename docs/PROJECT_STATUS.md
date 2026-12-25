@@ -404,6 +404,34 @@ Richiesta utente 2026-12-24. Ramo `claude/carovana-veio`, nato dalla versione 63
 
 **Limiti.** A 10× un viaggio dura circa 24 minuti veri, a 40× circa 6. Quando non la si accompagna va a 600 m/s: da vicino è un lampo, si segue meglio da Lontanissimo col suo nome. Un viaggio al mese, cioè circa un minuto ogni 13. La schiera di Veio resta solo disegno. Il carico non conta quanti asini servono. Fps sul telefono da misurare.
 
+## Ponti, passo 1: i mestieri nelle fasi (2026-12-25, ramo `claude/ponti-mestieri`, da unire solo col sì dell'utente)
+
+Decisioni utente 2026-12-25: senza carpentieri il ponte si fa, più lento e con campate corte; due mestieri che esistono già (carpentiere, costruttore); l'esperienza da carpentiere conta anche negli edifici; nel Palatino il ponte resta disponibile da subito, la mappa strategica non cambia.
+
+| Cosa | Dove | Note |
+| --- | --- | --- |
+| Chi guida ogni fase del ponte | `data/ponti`, `progetto.mestieri` | Carpentiere: travi, piano, parapetti. Costruttore: rive, pali, collaudo |
+| Chi guida ogni fase degli edifici | `data/edifici`, `cantiere.guida` | Carpentiere nelle fasi col legno duro [Ipotesi], costruttore nelle altre |
+| Resa di chi lavora ed esperienza | `economy.ts`: `guidaCantiere`, `pratica` | La squadra si sceglie a inizio settimana col mestiere della fase in corso. Se la fase cambia, le giornate in conto si ricalcolano. Impara solo chi lavora davvero, giorno per giorno: prima contava tutta la settimana anche a cantiere fermo |
+| Il carpentiere vale come costruttore, non il contrario | `data/economia`, `cantieri.valeCome` | Come diceva la nota nei dati dei mestieri |
+| Campata più lunga secondo la famiglia più brava | `ponti.ts`, `luceSaputaCm` | 5 m senza esperienza, 9 m da 30 punti in su [Ipotesi] |
+| Pannelli | `src/ui/ponti.ts`, `persone.ts` | Giorni stimati con chi c'è davvero (prima la stima contava solo gente alla resa massima); avviso sulle campate; mestiere che guida ed esperienza media |
+
+Ponte di prova di 39 m, legna sempre pronta:
+
+| Esperienza da carpentiere | Campate | Giorni |
+| --- | --- | --- |
+| Prima di questa modifica | 6 | 153 |
+| 0 | 8 | 180 |
+| 12 (la famiglia più brava dopo il primo ponte) | 6 | 146 |
+| 30 | 6 | 131 |
+| 100 | 6 | 97 |
+
+- **La bottega da sola non forma carpentieri:** finiti aratri e gioghi resta senza lavoro, e in un anno l'esperienza torna a zero. Oggi ci si forma costruendo.
+- Equilibrio, `tools/collaudo.ts`, 4 anni, 28 partite (seme 1-24, con e senza botteghe), prima → dopo: persone 243,0 → 239,9 (differenza −3,1 ± 1,8: piccola, forse caso; nei primi due anni è zero); morti di fame 0 → 0, di freddo 16,2 → 16,3; edifici finiti uguali.
+- Salvataggio versione 16 (mestiere che guida il cantiere). I salvataggi 15 si caricano; un ponte già cominciato tiene le sue campate.
+- **Limiti:** in una giornata guida il mestiere della fase con cui si comincia; le demolizioni e le opere di terra restano del costruttore; asce e squadre separate arrivano col passo 2.
+
 ## Prossimo passo: rilievi veri
 
 Vedi `docs/PASSAGGIO_ETRURIA.md`.

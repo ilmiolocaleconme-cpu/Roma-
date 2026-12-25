@@ -29,8 +29,7 @@ export function creaPannelloPonti(chiedi: (campate: number | undefined, larghezz
     let h = `<div class="str">`;
     if (!s || !s.campate) h += `<div>${esc(s?.motivo ? `Qui non si può: ${s.motivo}. Tocca di nuovo la prima riva.` : msg)}</div><div class="r"><span class="sp"></span><button data-a="x" aria-label="Chiudi">✕</button></div>`;
     else {
-      const giorni = Math.ceil(s.giornate / (20 * 0.75));
-      h += `<b>Ponte di ${s.lunghezzaM.toLocaleString("it-IT")} m</b><div>${s.campate} campate da ${s.luceM.toLocaleString("it-IT")} m · ${t(s.legnoKg)} di legno · ${t(s.pietraKg)} di pietra · ${s.giornate.toLocaleString("it-IT")} giornate (circa ${giorni} giorni con 20 persone esperte)</div>`;
+      h += `<b>Ponte di ${s.lunghezzaM.toLocaleString("it-IT")} m</b><div>${s.campate} campate da ${s.luceM.toLocaleString("it-IT")} m · ${t(s.legnoKg)} di legno · ${t(s.pietraKg)} di pietra · ${s.giornate.toLocaleString("it-IT")} giornate (circa ${s.giorniStimati} giorni con le 20 persone più esperte che ci sono, senza soste)</div>`;
       h += `<ul>${s.classi.map((c) => `<li>${esc(c.nome[0].toUpperCase() + c.nome.slice(1))}: <span style="color:${COLORE[c.verdetto]}">${c.testo}</span>${c.verdetto === "stabile" ? "" : ` · ${esc(c.causa)}`}</li>`).join("")}</ul>`;
       if (s.mesiPali !== "tutto l'anno") h += `<div>Pali nel fiume: ${esc(s.mesiPali)}</div>`;
       for (const a of s.avvisi) h += `<div class="av">${esc(a[0].toUpperCase() + a.slice(1))}</div>`;

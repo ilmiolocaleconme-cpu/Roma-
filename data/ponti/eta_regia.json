@@ -72,6 +72,10 @@
     "giornatePerTonnellata": { "pali": 60, "travi": 30, "piano": 30, "rifiniture": 30 },
     "_giornatePerTonnellata": "gli edifici del gioco chiedono da 7 a 24 giornate per tonnellata di legno; nel fiume di più",
     "lavoratori": 20,
-    "distanzaPontiM": 10
+    "distanzaPontiM": 10,
+    "mestieri": { "rive": "costruttore", "pali": "costruttore", "travi": "carpentiere", "piano": "carpentiere", "rifiniture": "carpentiere", "collaudo": "costruttore" },
+    "_mestieri": "DECISO utente 2026-12-25: due mestieri che esistono già. Il carpentiere guida travi, piano e parapetti; i pali li guida chi ha esperienza di cantiere (costruttore). Gli altri fanno manovalanza.",
+    "campateEsperienza": { "mestiere": "carpentiere", "luceSenzaCm": 500, "esperienzaPiena": 30 },
+    "_campateEsperienza": "DECISO utente 2026-12-25: senza carpentieri il ponte si fa, più lento e con campate corte. Numeri [Ipotesi]: 5 m senza esperienza, 9 m (luceMaxCm) quando la famiglia più brava arriva a esperienzaPiena, in mezzo in proporzione."
   }
 }
