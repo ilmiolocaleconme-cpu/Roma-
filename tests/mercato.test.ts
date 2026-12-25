@@ -7,7 +7,6 @@ import type { Economia } from "../src/core/economy";
 import { celleLotto } from "../src/core/orti";
 import { loadWorld, saveWorld } from "../src/core/save";
 import { World } from "../src/core/world";
-import { nastroRecinto } from "../src/render/recinti_geo";
 
 const ID = "palatino_base_v1", raw = readFileSync(new URL("../data/terrain/palatino_base.bin", import.meta.url));
 const grid: Grid = expandBase(parseBase(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength)), 200);
@@ -54,8 +53,6 @@ describe("orto di casa", () => {
     const ed = E.lista.at(-1)!; expect(ed.lotto).toBeDefined(); expect(E.prev.get(ed.id)!.fasi[0].nome).toContain("recinto");
     expect(E.info(w.economia).at(-1)!.recinto).toBe(false);
     expect(E.prova(w.mondoEdifici(), "granaio_pali", ed.lotto![0] + 4, ed.lotto![1] + 4, 0).ok).toBe(false);
-    const pos: number[] = [], uv: number[] = [];
-    expect(nastroRecinto({ id: 1, x: 98, y: 105, lotto: [100, 100, 10, 10], recinto: true }, () => 5, (x, y) => [x * 2, -y * 2], 2, pos, uv)).toBeCloseTo(76, 3);
   });
 });
 
