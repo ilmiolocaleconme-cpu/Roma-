@@ -29,7 +29,7 @@ Prese dall'utente il 2026-12-25:
 2. **Due mestieri che esistono già:** carpentiere per travi, piano e parapetti; costruttore per i pali. Il resto è manovalanza.
 3. **L'esperienza da carpentiere conta anche negli edifici**, non solo nei ponti.
 4. **Tecnica `ponteLegno`:** nel Palatino il ponte c'è da subito e si migliora facendo; la mappa strategica resta com'è.
-5. **Le `travi` sono un prodotto anche nel Palatino:** le squadra il carpentiere in bottega, o il cantiere se non bastano. Solo per i ponti, non per gli edifici.
+5. **Le `travi` sono un prodotto anche nel Palatino:** le squadra il carpentiere in bottega, o il cantiere se non bastano. Per ora le usano solo i ponti. DECISO utente 2026-12-25: più avanti serviranno per molti edifici e altri usi.
 6. **L'esperienza non si perde**, per tutti i mestieri.
 
 Ancora aperta:

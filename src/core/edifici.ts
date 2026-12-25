@@ -11,7 +11,7 @@ import { Rng } from "./rng";
 export type Materiale = "legnoDuro" | "legnoTenero" | "paglia" | "argilla" | "pietra" | "travi";
 /** materiali degli edifici, nell'ordine dell'impronta (non si cambia: i salvataggi vecchi la controllano) */
 export const MATERIALI: Materiale[] = ["legnoDuro", "legnoTenero", "paglia", "argilla", "pietra"];
-/** tutti i materiali dei cantieri: le travi squadrate servono solo ai ponti */
+/** tutti i materiali dei cantieri: le travi squadrate per ora le usano solo i ponti, più avanti anche gli edifici */
 export const MATERIALI_CANTIERE: Materiale[] = [...MATERIALI, "travi"];
 export type MaterialiKg = Partial<Record<Materiale, number>>;
 
