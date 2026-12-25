@@ -427,7 +427,8 @@ Ponte di prova di 39 m, legna sempre pronta:
 | 30 | 6 | 131 |
 | 100 | 6 | 97 |
 
-- **La bottega da sola non forma carpentieri:** finiti aratri e gioghi resta senza lavoro, e in un anno l'esperienza torna a zero. Oggi ci si forma costruendo.
+- **L'esperienza non si perde** (DECISO utente 2026-12-25): vale per tutti i mestieri, `esperienzaPerditaPerPasso` passa da 0,058 a 0. Una famiglia nuova parte ancora con l'80% di quella dei genitori. Su 60 anni × 20 partite × 4 strategie nessuna estinzione, né prima né dopo; collaudo di 4 anni su 16 partite: persone 240,8 → 242,8, differenza dentro il caso.
+- **La bottega da sola forma poco:** finiti aratri e gioghi resta senza lavoro, e dopo un anno la famiglia migliore ha circa 2 punti. Ci si forma soprattutto costruendo.
 - Equilibrio, `tools/collaudo.ts`, 4 anni, 28 partite (seme 1-24, con e senza botteghe), prima → dopo: persone 243,0 → 239,9 (differenza −3,1 ± 1,8: piccola, forse caso; nei primi due anni è zero); morti di fame 0 → 0, di freddo 16,2 → 16,3; edifici finiti uguali.
 - Salvataggio versione 16 (mestiere che guida il cantiere). I salvataggi 15 si caricano; un ponte già cominciato tiene le sue campate.
 - **Limiti:** in una giornata guida il mestiere della fase con cui si comincia; le demolizioni e le opere di terra restano del costruttore; asce e squadre separate arrivano col passo 2.
