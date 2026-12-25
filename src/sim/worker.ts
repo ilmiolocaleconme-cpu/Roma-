@@ -568,14 +568,21 @@ function filieraInfo(w: World): EconomiaInfo["filiera"] {
   const note = new Set([...Object.keys(f.merci), ...f.attese.map((a) => a.merce)]);
   const voci = (o: Record<string, number>) => Object.entries(o).map(([k, v]) => `${Math.round(v * 10) / 10}${M.merci[k].unita === "kg" ? " kg di" : ""} ${M.merci[k].nome}`).join(", ");
   return {
-    merci: Object.keys(M.merci).filter((k) => note.has(k) && !M.merci[k].attrezzo).map((k) => ({ nome: M.merci[k].nome, unita: M.merci[k].unita, n: Math.round((f.merci[k] ?? 0) * 10) / 10, arrivo: Math.round(arrivo(k) * 10) / 10, obiettivo: Math.round(f.obiettivo(e, k)) })),
+    merci: Object.keys(M.merci).filter((k) => note.has(k) && !M.merci[k].attrezzo && k !== "vino" && k !== "olio").map((k) => ({ gruppo: M.gruppi?.[M.merci[k].gruppo ?? ""] ?? "Altro", nome: M.merci[k].nome, unita: M.merci[k].unita, n: Math.round((f.merci[k] ?? 0) * 10) / 10, arrivo: Math.round(arrivo(k) * 10) / 10, obiettivo: Math.round(f.obiettivo(e, k)) })),
     attrezzi: Object.keys(M.attrezzi.usatoDa).map((k) => ({ nome: M.merci[k].nome, n: Math.round(f.parco[k]?.n ?? 0), stato: Math.round((f.parco[k]?.stato ?? 0) * 100) / 100, servono: Math.round(f.obiettivo(e, k)) })),
     uso: f.voci().map(([k, u]) => ({ nome: u.nome, copertura: Math.round(f.copertura(k, e) * 100) / 100 })),
     macinato: Math.round(f.macinato * 100) / 100, companatico: Math.round(f.quotaCompanatico * 1000) / 1000,
     casa: f.casa.ricette.map((id) => M.mestieri.lavoroDiCasa.ricette[id].nome.toLowerCase()).join(", "),
     commercio: f.commercioAttivo, scambio: f.ultimoScambio ? `presi ${voci(f.ultimoScambio.comprato)}, dati ${voci(f.ultimoScambio.venduto)}` : null,
+    armi: armiInfo(e),
     daAvviare: Object.entries(M.mestieri).filter(([id, m]) => m.luogo.tipo === "zona" && !e.posti.some((p) => p.mestiere === id)).map(([id, m]) => ({ id, nome: m.nome })),
   };
+}
+function armiInfo(e: import("../core/economy").Economia): NonNullable<EconomiaInfo["filiera"]>["armi"] {
+  const f = e.filiera!, A = f.dati.armi;
+  if (!A) return null;
+  const n = (m: string[]) => m.reduce((t, k) => t + Math.round(f.merci[k] ?? 0), 0), pastori = e.posti.reduce((t, p) => t + (p.tipo === "pascolo" ? p.pastori ?? 0 : 0), 0);
+  return { armi: n(A.beni), scudi: n(A.scudi), dipinti: n(["scudoDipinto"]), uomini: e.famiglie.reduce((t, x) => t + x.uomini, 0), pastori, lupiMeno: Math.round((1 - f.fattoreLupi(pastori)) * 100) / 100 };
 }
 function bottegaInfo(e: import("../core/economy").Economia, p: import("../core/economy").Posto) {
   const f = e.filiera, m = f?.mestieri.mestieri[p.mestiere!];

@@ -8,7 +8,7 @@ import type { MerciKg } from "./mestieri";
 export interface ProdottoOrto { nome: string; merce: string; kgAnno: number; mesi: number[] }
 export interface MercatoDati {
   orto: { misuraM2: number; giornateAnno: number; bracciaPiene: number; prodotti: Record<string, ProdottoOrto> };
-  paga: { valoreGiornata: number; quotaProdotto: number; prodotti: Record<string, string[]>; altre: string[] };
+  paga: { valoreGiornata: number; quotaProdotto: number; prodotti: Record<string, string[]>; altre: string[]; /** prodotti che non si danno mai in paga */ mai?: string[] };
   valore: MerciKg;
   cibi: Record<string, { kcal: number; quotaMax: number; vitaGiorni: number } | string>;
   quotaCibiMax: number;
@@ -127,7 +127,7 @@ export class Mercato {
     const s = this.dati.paga.prodotti[lavoro];
     if (s) return s;
     const F = e.filiera, M = F?.mestieri.mestieri[lavoro];
-    return M ? [...new Set(Object.values(M.ricette).flatMap((r) => Object.keys(r.prodotti)))].filter((m) => !F!.mestieri.merci[m]?.attrezzo && this.valore(m) > 0) : [];
+    return M ? [...new Set(Object.values(M.ricette).flatMap((r) => Object.keys(r.prodotti)))].filter((m) => !F!.mestieri.merci[m]?.attrezzo && !this.dati.paga.mai?.includes(m) && this.valore(m) > 0) : [];
   }
   /** paga `oltre` giornate su quelle segnate; ritorna la parte non pagata (0..1) e il valore dato (kg di farro) */
   paga(e: Economia, f: Famiglia, oltre: number): { nonPagato: number; valore: number } {

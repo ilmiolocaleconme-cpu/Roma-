@@ -8,7 +8,7 @@
 export type MerciKg = Record<string, number>;
 export type Chi = "uomini" | "donne" | "anziani";
 
-export interface MerceDati { nome: string; unita: "kg" | "pezzi"; attrezzo?: boolean }
+export interface MerceDati { nome: string; unita: "kg" | "pezzi"; attrezzo?: boolean; /** gruppo del pannello Magazzini (gruppi) */ gruppo?: string }
 
 export interface RicettaDati {
   nome: string;
@@ -18,6 +18,8 @@ export interface RicettaDati {
   giornate: number;
   /** giorni di attesa senza lavoro prima che il prodotto sia pronto (concia, asciugatura, carbonaia che cuoce) */
   attesaGiorni?: number;
+  /** la materia si guasta (uva, olive): si lavora tutta e prima del resto, senza guardare l'obiettivo */
+  subito?: boolean;
 }
 
 export type LuogoMestiere = { tipo: "casa" } | { tipo: "edificio"; edificio: string } | { tipo: "zona"; zona: string };
@@ -41,6 +43,8 @@ export interface MestiereDati {
   rischioFuocoAnno?: number;
   /** tecnologia dall'uso: il mestiere si apre dopo aver prodotto abbastanza con una ricetta "mestiere.ricetta" */
   sblocco?: { daRicetta: string; pezzi: number };
+  /** scorta che questo mestiere riempie, al posto dell'obiettivo del villaggio (cave e canneti) */
+  scorta?: MerciKg;
   /** solo fabbro: punti di stato restituiti agli attrezzi per giornata, con il loro consumo */
   riparazione?: { nome: string; puntiPerGiornata: number; ingressi: MerciKg };
 }
@@ -57,6 +61,7 @@ export interface AttrezziDati {
 export interface MestieriDati {
   efficienzaLuogo: Record<LuogoMestiere["tipo"], number>;
   esperienza: { efficienzaBase: number; efficienzaEsperto: number };
+  gruppi?: Record<string, string>;
   merci: Record<string, MerceDati>;
   mestieri: Record<string, MestiereDati>;
   attrezzi: AttrezziDati;
@@ -80,6 +85,7 @@ export function controllaDati(d: MestieriDati): string[] {
       const [mid, rid] = m.sblocco.daRicetta.split(".");
       if (!d.mestieri[mid]?.ricette[rid]) err.push(`${id}: sblocco da ricetta sconosciuta ${m.sblocco.daRicetta}`);
     }
+    for (const k of Object.keys(m.scorta ?? {})) merce(k, `${id}.scorta`);
     if (m.riparazione) for (const k of Object.keys(m.riparazione.ingressi)) merce(k, `${id}.riparazione`);
   }
   for (const a of Object.keys(d.attrezzi.usuraPerGiornata)) if (!d.merci[a]?.attrezzo) err.push(`attrezzi: ${a} non è un attrezzo`);

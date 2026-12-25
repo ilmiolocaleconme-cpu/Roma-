@@ -28,11 +28,12 @@ function celleAia(w: World, p: Posto): Int32Array | null {
 
 const chiHaCelle = new WeakMap<World, Map<string, { passo: number; celle: Int32Array | null }>>();
 /** Botteghe senza zona disegnata: l'edificio, oppure all'aperto il posto adatto più vicino al villaggio
- *  (canne e argilla: canneto; carbone: bosco). null = niente di adatto, si resta al villaggio. */
+ *  (canne e argilla: canneto; carbone: bosco; cava: un fianco di tufo fuori dalle case; minatori: via, fuori mappa). null = niente di adatto, si resta al villaggio. */
 function celleBottega(w: World, p: Posto): Int32Array | null {
   const E = w.edifici, ed = p.edificio !== undefined ? E?.lista.find((b) => b.id === p.edificio) : undefined;
   if (E && ed) return Int32Array.from(celleImpronta(impronta(E.dati.edifici[ed.tipo], ed.x, ed.y, ed.rot), w.size));
-  const veg = p.mestiere === "raccoglitore" ? 4 : 3, passo = w.economia!.passo;
+  if (p.mestiere === "minatore") return null;
+  const cava = p.mestiere === "cavatore", veg = p.mestiere === "raccoglitore" || p.mestiere === "cannaiolo" ? 4 : 3, passo = w.economia!.passo;
   let m = chiHaCelle.get(w); if (!m) chiHaCelle.set(w, m = new Map());
   const v = m.get(p.mestiere!);
   if (v && v.passo === passo) return v.celle;
@@ -40,7 +41,10 @@ function celleBottega(w: World, p: Posto): Int32Array | null {
   const vx = Math.round(S / 2 + (T?.villaggioM[0] ?? 0) / cm), vy = Math.round(S / 2 - (T?.villaggioM[1] ?? 0) / cm);
   let best = -1, bd = Infinity;
   const asciutto = (i: number) => w.opera[i] === 0 && w.water[i] < 200;
-  const va = (i: number) => w.veg[i] === veg && asciutto(i);
+  // cava: tufo in pendenza (almeno 1 m di dislivello in 8 m), non nel bosco e ad almeno 120 m dal centro del villaggio
+  const fianco = (i: number) => { const x = i % S, y = Math.floor(i / S); return x > 3 && y > 3 && x < S - 4 && y < S - 4 && Math.max(Math.abs(w.height[i] - w.height[i + 4]), Math.abs(w.height[i] - w.height[i + 4 * S])) >= 100; };
+  const lontano = (i: number) => ((i % S) - vx) ** 2 + (Math.floor(i / S) - vy) ** 2 > (120 / cm) ** 2;
+  const va = (i: number) => asciutto(i) && (cava ? w.soil[i] === 0 && w.veg[i] !== 3 && lontano(i) && fianco(i) : w.veg[i] === veg);
   // ci si deve arrivare a piedi: scarta le strisce di canne chiuse dall'acqua
   const raggiungibile = (x: number, y: number) => {
     for (let dy = -8; dy <= 8; dy += 4) for (let dx = -8; dx <= 8; dx += 4) {

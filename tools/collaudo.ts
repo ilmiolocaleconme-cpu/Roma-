@@ -82,6 +82,8 @@ if (arg("botteghe", "0") === "1") {
   fai({ tick: w.tick + 1, kind: "lavoro", op: { op: "mestiere", mestiere: "carbonaio", lavoratori: 3 } });
   azioni.push("3 carbonai");
 }
+// 6 cave, canneti e minatori (--cave 1)
+if (arg("cave", "0") === "1") for (const [m, n] of [["cavatore", 3], ["cannaiolo", 2], ["minatore", 4]] as const) { fai({ tick: w.tick + 1, kind: "lavoro", op: { op: "mestiere", mestiere: m, lavoratori: n } }); azioni.push(`${n} ${m}`); }
 
 // ---------- la partita ----------
 type Anno = { pop: number; famiglie: number; nati: number; morti: number; fame: number; freddo: number; mietuto: number; trebbiato: number; persoSenzaAia: number;
@@ -151,7 +153,7 @@ const statoMedio = st.length ? st.reduce((a, b) => a + b, 0) / st.length : 1;
 senzaEffetto.push("usura: solo le capanne si riparano; granai, legnaie, aie e fienili invecchiano senza che nessuno li ripari (manca un lavoro di manutenzione)");
 senzaEffetto.push("fauna selvatica (caccia, danni ai campi, lupi veri): nel codice ma non agganciata al mondo");
 senzaEffetto.push(`vigne: uva raccolta ${w.prodottiColture.uvaKg} kg, persa ${w.prodottiColture.persoKg} kg, vino in scorta ${e.vinoL} L`);
-senzaEffetto.push("letame, pula, lance e fibule: si producono (o si possono fare) ma non servono ancora a niente; il lino ha la ricetta ma nessun campo");
+senzaEffetto.push("letame e pula: si producono ma non servono ancora a niente; gli scudi servono solo per lo scambio; il lino ha la ricetta ma nessun campo");
 const FI = e.filiera;
 if (FI) for (const [id, m] of Object.entries(FI.mestieri.mestieri)) if (!Object.keys(FI.prodotto).some((k) => k.startsWith(`${id}.`))) mai.push(`${m.nome}: non ha prodotto niente`);
 if (tot("fame") > 0) problemi.push(`${tot("fame")} morti di fame in ${annate.length} anni`);
@@ -186,6 +188,7 @@ const righe = [
   "",
   ...(FI ? ["## Filiera", `Prodotto: ${Object.entries(FI.prodotto).map(([k, v]) => `${k} ${Math.round(v)}`).join(", ")}.`, "",
     `Attrezzi: ${Object.entries(FI.parco).map(([k, p]) => `${k} ${Math.round(p.n)} (stato ${Math.round(p.stato * 100)}%)`).join(", ")}. In uso: ${FI.voci().map(([k, u]) => `${u.nome} ${Math.round(FI.copertura(k, e) * 100)}%`).join(", ")}.`, ""] : []),
+  `Merci: ${FI ? Object.entries(FI.merci).map(([k, v]) => `${k} ${Math.round(v * 10) / 10}`).join(", ") : ""}.`, "",
   `Mercanti da Veio: ${scambi.n} scambi; presi ${elenco(scambi.presi)}; dati ${elenco(scambi.dati)}.`, "",
   "## Si rompe",
   ...(rotti.length ? rotti.map((r) => `- ${r}`) : ["- niente: nessun errore, salva/carica identico a ogni fine anno"]),

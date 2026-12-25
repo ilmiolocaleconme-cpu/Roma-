@@ -343,9 +343,10 @@ export class World {
     for (const p of e.posti) if (p.tipo === "coltura" && p.colturaId !== undefined) posto.set(p.colturaId, p);
     const r = C.passoMese(mese, anno, (c) => posto.get(c.id)?.fattoMese ?? 0);
     for (const p of posto.values()) p.fattoMese = 0;
-    // il torchio è implicito: il frutto diventa subito vino e olio [semplificazione]
-    if (r.fruttoKg.vite) { e.vinoL += C.vinoDaUva(r.fruttoKg.vite); this.prodottiColture.uvaKg += r.fruttoKg.vite; }
-    if (r.fruttoKg.olivo) { e.olioKg += C.olioDaOlive(r.fruttoKg.olivo); this.prodottiColture.oliveKg += r.fruttoKg.olivo; }
+    // uva e olive entrano nelle merci e si pigiano in casa (filiera.ts); senza filiera diventano subito vino e olio
+    const FI = e.filiera;
+    if (r.fruttoKg.vite) { if (FI) FI.aggiungi("uva", r.fruttoKg.vite); else e.vinoL += C.vinoDaUva(r.fruttoKg.vite); this.prodottiColture.uvaKg += r.fruttoKg.vite; }
+    if (r.fruttoKg.olivo) { if (FI) FI.aggiungi("olive", r.fruttoKg.olivo); else e.olioKg += C.olioDaOlive(r.fruttoKg.olivo); this.prodottiColture.oliveKg += r.fruttoKg.olivo; }
     this.prodottiColture.persoKg += r.persoKg;
     for (const id of r.piantate) { const c = C.coltura(id)!; this.registro.push({ tick: this.tick, testo: `${c.tipo === "vite" ? "vigna" : "oliveto"} piantato: ${c.piante} piante` }); }
     if (r.persoKg > 0) this.registro.push({ tick: this.tick, testo: `colture: ${r.persoKg} kg di frutto rimasti sulla pianta (raccolta non finita)` });
@@ -482,7 +483,9 @@ export class World {
     };
     // lupi: con la fauna vera passano solo in certi mesi (fattore 0 o più di 1, media 1); senza, media fissa 1
     // fuochi accesi vicino allo stazzo: i lupi stanno alla larga (fuochiAccesi.lupiVicinoAlFuoco)
-    const F = this.fauna, lupi = F || this.edifici?.accesi.size ? (g: Gregge) => (F ? F.fattoreLupi : 1) * this.lupiFuoco(g) : undefined;
+    // pastori con lancia o spada: ne prendono meno
+    const F = this.fauna, armi = ec?.filiera?.fattoreLupi(ec.posti.reduce((n, p) => n + (p.tipo === "pascolo" ? p.pastori ?? 0 : 0), 0)) ?? 1;
+    const lupi = F || armi < 1 || this.edifici?.accesi.size ? (g: Gregge) => (F ? F.fattoreLupi : 1) * armi * this.lupiFuoco(g) : undefined;
     const e = G.passoMese(mese, t, pastori, fienoDato, extra, lupi);
     // il fieno in scorta si guasta: poco nei fienili (fino alla loro capienza), di più all'aperto
     if (ec && ec.fienoKg > 0) {

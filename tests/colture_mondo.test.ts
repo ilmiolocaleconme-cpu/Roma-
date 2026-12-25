@@ -45,7 +45,7 @@ describe("vigne e oliveti nel mondo", () => {
     delete c.daPiantare; c.mesi = 10 * 12; // vigna già adulta (prova)
     for (let t = 0; t < DAY * 200; t++) w.step(); // fino a inizio novembre
     expect(w.prodottiColture.uvaKg).toBeGreaterThan(0);
-    expect(e.vinoL).toBeGreaterThan(0);
+    expect(e.filiera!.prodotto["lavoroDiCasa.vino"]).toBeGreaterThan(0); // l'uva si pigia in casa (versione 66)
     console.log("vigna", Math.round(p.ettari * 100) / 100, "ha: uva", w.prodottiColture.uvaKg, "kg, vino", e.vinoL, "L, perso", w.prodottiColture.persoKg, "kg");
   }, 180000);
 });

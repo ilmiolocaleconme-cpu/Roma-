@@ -19,6 +19,8 @@ export interface FilieraDati {
   companatico: { quotaMax: number; cibi: { merce: string; kcal: number; quotaMax: number }[]; vitaGiorni: MerciKg };
   uso: Record<string, UsoDati | string>;
   effetti: { freddoSenzaVesti: number; lavoroSenzaCalzari: number; perditeSenzaRecipienti: number };
+  /** armi dei pastori contro i lupi, e scudi */
+  armi?: { beni: string[]; scudi: string[]; lupiMeno: number };
   durataGiornate: MerciKg; bonusCarro: number; sogliaRottura: number;
   commercio: { mesi: number[]; valore: MerciKg; maxPerVisita: MerciKg; ricavo: number; vendi: string[]; riservaVendita: number; riservaFarroGiorni: number; sogliaAttrezzi: number; viaggio: ViaggioDati };
 }
@@ -78,6 +80,15 @@ export class Filiera {
     if (this.mestieri.merci[m]?.attrezzo) this.parco = aggiungiAttrezzi(this.parco, m, kg);
     else this.merci[m] = (this.merci[m] ?? 0) + kg;
   }
+  /** come aggiungi, ma vino e olio vanno nelle loro scorte (interi: il resto aspetta qui la volta dopo) */
+  private versa(e: Economia, m: string, q: number) {
+    this.aggiungi(m, q);
+    if (m !== "vino" && m !== "olio") return;
+    const n = Math.floor((this.merci[m] ?? 0) + EPS);
+    if (n <= 0) return;
+    if (m === "vino") e.vinoL += n; else e.olioKg += n;
+    this.prendi0(m, n);
+  }
   disponibile(e: Economia, m: string): number {
     if (m === "legna" || m === "legnoDuro") return Math.max(0, e.granaio.legna - this.dati.riservaLegnaKgFamiglia * e.famiglie.length);
     if (m === "farro") return e.granaio.farro;
@@ -123,13 +134,18 @@ export class Filiera {
       const s = M.sblocco!, [a, b] = s.daRicetta.split(".");
       return { lavori: [], fermo: `si apre dopo ${s.pezzi} × ${this.mestieri.mestieri[a].ricette[b].nome.toLowerCase()} (fatti ${Math.floor(this.prodotto[s.daRicetta] ?? 0)})` };
     }
-    const out: { id: string; lotti: number; urgenza: number }[] = [], mancano = new Set<string>();
+    const S = M.scorta, out: { id: string; lotti: number; urgenza: number }[] = [], mancano = new Set<string>();
     let qualcosa = false;
     for (const [id, r] of Object.entries(M.ricette)) {
       if (id === "macinare" || (ordine && id !== ordine)) continue; // la macina segue il consumo (vedi lavoroDiCasa)
-      const [k, q] = Object.entries(r.prodotti)[0], ob = this.obiettivo(e, k), c = this.conta(k);
+      const [k, q] = Object.entries(r.prodotti)[0], ob = S?.[k] ?? this.obiettivo(e, k), c = this.conta(k);
+      if (r.subito) {
+        const n = Math.min(...Object.entries(r.ingressi).map(([m, v]) => this.disponibile(e, m) / v));
+        if (n > 1e-6) { out.push({ id, lotti: n, urgenza: -1 }); qualcosa = true; }
+        continue;
+      }
       let lotti = ordine ? Infinity : (ob - c) / q;
-      if (!ordine && (lotti <= EPS || (!Object.keys(r.ingressi).length && !this.serve(e, k)))) continue;
+      if (!ordine && (lotti <= EPS || (!Object.keys(r.ingressi).length && !S?.[k] && !this.serve(e, k)))) continue;
       qualcosa = true;
       for (const [m, v] of Object.entries(r.ingressi)) {
         const max = this.disponibile(e, m) / v;
@@ -191,7 +207,7 @@ export class Filiera {
       const pz = pezziInteri(this.mestieri, r.prodotti, Object.fromEntries(Object.keys(r.prodotti).map((k) => [k, this.avviato[k] ?? 0])));
       for (const k of Object.keys(r.prodotti)) { if ((pz.avviato[k] ?? 0) > EPS) this.avviato[k] = pz.avviato[k]; else delete this.avviato[k]; }
       for (const [k, v] of Object.entries(pz.consegnati)) {
-        if (passiAttesa) this.attese.push({ merce: k, kg: v, passo: e.passo + passiAttesa }); else this.aggiungi(k, v);
+        if (passiAttesa) this.attese.push({ merce: k, kg: v, passo: e.passo + passiAttesa }); else this.versa(e, k, v);
         es.prodotti[k] = (es.prodotti[k] ?? 0) + v;
         const c = `${mestiere}.${l.id}`; this.prodotto[c] = (this.prodotto[c] ?? 0) + v;
       }
@@ -204,7 +220,7 @@ export class Filiera {
   inizioPasso(e: Economia) {
     const pronte = this.attese.filter((a) => a.passo <= e.passo);
     this.attese = this.attese.filter((a) => a.passo > e.passo);
-    for (const a of pronte) this.aggiungi(a.merce, a.kg);
+    for (const a of pronte) this.versa(e, a.merce, a.kg);
     this.attrezziLiberi();
     this.giornate = {}; this.esiti.clear();
   }
@@ -246,6 +262,11 @@ export class Filiera {
     return t > 0 ? Math.min(1, (this.uso[voce] ?? 0) / t) : 1;
   }
   fattoreCalzari(e: Economia): number { return 1 - this.dati.effetti.lavoroSenzaCalzari * (1 - this.copertura("calzari", e)); }
+  /** quota di capi presi dai lupi che resta quando i pastori sono armati (1 = nessuna arma) */
+  fattoreLupi(pastori: number): number {
+    const A = this.dati.armi;
+    return A && pastori > 0 ? 1 - A.lupiMeno * Math.min(1, A.beni.reduce((t, m) => t + Math.floor((this.merci[m] ?? 0) + 0.5), 0) / pastori) : 1;
+  }
   freddoVesti(e: Economia): number { return this.dati.effetti.freddoSenzaVesti * (1 - this.copertura("vesti", e)); }
   fattorePerdite(e: Economia): number { return 1 + this.dati.effetti.perditeSenzaRecipienti * (1 - (this.copertura("recipienti", e) + this.copertura("cesti", e)) / 2); }
 
@@ -267,9 +288,14 @@ export class Filiera {
     const D = e.dati, eff = efficienza(this.mestieri, "lavoroDiCasa", this.dati.casa.esperienza);
     const farro = (kcalChieste * (1 - q) * D.quotaDieta.farro) / D.kcalKg.farro;
     const perMacina = (farro * this.mestieri.mestieri.lavoroDiCasa.ricette.macinare.giornate) / eff;
+    const es: EsitoBottega = { ricette: [], prodotti: {}, fermo: null };
+    // uva e olive non aspettano: si pigiano prima della macina
+    const pi = this.piano(e, "lavoroDiCasa"), R = this.mestieri.mestieri.lavoroDiCasa.ricette, subito = pi.lavori.filter((l) => R[l.id].subito);
+    if (subito.length) giornateCasa -= this.esegui(e, "lavoroDiCasa", { lavori: subito, fermo: null }, giornateCasa, this.dati.casa.esperienza, 1, es);
     this.macinato = perMacina > 0 ? Math.min(1, giornateCasa / perMacina) : 1;
-    const es: EsitoBottega = { ricette: perMacina > 0 ? ["macinare"] : [], prodotti: { farina: farro * this.macinato * 0.95 }, fermo: null };
-    this.esegui(e, "lavoroDiCasa", this.piano(e, "lavoroDiCasa"), giornateCasa - perMacina * this.macinato, this.dati.casa.esperienza, 1, es);
+    if (perMacina > 0) es.ricette.unshift("macinare");
+    es.prodotti.farina = farro * this.macinato * 0.95;
+    this.esegui(e, "lavoroDiCasa", { ...pi, lavori: pi.lavori.filter((l) => !R[l.id].subito) }, giornateCasa - perMacina * this.macinato, this.dati.casa.esperienza, 1, es);
     this.casa = es;
     for (const [m, v] of Object.entries(C.vitaGiorni)) this.prendi0(m, (this.merci[m] ?? 0) * Math.min(1, giorni / v));
     // beni in uso: si consumano e si rimpiazzano
@@ -299,7 +325,7 @@ export class Filiera {
    */
   scambia(e: Economia, carico: MerciKg): Scambio | null {
     const K = this.dati.commercio, voglio: [string, number][] = [];
-    if (e.posti.some((p) => p.tipo === "bottega" && p.mestiere === "fabbro")) voglio.push(["ferro", this.obiettivo(e, "ferro") - this.conta("ferro")]);
+    if (e.posti.some((p) => p.tipo === "bottega" && p.mestiere === "fabbro")) for (const t of ["ferro", "stagno", "rame"]) voglio.push([t, this.obiettivo(e, t) - this.conta(t)]);
     else for (const t of Object.keys(this.mestieri.attrezzi.usatoDa)) voglio.push([t, Math.floor(this.obiettivo(e, t) * K.sogliaAttrezzi - this.conta(t))]);
     const s: Scambio = { comprato: {}, venduto: {} };
     for (const [m, q0] of voglio) {

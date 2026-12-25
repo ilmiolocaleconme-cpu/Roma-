@@ -672,8 +672,14 @@ export class Economia {
   }
   pagliaDisponibile(): number { return this.pagliaKg + this.aie.reduce((t, a) => t + a.pagliaKg, 0); }
   /** materiale raccolto prima e pronto per i cantieri: paglia (aie), argilla e pietra (raccoglitori) */
-  materialePronto(m: string): number { return m === "paglia" ? this.pagliaDisponibile() : this.filiera?.merci[m] ?? 0; }
-  prendiMateriale(m: string, kg: number): number { return m === "paglia" ? this.prendiPaglia(kg) : this.filiera?.prendi(this, m, kg) ?? 0; }
+  materialePronto(m: string): number { return m === "paglia" ? this.pagliaDisponibile() + this.canneDaTetto() : this.filiera?.merci[m] ?? 0; }
+  prendiMateriale(m: string, kg: number): number {
+    if (m !== "paglia") return this.filiera?.prendi(this, m, kg) ?? 0;
+    const p = this.prendiPaglia(kg);
+    return p + (kg > p ? this.filiera?.prendi(this, "canne", Math.min(kg - p, this.canneDaTetto())) ?? 0 : 0); // finita la paglia, tetti di canne
+  }
+  /** canne oltre la scorta per i cesti: coprono i tetti quando manca la paglia */
+  private canneDaTetto(): number { const F = this.filiera; return F ? Math.max(0, Math.floor((F.merci.canne ?? 0) - F.obiettivo(this, "canne"))) : 0; }
   prendiPaglia(kg: number): number {
     let preso = 0;
     for (const a of this.aie) { const d = Math.min(a.pagliaKg, kg - preso); a.pagliaKg -= d; preso += d; }

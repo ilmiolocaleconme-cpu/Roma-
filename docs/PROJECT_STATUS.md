@@ -404,6 +404,32 @@ Richiesta utente 2026-12-24. Ramo `claude/carovana-veio`, nato dalla versione 63
 
 **Limiti.** A 10× un viaggio dura circa 24 minuti veri, a 40× circa 6. Quando non la si accompagna va a 600 m/s: da vicino è un lampo, si segue meglio da Lontanissimo col suo nome. Un viaggio al mese, cioè circa un minuto ogni 13. La schiera di Veio resta solo disegno. Il carico non conta quanti asini servono. Fps sul telefono da misurare.
 
+## Versione 66 (2026-12-25) — produzioni complete
+
+Richiesta utente 2026-12-25: latte, formaggi, olio, attrezzi, armi, pelli, argilla, cave, canneti, vimini, uva e vino, corde, vesti e sandali, scudi colorati, carri, ruote, pietra, ferro, bronzo. Ramo `claude/produzioni-complete`. Tutto nei dati (`data/mestieri`, `data/filiera`); numeri tutti [Ipotesi].
+
+| Catena | Chi | A cosa serve |
+| --- | --- | --- |
+| Uva → vino, olive → olio (prima erano immediati) | in casa, prima della macina (`subito`) | si beve e si mangia; l'uva anche fresca |
+| Fibre → corda | raccoglitori, casa | gioghi, carri, sandali |
+| Tessuto → vesti cucite | casa | sostituiscono il tessuto grezzo contro il freddo |
+| Cuoio + corda → sandali | conciatore | vanno a chi è scalzo; i calzari restano paga e mercato |
+| Ruote + corda + legno → carro | carpentiere | stesso legno e stesse giornate di prima in tutto |
+| Legno + cuoio → scudo → scudo dipinto (robbia o guado) | carpentiere, tintore | scambio con Veio; ai soldati quando verranno |
+| Lancia di ferro, spada di bronzo | fabbro | pastori armati: fino al 35% di capi in meno ai lupi |
+| Minerale → ferro, rame; rame + stagno → bronzo | minatori, fabbro | attrezzi, armi, fibule da scambiare |
+| Cava di tufo e argilla | cavatori (all'aperto) | scorta di 6 t e 3 t anche senza cantieri |
+| Canneto | tagliatori di canne e vimini | 1,5 t; oltre la scorta dei cesti coprono i tetti se manca la paglia |
+
+C'erano già: latte, formaggio, concia, calzari, otri, vasi, cesti, tinture, attrezzi, carri.
+
+- **Ferro:** la decisione «niente miniere nel Lazio» resta. I minatori vanno ai monti della Tolfa, fuori mappa, e rendono poco (2 kg di minerale a giornata, 10 kg per 1 kg di ferro). Lo stagno arriva solo da Veio. Da confermare con l'utente.
+- **Pannello Magazzini:** merci divise per gruppo, riga di armi e scudi.
+- **Salvataggio versione 16:** i vecchi si caricano; quelli nuovi non si aprono nelle versioni precedenti.
+- **Equilibrio**, `tools/collaudo.ts`, 4 anni, 8 partite (semi 1, 2, 3, 753, con e senza botteghe), prima → dopo: persone in media 239 → 237, morti di fame 0 → 0, di freddo 119 → 111 in tutto; calzari con le botteghe dal 92% al 100%. `--cave 1` accende cavatori, canneto e minatori.
+
+**Limiti.** Le vigne danno uva dal terzo anno e l'olivo si pianta dal 650 a.C.: il collaudo di 4 anni non li misura. Gli scudi non proteggono nessuno finché non ci sono soldati. La cava non scava il terreno e non ha un disegno suo. I minatori non partono a vista: restano figure al villaggio. Niente edifici nuovi. Da vedere sul telefono.
+
 ## Prossimo passo: rilievi veri
 
 Vedi `docs/PASSAGGIO_ETRURIA.md`.
