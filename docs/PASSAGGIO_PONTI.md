@@ -30,10 +30,12 @@ Prese dall'utente il 2026-12-25:
 3. **L'esperienza da carpentiere conta anche negli edifici**, non solo nei ponti.
 4. **Tecnica `ponteLegno`:** nel Palatino il ponte c'è da subito e si migliora facendo; la mappa strategica resta com'è.
 
-Ancora aperte:
+5. **Le `travi` sono un prodotto anche nel Palatino:** le squadra il carpentiere in bottega, o il cantiere se non bastano.
+6. **L'esperienza non si perde**, per tutti i mestieri.
 
-5. **Le `travi` entrano nel Palatino?** Per ora no, resta il legno.
-6. **Durata:** ora circa 180 giorni il primo ponte da 39 m con la legna pronta, 146 il secondo. Da tenere o accorciare dopo che l'ha giocata.
+Ancora aperta:
+
+7. **Durata:** ora circa 180 giorni il primo ponte da 39 m con la legna pronta, 146 il secondo. Da tenere o accorciare dopo che l'ha giocata.
 
 ## Lavoro proposto, un passo alla volta
 

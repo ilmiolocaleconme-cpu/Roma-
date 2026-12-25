@@ -48,7 +48,9 @@ describe("BB-01: proposta del ponte", () => {
   it("materiali in pari con le fasi, che vanno da ciò che regge a ciò che poggia", () => {
     const w = nuovo(), r = w.ponti!.prova(w.mondoPonti(), EST, OVEST), f = r.preventivo!.fasi, parti = partiPonte(r.progetto!.campateCm.length);
     expect(f).toHaveLength(parti.length);
-    expect(f.reduce((a, x) => a + (x.materiali.legnoDuro ?? 0), 0)).toBe(r.legnoKg);
+    const tot = (m: "legnoDuro" | "travi") => f.reduce((a, x) => a + (x.materiali[m] ?? 0), 0);
+    expect(tot("travi")).toBe(r.traviKg); expect(tot("travi")).toBeGreaterThan(0);
+    expect(tot("legnoDuro") + tot("travi") * w.ponti!.dati.progetto.squadratura.legnaPerKg).toBe(r.legnoKg);
     const dove = (t: string, k: number) => parti.findIndex((p) => p.tipo === t && "k" in p && p.k === k);
     for (let k = 0; k < r.progetto!.campateCm.length; k++) {
       expect(dove("travi", k)).toBeLessThan(dove("piano", k));
@@ -190,6 +192,46 @@ describe("mestieri nelle fasi del ponte", () => {
     const d = loadWorld(v, grid, ETA_REGIA, ID); giorni(d, 20);
     expect(d.ponti!.lista[0].cantiere!.fase).toBeGreaterThan(1);
   }, 120000);
+});
+
+describe("le travi sono un prodotto", () => {
+  it("stessi numeri in bottega e in cantiere", () => {
+    const w = nuovo(), Q = w.ponti!.dati.progetto.squadratura, r = w.economia!.filiera!.mestieri.mestieri.carpentiere.ricette.travi;
+    expect(r.ingressi.legnoDuro / r.prodotti.travi).toBe(Q.legnaPerKg);
+    expect((r.giornate / r.prodotti.travi) * 1000).toBeCloseTo(Q.giornatePerTonnellata, 9);
+  });
+  it("prima si usano quelle della bottega, le altre le squadra il cantiere; niente legna creata o persa", () => {
+    const fai = (pronte: number) => {
+      const w = nuovo(), e = w.economia!, P = w.ponti!, r = P.posa(w.mondoPonti(), EST, OVEST), q = e.posti.find((x) => x.id === P.posto.get(1))!;
+      legna(w, 1e6); if (pronte) e.filiera!.merci.travi = pronte;
+      let d = 0;
+      for (; d < 400 && P.posto.size; d++) { q.cantiere!.credito = 20; q.cantiere!.perGiorno = 20; P.giorno(w.mondoPonti(), 120); }
+      expect(P.aperti()).toHaveLength(1);
+      return { giorni: d, legna: 1e6 - e.granaio.legna, avanzo: e.filiera!.merci.travi ?? 0, r };
+    };
+    const senza = fai(0), con = fai(50_000);
+    expect(senza.legna).toBe(senza.r.legnoKg);
+    expect(50_000 - con.avanzo).toBe(con.r.traviKg);
+    expect(senza.legna - con.legna).toBe(con.r.traviKg * 2);
+    expect(con.giorni).toBeLessThan(senza.giorni);
+  });
+  it("con un ponte in cantiere la bottega fa le travi che mancano; finito il ponte torna alla scorta solita", () => {
+    const w = nuovo(), e = w.economia!, F = e.filiera!; w.step();
+    const solita = F.obiettivo(e, "travi"); expect(solita).toBe(F.dati.obiettivi.fissi.travi);
+    posa(w); legna(w, 1e6);
+    const manca = w.ponti!.traviMancanti(); expect(manca).toBeGreaterThan(solita);
+    expect(F.obiettivo(e, "travi")).toBe(solita + manca);
+    expect(F.piano(e, "carpentiere").lavori.some((l) => l.id === "travi")).toBe(true);
+    costruisci(w); expect(F.obiettivo(e, "travi")).toBe(solita);
+  });
+  it("un ponte già in cantiere prima delle travi si finisce col legno che chiedeva", () => {
+    const a = nuovo(); posa(a);
+    const s = JSON.parse(JSON.stringify(saveWorld(a, ID))); s.versione = 15;
+    for (const f of s.ponti.lista[0].prev.fasi) if (f.materiali.travi) f.materiali = { legnoDuro: f.materiali.travi };
+    const b = loadWorld(s, grid, ETA_REGIA, ID);
+    expect(b.ponti!.traviMancanti()).toBe(0); costruisci(b);
+    expect(b.ponti!.aperti()).toHaveLength(1);
+  });
 });
 
 describe("BB-09: salvataggio", () => {

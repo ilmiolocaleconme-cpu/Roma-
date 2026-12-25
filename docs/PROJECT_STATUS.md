@@ -422,13 +422,20 @@ Ponte di prova di 39 m, legna sempre pronta:
 | Esperienza da carpentiere | Campate | Giorni |
 | --- | --- | --- |
 | Prima di questa modifica | 6 | 153 |
-| 0 | 8 | 180 |
+| 0 | 8 | 181 |
 | 12 (la famiglia più brava dopo il primo ponte) | 6 | 146 |
 | 30 | 6 | 131 |
-| 100 | 6 | 97 |
+| 100 | 6 | 96 |
+| 0, con la bottega del carpentiere aperta insieme al ponte | 8 | 167 |
 
 - **L'esperienza non si perde** (DECISO utente 2026-12-25): vale per tutti i mestieri, `esperienzaPerditaPerPasso` passa da 0,058 a 0. Una famiglia nuova parte ancora con l'80% di quella dei genitori. Su 60 anni × 20 partite × 4 strategie nessuna estinzione, né prima né dopo; collaudo di 4 anni su 16 partite: persone 240,8 → 242,8, differenza dentro il caso.
-- **La bottega da sola forma poco:** finiti aratri e gioghi resta senza lavoro, e dopo un anno la famiglia migliore ha circa 2 punti. Ci si forma soprattutto costruendo.
+- **Le travi sono un prodotto** (DECISO utente 2026-12-25): merce `travi`, ricetta del carpentiere, 2 kg di legna per kg di trave come nella mappa strategica (gli scarti si perdono). Servono per le travi delle campate dei ponti; edifici, pali e piano usano ancora il legno.
+  - Il cantiere prende prima quelle della bottega. Quelle che mancano le squadra da sé, così il ponte si fa anche senza bottega.
+  - Il lavoro totale non cambia: le 30 giornate a tonnellata di prima sono 20 per squadrare e 10 per mettere in opera [Ipotesi]. Nella mappa strategica un addetto fa 3.000 kg in 200 giornate, cioè molto più lento: i due numeri non sono allineati.
+  - Il ponte di prova chiede 52 t di legna invece di 43,4, per gli scarti.
+  - La bottega tiene 300 kg pronti e, con un ponte in cantiere, fa quelle che mancano. Con 1.000 kg di scorta gli abitanti calavano (243,5 → 239,3 su 12 partite); con 300 no (244,9 → 245,0 su 16).
+  - Un ponte già in cantiere nei salvataggi vecchi si finisce col legno che chiedeva.
+- **La bottega da sola forma poco:** fatte le scorte resta senza lavoro. Ci si forma soprattutto costruendo, oppure scegliendo la ricetta "Squadrare travi", che va avanti finché c'è legna oltre la riserva.
 - Equilibrio, `tools/collaudo.ts`, 4 anni, 28 partite (seme 1-24, con e senza botteghe), prima → dopo: persone 243,0 → 239,9 (differenza −3,1 ± 1,8: piccola, forse caso; nei primi due anni è zero); morti di fame 0 → 0, di freddo 16,2 → 16,3; edifici finiti uguali.
 - Salvataggio versione 16 (mestiere che guida il cantiere). I salvataggi 15 si caricano; un ponte già cominciato tiene le sue campate.
 - **Limiti:** in una giornata guida il mestiere della fase con cui si comincia; le demolizioni e le opere di terra restano del costruttore; asce e squadre separate arrivano col passo 2.

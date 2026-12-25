@@ -297,6 +297,8 @@ export class Economia {
   olioKg = 0;
   /** animali da lavoro assegnati ai posti, messi dal mondo (non fanno parte dello stato dell'economia) */
   animali: AnimaliDelPosto | null = null;
+  /** quanta merce aspettano i cantieri aperti (travi dei ponti): le botteghe la fanno oltre alla scorta solita. Messo dal mondo, non è stato */
+  chiestoDaiCantieri: ((merce: string) => number) | null = null;
   /** cantieri con fasi guidate da un mestiere (edifici, ponti): l'esperienza la dà il mondo giorno per giorno con `pratica`,
    *  non il passo. Messo dal mondo, non è stato; null = nessuno */
   cantiereGuidato: ((posto: number) => boolean) | null = null;

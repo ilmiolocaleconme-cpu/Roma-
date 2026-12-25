@@ -12,7 +12,7 @@ import datiEdifici from "../../data/edifici/eta_regia.json";
 import type { EdificiDati, Materiale } from "../core/edifici";
 
 const DATI = datiEdifici as unknown as EdificiDati;
-const NOMI_MAT: Record<Materiale, string> = { legnoDuro: "legno duro", legnoTenero: "legno tenero", paglia: "paglia", argilla: "argilla", pietra: "pietra" };
+const NOMI_MAT: Record<Materiale, string> = { legnoDuro: "legno duro", legnoTenero: "legno tenero", paglia: "paglia", argilla: "argilla", travi: "travi squadrate", pietra: "pietra" };
 const kg = (n: number) => n >= 1000 ? `${(n / 1000).toLocaleString("it-IT", { maximumFractionDigits: 1 })} t` : `${Math.round(n)} kg`;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 /** nome corto per le tessere (il nome intero resta nel title e nella riga di posa) */

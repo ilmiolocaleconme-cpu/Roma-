@@ -8,8 +8,11 @@
 // - economy.ts: chi lavora e quante giornate-uomo arrivano (unico scheduler delle braccia), trasporto materiali.
 import { Rng } from "./rng";
 
-export type Materiale = "legnoDuro" | "legnoTenero" | "paglia" | "argilla" | "pietra";
+export type Materiale = "legnoDuro" | "legnoTenero" | "paglia" | "argilla" | "pietra" | "travi";
+/** materiali degli edifici, nell'ordine dell'impronta (non si cambia: i salvataggi vecchi la controllano) */
 export const MATERIALI: Materiale[] = ["legnoDuro", "legnoTenero", "paglia", "argilla", "pietra"];
+/** tutti i materiali dei cantieri: le travi squadrate servono solo ai ponti */
+export const MATERIALI_CANTIERE: Materiale[] = [...MATERIALI, "travi"];
 export type MaterialiKg = Partial<Record<Materiale, number>>;
 
 export interface FaseDati {
@@ -283,7 +286,7 @@ const inFinestra = (g: number, [a, b]: [number, number]) => (a <= b ? g >= a && 
 export function avanza(p: Preventivo, s0: StatoCantiere, giornate: number, portati: MaterialiKg = {},
   cal?: { giorno: number; giorni: number }): EsitoAvanza {
   const s: StatoCantiere = { fase: s0.fase, giornateFase: s0.giornateFase, arrivati: { ...s0.arrivati }, asciuga: s0.asciuga ?? 0 };
-  for (const m of MATERIALI) if (portati[m]) s.arrivati[m] = (s.arrivati[m] ?? 0) + portati[m]!;
+  for (const m of MATERIALI_CANTIERE) if (portati[m]) s.arrivati[m] = (s.arrivati[m] ?? 0) + portati[m]!;
   const fasiFinite: string[] = [];
   const attesa = new Set<Materiale>();
   const fermo = new Set<Fermo>();
