@@ -49,11 +49,11 @@ export class Chiatte {
     this.legno = new THREE.MeshLambertMaterial({ map: woodTexture() }); this.legno.color.setRGB(0.78, 0.86, 0.95);
   }
   /** posto asciutto e in piano dietro una riva: a `m` metri dall'acqua, spostato di lato */
-  private asciutto(q: Punto, fx: number, fz: number, m: number, lato: number, y: number): THREE.Vector3 {
+  private asciutto(q: Punto, fx: number, fz: number, m: number, lato: number, y: number, via?: THREE.Vector3): THREE.Vector3 {
     let best = new THREE.Vector3(q.x, y, q.z), voto = Infinity;
     for (const s of [1, -1]) for (let d = 0; d <= 16; d += 2) {
       const x = q.x + fx * (m + d) + fz * lato * s, z = q.z + fz * (m + d) - fx * lato * s, h = [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2]].map(([i, j]) => this.terra(x + i, z + j)), giu = Math.min(...h);
-      const v = (giu < y + 0.4 ? 50 + (y - giu) * 10 : 0) + (Math.max(...h) - giu) * 6 + d * 0.4 + (s < 0 ? 1 : 0); if (v < voto) { voto = v; best = new THREE.Vector3(x, giu, z); }
+      const v = (giu < y + 0.4 ? 50 + (y - giu) * 10 : 0) + (Math.max(...h) - giu) * 6 + d * 0.4 + (s < 0 ? 1 : 0) + (via && Math.hypot(x - via.x, z - via.z) < 11 ? 200 : 0); if (v < voto) { voto = v; best = new THREE.Vector3(x, giu, z); }
     }
     return best;
   }
@@ -81,7 +81,7 @@ export class Chiatte {
     const capo = (q: Punto, s: number): THREE.Vector3 => { const x = q.x + lx * W + ux * s, z = q.z + lz * W + uz * s, g = Math.max(this.terra(x, z), p.y), t = new THREE.Mesh(palo(0.16, 3, 0, 0, 0), this.legno); t.position.set(x, g + 0.7, z); v.riva.add(t); return new THREE.Vector3(x, g + 1.7, z); };
     if (fune) { const A = capo(p.a, -3), B = capo(p.b, 3), punti = [A]; for (let i = 1; i < 12; i++) { const k = i / 12; punti.push(new THREE.Vector3(A.x + (B.x - A.x) * k, y0 + 0.06 * (2 * k - 1) ** 2, A.z + (B.z - A.z) * k)); } punti.push(B);
     v.corda = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(punti), 40, 0.035, 5), this.corda); v.riva.add(v.corda); }
-    v.piazzola = this.asciutto(casa ? p.b : p.a, casa ? ux : -ux, casa ? uz : -uz, 7, -9, p.y);
+    v.piazzola = this.asciutto(casa ? p.b : p.a, casa ? ux : -ux, casa ? uz : -uz, 7, -9, p.y, v.capanna);
     for (const [q, s] of [[p.a, -1], [p.b, 1]] as const) for (let i = 0; i < 5; i++) { // approdo di tronchi
       const t = new THREE.Mesh(palo(0.14, 4.4, 0, 0, 0, true), this.legno), x = q.x + ux * s * i * 0.55, z = q.z + uz * s * i * 0.55; t.rotation.y = m.dir + Math.PI / 2; t.position.set(x, Math.max(this.terra(x, z), p.y + 0.15) + 0.05, z); v.riva.add(t);
     }

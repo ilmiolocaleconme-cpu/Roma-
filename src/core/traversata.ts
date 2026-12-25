@@ -9,10 +9,10 @@ const IMBARCO = 0.2;
 export interface Punto { x: number; z: number }
 /** una traversata nel verso di marcia: riva di partenza e d'arrivo sul bordo dell'acqua */
 export interface Passo { via: Percorso; /** metri di strada delle due rive */ sDa: number; sA: number; /** +1 se la strada cresce nel verso di marcia */ verso: number; da: Punto; a: Punto; /** lunghezza della barca (m); assente = CHIATTA_M */ lunga?: number; /** quanto è lunga la fila (m) */ fila: number }
-/** dove si sta a bordo [avanti, di lato] in metri: bestie in mezzo (a coppie se la barca è larga), uomini davanti e dietro. k = quale del gruppo, n = quante bestie nel gruppo */
+/** dove si sta a bordo [avanti, di lato] in metri: bestie in mezzo (a coppie se la barca è larga), uomini davanti e dietro (il primo davanti: a poppa c'è chi spinge). k = quale del gruppo, n = quante bestie nel gruppo */
 export function postoABordo(k: number, n: number, asino: boolean, m: { lunga: number; larga: number }): [number, number] {
   if (asino) { const due = m.larga >= 4 ? 2 : 1, file = Math.ceil(n / due); return [(file - 1) * 1.2 - Math.floor(k / due) * 2.4, due === 2 ? (k % 2 ? 0.75 : -0.75) : 0]; }
-  return [(k % 2 ? 1 : -1) * (m.lunga / 2 - 1.3), (k >> 1) ? -m.larga * 0.24 : m.larga * 0.09];
+  return [(k % 2 ? -1 : 1) * (m.lunga / 2 - 1.3), (k >> 1) ? -m.larga * 0.24 : m.larga * 0.09];
 }
 export interface InFila { dietro: number; lato: number }
 
