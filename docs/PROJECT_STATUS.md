@@ -384,6 +384,26 @@ Costruisci → Strade → Ponte di legno: si toccano due rive, il nucleo propone
 - Prova nella partita simulata, passaggio diretto di 39 m, legna regalata: 6 campate, 40 t di legno, finito in 194 giorni con una sosta per la legna. All'inizio la scorta è di 13,5 t: senza un taglio del bosco il ponte non si finisce.
 - **Manca:** usura e riparazione, demolizione di un ponte finito, ponti militari, carri e bestiame che attraversano, legame col ponte della mappa strategica, scelta sulle `travi` e sulle tecniche imparate. **Fps sul telefono da misurare.** Il seguito (mestieri e cantiere) è in `docs/PASSAGGIO_PONTI.md`.
 
+## Versione 65 (2026-12-25) — la carovana di Veio porta merci vere
+
+Richiesta utente 2026-12-24. Ramo `claude/carovana-veio`, nato dalla versione 63 e portato sulla 64. Strada, guado, ponti e percorsi non cambiano: la carovana passa il Tevere al guado della sua strada, non ai ponti del giocatore.
+
+| Cosa | Dove | Note |
+| --- | --- | --- |
+| Viaggio nel nucleo: andata, sosta, ritorno; merci a bordo; posizione come quota della strada | `src/core/carovana.ts` | 30 s, 15 s e 30 s a 1× (`commercio.viaggio` in `data/filiera`). Entra nell'impronta |
+| Il passo di economia chiama i mercanti, il baratto si fa all'arrivo | `filiera.ts` (`mercantiAttesi`, `scambia`), `world.ts` | Carico alla partenza = `maxPerVisita`. Quello che si compra esce dal carico, quello che si dà ci sale. Tornata a Veio esce dal gioco |
+| Accompagnandola il tempo rallenta: 10× = 1/49, 40× = 1/12 | `worker.ts` (`ritmoSegui`), `segui.ts` | Rallentano giorni, lavori e acqua; persone e bestie si muovono al loro passo. Nella sosta a Roma il tempo è normale. Vince sulla velocità 5× |
+| Scheda toccando la carovana o il suo nome | `src/ui/carovana.ts` | Merci, da dove, dove, giorno e secondi all'arrivo |
+
+- Parte all'alba, dopo la prima giornata del mese (aprile-ottobre): viaggio e baratto si fanno col sole.
+- Salvataggio versione 15. I vecchi si caricano; se i mercanti di quel mese erano già passati non ripassano.
+- Equilibrio, `tools/collaudo.ts`, 4 anni, 12 partite (8 semi con botteghe, 4 senza), prima → dopo: persone 243,8 → 243,8, uguali in ogni partita; morti di fame 0 → 0, di freddo 16,2 → 16,2; scambi 20,4 → 20,4; farro dato 888 → 889 kg. Il collaudo ora stampa anche gli scambi.
+
+- **Da sapere:** senza una fucina, nel primo anno i mercanti vengono otto volte e non scambiano niente (seme 753): comprano attrezzi solo se scendono sotto il 60% del bisogno. È la regola di prima, ora si vede.
+- Lo stesso confronto rifatto sopra la versione 64 (ponti) dà gli stessi numeri.
+
+**Limiti.** A 10× un viaggio dura circa 24 minuti veri, a 40× circa 6. Quando non la si accompagna va a 600 m/s: da vicino è un lampo, si segue meglio da Lontanissimo col suo nome. Un viaggio al mese, cioè circa un minuto ogni 13. La schiera di Veio resta solo disegno. Il carico non conta quanti asini servono. Fps sul telefono da misurare.
+
 ## Prossimo passo: rilievi veri
 
 Vedi `docs/PASSAGGIO_ETRURIA.md`.

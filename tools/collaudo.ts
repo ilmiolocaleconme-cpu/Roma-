@@ -160,6 +160,15 @@ if (tot("persoSenzaAia") > 0) problemi.push(`${Math.round(tot("persoSenzaAia"))}
 if (tot("mortiFameGreggi") > 0) problemi.push(`${tot("mortiFameGreggi")} capi delle greggi morti di fame`);
 for (const sp of Object.keys(greggi0)) if ((greggi1[sp] ?? 0) < greggi0[sp] * 0.6) problemi.push(`${sp}: da ${greggi0[sp]} a ${greggi1[sp] ?? 0} capi`);
 
+// scambi coi mercanti: totali dalle righe del registro ("mercanti da Veio: presi … in cambio di …")
+const scambi: { presi: Record<string, number>; dati: Record<string, number>; n: number } = { presi: {}, dati: {}, n: 0 };
+for (const r of w.registro) {
+  const m = r.testo.match(/^mercanti da Veio: presi (.*) in cambio di (.*)$/); if (!m) continue;
+  scambi.n++;
+  for (const [o, t] of [[scambi.presi, m[1]], [scambi.dati, m[2]]] as const) for (const v of t.split(/, (?=[\d.]+ )/)) { const q = v.match(/^([\d.]+) (?:kg di )?(.*)$/); if (q) o[q[2]] = (o[q[2]] ?? 0) + Number(q[1]); }
+}
+const elenco = (o: Record<string, number>) => Object.entries(o).map(([k, v]) => `${k} ${Math.round(v * 10) / 10}`).join(", ") || "niente";
+
 const righe = [
   `# Collaudo automatico: ${annate.length} anni, seme ${seme}`,
   "",
@@ -177,6 +186,7 @@ const righe = [
   "",
   ...(FI ? ["## Filiera", `Prodotto: ${Object.entries(FI.prodotto).map(([k, v]) => `${k} ${Math.round(v)}`).join(", ")}.`, "",
     `Attrezzi: ${Object.entries(FI.parco).map(([k, p]) => `${k} ${Math.round(p.n)} (stato ${Math.round(p.stato * 100)}%)`).join(", ")}. In uso: ${FI.voci().map(([k, u]) => `${u.nome} ${Math.round(FI.copertura(k, e) * 100)}%`).join(", ")}.`, ""] : []),
+  `Mercanti da Veio: ${scambi.n} scambi; presi ${elenco(scambi.presi)}; dati ${elenco(scambi.dati)}.`, "",
   "## Si rompe",
   ...(rotti.length ? rotti.map((r) => `- ${r}`) : ["- niente: nessun errore, salva/carica identico a ogni fine anno"]),
   "",

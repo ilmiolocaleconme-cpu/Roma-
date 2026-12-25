@@ -1,12 +1,13 @@
 // Comitive in viaggio sulle strade del territorio: una carovana di mercanti e una schiera di Veio.
-// SOLO DISEGNO, per ora: vanno e vengono sulla strada, non portano merci e non combattono. La simulazione strategica
-// (src/strategia) ragiona a giornate di viaggio e non è ancora collegata al gioco.
+// La carovana la muove il nucleo (src/core/carovana.ts): qui arriva dov'è e quanto va svelta, e fra un messaggio e l'altro la
+// posizione si prolunga. La schiera è ancora SOLO DISEGNO: va e viene sulla strada e non combatte.
 // La posizione è in metri sulla strada intera, non dentro una mappa: passando da un riquadro all'altro non succede niente.
 import * as THREE from "three";
 import type { Percorso, Territorio } from "../core/territorio";
 import { LAVORO, AnimaliRenderer } from "./animali";
 import { AbitantiRenderer } from "./abitanti";
 import type { TerrainRenderer } from "./terrain";
+import type { CarovanaInfo } from "../sim/protocol";
 
 export const PASSO_MS = 1.25; // m/s: passo di un asino carico [Probabile]
 const OGNI = 0.2;             // s fra due posizioni mandate ai disegni (come il nucleo, 5 volte al secondo)
@@ -16,6 +17,8 @@ interface Membro { dietro: number; lato: number; tipo: number; mestiere: number 
 interface Capo { dietro: number; lato: number }
 export class Comitiva {
   s = 0; verso = 1; sosta = 0;
+  /** in strada adesso: se no non si disegna e non si può seguire */
+  attiva = true;
   constructor(readonly chiave: string, readonly nome: string, readonly via: Percorso, readonly gente: Membro[], readonly asini: Capo[], partenza: number) { this.s = partenza * via.lunghezza; }
   readonly pos = { x: 0, z: 0, dir: 0 };
   avanza(m: number, dt: number) {
@@ -34,7 +37,33 @@ export class Comitiva {
   }
 }
 
+/** La carovana dei mercanti: posizione e merci dal nucleo. La strada parte da Roma (s = 0) e finisce a Veio. */
+export class CarovanaVista extends Comitiva {
+  info: CarovanaInfo | null = null;
+  prossimaGiorno: number | null = null;
+  attiva = false;
+  private s0 = 0; private v = 0; private t0 = 0;
+  imposta(i: CarovanaInfo | null, prossima: number | null) {
+    const nuova = !this.info && !!i;
+    this.info = i; this.prossimaGiorno = prossima; this.attiva = !!i;
+    if (!i) return;
+    this.s0 = i.quota * this.via.lunghezza; this.v = i.velQuota * this.via.lunghezza; this.t0 = performance.now();
+    this.sosta = i.fase === "sosta" ? 1 : 0; this.verso = i.fase === "ritorno" ? 1 : -1;
+    if (nuova) { this.s = this.s0; this.punto(0, 0, this.pos); }
+  }
+  avanza(_m: number, dt: number) {
+    if (!this.attiva) return;
+    const L = this.via.lunghezza, dove = Math.min(L, Math.max(0, this.s0 + this.v * Math.min(1, (performance.now() - this.t0) / 1000)));
+    this.s += this.v * dt; this.s += (dove - this.s) * (1 - Math.exp(-dt * 5)); // i messaggi arrivano a scatti: si rientra piano
+    this.s = Math.min(L, Math.max(0, this.s));
+    this.punto(0, 0, this.pos);
+  }
+  /** quota del tempo normale che serve perché cammini a `volte` il passo d'asino */
+  ritmoTempo(volte: number): number | null { return this.info ? Math.min(1, (volte * PASSO_MS) / (this.info.velNormale * this.via.lunghezza)) : null; }
+}
+
 export class Viaggiatori {
+  readonly carovana: CarovanaVista;
   readonly comitive: Comitiva[];
   /** gente degli altri villaggi: va avanti e indietro fra due capanne, solo per non vederli vuoti */
   private villici: { cx: number; cz: number; ax: number; az: number; bx: number; bz: number; l: number; t: number; tipo: number }[] = [];
@@ -48,8 +77,9 @@ export class Viaggiatori {
     const mercanti = [[-2.5, 0.3, 0], [3.6, 1.1, 0], [8.4, -1.1, 0], [13.2, 1.1, 1], [18, -1.1, 0], [23.4, 0.4, 2], [25, -0.8, 0]].map(([dietro, lato, tipo]) => ({ dietro, lato, tipo, mestiere: 0 }));
     const soldati = Array.from({ length: 48 }, (_, i) => ({ dietro: Math.floor(i / 3) * 2 + (i % 5) * 0.12, lato: (i % 3 - 1) * 1.05, tipo: 0, mestiere: 4 }));
     this.popola(T);
+    this.carovana = new CarovanaVista("carovana", "Mercanti di Veio", T.strade[0], mercanti, fila(5, 4.8, 1), 1);
     this.comitive = [
-      new Comitiva("carovana", "Carovana per Veio", T.strade[0], mercanti, fila(5, 4.8, 1), 0.02),
+      this.carovana,
       new Comitiva("schiera", "Schiera di Veio", T.strade[2], soldati, fila(3, 4, 37), 0.1),
     ];
   }
@@ -73,7 +103,7 @@ export class Viaggiatori {
   /** ritmo = quante volte più svelti del passo vero (solo mentre li si segue); 0 = fermi */
   aggiorna(dt: number, camera: THREE.PerspectiveCamera, ritmo: number) {
     for (const c of this.comitive) c.avanza(PASSO_MS * ritmo * dt, dt * Math.min(1, ritmo));
-    const vicine = this.comitive.filter((c) => Math.hypot(c.pos.x - camera.position.x, c.pos.z - camera.position.z) < VICINO);
+    const vicine = this.comitive.filter((c) => c.attiva && Math.hypot(c.pos.x - camera.position.x, c.pos.z - camera.position.z) < VICINO);
     const paese = this.villici.filter((v) => Math.hypot(v.cx - camera.position.x, v.cz - camera.position.z) < 1300);
     const qualcuno = vicine.length + paese.length > 0;
     if (qualcuno) this.carica();
@@ -101,6 +131,15 @@ export class Viaggiatori {
       m.dir[k] = Math.atan2(v.bx - v.ax, v.bz - v.az) + (torna ? Math.PI : 0); m.stato[k] = q > 14 && ritmo > 0 ? 1 : 0; m.tipo[k] = v.tipo; k++;
     }
     this.gente.imposta(m); this.bestie.impostaLavoroLista(asini);
+  }
+  /** il dito ha toccato la carovana? (persone o asini, entro 34 px) */
+  toccaCarovana(sx: number, sy: number, camera: THREE.Camera, quota: (x: number, z: number) => number): boolean {
+    const c = this.carovana; if (!c.attiva || Math.hypot(c.pos.x - camera.position.x, c.pos.z - camera.position.z) > VICINO) return false;
+    const o = { x: 0, z: 0, dir: 0 }, v = new THREE.Vector3();
+    return [...c.gente, ...c.asini].some((m) => {
+      c.punto(m.dietro, m.lato, o); v.set(o.x, quota(o.x, o.z) + 0.9, o.z).project(camera);
+      return v.z < 1 && Math.hypot((v.x * 0.5 + 0.5) * innerWidth - sx, (0.5 - v.y * 0.5) * innerHeight - sy) < 34;
+    });
   }
   private griglia(x: number, z: number): [number, number] { return [(x + 1500) / 2, (1500 - z) / 2]; }
 }
