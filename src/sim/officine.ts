@@ -23,8 +23,8 @@ export function passoAttivo(w: World, tipo: string): number {
   const o = oraDiLavoro(w), P = PASSI[tipo];
   return o === null || !P ? -1 : P.findIndex((p) => p.tipo === "lavoro" && o >= p.ore![0] && o < p.ore![1]);
 }
-/** ha lavorato davvero nell'ultima giornata? */
-const alLavoro = (w: World, p: Posto) => !!w.economia!.filiera?.esiti.get(p.id)?.ricette.length;
+/** ha lavorato davvero nell'ultima giornata? (appena caricata la partita l'esito non c'è ancora: vale chi è assegnato) */
+const alLavoro = (w: World, p: Posto) => { const e = w.economia!, es = e.filiera?.esiti.get(p.id); return es ? es.ricette.length > 0 : e.assegnati.some((a) => a.posto === p.id && a.n > 0); };
 
 /** celle attorno a un passo (metri dal centro dell'edificio, col suo giro) */
 export function cellaDelPasso(w: World, b: Pick<Edificio, "tipo" | "x" | "y" | "rot">, pos: [number, number]): [number, number] {

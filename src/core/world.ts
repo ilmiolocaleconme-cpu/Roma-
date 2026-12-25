@@ -979,7 +979,7 @@ export class World {
       let a = villa ?? da, d2 = Infinity;
       for (const q of dep) { const c = centro(q), d = Math.hypot(c[0] - da[0], c[1] - da[1]); if (d < d2) { d2 = d; a = c; } }
       const mezzo = kg > D.portataKg.asino && (F.merci.carro ?? 0) - inGiro("carro") >= 0.5 && capi("bue") - inGiro("carro") >= 1 ? "carro" : kg > D.portataKg.persona && capi("asino") - inGiro("asino") >= 1 ? "asino" : "persona";
-      const v = strada(S, da, a, (i) => E.cella[i] === 0 && this.opera[i] === 0 && this.water[i] < 300 && !recintata(i), this.height, (i) => (this.veg[i] === 3 ? 3 : this.veg[i] === 4 ? 2 : 1));
+      const v = strada(S, da, a, (i) => E.cella[i] === 0 && this.opera[i] === 0 && this.water[i] < 300 && !recintata(i), this.height, (i) => (this.veg[i] === 3 ? 3 : this.veg[i] === 2 || this.veg[i] === 4 ? 2 : 1));
       const dura = Math.round(Math.min(D.maxTick, Math.max(D.minTick, ((v.celle * m) / D.velocitaMs[mezzo]) * this.era.tickPerSecondo)));
       T.viaggi.push({ posto: id, mezzo, merci: T.carica(id, D.portataKg[mezzo]), parte: this.tick, arriva: this.tick + dura, torna: this.tick + 2 * dura, via: v.via });
     }

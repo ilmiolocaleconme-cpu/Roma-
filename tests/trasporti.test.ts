@@ -81,5 +81,7 @@ describe("produzioni nel mondo", () => {
     const w = new World(grid, ETA_REGIA, 1); posa(w, "cava_argilla"); avanti(w, PASSO * 2); for (let o = 0; !(o > 8 && o < 9.5); o = w.momentoDelGiorno()!.ora) w.step();
     const p = w.economia!.posti.find((q) => q.mestiere === "argillaio")!, m = meteAbitanti(w).filter((x) => x.posto === p.id), o = officine(w).find((q) => q.tipo === "cava_argilla")!;
     expect(m.length).toBeGreaterThan(0); expect(m[0].celle!.length).toBe(9); expect(o.passi.filter((q) => q.attivo).length).toBe(1);
+    const l = loadWorld(JSON.parse(JSON.stringify(saveWorld(w, BASE_ID))), grid, ETA_REGIA, BASE_ID); // appena caricata si lavora ancora
+    expect(officine(l).find((q) => q.tipo === "cava_argilla")!.passi.filter((q) => q.attivo).length).toBe(1);
   }, 120_000);
 });
