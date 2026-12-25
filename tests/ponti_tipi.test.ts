@@ -17,7 +17,7 @@ const prova = (w: World, tipo?: string, altro = {}) => w.ponti!.prova(w.mondoPon
 function finito(w: World, tipo?: string) {
   w.enqueue({ tick: w.tick + 1, kind: "ponte", a: EST, b: OVEST, ...(tipo ? { tipo } : {}) }); w.step();
   const P = w.ponti!, e = w.economia!;
-  for (let d = 0; d < 900 && P.posto.size; d++) { const q = e.posti.find((x) => x.id === [...P.posto.values()][0])!; q.cantiere!.credito = 20; q.cantiere!.perGiorno = 20; e.granaio.legna = 1e6; P.giorno(w.mondoPonti(), 120); }
+  for (let d = 0; d < 900 && P.posto.size; d++) { const q = e.posti.find((x) => x.id === [...P.posto.values()][0])!; q.cantiere!.credito = 20; q.cantiere!.perGiorno = 20; e.granaio.legna = 1e6; P.lista[0].pila!.legnoDuro += P.fabbisogno(P.lista[0], e).legnoDuro; P.giorno(w.mondoPonti(), 120); }
   expect(P.posto.size).toBe(0); w.step(); return P.lista[0];
 }
 const piano = (w: World, togli: boolean) => { w.enqueue({ tick: w.tick + 1, kind: "pianoPonte", id: 1, togli }); w.step(); };

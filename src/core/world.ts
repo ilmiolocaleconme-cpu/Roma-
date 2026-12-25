@@ -18,7 +18,7 @@ import { strada, type Viaggio } from "./trasporti";
 import { Carovana, type ViaggioDati, type QualeCarovana } from "./carovana";
 import { vincoliPosto } from "./mestieri";
 import { Mercato } from "./mercato";
-import { PontiMondo, Sponde, type MondoPerPonti } from "./ponti";
+import { PontiMondo, Sponde, type MezzoCantiere, type MondoPerPonti } from "./ponti";
 import { ChiatteMondo, type Attraversamento, type Passaggio, type PassoGreggi } from "./chiatte";
 import { contestoSito } from "./ponti_sito";
 import { celleLotto, posaConLotti, type Lotto } from "./orti";
@@ -1021,7 +1021,7 @@ export class World {
     const S = this.size, m = this.cellCm / 100, dep = this.depositiMerci(), villa = this.cellaVillaggio();
     const centro = (b: { tipo: string; x: number; y: number; rot: Rotazione }): [number, number] => { const im = impronta(E.dati.edifici[b.tipo], b.x, b.y, b.rot); return [Math.round(im.x0 + (im.w - 1) / 2), Math.round(im.y0 + (im.h - 1) / 2)]; };
     const capi = (sp: "asino" | "bue") => (this.greggi?.greggi.reduce((n, g) => n + (g.specie === sp ? g.adulti : 0), 0) ?? 0) - (this.animali?.alLavoro(sp) ?? 0);
-    const inGiro = (z: Viaggio["mezzo"]) => T.viaggi.filter((v) => v.mezzo === z).length;
+    const inGiro = (z: Viaggio["mezzo"]) => T.viaggi.filter((v) => v.mezzo === z).length + this.mezziAiCantieri(z) + (z === "carro" ? this.mezziAiCantieri("bue") : 0);
     let orti: Set<number> | null = null; // i recinti degli orti non si attraversano
     const recintata = (i: number) => (orti ??= new Set(E.lista.flatMap((b) => (b.lotto ? celleImpronta({ x0: b.lotto[0], y0: b.lotto[1], w: b.lotto[2], h: b.lotto[3] }, S) : [])))).has(i);
     for (const id of [...T.piazzali.keys()].sort((a, b) => a - b)) {
@@ -1041,6 +1041,65 @@ export class World {
       }
       const dura = Math.round(Math.min(D.maxTick, Math.max(D.minTick, ((v.celle * m) / D.velocitaMs[mezzo]) * this.era.tickPerSecondo)));
       T.viaggi.push({ posto: id, mezzo, merci: T.carica(id, D.portataKg[mezzo]), parte: this.tick, arriva: this.tick + dura, torna: this.tick + 2 * dura, via: v.via });
+    }
+  }
+  // ---------- materiali per i cantieri dei ponti ----------
+  private mezziAiCantieri(z: MezzoCantiere): number { return this.ponti?.lista.reduce((t, p) => t + (p.viaggi?.filter((v) => v.mezzo === z).length ?? 0), 0) ?? 0; }
+  /** Dove ammucchiare: dietro la riva di partenza e di fianco alla rampa, sull'asciutto anche col fiume alto se si può, lontano da case e opere. */
+  private piazzalePonte(a: [number, number], b: [number, number], largM: number, rampaM: number): [number, number] {
+    const S = this.size, m = this.cellCm / 100, L = Math.sqrt((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2) || 1, ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, alto = Math.max(...this.era.acqua.livelloTevereCm), casa = this.sponde.di(a);
+    let best: [number, number] = [a[0], a[1]], voto = Infinity;
+    for (let d = 6; d <= 34; d += 2) for (const s of [-1, 1]) for (let l = largM / 2 + 5; l <= largM / 2 + 17; l += 2) {
+      const x = Math.round(a[0] + (-ux * d - uy * s * l) / m), y = Math.round(a[1] + (-uy * d + ux * s * l) / m); let v = d * 0.5 + l * 0.4 + Math.abs(d - Math.min(rampaM, 12)) * 0.2, min = Infinity, max = -Infinity;
+      for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
+        const X = x + i, Y = y + j, k = Y * S + X; if (X < 0 || Y < 0 || X >= S || Y >= S) { v += 1000; continue; }
+        const h = this.height[k]; min = Math.min(min, h); max = Math.max(max, h);
+        if (this.water[k] > 30 || this.sponde.di([X, Y]) !== casa) v += 60; else if (h < alto) v += 0.6;
+        if (this.opera[k] !== 0 || (this.edifici?.cella[k] ?? 0) !== 0) v += 60; if (this.veg[k] === 3) v += 1;
+      }
+      v += (max - min) * 0.02; if (v < voto) { voto = v; best = [x, y]; }
+    }
+    return best;
+  }
+  /** Da dove viene un materiale: i tronchi dal taglio del bosco dove si lavora, se no dalla legnaia; le travi dalla bottega del carpentiere; la pietra dal deposito. Se non c'è niente, dal villaggio. */
+  private origineMateriale(m: "legnoDuro" | "travi" | "pietra", a: [number, number]): { da: [number, number]; nome: string; r: { celle: number; passi: [number, number][] } } | null {
+    const e = this.economia!, E = this.edifici, oggi = this.passaggi(true);
+    const vivi = (tipo: string) => (E?.lista ?? []).filter((b) => b.tipo === tipo && !b.cantiere && b.stato > 0 && !E!.inDemolizione(b.id)).map((b) => { const im = impronta(E!.dati.edifici[b.tipo], b.x, b.y, b.rot); return [Math.round(im.x0 + (im.w - 1) / 2), Math.round(im.y0 + (im.h - 1) / 2)] as [number, number]; });
+    const tagli = () => e.posti.filter((p) => p.tipo === "bosco" && !p.finito && !p.debbio && e.assegnati.some((q) => q.posto === p.id && q.n > 0)).map((p) => this.cellaPosto(p)).filter((c): c is [number, number] => !!c);
+    const v = this.cellaVillaggio(), gruppi: [string, () => [number, number][]][] = m === "legnoDuro" ? [["dal taglio del bosco", tagli], ["dalla legnaia", () => vivi("legnaia")]] : m === "travi" ? [["dalla bottega del carpentiere", () => vivi("bottega_carpentiere")]] : [["dal deposito", () => vivi("deposito")]];
+    gruppi.push(["dal villaggio", () => (v ? [v] : [])]);
+    for (const [nome, celle] of gruppi) {
+      let best: { da: [number, number]; nome: string; r: { celle: number; passi: [number, number][] } } | null = null;
+      for (const c of celle()) { const r = this.sponde.cammino(c, a, oggi); if (r && (!best || r.celle < best.r.celle)) best = { da: c, nome, r }; }
+      if (best) return best;
+    }
+    return null;
+  }
+  /** I materiali vanno al piazzale di ogni ponte in cantiere. Solo conti: escono dalla scorta alla partenza, si possono adoperare quando arrivano; il disegno legge i viaggi. */
+  private avanzaRifornimenti(): void {
+    const P = this.ponti, e = this.economia, C = P?.dati.cantiere; if (!P || !e || !C || !P.posto.size) return;
+    const D = C.trasporto, F = e.filiera;
+    for (const p of P.lista) if (p.pila) {
+      for (const v of p.viaggi!) if (this.tick >= v.arriva && v.kg > 0) { p.pila[v.m] += v.kg; v.kg = 0; }
+      if (p.viaggi!.some((v) => this.tick >= v.torna)) p.viaggi = p.viaggi!.filter((v) => this.tick < v.torna);
+    }
+    if (this.tick % 10 !== 0) return;
+    const md = this.momentoDelGiorno(); if (md && md.momento !== "giorno") return;
+    const capi = (sp: "asino" | "bue") => (this.greggi?.greggi.reduce((n, g) => n + (g.specie === sp ? g.adulti : 0), 0) ?? 0) - (this.animali?.alLavoro(sp) ?? 0);
+    const usati = (z: MezzoCantiere) => this.mezziAiCantieri(z) + (z === "bue" ? 0 : F?.trasporti.viaggi.filter((v) => v.mezzo === z).length ?? 0);
+    for (const p of P.lista) {
+      if (!p.pila || p.viaggi!.length >= D.viaggiInsieme) continue;
+      const q = e.posti.find((x) => x.id === P.posto.get(p.id)); if (!q?.cantiere) continue;
+      const serve = P.fabbisogno(p, e), libera = Math.floor(e.granaio.legna - (F?.dati.riservaLegnaKgFamiglia ?? 0) * e.famiglie.length);
+      const m = (["travi", "legnoDuro", "pietra"] as const).find((k) => (k === "legnoDuro" ? Math.min(serve[k], libera) >= Math.min(serve[k] || Infinity, D.caricoMinKg) : serve[k] >= 1)); if (!m) continue;
+      const quanto = m === "legnoDuro" ? Math.min(serve[m], libera) : serve[m], buoi = capi("bue") - usati("bue") - usati("carro");
+      const mezzo: MezzoCantiere = quanto > D.portataKg.bue && buoi >= 1 && (F?.merci.carro ?? 0) - usati("carro") >= 0.5 ? "carro" : m !== "pietra" && quanto > D.portataKg.asino && buoi >= 1 ? "bue" : m === "pietra" && capi("asino") - usati("asino") >= 1 ? "asino" : "persona";
+      const o = this.origineMateriale(m, p.piazza!); if (!o) continue;
+      const kg = Math.floor(Math.min(quanto, D.portataKg[mezzo])), tappe = [o.da, ...o.r.passi, p.piazza!], via: [number, number][] = []; let celle = 0;
+      for (let k = 0; k + 1 < tappe.length; k += 2) { const t = this.stradaLibera(tappe[k], tappe[k + 1]); via.push(...t.via); celle += t.celle; }
+      if (m === "legnoDuro") e.granaio.legna -= kg; else e.prendiMateriale(m, kg);
+      const dura = Math.round(Math.min(D.maxTick, Math.max(D.minTick, ((celle * this.cellCm) / 100 / D.velocitaMs[mezzo]) * this.era.tickPerSecondo)));
+      p.viaggi!.push({ n: p.nViaggio!++, m, kg, mezzo, da: o.nome, parte: this.tick, arriva: this.tick + dura, torna: this.tick + 2 * dura, via });
     }
   }
   private abbassaCave(): void {
@@ -1336,7 +1395,7 @@ export class World {
       for (const c of now) this.apply(c);
     }
     this.avanzaCarovana("veio"); this.avanzaCarovana("metalli");
-    this.avanzaTrasporti();
+    this.avanzaTrasporti(); this.avanzaRifornimenti();
     if (this.tick % this.era.tickPerGiorno === 0) { this.waterSim.onNewDay(this.calendar().giorno); this.avanzaEconomia(); this.avanzaCantieri(); this.avanzaFauna(); this.avanzaGreggi(); this.avanzaColture(); this.edifici?.giorno(this.mondoEdifici(), (Math.floor(this.tick / this.era.tickPerGiorno) + this.era.giornoInizio) % 365);
       const G = (Math.floor(this.tick / this.era.tickPerGiorno) + this.era.giornoInizio) % 365, prima = this.ponti?.versione;
       if (this.ponti?.posto.size) this.ponti.giorno(this.mondoPonti(), G);
@@ -1481,7 +1540,7 @@ export class World {
   mondoPonti(): MondoPerPonti {
     const w = this;
     return { get tick() { return w.tick; }, economia: w.economia, registro: w.registro, sito: () => contestoSito(w),
-      raggiunta: (c) => !!w.camminoDalVillaggio(c), distanzaM: (c) => w.distanzaLavoro([c[1] * w.size + c[0]]).distanzaM, casaM: (c) => w.casaVicinaM(c), altri: () => [...(w.ponti?.lista ?? []), ...(w.chiatte?.lista ?? [])] };
+      raggiunta: (c) => !!w.camminoDalVillaggio(c), distanzaM: (c) => w.distanzaLavoro([c[1] * w.size + c[0]]).distanzaM, casaM: (c) => w.casaVicinaM(c), piazzale: (a, b, l, r) => w.piazzalePonte(a, b, l, r), altri: () => [...(w.ponti?.lista ?? []), ...(w.chiatte?.lista ?? [])] };
   }
 
   /** Vista del mondo per gli edifici (posa, taglio, spianamento). */
@@ -2035,7 +2094,7 @@ export class World {
           // chiudere un campo nel bosco chiude anche il suo disboscamento
           for (const d of e.posti.filter((q) => q.perCampo !== undefined && q.perCampo === pc?.id)) e.chiudiPosto(d.id);
         }
-          e.chiudiPosto(o.id | 0); e.pulisciDiretti(); this.cantieri.delete(o.id | 0); this.edifici?.chiudiPosto(o.id | 0); this.ponti?.chiudiPosto(o.id | 0); this.chiatte?.chiudiPosto(o.id | 0, e); this.animali?.togliPosto(o.id | 0); this.registro.push({ tick: this.tick, testo: `posto ${o.id | 0} chiuso` }); break;
+          e.chiudiPosto(o.id | 0); e.pulisciDiretti(); this.cantieri.delete(o.id | 0); this.edifici?.chiudiPosto(o.id | 0); this.ponti?.chiudiPosto(o.id | 0, e); this.chiatte?.chiudiPosto(o.id | 0, e); this.animali?.togliPosto(o.id | 0); this.registro.push({ tick: this.tick, testo: `posto ${o.id | 0} chiuso` }); break;
         case "dirigi": e.dirigi(o.persona | 0, o.posto === null ? null : Math.max(0, o.posto | 0)); break;
         case "animali": {
           const A = this.animali, sp = o.specie, p = e.posti.find((q) => q.id === (o.id | 0));
