@@ -49,6 +49,7 @@ body:has(#seguibar:not([hidden])) #foro{display:none!important}
 #cartelli .luogo{background:none;font-size:14px;text-shadow:0 1px 3px #000,0 0 6px rgba(0,0,0,.7)}
 #cartelli .carta{font-size:17px;padding:10px 8px 4px;pointer-events:auto;cursor:pointer}
 #cartelli .carov{pointer-events:auto;cursor:pointer;padding:8px 10px}
+#cartelli .miniera.carta{font-size:14px;color:#ffd9b0}#cartelli .miniera::before{content:"⛏ "}#cartelli .mare{font-size:18px;letter-spacing:.06em}
 #cartelli .fiume{background:none;font-size:13px;font-style:italic;color:#cfeaf0;text-shadow:0 1px 3px #000,0 0 6px rgba(0,0,0,.7)}
 #toast{left:50%;top:max(8px,env(safe-area-inset-top));transform:translateX(-50%);padding:8px 14px;display:none;max-width:70vw;text-align:center}
 #crowdbadge{left:50%;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 66px);transform:translateX(-50%);padding:6px 14px;font-weight:700;font-size:16px;color:#fff;background:rgba(150,30,20,.88);white-space:nowrap}
@@ -135,6 +136,9 @@ body:has(#seguibar:not([hidden])) #carovana{bottom:calc(max(8px,env(safe-area-in
 #ditchinfo{font-size:12px;line-height:1.3}
 @media (max-height:420px){#ditchsvg{height:60px}#ditchinfo{font-size:11px}}
 #loading{position:fixed;inset:0;display:grid;place-items:center;background:var(--bg);color:var(--ink);font-size:18px;text-align:center;padding:20px}
+#loading{z-index:20;transition:opacity .6s}#loading.via{opacity:0;pointer-events:none}
+#loading .dentro{width:min(320px,80vw)}#loading b{display:block;font-size:40px;letter-spacing:.08em;line-height:1.1}#loading span{opacity:.8;font-size:15px}
+#loading .barra{height:8px;margin:22px 0 4px;border-radius:4px;background:rgba(201,165,106,.25);overflow:hidden}#loading .barra i{display:block;height:100%;width:0;border-radius:4px;background:#c9a56a;transition:width .3s}
 #loading small{display:block;opacity:.7;font-size:13px;margin-top:8px}
 #credit{position:fixed;right:max(8px,env(safe-area-inset-right));text-align:right;bottom:max(4px,env(safe-area-inset-bottom));font-size:10px;line-height:1.25;color:#1d160f;background:rgba(243,234,219,.6);padding:2px 5px;border-radius:4px;max-width:min(26vw,260px);pointer-events:none}
 @media (max-height:420px){#stats{padding:5px 8px;min-width:150px}#stats b{font-size:18px}#stats .row{font-size:12px}}
@@ -168,10 +172,10 @@ body:has(#edifici:not([hidden])) #foro,body:has(#edifici:not([hidden])) #credit{
 </style>
 </head>
 <body>
-<div id="loading">Carico il terreno del Palatino…<small id="loadinfo">0 kB</small></div>
+<div id="loading"><div class="dentro"><b>Roma</b><span>20 aprile 753 a.C.</span><div class="barra"><i id="loadbar"></i></div><small id="loadinfo" role="status">Carico il terreno del Palatino…</small></div></div>
 <canvas id="scene"></canvas>
 <div id="stats" class="panel" aria-live="off" title="Tocca per aprire o chiudere le misure">
-  <div class="row"><span>fps · versione 68</span><b id="fps">–</b></div>
+  <div class="row"><span>fps · versione 69</span><b id="fps">–</b></div>
   <div class="row"><span>peggiore 5 s</span><span id="fpsmin">–</span></div>
   <div class="row"><span>fotogramma</span><span id="ms">–</span></div>
   <div class="row"><span>triangoli</span><span id="tris">–</span></div>
@@ -287,7 +291,7 @@ body:has(#edifici:not([hidden])) #foro,body:has(#edifici:not([hidden])) #credit{
 </div>
 <div id="foro" class="panel" role="status">Palude del Foro: –</div>
 <div id="toast" class="panel" role="status"></div>
-<div id="credit">Rilievo: Copernicus DEM GLO-30 © DLR e.V. 2010-2014, © Airbus D&amp;S 2014-2018 (UE, ESA). Correzioni 753 a.C.: ipotesi. Fuori dal Palatino: rilievo approssimato, ipotesi.</div>
+<div id="credit">Rilievo: Copernicus DEM GLO-30 © DLR e.V. 2010-2014, © Airbus D&amp;S 2014-2018 (UE, ESA). Correzioni 753 a.C.: ipotesi. Fuori dal Palatino: rilievo, costa e miniere approssimati, ipotesi.</div>
 <input id="file" type="file" accept=".json,application/json" hidden>
 <script type="module" src="/src/main.ts"></script>
 </body>

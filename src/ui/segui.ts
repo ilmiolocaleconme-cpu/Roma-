@@ -60,18 +60,21 @@ export function creaSegui(avvisa: (testo: string) => void = () => {}) {
     apri(t: Territorio, vg: Viaggiatori) {
       T = t; V = vg; btn.hidden = false;
       const mete: Meta[] = [...vg.comitive.map((c) => ({ nome: c.nome, comitiva: c })),
-        { nome: "Tevere, verso monte", via: new Percorso("Tevere", inverti(t.fiumi[0].p)) }, { nome: t.strade[1].nome, via: t.strade[1] }];
+        { nome: "Tevere, verso monte", via: new Percorso("Tevere", inverti(t.fiumi[0].p)) }, { nome: t.strade[1].nome, via: t.strade[1] },
+        ...t.strade.slice(3, 5).map((v) => ({ nome: v.nome, via: v }))];
       for (const m of mete) { const b = document.createElement("button"); b.textContent = m.nome; b.addEventListener("click", () => scegli(m)); menu.append(b); }
       const cartello = (testo: string, classe: string, pos: () => { x: number; z: number }, da: number, fino: number, su: number) => {
-        const el = document.createElement("div"); el.textContent = testo; el.className = classe; el.style.display = "none"; cartelli.append(el); segni.push({ el, pos, da, fino, su, tipo: classe });
-        if (classe === "luogo") el.addEventListener("click", () => { if (inCarta) { const q = pos(); this.onCitta?.(q.x, q.z); } });
+        const el = document.createElement("div"); el.textContent = testo; el.className = classe; el.style.display = "none"; cartelli.append(el); segni.push({ el, pos, da, fino, su, tipo: classe.split(" ")[0] });
+        if (classe.startsWith("luogo")) el.addEventListener("click", () => { if (inCarta) { const q = pos(); this.onCitta?.(q.x, q.z); } });
       };
       // in ordine d'importanza: nella vista lontanissima chi viene dopo sparisce se copre chi viene prima
       cartello("Roma", "luogo", () => ({ x: 370, z: 0 }), 1200, 9000, 25);
+      for (const m of t.miniere) cartello(m.nome, `luogo miniera ${m.tipo}`, () => m, 90, 9000, 18);
       for (const c of t.dati.citta) cartello(c.nome, "luogo", () => c, 250, 9000, 25);
       for (const c of vg.comitive) { cartello(c.nome, c === vg.carovana ? "carov" : "", () => c.pos, 60, 3500, 5); segni[segni.length - 1].attivo = () => c.attiva; }
       segni.find((g) => g.tipo === "carov")!.el.addEventListener("click", () => this.onCarovana?.());
-      for (const [nome, i, a] of [["Tevere", 0, 0.62], ["Aniene", 2, 0.55], ["Cremera", 3, 0.72]] as const) { const f = t.fiumi[i]; if (f) { const q = f.punto(f.lunghezza * a); cartello(nome, "fiume", () => q, 1e9, 1e9, 0); } }
+      for (const [nome, i, a] of [["Tevere", 0, 0.62], ["Aniene", 2, 0.55], ["Cremera", 3, 0.72]] as [string, number, number][]) { const f = t.fiumi[i]; if (f) { const q = f.punto(f.lunghezza * a); cartello(nome, "fiume", () => q, 1e9, 1e9, 0); } }
+      if (t.lago) { const l = t.lago; cartello(l.nome, "fiume", () => l, 1e9, 1e9, 0); cartello("Mar Tirreno", "fiume mare", () => ({ x: -41000, z: 6500 }), 1e9, 1e9, 0); cartello("Foce del Tevere", "fiume", () => ({ x: -18600, z: 13200 }), 1e9, 1e9, 0); }
     },
     passo(dt: number, orbit: OrbitCam) {
       if (!T || !V) return;
@@ -103,7 +106,7 @@ export function creaSegui(avvisa: (testo: string) => void = () => {}) {
           vede = v3.z < 1 && Math.abs(v3.x) < 1 && Math.abs(v3.y) < 1;
           if (vede && carta && g.tipo !== "carov") { // la carovana si muove: il suo nome si vede sempre
             const sx = (v3.x + 1) / 2 * W, sy = (1 - v3.y) / 2 * H, m = g.el.textContent!.length * 4 + 10;
-            vede = !presi.some((o) => Math.abs(o[0] - sx) < o[2] + m && Math.abs(o[1] - sy) < 26); if (vede) presi.push([sx, sy, m]);
+            vede = !presi.some((o) => Math.abs(o[0] - sx) < o[2] + m && Math.abs(o[1] - sy) < 20); if (vede) presi.push([sx, sy, m]);
           }
           if (vede) g.el.style.transform = `translate(${((v3.x + 1) / 2 * W).toFixed(1)}px,${((1 - v3.y) / 2 * H).toFixed(1)}px) translate(-50%,-100%)`;
         }

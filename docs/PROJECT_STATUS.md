@@ -486,6 +486,22 @@ Richiesta utente 2026-12-25: tutto visibile, produzione a passi, stoccaggio e tr
 
 **Limiti.** Le materie prime non fanno il viaggio di andata: la bottega le prende dalla scorta comune. Sulle strade lunghe il tratto in mezzo si salta, come per i lavoratori. Alberi e canne davanti alle botteghe vecchie non si tagliano da soli. Gli scudi non proteggono finché non ci sono soldati. I minatori non partono a vista. Vigne e olivi vogliono anni: il collaudo di 4 anni non misura vino e olio. **Fps sul telefono da misurare.**
 
+## Versione 69 (2026-12-25) — caricamento iniziale, mare e miniere
+
+Richieste utente 2026-12-25: all'avvio si vedevano da 1 a 9 fps, serve una fase di caricamento; il territorio deve arrivare al mare e ai primi giacimenti di rame e ferro. Solo aspetto: nucleo, salvataggi e regole non cambiano.
+
+| Cosa | Dove | Note |
+| --- | --- | --- |
+| Schermata iniziale con barra | `src/ui/avvio.ts`, `carica()` in `main.ts` | Il tempo del gioco resta fermo. Si apre quando tutto è pronto e 15 fotogrammi di fila stanno sotto 45 ms, o dopo 6 s di prova; al massimo 60 s |
+| Territorio largo 78×69 km, 100 m per punto | `tools/territorio/tirreno.py`, `public/territorio/tirreno.json`, `Territorio.allarga` | Sta intorno a `roma_veio.json`, che non cambia; bordo sfumato di 900 m. Se il file manca resta Roma-Veio |
+| Mare, stagni di Ostia e Maccarese, lago di Bracciano | `Territorio.riva`, `Riquadri.mare` | Foce del Tevere a nord di Ostia, come fra VIII e V secolo a.C. (Giraudi 2007) [Probabile] |
+| Caere, Tarquinia, Pyrgi, Ficana, Elceto; quattro strade nuove | `tirreno.py` | Tracciati e numero di capanne [Ipotesi]. Due strade sono nel menu Segui |
+| Miniera di rame (Malinverno) e di ferro (Tolfa) | `Territorio.scavato`, `Riquadri.sassi` | A circa 55 km da Roma. Minerali documentati; scavi, posizione al metro e uso nel 753 a.C. [Ipotesi] |
+| Vista lontanissima su tutto | `altezze.ts` (`inquadraTutto`), `carta.ts` | Lontanissimo una volta: Roma e Veio; di nuovo: tutto |
+| Capanne degli altri villaggi solo entro 9,5 km | `scegliCase()` in `main.ts` | Prima si gestivano tutte sempre |
+
+**Limiti.** Dalle miniere non si estrae ancora niente e nessuno ci lavora. La Via del sale parte dal bordo sud della mappa di Roma, non dal villaggio. Rilievo e costa sono approssimati.
+
 ## Prossimo passo: rilievi veri
 
 Vedi `docs/PASSAGGIO_ETRURIA.md`.

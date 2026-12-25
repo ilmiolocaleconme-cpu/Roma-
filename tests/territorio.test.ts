@@ -1,7 +1,7 @@
 // Territorio intorno al Palatino: il mondo deve essere continuo e le strade percorribili (src/core/territorio.ts).
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
-import { LATO_RIQUADRO, Territorio, type PaccoTerritorio } from "../src/core/territorio";
+import { LATO_RIQUADRO, Territorio, type PaccoLargo, type PaccoTerritorio } from "../src/core/territorio";
 
 let T: Territorio;
 beforeAll(async () => { T = await Territorio.leggi(JSON.parse(readFileSync("public/territorio/roma_veio.json", "utf8")) as PaccoTerritorio); });
@@ -51,5 +51,39 @@ describe("territorio a riquadri", () => {
   it("sulla strada non crescono alberi", () => {
     const via = T.strade[0];
     for (let s = 3000; s < via.lunghezza; s += 40) { const p = via.punto(s); for (const h of [0.001, 0.2, 0.9]) expect(T.albero(p.x, p.z, h, h)).toBeNull(); }
+  });
+});
+
+describe("territorio largo: mare, lago e miniere", () => {
+  let G: Territorio;
+  beforeAll(async () => {
+    const leggi = (f: string) => JSON.parse(readFileSync(`public/territorio/${f}.json`, "utf8"));
+    G = await (await Territorio.leggi(leggi("roma_veio") as PaccoTerritorio)).allarga(leggi("tirreno") as PaccoLargo);
+  });
+  it("dentro il pacchetto fine non cambia niente", () => {
+    for (let x = -11000; x < 9000; x += 1370) for (let z = -20000; z < 6000; z += 1130) expect(Math.abs(G.quota(x, z) - T.quota(x, z))).toBeLessThan(0.01);
+  });
+  it("passando dal pacchetto fine a quello largo non c'è gradino", () => {
+    for (const x of [-13500, -12600, 10500, 9600]) for (let z = -21000; z < 6500; z += 230) expect(Math.abs(G.quota(x - 0.5, z) - G.quota(x + 0.5, z))).toBeLessThan(1);
+  });
+  it("il Tevere arriva al mare scendendo sempre", () => {
+    const valle = G.dati.fiumi.find((f) => f.nome === "Tevere a valle")!, foce = G.dati.fiumi.find((f) => f.nome === "Tevere alla foce")!;
+    expect(Math.hypot(valle.p.at(-2)! - foce.p[0], valle.p.at(-1)! - foce.p[1])).toBeLessThan(1);
+    expect(foce.y[0]).toBeCloseTo(valle.y.at(-1)!, 1);
+    for (const f of G.dati.fiumi) for (let i = 1; i < f.y.length; i++) expect(f.y[i]).toBeLessThanOrEqual(f.y[i - 1] + 0.02);
+    expect(G.riva(foce.p.at(-2)!, foce.p.at(-1)!)!.d).toBeLessThan(0);
+  });
+  it("in mare c'è acqua, a terra no, e nel lago il pelo è alto", () => {
+    expect(G.profondita(-45000, 10000)).toBeGreaterThan(10);
+    expect(G.quota(-45000, 10000)).toBeLessThan(0);
+    const l = G.lago!; expect(G.profondita(l.x, l.z)).toBeGreaterThan(10); expect(G.riva(l.x, l.z)!.y).toBe(l.y);
+    for (const c of [...G.dati.citta, ...G.miniere]) { expect(G.profondita(c.x, c.z)).toBe(0); expect(G.quota(c.x, c.z)).toBeGreaterThan(2); }
+  });
+  it("ci sono una miniera di rame e una di ferro, raggiunte da una strada", () => {
+    expect(G.miniere.map((m) => m.tipo).sort()).toEqual(["ferro", "rame"]);
+    for (const m of G.miniere) { expect(G.strada(m.x, m.z)).toBeLessThan(200); expect(G.miniera(m.x, m.z)).toBe(m); expect(G.albero(m.x, m.z, 0.5, 0.5)).toBeNull(); }
+  });
+  it("le strade nuove non finiscono in acqua", () => {
+    for (const s of G.strade.slice(3)) for (let d = 0; d < s.lunghezza; d += 40) { const p = s.punto(d); expect(G.profondita(p.x, p.z)).toBeLessThan(1.2); }
   });
 });
