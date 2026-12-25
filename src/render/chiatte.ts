@@ -22,7 +22,7 @@ export interface Barcaiolo { x: number; z: number; dir: number; passeggero: bool
 type Momento = "notte" | "alba" | "giorno" | "rientro" | "sera";
 interface Vista extends Passaggio { misura: { lunga: number; larga: number }; tipo: string; fune: boolean; /** barca nuova in cantiere, sulla riva */ cantiere: THREE.Mesh | null; piazzola: THREE.Vector3; corda: THREE.Mesh; nave: THREE.Mesh; riva: THREE.Group; u: number; t: number; va: boolean; gente: number; mossa: boolean; occupata: number;
   /** riva dei traghettatori (0 = a, 1 = b), da che insediamento vengono, chi sono e se oggi ci sono */ casa: 0 | 1; di: string; uomini: number[]; ci: boolean; accesi: boolean; verso: 1 | -1; vel: number;
-  /** vicino alle case: niente capanna, falò e fiaccole; capanna = il falò di casa */ vicino: boolean; torce: THREE.Vector3[]; /** passano le greggi */ bestie: boolean;
+  /** vicino alle case: niente capanna, falò e fiaccole; capanna = il falò di casa */ vicino: boolean; torce: THREE.Vector3[]; /** pezzi di strada vicini alle due rive */ strade: number[][]; /** passano le greggi */ bestie: boolean;
   capanna: THREE.Vector3; fuochi: THREE.Vector3[]; baracca: THREE.Group }
 /** dove stanno i tronchi per sedersi, attorno al focolare: angolo; chi ci sta seduto guarda il fuoco */
 const SEDILI = [0.9, 2.6, 4.4], SEDILE_M = 1.55;
@@ -83,6 +83,7 @@ export class Chiatte {
     const rive = [[v.a, -ux, -uz], [v.b, ux, uz]] as const, [c, fx, fz] = rive[v.casa], [o, ox, oz] = rive[1 - v.casa];
     // la strada arriva all'approdo in asse; dietro gira, ed è quella disegnata
     const strade = [...this.tratti(c.x, c.z, 60), [c.x, c.z, c.x + fx * 14, c.z + fz * 14]], diLa = [...this.tratti(o.x, o.z, 60), [o.x, o.z, o.x + ox * 14, o.z + oz * 14]];
+    v.strade = [...strade, ...diLa];
     if (v.vicino) v.capanna = this.accanto(c, fx, fz, v.y, 5, 5, 2, strade, []);
     else {
       v.capanna = this.accanto(c, fx, fz, v.y, 9, 7.5, 2.6, strade, []);
@@ -109,14 +110,14 @@ export class Chiatte {
       }
     }
     v.torce = [];
-    if (v.vicino) for (const [q, a, b, y] of [[c, fx, fz, strade], [o, ox, oz, diLa]] as const) for (const s of [1, -1]) {
-      void y; const x = q.x + a * 3.5 + b * 3 * s, z = q.z + b * 3.5 - a * 3 * s, h = Math.max(this.terra(x, z), v.y), t = new THREE.Mesh(mergeGeometries([palo(0.05, 2.3, 0, 0.95, 0), palo(0.085, 0.32, 0, 2.05, 0)])!, this.brace);
+    if (v.vicino) for (const [q, a, b] of [[c, fx, fz], [o, ox, oz]] as const) for (const s of [1, -1]) {
+      const x = q.x + a * 3.5 + b * 3 * s, z = q.z + b * 3.5 - a * 3 * s, h = Math.max(this.terra(x, z), v.y), t = new THREE.Mesh(mergeGeometries([palo(0.05, 2.3, 0, 0.95, 0), palo(0.085, 0.32, 0, 2.05, 0)])!, this.brace);
       t.position.set(x, h, z); t.castShadow = !telefono; g.add(t); v.torce.push(new THREE.Vector3(x, h + 2.1, z));
     }
   }
   private crea(p: Passaggio, casa: 0 | 1, di: string, vicino: boolean, tipo = "chiatta", misura = CHIATTA_M, fune = true): Vista {
     const nave = new THREE.Mesh(barcaGeo(tipo, misura), this.legno); nave.castShadow = !telefono; nave.receiveShadow = true;
-    const v: Vista = { ...p, tipo, misura, fune, cantiere: null, piazzola: new THREE.Vector3(), corda: new THREE.Mesh(), nave, riva: new THREE.Group(), u: 1, t: 0, va: false, gente: 0, mossa: false, occupata: -1, casa, di, uomini: [], ci: false, accesi: false, verso: 1, vel: 0, vicino, torce: [], bestie: false, capanna: new THREE.Vector3(), fuochi: [], baracca: new THREE.Group() };
+    const v: Vista = { ...p, tipo, misura, fune, cantiere: null, piazzola: new THREE.Vector3(), corda: new THREE.Mesh(), nave, riva: new THREE.Group(), u: 1, t: 0, va: false, gente: 0, mossa: false, occupata: -1, casa, di, uomini: [], ci: false, accesi: false, verso: 1, vel: 0, vicino, torce: [], strade: [], bestie: false, capanna: new THREE.Vector3(), fuochi: [], baracca: new THREE.Group() };
     this.campo(v);
     // due pali piantati sulle sponde e la corda tesa fra loro, con un po' di pancia
     const m = mezzoChiatta(p.a, p.b, 0, misura.lunga), ux = Math.sin(m.dir), uz = Math.cos(m.dir), lx = uz, lz = -ux, W = misura.larga / 2 - 0.25, y0 = p.y + PIANI[tipo] + FUNE_ALTA;
@@ -154,7 +155,7 @@ export class Chiatte {
       if (l > 26 || s < -36 || s > L + 36) continue;
       if (s >= 0 && s <= L) { if (l < 5) return true; continue; }
       const dietro = s < 0 ? -s : s - L, casa = (s < 0) === (v.casa === 0), fuoco = v.fuochi[casa ? 0 : 1]; if (!fuoco) continue;
-      if (dietro < 16 && l < 4) return true; // sentiero dell'approdo
+      if ((dietro < 16 && l < 4) || v.strade.some((t) => lontano(t, x, z) < 3.4)) return true; // sentiero dell'approdo e strada
       if (casa && Math.hypot(x - v.piazzola.x, z - v.piazzola.z) < 6) return true; // dove si costruisce la barca nuova
       if (Math.hypot(x - fuoco.x, z - fuoco.z) < (casa ? 5.5 : 4.5) || (casa && Math.hypot(x - v.capanna.x, z - v.capanna.z) < 5)) return true;
     }
