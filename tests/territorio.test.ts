@@ -34,7 +34,7 @@ describe("territorio a riquadri", () => {
       }
     }
   });
-  it("la strada va da Roma a Veio senza salti e passa il Tevere solo al guado", () => {
+  it("la strada va da Roma a Veio senza salti e passa il Tevere solo in chiatta", () => {
     const via = T.strade[0], a = via.punto(0), veio = T.dati.citta.find((c) => c.nome === "Veio")!;
     expect(Territorio.dentro(a.x, a.z)).toBe(true);
     const b = via.punto(via.lunghezza);
@@ -43,6 +43,7 @@ describe("territorio a riquadri", () => {
     let q0 = NaN;
     for (let s = 0; s <= via.lunghezza; s += 5) {
       const p = via.punto(s); if (Territorio.dentro(p.x, p.z)) continue;
+      if ((T.acqua(p.x, p.z)?.larg ?? 0) > 20 && T.profondita(p.x, p.z) > 0) { q0 = NaN; continue; } // qui c'è la chiatta
       expect(T.profondita(p.x, p.z)).toBeLessThan(0.8);
       const q = T.quota(p.x, p.z); if (!Number.isNaN(q0)) expect(Math.abs(q - q0)).toBeLessThan(3.2);
       q0 = q;

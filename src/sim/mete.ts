@@ -8,7 +8,7 @@ import type { MetaPersona } from "./nav";
 import { cellaDelPasso, PASSI, passoAttivo } from "./officine";
 
 /** figura (render/abitanti.ts): 0 nessuna, 1 campo, 2 bosco, 3 pascolo */
-const MESTIERE: Record<Posto["tipo"], number> = { campo: 1, fieno: 1, coltura: 1, bosco: 2, pascolo: 3, cantiere: 0, bottega: 0 };
+const MESTIERE: Record<Posto["tipo"], number> = { campo: 1, fieno: 1, coltura: 1, bosco: 2, pascolo: 3, cantiere: 0, bottega: 0, traghetto: 0 };
 /** gesto (render/abitanti.ts): 0 zappa o scavo, 1 semina, 2 falce, 3 scure */
 const GESTO: Partial<Record<Fase, number>> = { semina: 1, mietitura: 2, fienagione: 2, raccoltaFrutti: 2, taglio: 3 };
 
@@ -18,7 +18,7 @@ export function firmaMete(w: World): string {
   let fronte = 0;
   for (const k of w.cantieri.values()) fronte += Math.floor(k.fatte / 100);
   const ora = e.filiera?.trasporti && w.edifici?.lista.some((b) => PASSI[b.tipo]) ? Math.floor(w.momentoDelGiorno()?.ora ?? 0) : 0; // col passare delle ore si passa al passo dopo
-  return `${w.ponti?.versione ?? 0}:${e.passo}:${e.revisione}:${e.case.size}:${e.posti.length}:${[...e.diretti].join(",")}:${e.famiglie.length}:${fronte}:${ora}`;
+  return `${w.ponti?.versione ?? 0}.${w.chiatte?.versione ?? 0}:${e.passo}:${e.revisione}:${e.case.size}:${e.posti.length}:${[...e.diretti].join(",")}:${e.famiglie.length}:${fronte}:${ora}`;
 }
 
 /** cella dell'aia dove si batte il grano di questo campo, se l'aia ha già covoni */
@@ -84,7 +84,7 @@ export function meteAbitanti(w: World): MetaPersona[] {
     if (v === undefined) {
       const x = p.zona.reduce((t, q) => t + q[0], 0) / p.zona.length, y = p.zona.reduce((t, q) => t + q[1], 0) / p.zona.length;
       const r = w.camminoDalVillaggio([Math.floor(x), Math.floor(y)]);
-      ingressi.set(p.id, v = r?.ultimo ? scena(r.uscita === r.ultimo.a ? r.ultimo.b : r.ultimo.a) : null);
+      ingressi.set(p.id, v = r?.ultimo ? scena(r.ultimo.extra !== undefined ? r.uscita! /* chiatta: si vede sbarcare */ : r.uscita === r.ultimo.a ? r.ultimo.b : r.ultimo.a) : null);
     }
     return v;
   };

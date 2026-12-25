@@ -206,10 +206,9 @@ export class Riquadri {
     const n = y.length, r = larg / 2 + (larg > 50 ? 14 : larg > 20 ? 3 : 0.5), pos: number[] = [], nor: number[] = [], col: number[] = [], uv: number[] = [], idx: number[] = [];
     for (let i = 0; i < n; i++) {
       const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), dx = p[b * 2] - p[a * 2], dz = p[b * 2 + 1] - p[a * 2 + 1], l = Math.hypot(dx, dz) || 1;
-      const gd = Math.hypot(p[i * 2] - this.T.dati.guado[0], p[i * 2 + 1] - this.T.dati.guado[1]), basso = larg > 50 ? Math.max(0, 1 - gd / 150) : 0; // al guado si vede il fondo
       for (const s of [-1, 0, 1]) {
         const x = p[i * 2] - (dz / l) * r * s, z = p[i * 2 + 1] + (dx / l) * r * s, c = s ? 0.3 : 0;
-        pos.push(x, y[i], z); nor.push(0, 1, 0); uv.push(x / 24, z / 24); const b = basso * (s ? 0.6 : 1); col.push(0.03 + 0.04 * c + 0.16 * b, 0.06 + 0.05 * c + 0.12 * b, 0.065 + 0.025 * c + 0.03 * b);
+        pos.push(x, y[i], z); nor.push(0, 1, 0); uv.push(x / 24, z / 24); col.push(0.03 + 0.04 * c, 0.06 + 0.05 * c, 0.065 + 0.025 * c);
       }
       if (i) { const q = i * 3; for (const s of [0, 1]) idx.push(q - 3 + s, q - 2 + s, q + s, q - 2 + s, q + 1 + s, q + s); }
     }

@@ -20,7 +20,7 @@ import { Mercato } from "./mercato";
 import { Carovana, type CarovanaSalvata } from "./carovana";
 
 export const FORMATO = "roma-salvataggio";
-export const VERSIONE = 18; // 18: carovana dei metalli in viaggio; 17: merci nuove, cave e botteghe in più, merci in uscita e viaggi fino al deposito; 16: mestiere che guida la fase di un cantiere; 15: carovana dei mercanti in viaggio; 14: ponti e loro cantieri; 13: orto di casa, beni di ogni famiglia, paga in merci e mercato; 12: calendario a 7 giorni per giornata, dal 20 aprile; 11: campi di famiglia, contributo, granaio e malcontento; 10: filiera (merci, attrezzi, botteghe, scambi); 9: animali da lavoro sui posti; 8: edifici e loro cantieri, greggi; 7: abitanti in gestione diretta e ultima assegnazione dei posti; 6: bosco vero (alberi per cella di 10 m) e zone dei posti di lavoro; 5: economia (famiglie, scorte, posti di lavoro) e partenza al 21 aprile; 4: opere (argini, muri, paratoie); 2: acqua in mm (fase 1); 3: passo d'acqua diviso in giri (versione 6 della pagina)
+export const VERSIONE = 19; // 19: chiatte, traghettatori e passaggio del Tevere scelto dalle carovane; 18: carovana dei metalli in viaggio; 17: merci nuove, cave e botteghe in più, merci in uscita e viaggi fino al deposito; 16: mestiere che guida la fase di un cantiere; 15: carovana dei mercanti in viaggio; 14: ponti e loro cantieri; 13: orto di casa, beni di ogni famiglia, paga in merci e mercato; 12: calendario a 7 giorni per giornata, dal 20 aprile; 11: campi di famiglia, contributo, granaio e malcontento; 10: filiera (merci, attrezzi, botteghe, scambi); 9: animali da lavoro sui posti; 8: edifici e loro cantieri, greggi; 7: abitanti in gestione diretta e ultima assegnazione dei posti; 6: bosco vero (alberi per cella di 10 m) e zone dei posti di lavoro; 5: economia (famiglie, scorte, posti di lavoro) e partenza al 21 aprile; 4: opere (argini, muri, paratoie); 2: acqua in mm (fase 1); 3: passo d'acqua diviso in giri (versione 6 della pagina)
 
 /** Sequenze di celle cambiate: [inizio, v1, v2, ...] con valori assoluti. */
 type Runs = number[][];
@@ -50,6 +50,8 @@ export interface SaveFile {
   edifici?: import("./edifici_mondo").EdificiSalvati;
   /** ponti (dalla versione 14; assente = nessuno) */
   ponti?: import("./ponti").PontiSalvati;
+  /** chiatte del villaggio (dalla versione 19; assente = nessuna) */
+  chiatte?: import("./chiatte").ChiatteSalvate;
   /** zone per abitazioni (salvataggi senza: nessuna) */
   quartieri?: { id: number; zona: [number, number][] }[]; nextQuartiere?: number;
   animali?: ReturnType<import("./animali_lavoro").AnimaliLavoro["serializza"]>;
@@ -126,6 +128,7 @@ export function saveWorld(w: World, baseId: string): SaveFile {
     ...(w.fuoco ? { fuoco: w.fuoco.serializza() } : {}),
     ...(w.cantieriAttivi || w.cantieri.size ? { cantieriAttivi: w.cantieriAttivi, cantieri: [...w.cantieri.values()].map(salvaCantiere) } : {}),
     ...(w.ponti && (w.ponti.lista.length || w.ponti.next > 1) ? { ponti: w.ponti.salva() } : {}),
+    ...(w.chiatte && (w.chiatte.lista.length || w.chiatte.next > 1) ? { chiatte: w.chiatte.salva() } : {}),
     ...(w.greggi ? { greggi: { stato: w.greggi.serializza(), mese: w.greggiMese, prodotti: { ...w.prodottiGreggi } } } : {}),
     ...(w.carovana ? { carovana: w.carovana.salva() } : {}),
     ...(w.carovanaMetalli ? { carovanaMetalli: w.carovanaMetalli.salva() } : {}),
@@ -207,12 +210,12 @@ export function loadWorld(raw: unknown, base: Grid, era: EraData, baseId: string
   if (s.carovanaMetalli) {
     const F = w.economia?.filiera, D = F?.dati.commercio.metalli;
     if (!F || !D) throw new Error("Salvataggio con carovana dei metalli in un'era che non l'ha");
-    w.carovanaMetalli = Carovana.carica(D.viaggio, s.carovanaMetalli, (k) => Object.hasOwn(F.mestieri.merci, k));
+    w.carovanaMetalli = Carovana.carica(D.viaggio, s.carovanaMetalli, (k) => Object.hasOwn(F.mestieri.merci, k), era.chiatte);
   }
   if (s.carovana) {
     const F = w.economia?.filiera;
     if (!F) throw new Error("Salvataggio con carovana in un'era senza scambi");
-    w.carovana = Carovana.carica(F.dati.commercio.viaggio, s.carovana, (k) => Object.hasOwn(F.mestieri.merci, k));
+    w.carovana = Carovana.carica(F.dati.commercio.viaggio, s.carovana, (k) => Object.hasOwn(F.mestieri.merci, k), era.chiatte);
   }
   w.cantieriAttivi = !!s.cantieriAttivi;
   for (const c of s.cantieri ?? []) {
@@ -262,6 +265,10 @@ export function loadWorld(raw: unknown, base: Grid, era: EraData, baseId: string
     w.ponti.carica(s.ponti, w.size);
     for (const p of w.ponti.posto.values()) if (!w.economia?.posti.some((q) => q.id === p && q.cantiere)) throw new Error("Salvataggio danneggiato: ponte senza posto di lavoro");
   }
+  if (s.chiatte) {
+    if (!w.chiatte) throw new Error("Salvataggio con chiatte in un'era senza chiatte");
+    w.chiatte.carica(s.chiatte, w.size, w.economia?.posti ?? []);
+  } else if (w.economia?.posti.some((p) => p.tipo === "traghetto")) throw new Error("Salvataggio danneggiato: traghettatori senza chiatta");
   w.quartieri = []; w.nextQuartiere = 1;
   if (s.quartieri) {
     for (const q of s.quartieri) {

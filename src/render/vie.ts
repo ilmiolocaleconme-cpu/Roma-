@@ -20,6 +20,8 @@ export class Vie {
     });
     this.uniforms.uVieA.value = this.tele[0].tex; this.uniforms.uVieB.value = this.tele[1].tex;
   }
+  /** una strada nuova: si ridisegna tutto al prossimo giro */
+  aggiungi(p: Percorso) { this.strade = [...this.strade, p]; for (const t of this.tele) t.x = t.z = 1e9; }
   update(x: number, z: number) {
     this.tele.forEach((t, k) => {
       const lato = LATI[k], m = lato / PX;
