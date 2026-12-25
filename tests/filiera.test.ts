@@ -32,7 +32,7 @@ describe("dati della filiera", () => {
   it("ogni materia prima ha una fonte e ogni prodotto un uso (eccezioni dichiarate)", () => {
     const ricette = Object.values(M.mestieri).flatMap((m) => Object.values(m.ricette)), f = new Filiera(D, M);
     const fonti = new Set([...ricette.flatMap((r) => Object.keys(r.prodotti)), "latte", "carne", "lana", "pelliBovine", "pelliOvine", "legna", "legnoDuro", "farro", ...Object.keys(D.commercio.maxPerVisita)]);
-    const usi = new Set([...ricette.flatMap((r) => Object.keys(r.ingressi)), ...f.voci().flatMap(([, u]) => u.beni), ...D.companatico.cibi.map((c) => c.merce), ...Object.keys(M.attrezzi.usatoDa), "farina", "pietra", ...Object.keys(D.durataGiornate)]);
+    const usi = new Set([...ricette.flatMap((r) => Object.keys(r.ingressi)), ...f.voci().flatMap(([, u]) => u.beni), ...D.companatico.cibi.map((c) => c.merce), ...Object.keys(M.attrezzi.usatoDa), "farina", "pietra", "travi", ...Object.keys(D.durataGiornate)]);
     expect([...new Set(ricette.flatMap((r) => Object.keys(r.ingressi)))].filter((k) => !fonti.has(k)).sort()).toEqual(["bronzo", "lino"]);
     expect([...new Set(ricette.flatMap((r) => Object.keys(r.prodotti)))].filter((k) => !usi.has(k)).sort()).toEqual(["fibula", "lancia"]);
   });
@@ -121,7 +121,7 @@ describe("filiera nel mondo", () => {
     cmd({ op: "macella", gregge: g.id, n: 1 });
     expect(g.adulti).toBe(n - 1); expect(e.filiera!.merci.carne).toBeGreaterThan(100); expect(e.filiera!.merci.pelliBovine).toBe(30);
     const s = JSON.parse(JSON.stringify(saveWorld(w, BASE_ID)));
-    expect(s.versione).toBe(15);
+    expect(s.versione).toBe(16);
     const w2 = loadWorld(s, grid, ETA_REGIA, BASE_ID);
     for (let t = 0; t < DAY * 26; t++) { w.step(); w2.step(); }
     expect(w2.stateHash()).toBe(w.stateHash());

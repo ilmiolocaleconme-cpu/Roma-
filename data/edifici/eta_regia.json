@@ -10,6 +10,8 @@
   "cantiere": {
     "_nota": "Fasi in ordine. Una fase avanza con le giornate-uomo; non va oltre la parte di materiali della fase già arrivata in cantiere.",
     "mestiere": "costruttore",
+    "guida": { "legnoDuro": "carpentiere" },
+    "_guida": "DECISO utente 2026-12-25: il carpentiere conta anche negli edifici. Guida le fasi col legno duro (pali, travi, banchi); taglio, terra, graticcio, argilla, pietra e paglia restano al costruttore. La scelta delle fasi è [Ipotesi].",
     "taglioGiornateCella": {
       "2": 1,
       "3": 4,

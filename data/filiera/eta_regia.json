@@ -11,7 +11,8 @@
     "_nota": "scorta che le botteghe cercano di tenere quando il giocatore lascia 'decide la bottega'. Attrezzi: pezzi nel parco.",
     "perPersona": { "argilla": 2.5, "canne": 0.8, "corteccia": 0.6, "robbia": 0.08, "guado": 0.3, "carbone": 0.8, "filato": 0.15, "tessuto": 0.15, "tessutoTinto": 0.05, "vasiImpasto": 0.4, "vasiTornio": 0.4, "cesti": 0.4, "formaggio": 8, "cuoio": 0.15, "calzari": 0.15, "otri": 0.03, "lana": 0.4 },
     "perAdulto": { "zappa": 0.7, "falce": 0.7, "ascia": 0.15 },
-    "fissi": { "pietra": 1000, "vomere": 3, "aratro": 3, "giogo": 3, "carro": 1, "ferro": 20 }
+    "fissi": { "pietra": 1000, "vomere": 3, "aratro": 3, "giogo": 3, "carro": 1, "ferro": 20, "travi": 300 },
+    "_travi": "[Ipotesi] 300 kg pronti, circa una trave da campata; con un ponte in cantiere la bottega ne fa quante ne mancano"
   },
   "riservaLegnaKgFamiglia": 150,
   "_riservaLegna": "le botteghe non toccano la legna comune sotto questa riserva: prima il focolare",

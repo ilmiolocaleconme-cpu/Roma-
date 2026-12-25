@@ -6,7 +6,7 @@
 // paglia, argilla e pietra le raccolgono i costruttori stessi, a giornate in più (lavoro.cantieri.raccoltaKgGiornata).
 import type { Economia, Posto } from "./economy";
 import {
-  improntaCampata, avanza, celleImpronta, Edificio, EdificiDati, EsitoPosa, impronta, MATERIALI, Materiale, MaterialiKg, nuovoCantiere, type Impronta,
+  improntaCampata, avanza, celleImpronta, Edificio, EdificiDati, EsitoPosa, impronta, MATERIALI, Materiale, MaterialiKg, mestiereFase, nuovoCantiere, type Impronta,
   Preventivo, preventivo, puoPosare, Rotazione, StatoCantiere, ContestoPosa, capienze,
 } from "./edifici";
 import { fnv1a } from "./hash";
@@ -351,7 +351,9 @@ export class EdificiMondo {
       const pid = this.posto.get(ed.id), p = pid !== undefined ? e.posti.find((q) => q.id === pid) : undefined;
       if (!p?.cantiere) continue;
       const c = p.cantiere;
-      let g = Math.min(c.credito, c.perGiorno);
+      e.guidaCantiere(p, mestiereFase(this.dati, prev.fasi[s.fase])); // chi guida la giornata: il mestiere della fase con cui comincia
+      const g0 = Math.min(c.credito, c.perGiorno);
+      let g = g0;
       c.credito -= g;
       // materiali della fase in corso: legno dalla scorta, il resto raccolto con le giornate del giorno
       const portati: MaterialiKg = {};
@@ -396,6 +398,7 @@ export class EdificiMondo {
      
       const r = avanza(prev, s, g, portati, { giorno: giornoAnno, giorni: 1 });
       c.credito += g - r.giornateUsate;
+      if (c.perGiorno > 0) e.pratica(p, (g0 - g + r.giornateUsate) / c.perGiorno);
       if (campata) ed.campataCantiere = r.stato; else ed.cantiere = r.stato;
       const fermo = [...r.fermo, ...r.attesaMateriali.filter((m) => LEGNO.includes(m) && e.granaio.legna <= 0).map(() => "legna")];
       this.fermo.set(ed.id, [...new Set(fermo)]);

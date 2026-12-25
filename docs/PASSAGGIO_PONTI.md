@@ -13,25 +13,32 @@ Chi costruisce il ponte deve contare. Oggi venti persone qualsiasi fanno tutto. 
 | Fasi del ponte: rive, poi pali, travi e piano per ogni campata, parapetti, collaudo | `src/core/ponti.ts`, `preventivoPonte` e `giorno` | Funziona |
 | Avanzamento a giornate, materiali, attese, stagioni | `src/core/edifici.ts`, `avanza` | Comune a edifici e ponti |
 | Posto di lavoro del cantiere | `economy.ts`, `creaPosto("cantiere")`, 20 lavoratori | Funziona |
-| Mestiere dei cantieri | `data/economia/eta_regia.json`, `cantieri.mestiere` = `costruttore` | Generico: uguale per capanne e ponti |
+| Mestiere dei cantieri | `data/economia/eta_regia.json`, `cantieri.mestiere` = `costruttore` | Dalla versione 67 ogni fase ha il suo: carpentiere o costruttore |
 | Esperienza per famiglia, 0-100, che cambia l'efficienza | `economy.ts`, `efficienza` | Vale già per `costruttore` |
-| Carpentiere: aratri, gioghi, carri, nella sua bottega | `data/mestieri/eta_regia.json` | Non lavora nei cantieri: la nota nei dati dice «aggancio da fare» |
+| Carpentiere: aratri, gioghi, carri, nella sua bottega | `data/mestieri/eta_regia.json` | Dalla versione 67 guida anche le fasi in legno di ponti ed edifici e squadra le travi |
 | Scelta di chi va a lavorare, con precedenza a chi è più esperto | `economy.ts`, `candidati` | Funziona |
 | Asce: usura e resa | `mestieri.ts`, `efficienzaAttrezzi`; usate in bosco e bottega | Il cantiere non le usa |
-| Tecniche `carpenteria` e `ponteLegno`, merce `travi` | `data/strategia/regole_eta_regia.json`, `src/strategia/mondo.ts` | Solo nella mappa strategica |
+| Tecniche `carpenteria` e `ponteLegno`, merce `travi` | `data/strategia/regole_eta_regia.json`, `src/strategia/mondo.ts` | Tecniche solo nella mappa strategica; le travi anche nel Palatino dalla versione 67 |
 | Paga dei lavori comuni | `mercato.segna(f, "cantiere", g)` | Funziona |
 
-## Decisioni da chiedere all'utente, prima del codice
+## Decisioni
 
-1. **Senza carpentieri il ponte si fa?** Proposta: sì, ma più lento e solo con campate corte. Se fosse vietato, all'inizio nessuno potrebbe attraversare il Tevere.
-2. **Quanti mestieri?** Proposta: due. Carpentiere (esiste) per travi, piano e parapetti; una squadra per i pali, scelta fra chi ha esperienza di cantiere. Il resto è manovalanza. Un mestiere nuovo va chiesto: l'elenco fu confermato da lui il 2026-12-15.
-3. **Le `travi` entrano nel Palatino?** Proposta: no, per ora resta il legno. Portarle qui cambia bosco, magazzini e bottega.
-4. **Tecnica `ponteLegno`:** nella strategia si impara (nella cronologia di prova i Latini nel 699 a.C.), nel Palatino il ponte c'è dall'inizio. Le due parti si contraddicono: va deciso quale vale.
-5. **Durata:** 194 giorni di calendario nella prova, circa 17 minuti a 5×. Va tenuta o accorciata dopo che l'ha giocata.
+Prese dall'utente il 2026-12-25:
+
+1. **Senza carpentieri il ponte si fa**, più lento e con campate corte.
+2. **Due mestieri che esistono già:** carpentiere per travi, piano e parapetti; costruttore per i pali. Il resto è manovalanza.
+3. **L'esperienza da carpentiere conta anche negli edifici**, non solo nei ponti.
+4. **Tecnica `ponteLegno`:** nel Palatino il ponte c'è da subito e si migliora facendo; la mappa strategica resta com'è.
+5. **Le `travi` sono un prodotto anche nel Palatino:** le squadra il carpentiere in bottega, o il cantiere se non bastano. Solo per i ponti, non per gli edifici.
+6. **L'esperienza non si perde**, per tutti i mestieri.
+
+Ancora aperta:
+
+7. **Durata:** ora circa 180 giorni il primo ponte da 39 m con la legna pronta, 146 il secondo. Da tenere o accorciare dopo che l'ha giocata.
 
 ## Lavoro proposto, un passo alla volta
 
-1. **Mestieri nelle fasi.** Ogni fase del ponte dice quale mestiere la guida, nei dati di `data/ponti/eta_regia.json`. La resa dipende dall'esperienza di chi c'è. Collegare l'esperienza `carpentiere` ai cantieri come dice la nota; decidere se vale anche per gli edifici, perché ne cambia i tempi.
+1. **Mestieri nelle fasi. Fatto, versione 67** (dettagli in `docs/PROJECT_STATUS.md`). Resta da provare sul telefono.
 2. **Squadre e attrezzi.** Quanti in ogni squadra, asce che si consumano, e un motivo scritto quando manca qualcuno.
 3. **Cantiere visibile.** Deposito di tronchi sulla riva che cala, castello per battere i pali, persone al lavoro sulla fase giusta (`src/render/ponti.ts`, `src/sim/mete.ts`).
 4. **Scheda del cantiere.** Fase, squadre, che cosa manca, giorni stimati (`src/ui/ponti.ts`, `src/ui/luogo.ts`).
@@ -41,7 +48,7 @@ Chi costruisce il ponte deve contare. Oggi venti persone qualsiasi fanno tutto. 
 
 - Niente dati storici inventati: ogni numero nuovo è [Ipotesi] e sta nei file di dati.
 - Niente risorse nuove e niente sistemi doppi senza il suo sì.
-- Il nucleo resta deterministico; se il salvataggio cambia, nuova versione e i vecchi si caricano (oggi 14).
+- Il nucleo resta deterministico; se il salvataggio cambia, nuova versione e i vecchi si caricano (oggi 16).
 - Ramo separato e bozza su GitHub; `main` solo col suo sì. Controlli verdi prima di passare al passo dopo.
 - Il ponte non alza mai il terreno: farebbe da diga.
 

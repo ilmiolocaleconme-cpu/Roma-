@@ -53,6 +53,22 @@ describe("edifici nel gioco", () => {
     expect(w.registro.some((r) => r.testo === `cantiere ${pid} finito: Capanna ovale`)).toBe(true);
   });
 
+  it("nelle fasi col legno duro guida il carpentiere, nelle altre il costruttore; tutti e due imparano", () => {
+    const w = mondo(1), e = w.economia!, E = w.edifici!, [x, y] = dove(w, "capanna_grande");
+    e.granaio.legna += 50_000;
+    w.enqueue({ tick: 1, kind: "edificio", tipo: "capanna_grande", x, y, rot: 0 }); w.step();
+    const ed = E.lista[E.lista.length - 1], p = e.posti.find((q) => q.id === E.posto.get(ed.id))!, visti = new Set<string>();
+    for (let d = 0; d < 400 && ed.cantiere; d++) {
+      const f = E.prev.get(ed.id)!.fasi[ed.cantiere.fase];
+      for (let t = 0; t < DAY; t++) w.step();
+      if (!ed.cantiere) break;
+      expect(e.mestiereDi(p)).toBe(f.materiali.legnoDuro ? "carpentiere" : "costruttore"); visti.add(e.mestiereDi(p));
+    }
+    expect(ed.cantiere).toBeNull();
+    expect([...visti].sort()).toEqual(["carpentiere", "costruttore"]);
+    for (const m of visti) expect(Math.max(...e.famiglie.map((f) => f.esperienza[m] ?? 0))).toBeGreaterThan(0);
+  });
+
   it("senza legna in scorta il cantiere si ferma al recinto, la prima fase che vuole legno", () => {
     const w = mondo(2), [x, y] = dove(w, "capanna_ovale");
     w.enqueue({ tick: 1, kind: "edificio", tipo: "capanna_ovale", x, y, rot: 0 }); w.step();

@@ -17,6 +17,7 @@
     "vasiTornio":    { "nome": "vasi al tornio",       "unita": "pezzi" },
     "canne":         { "nome": "canne e vimini",       "unita": "kg" },
     "cesti":         { "nome": "cesti e stuoie",       "unita": "pezzi" },
+    "travi":         { "nome": "travi squadrate",      "unita": "kg" },
     "legna":         { "nome": "legna da ardere",      "unita": "kg" },
     "legnoDuro":     { "nome": "legno duro",           "unita": "kg" },
     "carbone":       { "nome": "carbone di legna",     "unita": "kg" },
@@ -130,9 +131,10 @@
       "ricette": {
         "aratro": { "nome": "Fare un aratro", "ingressi": { "legnoDuro": 25 },  "prodotti": { "aratro": 1 }, "giornate": 4 },
         "giogo":  { "nome": "Fare un giogo",  "ingressi": { "legnoDuro": 10 },  "prodotti": { "giogo": 1 },  "giornate": 2 },
-        "carro":  { "nome": "Fare un carro",  "ingressi": { "legnoDuro": 160, "ferro": 2 }, "prodotti": { "carro": 1 }, "giornate": 20 }
+        "carro":  { "nome": "Fare un carro",  "ingressi": { "legnoDuro": 160, "ferro": 2 }, "prodotti": { "carro": 1 }, "giornate": 20 },
+        "travi":  { "nome": "Squadrare travi", "ingressi": { "legnoDuro": 200 }, "prodotti": { "travi": 100 }, "giornate": 2 }
       },
-      "_nota": "Il carpentiere esperto è anche il costruttore dei cantieri: l'esperienza 'carpentiere' vale come esperienza da costruttore (aggancio da fare con edifici/economy)."
+      "_nota": "Il carpentiere esperto è anche il costruttore dei cantieri: l'esperienza 'carpentiere' vale come esperienza da costruttore (cantieri.valeCome in data/economia). Guida le fasi in legno di edifici e ponti."
     },
     "tintore": {
       "nome": "Tintore", "livello": 2, "chi": ["donne", "uomini"],
