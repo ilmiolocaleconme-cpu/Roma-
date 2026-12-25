@@ -9,7 +9,8 @@ import { CAUSA_TESTO, PARTI_MESE_BOSCO, World } from "../core/world";
 import { elencaAbitanti } from "../core/abitanti";
 import { firmaMete, meteAbitanti } from "./mete";
 import { NOME_CANTIERE } from "../core/cantieri_terra";
-import { MotoGreggi, type GreggeDaMuovere } from "./greggi_moto";
+import { MotoGreggi, tickTraghetto, type GreggeDaMuovere } from "./greggi_moto";
+import { momento, oraDelGiornoNotteVeloce } from "../core/giorno";
 import { FIENO_TUTTO_ANNO, type SpecieGregge } from "../core/greggi";
 import { MotoLavoro, type PostoConAnimali } from "./animali_lavoro_moto";
 import { SPECIE_LAVORO, type SpecieLavoro } from "../core/animali_lavoro";
@@ -23,7 +24,7 @@ import type * as Nav from "./nav";
 import { capanneServono, fattoreNascite, puoDividersi } from "../core/case";
 import { MotoFauna } from "./fauna_moto";
 import { distanzaSegmenti, schedaPonte } from "../core/ponti";
-import type { Passaggio } from "../core/chiatte";
+import type { Passaggio, PassoGreggi } from "../core/chiatte";
 import { lineCells } from "../core/works";
 
 export const BASE_ID = "palatino_base_v2";
@@ -212,12 +213,19 @@ function infoAbitante(id: number): AbitanteInfo | null {
     posti: e.posti.filter((q) => !q.finito).map((q) => ({ id: q.id, nome: nomePosto(q), zona: !!q.zona })) };
 }
 
+/** ponte o barca fra il pascolo e il riparo, se stanno su due rive diverse; aCorsa = capi di quella specie in una corsa */
+function passoGregge(w: World, passi: PassoGreggi[], sp: SpecieGregge, da: [number, number], a: [number, number]): (PassoGreggi & { aCorsa: number }) | null {
+  const r1 = w.rivaDi(da), r2 = w.rivaDi(a); if (!r1 || !r2 || r1 === r2) return null;
+  const p = passi.find((q) => { const x = w.rivaDi(q.a), y = w.rivaDi(q.b); return (x === r1 && y === r2) || (x === r2 && y === r1); });
+  return p ? { ...p, aCorsa: sp === "bue" || sp === "asino" || sp === "cavallo" ? p.grandi : p.capi } : null;
+}
 /** riparo notturno di un gregge (World.ripariGreggi): edificio sulla cella del recinto, distanza dal centro del pascolo */
-function riparoGregge(w: World, g: { recinto: [number, number]; zona: [number, number][] | null }): { riparo: string | null; riparoM: number } {
+function riparoGregge(w: World, g: { recinto: [number, number]; zona: [number, number][] | null; specie: SpecieGregge; adulti: number; giovani: number }): { riparo: string | null; riparoM: number; passa: { ponte: boolean; capi: number; corse: number } | null } {
   const ed = w.edifici?.lista.find((b) => !b.cantiere && b.x === g.recinto[0] && b.y === g.recinto[1]);
   let cx = g.recinto[0], cy = g.recinto[1];
   if (g.zona?.length) { cx = g.zona.reduce((a, v) => a + v[0], 0) / g.zona.length; cy = g.zona.reduce((a, v) => a + v[1], 0) / g.zona.length; }
-  return { riparo: ed ? w.edifici!.dati.edifici[ed.tipo].nome : null, riparoM: Math.round(Math.hypot(g.recinto[0] - cx, g.recinto[1] - cy) * w.cellCm / 100) };
+  const p = g.zona?.length ? passoGregge(w, w.passiGreggi(), g.specie, [Math.round(cx), Math.round(cy)], g.recinto) : null;
+  return { passa: p && { ponte: p.ponte, capi: p.ponte ? 0 : p.aCorsa, corse: p.ponte ? 0 : Math.ceil((g.adulti + g.giovani) / Math.max(1, p.aCorsa)) }, riparo: ed ? w.edifici!.dati.edifici[ed.tipo].nome : null, riparoM: Math.round(Math.hypot(g.recinto[0] - cx, g.recinto[1] - cy) * w.cellCm / 100) };
 }
 const MESI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
 /** una riga per la scheda: nascite, età adulta, fieno (dati di data/greggi; regole di greggi.ts) */
@@ -233,16 +241,25 @@ function allevamentoGregge(w: World, g: { specie: SpecieGregge; adulti: number }
 /** dalla sera all'alba le greggi stanno nel recinto (rientro compreso: i pastori le riportano prima del buio) */
 function notteGreggi(w: World): boolean { const m = w.momentoDelGiorno(); return !!m && m.momento !== "giorno" && m.momento !== "alba"; }
 // greggi: il nucleo tiene i conteggi, qui si muovono i singoli capi solo per il disegno (niente salvataggio né impronta)
+/** tick che mancano al rientro della sera (Infinity = è già sera, o l'era non ha le ore) */
+let rientro = { giorno: -1, tick: 0 };
+function ticksAlRientro(w: World): number {
+  const D = w.era.case?.giorno, T = w.era.tickPerGiorno; if (!D) return Infinity;
+  const giorno = w.calendar().giorno;
+  if (rientro.giorno !== giorno) { let t = 0; while (t < T) { const m = momento(oraDelGiornoNotteVeloce(t, T, giorno, D), giorno, D); if (m === "rientro" || m === "sera") break; t += 5; } rientro = { giorno, tick: t }; }
+  const m = rientro.tick - (w.tick % T); return m > 0 ? m : Infinity;
+}
 let moto: MotoGreggi | null = null, firmaGreggi = "", tickGreggi = 0;
 const celleZonaGreggi = new Map<string, Int32Array>();
 function aggiornaGreggi(forza = false) {
   const w = world, G = w?.greggi;
   if (!w || !G) { moto = null; return; }
-  if (!moto || forza) { moto = new MotoGreggi(w.size, w.cellCm / 100, G.dati.specie); firmaGreggi = ""; }
+  if (!moto || forza) { moto = new MotoGreggi(w.size, w.cellCm / 100, G.dati.specie, (c) => w.rivaDi(c)); firmaGreggi = ""; }
   // gli animali al lavoro escono dal gregge (il primo della loro specie) e si muovono con il loro posto
   const alLavoro = new Map<number, number>();
   if (w.animali) for (const sp of SPECIE_LAVORO) { const g = G.greggi.find((q) => q.specie === sp); if (g) alLavoro.set(g.id, w.animali.alLavoro(sp)); }
-  const firma = JSON.stringify(G.greggi.map((g) => [g.id, g.adulti + g.giovani - (alLavoro.get(g.id) ?? 0), g.alPascolo, g.zona, g.recinto]));
+  const passi = w.passiGreggi(); moto.impostaPassi(passi);
+  const firma = JSON.stringify([passi.map((p) => [p.chiave, p.capi, p.grandi]), G.greggi.map((g) => [g.id, g.adulti + g.giovani - (alLavoro.get(g.id) ?? 0), g.alPascolo, g.zona, g.recinto])]);
   aggiornaLavoro(forza);
   if (firma !== firmaGreggi) {
     firmaGreggi = firma;
@@ -250,7 +267,11 @@ function aggiornaGreggi(forza = false) {
       const k = g.zona ? JSON.stringify(g.zona) : "";
       let celle = k ? celleZonaGreggi.get(k) ?? null : null;
       if (k && !celle) { celle = poligonoInCelle(g.zona!, w.size); celleZonaGreggi.set(k, celle); }
-      return { id: g.id, specie: g.specie, capi: Math.max(0, g.adulti + g.giovani - (alLavoro.get(g.id) ?? 0)), celleZona: celle, recinto: g.recinto, alPascolo: g.alPascolo };
+      const capi = Math.max(0, g.adulti + g.giovani - (alLavoro.get(g.id) ?? 0));
+      // chi pasce oltre il fiume e dorme di qua parte prima: le barche devono finire prima del buio
+      const p = celle?.length ? passoGregge(w, passi, g.specie, [celle[celle.length >> 1] % w.size, Math.floor(celle[celle.length >> 1] / w.size)], g.recinto) : null;
+      const anticipo = p && !p.ponte ? Math.min(600, tickTraghetto(capi, p.aCorsa, p.tick)) : 0;
+      return { id: g.id, specie: g.specie, anticipo, capi, celleZona: celle, recinto: g.recinto, alPascolo: g.alPascolo };
     });
     const prima = !moto.stato().n;
     moto.imposta(lista);
@@ -801,7 +822,7 @@ const giornoAnno = (w: World, tick: number) => (Math.floor(tick / w.era.tickPerG
 function muovi(w: World) {
   if (popolo) popolo.step(1 / w.era.tickPerSecondo);
   if (w.fauna) { if (!motoFauna) aggiornaFauna(); tickFaunaMoto(); }
-  if (moto) { moto.tick(notteGreggi(w)); motoLavoro?.tick(); if (++tickGreggi % 10 === 0) { aggiornaGreggi(); sendGreggi(); } }
+  if (moto) { moto.tick(notteGreggi(w), ticksAlRientro(w)); motoLavoro?.tick(); if (++tickGreggi % 10 === 0) { aggiornaGreggi(); sendGreggi(); } else if (tickGreggi % 5 === 0 && moto.inBarca) sendGreggi(); }
   if (crowd) {
     crowd.step(1 / w.era.tickPerSecondo);
     const data = crowd.snapshot();

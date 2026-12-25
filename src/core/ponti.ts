@@ -199,6 +199,8 @@ export interface MondoPerPonti {
   /** la riva si raggiunge a piedi dal villaggio (anche passando da altri ponti)? */
   raggiunta(c: Cella): boolean;
   distanzaM(c: Cella): number;
+  /** metri dalla casa più vicina */
+  casaM?(c: Cella): number;
   /** ponti e chiatte che ci sono già */
   altri?(): { a: Cella; b: Cella }[];
 }

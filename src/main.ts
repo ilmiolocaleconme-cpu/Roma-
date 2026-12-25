@@ -304,8 +304,8 @@ function apriTerritorio() {
   const modelli = ["capanna_ovale", "capanna_rettangolare", "capanna_grande"];
   caseTutte = T.dati.case.map(([x, z, m, rot], i) => { const [gx, gy] = t.toGrid(x, z); return { x, z, e: { id: ID_FUORI + i, tipo: modelli[m], x: gx, y: gy, rot: rot as EdificioInfo["rot"], cant: null } }; });
   scegliCase();
-  chiatte!.strade(T, datiChiatte.larghezzaFiumeM);
-  viaggiatori = new Viaggiatori(scene, t, T, new URL("./", document.baseURI).href, chiatte!, datiChiatte.larghezzaFiumeM, pianoDi, ([x, y]) => t.toScene(x, y), (p) => vie?.aggiungi(p));
+  chiatte!.strade(T, datiChiatte.larghezzaFiumeM, datiChiatte.vicinoM);
+  viaggiatori = new Viaggiatori(scene, t, T, new URL("./", document.baseURI).href, chiatte!, datiChiatte.larghezzaFiumeM, pianoDi, ([x, y]) => t.toScene(x, y), (p) => { vie?.aggiungi(p); chiatte?.strada(p); });
   if (boscoStato) alberi?.imposta(boscoStato); // il bosco si ridisegna anche oltre il bordo
   for (const m of Object.values(ultimeCarovane)) mostraCarovana(m);
   segui.apri(T, viaggiatori); segui.onCarovana = apriCarovana;
@@ -373,7 +373,8 @@ function start(s: FullState) {
     // i programmi della scheda grafica si preparano tutti ora: compilarli quando un albero appare per la prima volta fa scattare il gioco
     .then(() => { avvio.segna("alberi", 0.5); alberi!.cuoci(renderer, scene.environment); alberi!.preparaTutte(); alberiPronti = true; arredaCarta(); })
     .catch((err) => toast(`Alberi non caricati: ${err.message}`, 6000)).finally(() => avvio.segna("alberi"));
-  animali = new AnimaliRenderer(terrain);
+  animali = new AnimaliRenderer(terrain); animali.suolo = pianoDi;
+  animali.aBordo = (k, av, l) => { const q = chiatte?.aBordo(k, av, l); return q ? [(q.x + 1500) / 2, (1500 - q.z) / 2] : null; };
   scene.add(animali.group);
   if (ultimiAlLavoro.length) animali.impostaLavoroLista(ultimiAlLavoro);
   const greggi = animali.carica(new URL("./animali/animali.json", document.baseURI).href)
@@ -523,6 +524,7 @@ function frame(now: number) {
   if (dinCambia) { dinCambia = false; applicaRes(); resize(); }
   if (heldRot) { if (heldRot[0]) segui.giraAMano(); orbit.rotate(heldRot[0], heldRot[1]); }
   const dtV = Math.min(0.1, (now - prevFrame) / 1000);
+  if (chiatte && animali) chiatte.greggi = animali.traghetti();
   viaggiatori?.aggiorna(dtV, camera, paused ? 0 : segui.ritmo, (officine?.dove() ?? []).map(([, x, z]) => ({ x, z })));
   if (carta) segui.rilievo = carta.rilievo;
   segui.passo(dtV, orbit);

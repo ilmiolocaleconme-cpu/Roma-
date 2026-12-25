@@ -66,7 +66,7 @@ function sceltaBottega(p: EconomiaInfo["posti"][number]): string {
 }
 
 const maiu = (s: string) => s[0].toUpperCase() + s.slice(1);
-const portata = (b: { asini: number; persone: number }) => `${b.asini ? `${b.asini} ${b.asini > 1 ? "asini" : "asino"} e ${b.persone} persone` : `${b.persone} persone, niente asini`} a corsa`;
+const portata = (b: { asini: number; persone: number; capi: number }) => `${b.asini ? `${b.asini} ${b.asini > 1 ? "asini" : "asino"} e ${b.persone} persone, o ${b.capi} pecore` : `${b.persone} persone, niente bestie`} a corsa`;
 /** la barca che c'è e quelle più grandi, con l'esperienza che manca */
 function rigaBarche(p: EconomiaInfo["posti"][number]): string {
   const t = p.traghetto!, riga = (b: (typeof t.altre)[number]) => `<div class="prow" style="flex-wrap:wrap"><span><b>${esc(maiu(b.nome))}</b> · ${portata(b)}<br>${b.ok ? `${kg(b.legnaKg)} di legna, circa ${b.giorniStimati} giorni con 8 persone` : `manca esperienza: ${esc(b.manca)}`}</span>${b.ok && !t.nuova ? `<button data-a="barcaNuova" data-id="${p.id}" data-b="${b.id}">Costruisci</button>` : ""}</div>`;

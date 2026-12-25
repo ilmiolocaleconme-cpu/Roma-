@@ -19,7 +19,7 @@ import { Carovana, type ViaggioDati, type QualeCarovana } from "./carovana";
 import { vincoliPosto } from "./mestieri";
 import { Mercato } from "./mercato";
 import { PontiMondo, Sponde, type MondoPerPonti } from "./ponti";
-import { ChiatteMondo, type Attraversamento, type Passaggio } from "./chiatte";
+import { ChiatteMondo, type Attraversamento, type Passaggio, type PassoGreggi } from "./chiatte";
 import { contestoSito } from "./ponti_sito";
 import { celleLotto, posaConLotti, type Lotto } from "./orti";
 import { Fauna, type EsitoMeseFauna } from "./fauna";
@@ -116,6 +116,8 @@ function riquadroCelle(celle: number[], S: number): [number, number][] {
   return [[x0, y0], [x1 + 1, y0], [x1 + 1, y1 + 1], [x0, y1 + 1]];
 }
 /** pennellate di scavo o riporto entro tanti tick dalla prima finiscono nello stesso cantiere (10 s) */
+/** specie che a bordo contano come un asino */
+const GRANDI: SpecieGregge[] = ["bue", "asino", "cavallo"];
 const TICK_UNISCI_PENNELLATE = 100;
 export const PARTI_MESE_BOSCO = 40;
 const MESE_INIZIO = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
@@ -425,6 +427,8 @@ export class World {
    * Dove dorme ogni gregge (richiesta utente 2026-12-22: di notte gli animali vanno in stalle e recinti).
    * Si sceglie lo stazzo o la stalla finita più vicina al pascolo che ha posto per quella specie (a turno per id di gregge);
    * senza ripari costruiti il gregge dorme nel recinto di frasche al margine del pascolo, dal lato del villaggio [Ipotesi].
+   * Il riparo può stare oltre il fiume (utente 2026-12-25) se c'è un ponte, o se la barca ce la fa in poche corse: ogni barca ha
+   * turniMaxSera corse la sera per tutte le greggi insieme. Se no il gregge dorme sulla riva del pascolo.
    * Cambia solo il punto (g.recinto), non stazzoCapi né i lupi [semplificazione: i conti dei lupi restano quelli di prima].
    */
   private ripariGreggi(): void {
@@ -432,7 +436,7 @@ export class World {
     if (!G) return;
     const S = this.size, ED = this.edifici, T = this.economia?.dati.lavoro.trasporto, m = this.cellCm / 100, half = (S * m) / 2;
     const vx = T ? Math.round((T.villaggioM[0] + half) / m) : S >> 1, vy = T ? Math.round((half - T.villaggioM[1]) / m) : S >> 1;
-    const usati = new Map<number, number>();
+    const usati = new Map<number, number>(), passi = this.ponti ? this.passiGreggi() : [], corse = new Map<string, number>(), max = this.chiatte?.dati.turniMaxSera ?? 0;
     for (const g of [...G.greggi].sort((a, b) => a.id - b.id)) {
       if (!g.zona) continue;
       const celle = poligonoInCelle(g.zona, S);
@@ -440,19 +444,20 @@ export class World {
       let cx = 0, cy = 0; for (const c of celle) { cx += c % S; cy += Math.floor(c / S); } cx /= celle.length; cy /= celle.length;
       const riva = this.ponti ? this.sponde.diCella(celle[celle.length >> 1]) : 0;
       const capi = g.adulti + g.giovani;
-      let meglio: { id: number; x: number; y: number; d: number; cap: number } | null = null;
+      let meglio: { id: number; x: number; y: number; d: number; cap: number; via?: PassoGreggi } | null = null;
+      const grande = GRANDI.includes(g.specie), turni = (p: PassoGreggi) => (p.ponte ? 0 : Math.ceil(capi / Math.max(1, grande ? p.grandi : p.capi)));
       for (const ed of ED?.lista ?? []) {
         if (ed.cantiere || ed.stato <= 0) continue;
-        const grande = g.specie === "bue" || g.specie === "asino" || g.specie === "cavallo";
-        if (riva && this.sponde.di([ed.x, ed.y]) !== riva) continue; // di notte non si passa il fiume col gregge
+        let via: PassoGreggi | undefined;
+        if (riva) { const la = this.sponde.di([ed.x, ed.y]); if (la !== riva) { via = passi.find((p) => { const a = this.sponde.di(p.a), b = this.sponde.di(p.b); return ((a === riva && b === la) || (a === la && b === riva)) && (p.ponte || (corse.get(p.chiave) ?? 0) + turni(p) <= max); }); if (!via) continue; } }
         const cap = capiStazzo(ED!.dati, ed, g.specie) + (grande ? capienze(ED!.dati, [ed]).capiBovini : 0) - (usati.get(ed.id) ?? 0);
         if (cap <= 0) continue;
         const d = Math.hypot(ed.x - cx, ed.y - cy);
-        if (!meglio || d < meglio.d) meglio = { id: ed.id, x: ed.x, y: ed.y, d, cap };
+        if (!meglio || (!via && meglio.via) || (!via === !meglio.via && d < meglio.d)) meglio = { id: ed.id, x: ed.x, y: ed.y, d, cap, via }; // prima chi sta sulla stessa riva
       }
-      if (meglio) { g.recinto = [meglio.x, meglio.y]; usati.set(meglio.id, (usati.get(meglio.id) ?? 0) + Math.min(capi, meglio.cap)); continue; }
+      if (meglio) { g.recinto = [meglio.x, meglio.y]; usati.set(meglio.id, (usati.get(meglio.id) ?? 0) + Math.min(capi, meglio.cap)); if (meglio.via) corse.set(meglio.via.chiave, (corse.get(meglio.via.chiave) ?? 0) + turni(meglio.via)); continue; }
       let b = celle[0], bd = Infinity;
-      for (const c of celle) { const d = Math.hypot(c % S - vx, Math.floor(c / S) - vy); if (d < bd) { bd = d; b = c; } }
+      for (const c of celle) { if (riva && this.sponde.diCella(c) !== riva) continue; const d = Math.hypot(c % S - vx, Math.floor(c / S) - vy); if (d < bd) { bd = d; b = c; } }
       g.recinto = [b % S, Math.floor(b / S)];
     }
   }
@@ -1390,6 +1395,7 @@ export class World {
       const d = this.distanzaLavoro(this.celleDelPosto(p)); p.distanzaM = d.distanzaM;
       if (d.extraPonteM) p.extraPonteM = d.extraPonteM; else delete p.extraPonteM;
     }
+    this.ripariGreggi();
   }
   /** dove passano il Tevere le carovane che partono adesso: un ponte che regge gli asini, se no la chiatta del villaggio, se no quella di Veio */
   passaggioCarovane(): Passaggio {
@@ -1446,11 +1452,27 @@ export class World {
     const extra = Math.max(0, Math.round((r.celle * this.cellCm / 100) * T.fattorePercorso) - distanzaCelle([k], S, this.cellCm, T));
     return { distanzaM: dritta + extra, ...(extra ? { extraPonteM: extra } : {}) };
   }
+  /** metri dalla capanna abitata più vicina (senza capanne: dal villaggio) */
+  private casaVicinaM(c: [number, number]): number {
+    const v = this.cellaVillaggio(); let d = Infinity;
+    for (const q of this.economia?.case.values() ?? []) d = Math.min(d, Math.hypot(q.x - c[0], q.y - c[1]));
+    if (d === Infinity && v) d = Math.hypot(v[0] - c[0], v[1] - c[1]);
+    return (d * this.cellCm) / 100;
+  }
+  /** dove possono passare le greggi oggi: ponti che reggono il bestiame, e barche che portano bestie (a turni) */
+  passiGreggi(): PassoGreggi[] {
+    const P = this.ponti, C = this.chiatte, l = this.waterSim.riverLevel, misura = { lunga: 0, larga: 0 };
+    return [...(P?.aperti() ?? []).filter((p) => P!.esito(p).ammesse.includes("bestiame")).map((p) => ({ chiave: `p${p.id}`, ponte: true, a: p.a, b: p.b, capi: Infinity, grandi: Infinity, misura, tick: 0 })),
+      ...(C?.aperte() ?? []).filter((c) => !C!.ferma(c, this.economia, l) && C!.barca(c.tipo).corsa.asini > 0).map((c) => { const b = C!.barca(c.tipo); return { chiave: `v${c.id}`, ponte: false, a: c.a, b: c.b, capi: b.corsa.capi, grandi: b.corsa.asini, misura: b.misura, tick: C!.dati.tickCorsaGreggi }; })];
+  }
+  /** la terra (riva) di una cella; 0 = nel fiume */
+  rivaDi(c: [number, number]): number { return this.sponde.di(c); }
+
   /** Vista del mondo per i ponti. */
   mondoPonti(): MondoPerPonti {
     const w = this;
     return { get tick() { return w.tick; }, economia: w.economia, registro: w.registro, sito: () => contestoSito(w),
-      raggiunta: (c) => !!w.camminoDalVillaggio(c), distanzaM: (c) => w.distanzaLavoro([c[1] * w.size + c[0]]).distanzaM, altri: () => [...(w.ponti?.lista ?? []), ...(w.chiatte?.lista ?? [])] };
+      raggiunta: (c) => !!w.camminoDalVillaggio(c), distanzaM: (c) => w.distanzaLavoro([c[1] * w.size + c[0]]).distanzaM, casaM: (c) => w.casaVicinaM(c), altri: () => [...(w.ponti?.lista ?? []), ...(w.chiatte?.lista ?? [])] };
   }
 
   /** Vista del mondo per gli edifici (posa, taglio, spianamento). */

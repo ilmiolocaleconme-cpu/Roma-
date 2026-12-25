@@ -99,7 +99,7 @@ export interface EconomiaInfo {
     /** solo pascolo: il gregge, i pastori consigliati (greggi.pastoriVoluti) e quelli al lavoro nell'ultimo passo */
     pascolo?: { gregge: number; specie: string; adulti: number; giovani: number; cani: number; consigliati: number; pastori: number; quotaCibo: number; stazzoCapi: number;
       /** dove dorme di notte: nome del riparo costruito, o null = recinto di frasche al margine del pascolo; distanza dal pascolo (m) */
-      riparo: string | null; riparoM: number;
+      riparo: string | null; riparoM: number; /** dorme oltre il fiume: per il ponte, o in barca a turni */ passa: { ponte: boolean; capi: number; corse: number } | null;
       /** come cresce il gregge: quando nascono i piccoli, a che età diventano adulti, perché non nascono */
       allevamento: string };
     /** solo bottega: mestiere, ricetta scelta (null = decide la bottega), cosa ha fatto nell'ultima giornata o perché è ferma */
