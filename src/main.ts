@@ -142,7 +142,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     case "chiatte": chiatteMsg = m; mostraChiatte(); break;
     case "chiattaEsito": {
       if (m.prova) { if (mode === "chiatta" && rive.length === 2) pannelloPonti.chiatta(m.scheda); }
-      else if (m.scheda.ok) { toast("Cantiere della chiatta aperto: 8 persone. Tocca la riva per cambiarle", 6000); barra.attivo({ mode: "guarda" }); setMode("guarda"); }
+      else if (m.scheda.ok) { toast("Cantiere del traghetto aperto: 8 persone. Tocca la riva per cambiarle", 6000); barra.attivo({ mode: "guarda" }); setMode("guarda"); }
       else pannelloPonti.chiatta(m.scheda);
       break;
     }
@@ -224,7 +224,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
       $("lavok").toggleAttribute("disabled", m.entrano <= 0);
       break;
     }
-    case "avviso": toast(m.testo.replace(/^mercanti in viaggio dalla (.*)$/, "Carovana dei metalli dalla $1: arriva a Roma tra un minuto. Segui → Carovana dei metalli").replace(/^mercanti in viaggio (.*)$/, "Mercanti $1: arrivano a Roma tra poco. Segui → Mercanti di Veio").replace(/^comando lavoro rifiutato: /, "Non si può: ").replace(/^campo/, "Campo"), 5000); break;
+    case "avviso": toast(m.testo.replace(/^barca nuova possibile: (.*)$/, "Ora $1. La ordini toccando il traghetto").replace(/^mercanti in viaggio dalla (.*)$/, "Carovana dei metalli dalla $1: arriva a Roma tra un minuto. Segui → Carovana dei metalli").replace(/^mercanti in viaggio (.*)$/, "Mercanti $1: arrivano a Roma tra poco. Segui → Mercanti di Veio").replace(/^comando lavoro rifiutato: /, "Non si può: ").replace(/^campo/, "Campo"), 5000); break;
     case "demolisciEsito":
       luogo.esitoDemolisci(m);
       toast(m.ok ? "Demolizione avviata: le persone del posto smontano dall'alto in basso" : `Demolizione rifiutata: ${m.motivo ?? ""}`);
@@ -1253,7 +1253,7 @@ let rive: [number, number][] = [];
 const pannelloPonti = creaPannelloPonti((campate, larghezzaCm) => { if (rive.length === 2) send({ t: "ponte", prova: true, a: rive[0], b: rive[1], campate, larghezzaCm }); },
   (campate, larghezzaCm) => { if (rive.length === 2) send({ t: "ponte", prova: false, a: rive[0], b: rive[1], campate, larghezzaCm }); },
   () => { barra.attivo({ mode: "guarda" }); setMode("guarda"); },
-  () => { if (rive.length === 2) send({ t: "chiatta", prova: false, a: rive[0], b: rive[1] }); });
+  (barca, prova) => { if (rive.length === 2) send({ t: "chiatta", prova, a: rive[0], b: rive[1], barca }); });
 
 function setMode(m: Mode) {
     rive = []; ponti?.punti([]); ponti?.anteprima(null);

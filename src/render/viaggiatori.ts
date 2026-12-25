@@ -9,7 +9,7 @@ import { LAVORO, AnimaliRenderer } from "./animali";
 import { AbitantiRenderer } from "./abitanti";
 import type { TerrainRenderer } from "./terrain";
 import type { CarovanaInfo } from "../sim/protocol";
-import { avantiChiatta, gruppoDi, mezzoChiatta, inTraversata, passaggiStrade, type Passaggio, type Passo } from "../core/traversata";
+import { avantiChiatta, gruppoDi, mezzoChiatta, inTraversata, CHIATTA_M, postoABordo, passaggiStrade, type Passaggio, type Passo } from "../core/traversata";
 import type { Chiatte } from "./chiatte";
 
 export const PASSO_MS = 1.25; // m/s: passo di un asino carico [Probabile]
@@ -71,13 +71,13 @@ export class CarovanaVista extends Comitiva {
   }
   private passo_(): Passo {
     const F = this.fiume!, v = this.verso, da = v < 0 ? F.p.b : F.p.a, a = v < 0 ? F.p.a : F.p.b;
-    return { via: this.via, sDa: v < 0 ? F.s2 : F.s1, sA: v < 0 ? F.s1 : F.s2, verso: v, da, a, fila: this.fila };
+    return { via: this.via, sDa: v < 0 ? F.s2 : F.s1, sA: v < 0 ? F.s1 : F.s2, verso: v, da, a, fila: this.fila, lunga: F.p.misura?.lunga };
   }
   membro(m: Membro | Capo, i: number, asino: boolean, out: { x: number; z: number; dir: number }): boolean {
     const x = this.corse(); if (x === null) { this.punto(m.dietro, m.lato, out); return true; }
     const n = this.info!.traversata!.gruppi, tutti = asino ? this.asini : this.gente, g = gruppoDi(i, tutti.length, n), primo = tutti.findIndex((_, k) => gruppoDi(k, tutti.length, n) === g), k = i - primo;
     // sulla chiatta: bestie in mezzo, una accanto all'altra; uomini davanti e dietro
-    const posto: [number, number] = asino ? [0.2 - (k >> 1) * 2.4, k % 2 ? 0.75 : -0.75] : [k % 2 ? 3 : -3, (k >> 1) ? -1.1 : 0.4];
+    const posto = postoABordo(k, asino ? tutti.filter((_, j) => gruppoDi(j, tutti.length, n) === g).length : 0, asino, this.fiume!.p.misura ?? CHIATTA_M);
     return inTraversata(this.passo_(), x, g, m, posto, out) === "cammina";
   }
   imposta(i: CarovanaInfo | null, prossima: number | null, senzaFabbro = false) {
@@ -85,7 +85,7 @@ export class CarovanaVista extends Comitiva {
     const nuova = !this.info && !!i;
     this.info = i; this.prossimaGiorno = prossima; this.attiva = !!i;
     if (!i) return;
-    const k = i.passaggio.tipo + i.passaggio.id, pr = this.percorsi.get(k) ?? this.prepara?.(this, i) ?? null;
+    const k = i.passaggio.tipo + i.passaggio.id + (i.passaggio.barca ?? ""), pr = this.percorsi.get(k) ?? this.prepara?.(this, i) ?? null;
     if (pr) { this.percorsi.set(k, pr); if (this.via !== pr.via) { this.via = pr.via; } this.fiume = i.passaggio.tipo === "ponte" ? null : pr.fiume; }
     this.t0 = performance.now();
     this.sosta = i.fase === "sosta" ? 1 : 0; this.verso = i.fase === "ritorno" ? 1 : -1;
@@ -97,7 +97,7 @@ export class CarovanaVista extends Comitiva {
     const i = this.info; if (!this.attiva || !i) return;
     const x = this.corse(), L = this.via.lunghezza;
     if (x !== null) { // sul fiume si guarda la chiatta
-      const P = this.passo_(), m = mezzoChiatta(P.da, P.a, avantiChiatta(x)); this.pos.x = m.x; this.pos.z = m.z; this.pos.dir = m.dir; this.s = P.sDa; return;
+      const P = this.passo_(), m = mezzoChiatta(P.da, P.a, avantiChiatta(x), P.lunga); this.pos.x = m.x; this.pos.z = m.z; this.pos.dir = m.dir; this.s = P.sDa; return;
     }
     const q = (t: number) => this.metri(Math.min(1, Math.max(0, i.quota + i.velQuota * t)), this.passatoPrima), t = Math.min(1, (performance.now() - this.t0) / 1000);
     this.s += q(t) - q(Math.max(0, t - dt)); this.s += (q(t) - this.s) * (1 - Math.exp(-dt * 5)); // i messaggi arrivano a scatti: si rientra piano

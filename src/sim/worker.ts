@@ -175,11 +175,11 @@ function infoCantiere(w: World, p: import("../core/economy").Posto) {
       fatto: (pr.fasi.slice(0, s.fase).reduce((t, f) => t + f.giornate, 0) + s.giornateFase) / pr.giornateTotali, strato: s.fase + 1, strati: pr.fasi.length,
       restaGiornate: Math.ceil(pr.fasi.slice(s.fase).reduce((t, f) => t + f.giornate, 0) - s.giornateFase), traccia: [ponte.a, ponte.b], chiusa: false };
   }
-  const ch = k ? undefined : w.chiatte?.delPosto(p.id);
-  if (ch?.cantiere) {
-    const pr = w.chiatte!.prev, s = ch.cantiere, fermo = w.chiatte!.fermo.get(ch.id) ?? [];
-    return { nome: `Chiatta — ${pr.fasi[s.fase].nome}${fermo.length ? ` (fermo: ${fermo.join(", ")})` : ""}`, fatto: (pr.fasi.slice(0, s.fase).reduce((t, f) => t + f.giornate, 0) + s.giornateFase) / pr.giornateTotali,
-      strato: s.fase + 1, strati: pr.fasi.length, restaGiornate: Math.ceil(p.cantiere?.restaGiornate ?? 0), traccia: [ch.a, ch.b], chiusa: false };
+  const ch = k ? null : w.chiatte?.cantiereDi(p.id);
+  if (ch) {
+    const { pr, s, c } = ch, fermo = w.chiatte!.fermo.get(c.id) ?? [], nome = w.chiatte!.barca(ch.tipo).nome;
+    return { nome: `${nome[0].toUpperCase()}${nome.slice(1)} — ${pr.fasi[s.fase].nome}${fermo.length ? ` (fermo: ${fermo.join(", ")})` : ""}`, fatto: (pr.fasi.slice(0, s.fase).reduce((t, f) => t + f.giornate, 0) + s.giornateFase) / pr.giornateTotali,
+      strato: s.fase + 1, strati: pr.fasi.length, restaGiornate: Math.ceil(p.cantiere?.restaGiornate ?? 0), traccia: [c.a, c.b], chiusa: false };
   }
   return { nome: k ? NOME_CANTIERE[k.tipo] ?? k.tipo : "Cantiere", fatto: k ? k.fatte / Math.max(1, k.celle.length * k.strati) : 1, strato: k ? Math.min(k.strati, Math.floor(k.fatte / Math.max(1, k.celle.length)) + 1) : 0, strati: k?.strati ?? 0,
     restaGiornate: Math.ceil(p.cantiere?.restaGiornate ?? 0), traccia: k ? k.traccia.map(([x, y]) => [x, y] as [number, number]) : [],
@@ -193,7 +193,7 @@ function guidaCantiere(w: World, p: import("../core/economy").Posto): { guida?: 
 function nomePosto(p: import("../core/economy").Posto): string {
   if (p.tipo === "cantiere") return `Cantiere: ${infoCantiere(world!, p).nome} (n. ${p.id})`;
   if (p.tipo === "bottega") return `${world!.era.mestieri?.mestieri[p.mestiere!]?.nome ?? "Bottega"} (n. ${p.id})`;
-  if (p.tipo === "traghetto") return `Chiatta (n. ${p.id})`;
+  if (p.tipo === "traghetto") return `Traghetto (n. ${p.id})`;
   const n = p.tipo === "campo" ? `Campo di ${p.coltura}` : p.tipo === "pascolo" ? "Pascolo" : p.tipo === "fieno" ? "Prato da fieno" : p.tipo === "coltura" ? (p.pianta === "olivo" ? "Oliveto" : "Vigna") : p.disbosca ? (p.debbio ? "Debbio" : "Disboscamento") : "Taglio del bosco";
   return `${n} (n. ${p.id})`;
 }
@@ -428,7 +428,7 @@ let registroVisto = 0;
 function sendAvvisi() {
   const R = world?.registro;
   if (!R) return;
-  for (; registroVisto < R.length; registroVisto++) if (/^mercanti in viaggio|rifiutat|nel bosco:|disboscamento finito|zona ridisegnata|se ne va|terra assegnata/.test(R[registroVisto].testo)) post({ t: "avviso", testo: R[registroVisto].testo });
+  for (; registroVisto < R.length; registroVisto++) if (/^mercanti in viaggio|rifiutat|nel bosco:|disboscamento finito|barca nuova possibile|zona ridisegnata|se ne va|terra assegnata/.test(R[registroVisto].testo)) post({ t: "avviso", testo: R[registroVisto].testo });
 }
 
 /** falò e fiaccole per il disegno della luce di notte (thread animali): solo quando cambiano */
@@ -747,7 +747,7 @@ function economiaInfo(w: World): EconomiaInfo | null {
       ...(p.tipo === "campo" && e.terra && terra ? { terra: { famiglieHa: deci(p.ettari - e.terra.comuneM2(p) / 10000), comuneHa: deci(e.terra.comuneM2(p) / 10000), famiglie: e.terra.quote.get(p.id)?.size ?? 0, daDare: terra.poveraDiTerra } } : {}),
       ...(p.tipo === "bottega" ? bottegaInfo(e, p) : {}),
       ...(p.tipo !== "pascolo" && e.isolato?.(p) ? { isolato: true } : {}),
-      ...(p.tipo === "traghetto" && w.chiatte?.delPosto(p.id) ? { traghetto: { famiglia: p.famiglia ?? null, aiutano: [...new Set(e.assegnati.filter((a) => a.posto === p.id && a.famiglia !== p.famiglia).map((a) => a.famiglia))], pedaggio: Math.round(p.pedaggio ?? 0), accesi: !!w.chiatte.delPosto(p.id)!.accesi, presenti: p.traghettatori ?? 0, ferma: w.chiatte.ferma(w.chiatte.delPosto(p.id)!, e, w.waterSim.riverLevel) } } : {}),
+      ...(p.tipo === "traghetto" && w.chiatte?.delPosto(p.id) ? { traghetto: { ...(() => { const c = w.chiatte!.delPosto(p.id)!, L = w.chiatte!.scelte(e, c); return { barca: L.find((b) => b.id === c.tipo)!, altre: L.slice(L.findIndex((b) => b.id === c.tipo) + 1), nuova: w.chiatte!.info(e, w.waterSim.riverLevel).find((q) => q.id === c.id)!.nuova }; })(), famiglia: p.famiglia ?? null, aiutano: [...new Set(e.assegnati.filter((a) => a.posto === p.id && a.famiglia !== p.famiglia).map((a) => a.famiglia))], pedaggio: Math.round(p.pedaggio ?? 0), accesi: !!w.chiatte.delPosto(p.id)!.accesi, presenti: p.traghettatori ?? 0, ferma: w.chiatte.ferma(w.chiatte.delPosto(p.id)!, e, w.waterSim.riverLevel) } } : {}),
       ...(p.cantiere ? { cantiere: { ...infoCantiere(w, p), ...guidaCantiere(w, p) } } : {}) })),
     ultimo: u ? { copertura: u.copertura, freddo: u.freddo, nati: u.nati, morti: u.morti, mortiFame: u.mortiFame, mortiFreddo: u.mortiFreddo,
       seminatoHa: u.lavoro.seminatoHa, raccoltoKg: u.lavoro.raccoltoKg, persoHa: u.lavoro.persoHa, legnaKg: u.lavoro.legnaKg, sementeMancante: u.lavoro.sementeMancante,
@@ -788,7 +788,7 @@ function sendUna(quale: QualeCarovana, now: number, forza: boolean) {
   const firma = `${c.fase}${c.aspetta}${paused}${accompagna(w)}${speed}`;
   if (!forza && firma === I.firma && now - I.t < 100) return;
   I.firma = firma; I.t = now;
-  const tps = paused ? 0 : tickAlSecondo(w), verso = c.fase === "andata" ? -1 : c.fase === "ritorno" ? 1 : 0, q = c.passo(), tr = c.traversata(), corse = tr && !c.aspetta ? 1 / w.era.chiatte!.corsa.tick : 0;
+  const tps = paused ? 0 : tickAlSecondo(w), verso = c.fase === "andata" ? -1 : c.fase === "ritorno" ? 1 : 0, q = c.passo(), tr = c.traversata(), corse = tr && !c.aspetta ? 1 / c.corsa!.tick : 0;
   const fraz = Math.min(1, acc / tickMsPrima);
   post({ t: "carovana", quale, senzaFabbro: false, prossimaGiorno: null, stato: { fase: c.fase, quota: Math.min(1, Math.max(0, c.quota() + (tr ? 0 : verso * q * fraz))), velQuota: tr ? 0 : verso * q * tps,
     passaggio: { ...c.passaggio, via: viaDi(w, c.passaggio), quotaFiume: c.quotaFiume }, traversata: tr && { ...tr, aspetta: c.aspetta, t: tr.t + corse * fraz, vel: corse * tps, velNormale: corse * w.era.tickPerSecondo }, velNormale: q * w.era.tickPerSecondo,
@@ -949,10 +949,10 @@ ctx.onmessage = (e) => {
       }
       case "chiatta": {
         if (!world?.chiatte) return;
-        const q = (c: unknown): [number, number] => (Array.isArray(c) ? [c[0] | 0, c[1] | 0] : [-1, -1]), a = q(m.a), b = q(m.b), scheda = world.chiatte.prova(world.mondoPonti(), a, b);
+        const q = (c: unknown): [number, number] => (Array.isArray(c) ? [c[0] | 0, c[1] | 0] : [-1, -1]), a = q(m.a), b = q(m.b), scheda = world.chiatte.prova(world.mondoPonti(), a, b, m.barca);
         post({ t: "chiattaEsito", prova: !!m.prova, scheda });
         if (!m.prova && scheda.ok) {
-          world.enqueue({ tick: world.tick + 1, kind: "chiatta", a, b });
+          world.enqueue({ tick: world.tick + 1, kind: "chiatta", a, b, barca: scheda.barca });
           if (paused) world.step();
           sincronizzaPopolo(); sendChiatte();
         }
