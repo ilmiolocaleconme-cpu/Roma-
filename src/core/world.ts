@@ -222,6 +222,7 @@ export class World {
     this.collegaBosco();
     this.raduraVillaggio();
     this.capanneIniziali();
+    this.mercatoIniziale();
     this.zoneCampiIniziali();
     this.greggiIniziali();
     if (era.animaliLavoro && this.greggi && this.economia) { this.animali = new AnimaliLavoro(era.animaliLavoro); this.economia.animali = this.animali; }
@@ -640,6 +641,32 @@ export class World {
       let asciutte = 0; for (const i of celleLotto(b.lotto, this.size)) if (this.opera[i] === 0 && this.water[i] <= E.dati.quartiere.lotto!.acquaMaxMm) asciutte++;
       e.mercato.ortoM2.set(b.famiglia, asciutte * m2);
     }
+    // mercato comune: aperto se ce n'è uno finito e in piedi; ognuno ci va da casa sua (chi non ha casa, dal centro del villaggio)
+    const M = this.mercatoComune(), cm = this.cellCm / 100;
+    e.mercato.strada = M ? new Map(e.famiglie.map((f) => { const c = e.case.get(f.id) ?? this.centroVillaggio(); return [f.id, Math.hypot(c.x - M.x, c.y - M.y) * cm]; })) : null;
+  }
+  /** il mercato comune in uso: il primo finito, in piedi e non in demolizione */
+  mercatoComune() { return this.edifici?.lista.find((b) => !!this.edifici!.dati.edifici[b.tipo]?.funzione.banchi && !b.cantiere && b.stato > 0 && !this.edifici!.inDemolizione(b.id)) ?? null; }
+  /** centro del villaggio in celle */
+  private centroVillaggio(): { x: number; y: number } {
+    const V = this.economia?.dati.lavoro.trasporto?.villaggioM ?? [0, 0], m = this.cellCm / 100;
+    return { x: Math.round(this.size / 2 + V[0] / m), y: Math.round(this.size / 2 - V[1] / m) };
+  }
+  /** Il villaggio di partenza ha già il suo mercato nello spiazzo lasciato libero tra gli orti (utente 2026-12-25): nel punto più piano e asciutto. */
+  private mercatoIniziale(): void {
+    const E = this.edifici, D = E?.dati.edifici.mercato, L = E?.dati.quartiere.lotto;
+    if (!E || !D || !L || !this.era.mercato || !this.economia) return;
+    const c = this.centroVillaggio(), m = this.cellCm / 100, w = this.mondoEdifici(), R = Math.floor(L.spiazzoM / m); let best: [number, number, number, 0 | 1] | null = null;
+    for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) for (const rot of [0, 1] as const) {
+      const im = impronta(D, c.x + dx, c.y + dy, rot);
+      if ([[im.x0, im.y0], [im.x0 + im.w, im.y0], [im.x0, im.y0 + im.h], [im.x0 + im.w, im.y0 + im.h]].some(([x, y]) => Math.hypot(x - c.x, y - c.y) > R + 2)) continue;
+      let hi = -Infinity, lo = Infinity, ok = true;
+      for (let y = im.y0; y < im.y0 + im.h && ok; y++) for (let x = im.x0; x < im.x0 + im.w; x++) { const i = y * this.size + x; if (E.cella[i] || this.opera[i] || this.water[i] > L.acquaMaxMm) { ok = false; break; } hi = Math.max(hi, this.height[i]); lo = Math.min(lo, this.height[i]); }
+      const voto = hi - lo + Math.hypot(dx, dy) * 2; // cm di dislivello, più un poco per stare in centro
+      if (ok && (!best || voto < best[0])) best = [voto, c.x + dx, c.y + dy, rot];
+    }
+    if (!best || !E.posaFinita(w, "mercato", best[1], best[2], best[3])) return;
+    const im = impronta(D, best[1], best[2], best[3]); this.liberaTerra([im.x0, im.y0, im.w, im.h]);
   }
 
   /** Prima del passo: riparo di ogni famiglia (buono, danneggiato, nessuno) e capanne da riparare (thread casa). */
@@ -1931,6 +1958,7 @@ export class World {
         case "orto": {
           if (!e.mercato || !e.famiglie.some((f) => f.id === o.famiglia)) throw new Error("famiglia inesistente");
           if (!Object.hasOwn(e.mercato.dati.orto.prodotti, o.prodotto)) throw new Error("prodotto dell'orto sconosciuto");
+          if (e.mercato.casa(o.famiglia).prodotto !== o.prodotto && e.mercato.postiLiberi(o.prodotto, this.era.annoInizio + Math.floor(this.giorniPassati() / 365), e.famiglie.length) <= 0) throw new Error(`${e.mercato.dati.orto.prodotti[o.prodotto].nome.toLowerCase()}: per ora lo fanno solo poche famiglie, e ci sono già`);
           e.mercato.casa(o.famiglia).prodotto = o.prodotto; break;
         }
         case "commercio": if (!e.filiera) throw new Error("niente scambi in quest'era"); e.filiera.commercioAttivo = !!o.attivo; break;

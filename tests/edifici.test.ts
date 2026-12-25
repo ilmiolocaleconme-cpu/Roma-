@@ -17,7 +17,7 @@ describe("dati degli edifici", () => {
   it("ogni edificio serve a qualcosa nella simulazione e ha fasi coerenti", () => {
     for (const [k, d] of Object.entries(D.edifici)) {
       const f = d.funzione;
-      expect(f.famiglie || f.ciboKg || f.legnaKg || f.trebbiaturaHaStagione || f.recintoM2 || f.capiBovini || f.fienoKg || f.posti || f.depositoMerci || f.acquaLitriGiorno || f.acquaLitri || f.luceM, k).toBeTruthy();
+      expect(f.famiglie || f.ciboKg || f.legnaKg || f.trebbiaturaHaStagione || f.recintoM2 || f.capiBovini || f.fienoKg || f.posti || f.depositoMerci || f.acquaLitriGiorno || f.acquaLitri || f.luceM || f.banchi, k).toBeTruthy();
       expect(d.fasi.length, k).toBeGreaterThan(0);
       // ogni materiale dell'edificio è usato da almeno una fase, e viceversa
       const usati = new Set(d.fasi.flatMap((x) => x.materiali));

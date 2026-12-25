@@ -3,7 +3,7 @@
 // Geometria pura, senza THREE e senza regole di gioco: quanto produce un orto lo decide solo src/core/mercato.ts.
 // Metri, Y in alto. dett: 1 da vicino, 0,5 telefono, 0,2 da lontano (forme piene coi colori nei vertici).
 // Forme [Probabile] dalle capanne del Palatino e dalle urne a capanna; aiuole, arnie e disposizione [Ipotesi].
-const TAU = Math.PI * 2;
+const TAU = Math.PI * 2, Q = Math.PI / 2;
 export function creaRng(seme: number) { let s = (Math.imul(seme + 11, 2654435761) >>> 0) || 1; const f = () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; for (let i = 0; i < 6; i++) f(); return f; }
 const h3 = (x, y, z) => { let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(z, 2147483647 ^ 1274126177); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 function rum(x, y, z) { // rumore a valori, -1..1
@@ -45,7 +45,7 @@ class Costruttore {
     const mat = o.mat ?? "legno", r0 = R(0) || 0.02, ku = o.ku ?? Math.max(1, Math.round(r0 * TAU / 0.5)), kv = o.kv ?? 0.8, v0 = this.r();
     this.griglia(mat, S, (s, j) => [s / segs * ku + v0, lun[j] / kv + v0], { centro: (s, j) => P[j], col, chiusa: true });
     if (o.tappo !== false && this.d > 0.3) for (const [j, k] of [[0, 1], [n - 1, n - 2]]) { // testa del tronco, più chiara
-      const m = this.m(mat), d = nor(sub(P[j], P[k])), c = tono(1.0, [1, 0.95, 0.85]), q = this.v(m, P[j], d, 0.5, 0.5, c), ids = S.slice(0, segs).map((w, s) => this.v(m, w[j], d, 0.5 + 0.1 * Math.cos(s / segs * TAU), 0.5 + 0.1 * Math.sin(s / segs * TAU), c));
+      const m = this.m(mat), d = nor(sub(P[j], P[k])), c = mat === "tinta" && Array.isArray(col) ? col : [1, 0.95, 0.85], q = this.v(m, P[j], d, 0.5, 0.5, c), ids = S.slice(0, segs).map((w, s) => this.v(m, w[j], d, 0.5 + 0.1 * Math.cos(s / segs * TAU), 0.5 + 0.1 * Math.sin(s / segs * TAU), c));
       for (let s = 0; s < segs; s++) { const a = ids[s], b = ids[(s + 1) % segs]; if (j) m.i.push(q, a, b); else m.i.push(q, b, a); }
     }
   }
@@ -135,6 +135,7 @@ function tettoia(K, x, z, rot, w, d, alto, basso, o = {}) {
     const ni = Math.max(3, Math.round(w / 0.3 * K.d)), nj = 6, f = (i, j, e) => { const zz = -w / 2 - 0.25 + (w + 0.5) * i / ni, s = j / nj, xx = -0.2 + (d + 0.5) * s; return [xx, alto + 0.1 + (basso - alto) * (xx / d) + e + 0.05 * rum(xx * 1.6 + K.seme, 3, zz * 1.6), zz]; };
     const S = Array.from({ length: ni + 1 }, (_, i) => Array.from({ length: nj + 1 }, (_, j) => f(i, j, 0.13 + (j % 3 === 0 ? 0 : 0.03)))), G = Array.from({ length: ni + 1 }, (_, i) => Array.from({ length: nj + 1 }, (_, j) => f(i, j, 0)));
     K.griglia(pg, S, (i, j) => [i / ni * (w / 1.1), j / nj * (d / 1.1)], { centro: [d / 2, -5, 0], col: (i, j) => tono(0.86 + 0.12 * rum(i, j, K.seme)) }); K.griglia(pg, G, (i, j) => [i / ni * (w / 1.1), j / nj * (d / 1.1)], { centro: [d / 2, 9, 0], col: tono(0.55) });
+    K.griglia(pg, S.map((a, i) => [a[0], G[i][0]]), (i, j) => [i / ni * (w / 1.1), j * 0.15], { centro: [d, alto, 0], col: tono(0.8) });
     for (const k of [0, ni]) K.griglia(pg, [S[k], G[k]], (i, j) => [j / nj * 2, i * 0.15], { centro: [d / 2, alto, 0], col: tono(0.8) });
     K.griglia(fr, S.map((s, i) => [add(s[nj], [-0.08, 0.02, 0]), add(s[nj], [0.09, -0.3 - 0.06 * rum(i, 2, 3), 0])]), (i, j) => [i / ni * (w / 1.1), j ? 0.98 : 0.02], { centro: [0, alto, 0] });
     if (K.d > 0.6) for (const s of [0.3, 0.7]) K.tubo(Array.from({ length: 6 }, (_, i) => add(f(i / 5 * ni, s * nj, 0.17), [0, 0, 0])), 0.022, { segs: 4 });
@@ -202,8 +203,70 @@ const tavolo = (K, x, z, rot, w = 1.1, h = 0.72, d = 0.5) => K.dentro(x, 0, z, r
 const panca = (K, x, z, rot, w = 1.2) => tavolo(K, x, z, rot, w, 0.4, 0.3);
 const arnia = (K, x, z, rot) => K.dentro(x, 0, z, rot, () => { for (const s of [-0.22, 0.22]) K.tronco([s, -0.05, -0.05], [s, 0.42, 0], 0.045, { segs: 5 }); K.tronco([-0.42, 0.58, 0], [0.42, 0.58, 0], 0.17, { segs: 10, curva: 0 }); K.griglia("paglia", Array.from({ length: 7 }, (_, i) => { const a = -0.3 + i / 6 * 3.74; return [[-0.5, 0.6 + Math.sin(a) * 0.23, Math.cos(a) * 0.25], [0.5, 0.6 + Math.sin(a) * 0.23, Math.cos(a) * 0.25]]; }), (i, j) => [j, i / 6 * 0.6], { centro: [0, 0.55, 0] }); });
 
+/** gallina: corpo, collo, coda, zampe; ferma o che becca */
+const GALLINE = [[0.62, 0.4, 0.24], [0.86, 0.8, 0.68], [0.3, 0.24, 0.2], [0.7, 0.5, 0.3]];
+function gallina(K, x, z, rot, s = 1) { const c = GALLINE[(K.r() * 4) | 0], becca = K.r() < 0.45, cr = [0.72, 0.16, 0.1]; K.dentro(x, 0, z, rot, () => {
+  for (const e of [-0.05, 0.05]) K.tronco([0, 0, e * s], [0, 0.14 * s, e * s], 0.012 * s, { segs: 3, mat: "tinta", col: [0.75, 0.55, 0.25], curva: 0 });
+  K.tubo([[-0.24, 0.33, 0], [-0.12, 0.25, 0], [0.04, 0.23, 0], [0.16, 0.29, 0]].map((p) => tono(s, p)), (f) => s * (f < 0.1 ? 0.03 : 0.12 * Math.sin(Math.PI * (0.15 + f * 0.75))), { segs: 7, mat: "tinta", col: c });
+  K.tubo((becca ? [[0.13, 0.27, 0], [0.22, 0.2, 0], [0.27, 0.07, 0]] : [[0.13, 0.27, 0], [0.18, 0.36, 0], [0.23, 0.43, 0]]).map((p) => tono(s, p)), (f) => s * (0.075 - 0.035 * f), { segs: 6, mat: "tinta", col: c });
+  const t = becca ? [0.27, 0.09, 0] : [0.23, 0.45, 0]; K.tubo([t, add(t, becca ? [0.05, -0.05, 0] : [0.08, -0.01, 0])].map((p) => tono(s, p)), (f) => s * 0.02 * (1 - 0.8 * f), { segs: 4, mat: "tinta", col: [0.8, 0.6, 0.25] }); K.tubo([add(t, [-0.03, 0.035, 0]), add(t, [0.03, 0.05, 0])].map((p) => tono(s, p)), 0.014 * s, { segs: 4, mat: "tinta", col: cr });
+}); }
+/** pollaio su pali: graticcio, tetto di paglia, scaletta */
+function pollaio(K, x, z, rot) { K.dentro(x, 0, z, rot, () => {
+  const w = 0.75, d = 0.55, h0 = 0.5, h1 = 1.15; for (const a of [-1, 1]) for (const b of [-1, 1]) K.tronco([a * w, -0.2, b * d], [a * w, h1, b * d], 0.045, { segs: 5 });
+  const cr = [[-w, -d], [w, -d], [w, d], [-w, d], [-w, -d]]; for (let k = 0; k < 4; k++) K.griglia("graticcio", [cr[k], cr[k + 1]].map((p) => [h0, h1].map((y) => [p[0], y, p[1]])), (i, j) => [i * 0.8, 1 - j * 0.65], { centro: [0, 0.8, 0] });
+  K.griglia("legno", [-1, 1].map((a) => [-1, 1].map((b) => [a * w, h0, b * d])), (i, j) => [i, j], { centro: [0, 0.8, 0], col: tono(0.6) });
+  for (const e of [-1, 1]) K.griglia("paglia", [0, 1, 2, 3].map((i) => [0, 1].map((j) => [(-1 + i * 2 / 3) * (w + 0.2), h1 + 0.5 - j * 0.6, e * j * (d + 0.28)])), (i, j) => [i * 0.5, j * 0.8], { centro: [0, 0.4, 0] });
+  K.griglia("buio", [[[w + 0.01, h0 + 0.05, -0.14], [w + 0.01, h0 + 0.4, -0.14]], [[w + 0.01, h0 + 0.05, 0.14], [w + 0.01, h0 + 0.4, 0.14]]], (i, j) => [i, j], { centro: [0, 0.8, 0] }); K.tronco([w, h0, 0], [w + 0.8, 0, 0], 0.05, { segs: 4 });
+}); }
+/** graticcio basso con frutta a seccare al sole */
+function essiccatoio(K, x, z, rot) { K.dentro(x, 0, z, rot, () => { const w = 1.1, d = 0.6; for (const a of [-1, 1]) for (const b of [-1, 1]) K.tronco([a * w, -0.1, b * d], [a * w, 0.62 + (b < 0 ? 0.12 : 0), b * d], 0.035, { segs: 5 });
+  const y = (zz) => 0.66 - zz * 0.1; K.griglia("graticcio", [-1, 0, 1].map((a) => [-1, 1].map((b) => [a * w * 1.08, y(b * d), b * d * 1.1])), (i, j) => [i * 0.6, j * 0.7], { centro: [0, -3, 0] });
+  if (K.lontano) return; const rado = K.d > 0.6 ? 0.1 : 0.55; for (let i = 0; i < 9; i++) for (let j = 0; j < 5; j++) if (K.r() > rado) { const zz = (j - 2) * 0.23; frutto(K, (i - 4) * 0.24 + (K.r() - 0.5) * 0.06, y(zz) + 0.03, zz, 0.05, a_caso(K, FICHI)); } }); }
+const FICHI = [[0.4, 0.26, 0.2], [0.5, 0.34, 0.22], [0.33, 0.22, 0.22]], a_caso = (K, l) => l[(K.r() * l.length) | 0];
+const frutto = (K, x, y, z, r, col, alto = 1) => K.tornio(x, y - r * 0.7 * alto, z, [[r * 0.15, 0], [r * 0.85, r * 0.35 * alto], [r, r * 0.85 * alto], [r * 0.7, r * 1.45 * alto], [r * 0.08, r * 1.7 * alto]], { mat: "tinta", segs: 7, amm: 0, col });
+/** filare di salici da vimini, tagliati bassi ogni inverno */
+function salici(K, S, x, z, w, rot) { S.aiuole.push([x, z, w, 0.7, rot]); K.dentro(x, 0, z, rot, () => { const n = Math.round(w / 0.85); for (let i = 0; i < n; i++) { const X = -w / 2 + (i + 0.5) * w / n; K.tronco([X, -0.1, 0], [X, 0.35, 0], 0.09, { segs: 6, curva: 0 }); if (K.lontano) { K.tornio(X, 0.3, 0, [[0.1, 0], [0.38, 0.7], [0.3, 1.25], [0.04, 1.5]], { mat: "tinta", segs: 7, amm: 0.2, col: [0.4, 0.46, 0.24] }); continue; } const nv = K.d > 0.6 ? 13 : 6; for (let k = 0; k < nv; k++) { const a = k * 2.4 + i, e = 1.0 + K.r() * 0.45, L = 1.2 + K.r() * 0.5, D = [Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e)]; K.tubo([[X, 0.33, 0], add([X, 0.33, 0], D, L)], (f) => 0.012 * (1 - 0.6 * f), { segs: 3, tappo: false, col: [0.85, 0.62, 0.36] }); K.foglia(add([X, 0.33, 0], D, L * 0.35), D, L * 0.75, 0.24, 2, { col: [0.72, 0.78, 0.62] }); } } }); }
+
+// ---------- mercato ----------
+/** posti dei banchi su 16 × 12 m: due file che guardano il corridoio in mezzo */
+export const BANCHI: [number, number, number][] = Array.from({ length: 10 }, (_, i) => [(i % 5 - 2) * 3.1, i < 5 ? -3.6 : 3.6, i < 5 ? 1 : -1]);
+const PIANO = 0.82;
+/** i banchi vuoti. avanzamento 1..3 = fasi del cantiere (pali, tettoie, piani) */
+export function mercatoModello(dett: number, avanzamento = 3, quota: (x: number, z: number) => number = () => 0): Modello {
+  const K = new Costruttore(77, dett);
+  BANCHI.forEach(([x, z, v], i) => K.dentro(x, 0, z, v > 0 ? Q : -Q, () => { // +X = verso il corridoio
+    const w = 2.3, vecchia = (i * 7) % 3 === 0;
+    if (avanzamento >= 2) tettoia(K, -1.1, 0, 0, w, 2.1, 2.3, 1.95, { libera: true, vecchia }); else for (const a of [-1, 0.75]) for (const b of [-1, 1]) K.tronco([a, -0.7, b * (w / 2 - 0.15)], [a, a < 0 ? 2.2 : 1.95, b * (w / 2 - 0.15)], 0.085);
+    if (avanzamento >= 3) { for (const a of [-0.2, 0.42]) for (const b of [-0.9, 0.9]) K.tronco([a, -0.4, b], [a, PIANO - 0.04, b], 0.05, { segs: 5 }); for (let k = 0; k < 4; k++) K.tronco([-0.28 + k * 0.24, PIANO, -1.02], [-0.28 + k * 0.24, PIANO, 1.02], 0.075, { segs: 5, curva: 0 }); if (!K.lontano) K.griglia("graticcio", [-1, 0, 1].map((b) => [0.15, PIANO - 0.03].map((y) => [0.5, y, b * 0.98])), (a, j) => [a * 0.6, 1 - j * 0.65], { centro: [-1, 0.5, 0], col: tono(0.9) }); }
+  }));
+  for (const m of Object.values(K.mat)) for (let i = 0; i < m.p.length; i += 3) m.p[i + 1] += quota(m.p[i], m.p[i + 2]);
+  return K.mat;
+}
+/** quanto vale un pezzo disegnato, nell'unità della merce (kg o pezzi), e quanti al massimo sul banco */
+const PEZZO = { farro: [25, 12], fave: [20, 10], legna: [12, 26], ortaggi: [6, 8], frutta: [8, 8], fruttaSecca: [5, 8], miele: [1.5, 12], uova: [2, 8], latte: [8, 9], vino: [8, 9], olio: [6, 9], formaggio: [1.2, 16], carne: [5, 9], cesti: [1, 12], vasiImpasto: [1, 12], vasiTornio: [1, 12], otri: [1, 8] };
+export const pezziSulBanco = (merce: string, q: number): number => { const [u, max] = PEZZO[merce] ?? [2, 12]; return q <= 0 ? 0 : Math.max(1, Math.min(max, Math.ceil(q / u))); };
+const pieno = (K, x, y, z, s, fn) => K.dentro(x, y, z, 0, () => { cesto(K, 0, 0, s); fn(0.26 * s); });
+/** la merce su un banco: tanti pezzi quanta ce n'è davvero */
+export function merceModello(banco: number, merce: string, q: number, quota: (x: number, z: number) => number = () => 0): Modello {
+  const K = new Costruttore(banco * 19 + 5, 0.6), [bx, bz, v] = BANCHI[banco], n = pezziSulBanco(merce, q), tav = (i, passo = 0.42, file = 2) => [0.28 - (i % file) * passo * 0.95, PIANO + 0.07, (Math.floor(i / file) - (Math.ceil(n / file) - 1) / 2) * passo];
+  K.dentro(bx, 0, bz, v > 0 ? Q : -Q, () => { for (let i = 0; i < n; i++) {
+    const r = K.r;
+    if (merce === "farro" || merce === "fave") { const x = 0.95 + Math.floor(i / 5) * 0.45, z = (i % 5 - 2) * 0.46; K.tornio(x > 1.6 ? -0.6 : x, 0, z, [[0.02, 0], [0.19, 0.02], [0.22, 0.25], [0.16, 0.46], [0.19, 0.52], [0.13, 0.5], [0.02, 0.47]], { mat: "vimini", ku: 1, kv: 0.7, segs: 10, amm: 0.12, col: merce === "farro" ? [1, 0.95, 0.8] : [0.72, 0.62, 0.45] }); }
+    else if (merce === "legna") { let k = i, f = 0; while (k >= 7 - f) { k -= 7 - f; f++; } K.tronco([0.9, 0.08 + f * 0.13, (k + f / 2 - 3) * 0.17], [1.6, 0.08 + f * 0.13, (k + f / 2 - 3) * 0.17], 0.07, { segs: 6, curva: 0 }); }
+    else if (["latte", "vino", "olio", "vasiImpasto", "vasiTornio", "miele", "otri"].includes(merce)) { const [x, y, z] = tav(i, merce === "miele" ? 0.3 : 0.4); K.dentro(x, y, z, 0, () => vaso(K, 0, 0, merce === "miele" ? 0.42 : 0.62, merce === "vasiTornio" ? 1 : merce === "miele" ? 0 : (i % 2) * 2 * +(merce === "vasiImpasto"))); }
+    else if (merce === "formaggio") { const [x, y, z] = tav(i % 8, 0.3); K.tornio(x, y + 0.1 * +(i > 7), z, [[0.01, 0], [0.12, 0], [0.13, 0.05], [0.12, 0.1], [0.01, 0.1]], { mat: "tinta", segs: 10, col: [0.88, 0.8, 0.6] }); }
+    else if (merce === "cesti") { const [x, y, z] = tav(i, 0.38); K.dentro(x, y, z, 0, () => cesto(K, 0, 0, 0.7 + r() * 0.25)); }
+    else if (["ortaggi", "frutta", "fruttaSecca", "uova"].includes(merce)) { const [x, y, z] = tav(i, 0.5); pieno(K, x, y, z, 0.8, (R) => {
+      if (merce === "ortaggi") for (let k = 0; k < 7; k++) { const a = k * 2.4, e = 0.4 + 0.15 * k; K.foglia([Math.cos(a) * 0.05, 0.18, Math.sin(a) * 0.05], nor([Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e)]), 0.27, 0.24, (i + k) % 3 ? 0 : 1, { curva: 0.25 }); }
+      else for (let k = 0; k < 9; k++) { const a = k * 2.4, d = R * 0.72 * Math.sqrt(k / 9); frutto(K, Math.cos(a) * d, 0.25 + 0.03 * (3 - k / 3), Math.sin(a) * d, merce === "uova" ? 0.042 : merce === "frutta" ? 0.055 : 0.045, merce === "uova" ? [0.93, 0.87, 0.76] : merce === "frutta" ? a_caso(K, [[0.72, 0.2, 0.13], [0.74, 0.62, 0.2], [0.42, 0.26, 0.34]]) : a_caso(K, FICHI), merce === "uova" ? 1.3 : 1); } }); }
+    else { const c = { carne: [0.55, 0.22, 0.18], lana: [0.9, 0.86, 0.76], tessuto: [0.82, 0.76, 0.62], tunica: [0.8, 0.72, 0.58], tessutoTinto: i % 2 ? [0.6, 0.22, 0.16] : [0.25, 0.32, 0.45], calzari: [0.45, 0.3, 0.2], sandali: [0.5, 0.34, 0.22], cuoio: [0.5, 0.33, 0.2] }[merce] ?? [0.6, 0.52, 0.42], [x, y, z] = tav(i % 8, 0.4), h = merce === "lana" ? 0.1 : 0.055, Y = y + (i > 7 ? h * 1.7 : 0); K.tubo([[x - 0.14, Y + h * 0.7, z], [x + 0.14, Y + h * 0.7, z]], h, { segs: 6, mat: "tinta", col: tono(0.9 + r() * 0.1, c) }); K.tubo([[x - 0.14, Y + h * 0.7, z + h * 1.7], [x + 0.14, Y + h * 0.7, z + h * 1.7]], h, { segs: 6, mat: "tinta", col: tono(0.85 + r() * 0.1, c) }); }
+  } });
+  for (const m of Object.values(K.mat)) for (let i = 0; i < m.p.length; i += 3) m.p[i + 1] += quota(m.p[i], m.p[i + 2]);
+  return K.mat;
+}
+
 // ---------- case per il gioco ----------
-const Q = Math.PI / 2;
 const ARGILLE = [[0.94, 0.97, 1], [0.9, 0.91, 0.92], [0.78, 0.8, 0.84], [1, 1, 1], [0.84, 0.8, 0.78]];
 // mezze misure del muro: con la gronda la casa resta nella sua impronta (6×4 m, la grande 10×6 m)
 const CASE = {
@@ -238,7 +301,7 @@ export function casaModello(forma: string, variante: number, dett: number): Mode
 export type Aiuola = [number, number, number, number, number];
 /**
  * L'orto di una famiglia, w × d metri attorno all'origine. `varco`: dov'è la capanna. Quello che ci cresce segue il prodotto scelto
- * nel gioco (ortaggi, legumi, frutta, miele) e serve solo a vederlo. `quota(x, z)`: rilievo sotto ogni punto.
+ * nel gioco (ortaggi, legumi, frutta, miele, galline, frutta secca, vimini) e serve solo a vederlo. `quota(x, z)`: rilievo sotto ogni punto.
  */
 export function ortoModello(w: number, d: number, prodotto: string, seme: number, dett: number, varco: [number, number], quota: (x: number, z: number) => number = () => 0): { mat: Modello; aiuole: Aiuola[] } {
   const K = new Costruttore(seme * 31 + 7, dett), r = K.r, S = { aiuole: [] }, a = (l) => l[(r() * l.length) | 0], W = w / 2 - 0.3, D = d / 2 - 0.3;
@@ -255,7 +318,10 @@ export function ortoModello(w: number, d: number, prodotto: string, seme: number
   const verdure = () => a(["cavolo", "bietola", "cipolla", "cavolo", "cipolla", "erbe"]), legumi = () => a(["fave", "fave", "rampicanti"]);
   const arnie = Math.min(4, n);
   posti.forEach((p, i) => {
-    if (prodotto === "frutta") { if (i < n - 2) pianta(p); else letto(p, verdure, false); }
+    if (prodotto === "uova") { if (i === 0) { pollaio(K, p.x, p.z, r() * TAU); if (!K.lontano) for (let k = 0; k < 11; k++) { const a0 = r() * TAU, dd = 1.5 + r() * 2.2, gx = Math.max(-W + 0.8, Math.min(W - 0.8, p.x + Math.cos(a0) * dd)), gz = Math.max(-D + 0.8, Math.min(D - 0.8, p.z + Math.sin(a0) * dd)); gallina(K, gx, gz, r() * TAU, k ? 0.95 : 1.15); } } else if (i < n - 2) letto(p, verdure, false); else if (i === n - 1) pianta(p); }
+    else if (prodotto === "fruttaSecca") { if (i < 3) for (const e of [-0.8, 0.8]) essiccatoio(K, p.x, p.z + e, 0); else if (i < n - 1) pianta(p); else letto(p, verdure, false); }
+    else if (prodotto === "cesti") { if (i < n - 2) for (const e of [-0.85, 0.85]) salici(K, S, p.x, p.z + e, px - 1.4, 0); else if (i === n - 2) letto(p, verdure, false); else if (!K.lontano) for (let k = 0; k < 6; k++) cesto(K, p.x + (k % 3 - 1) * 0.6, p.z + (k > 2 ? 0.6 : 0), 0.9 + r() * 0.5); }
+    else if (prodotto === "frutta") { if (i < n - 2) pianta(p); else letto(p, verdure, false); }
     else if (prodotto === "legumi") { if (i < n - 2) letto(p, legumi); else if (i === n - 2) letto(p, verdure, false); else pianta(p); }
     else if (prodotto === "miele") { if (i < arnie) for (const s of [-1, 0, 1]) { if (K.lontano) K.tronco([p.x + s * 1.35 - 0.45, 0.55, p.z], [p.x + s * 1.35 + 0.45, 0.55, p.z], 0.24, { mat: "paglia" }); else arnia(K, p.x + s * 1.35, p.z, (r() - 0.5) * 0.3); } else if (i < n - 2) letto(p, () => "erbe"); else pianta(p); }
     else if (i < n - 1) letto(p, verdure); else pianta(p);

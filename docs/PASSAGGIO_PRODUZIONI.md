@@ -54,7 +54,7 @@ All'inizio non c'è nessuna bottega e nessun viaggio: vasi, cesti, stoffe e form
 - Unione a `main` solo col sì dell'utente. Ramo separato e controllo su GitHub verde.
 - Nessun numero inventato senza segno: [Ipotesi], [Probabile], [Certo], DECISO.
 - Morti di fame oggi 0: `tools/collaudo.ts --anni 4 --botteghe 1 --cave 1 --seme N`, più semi, prima e dopo.
-- Se cambia lo stato salvato, alzare `VERSIONE` in `src/core/save.ts` (ora 19) e i test che la controllano.
+- Se cambia lo stato salvato, alzare `VERSIONE` in `src/core/save.ts` (ora 20) e i test che la controllano.
 - **Metallo:** c'è un'altra consegna, richiesta #67 (`docs/PASSAGGIO_METALLO.md`), che tocca fucina e scorte. Il punto 1 riguarda anche la fucina: non farlo in due chat.
 
 ## Provare

@@ -25,9 +25,9 @@ describe("orto di casa", () => {
   it("ogni famiglia parte con capanna e piccolo orto attaccato; villaggio raccolto, niente sovrapposizioni", () => {
     for (const seme of [1, 2, 3]) {
       const w = new World(grid, ETA_REGIA, seme), E = w.edifici!, visti = new Set<number>();
-      expect(E.lista.length).toBe(w.economia!.famiglie.length);
+      expect(E.lista.length).toBe(w.economia!.famiglie.length + 1); // le capanne e il mercato comune
       for (const p of w.economia!.posti) if (p.zona && p.tipo !== "pascolo") for (const i of w.celleDelPosto(p)) visti.add(i);
-      for (const b of E.lista) {
+      for (const b of E.lista.filter((x) => x.tipo !== "mercato")) {
         const [x, y, lw, lh] = b.lotto!; expect(lw * lh * 4).toBeLessThanOrEqual(600);
         expect(Math.max(x - b.x, b.x - (x + lw), 0) + Math.max(y - b.y, b.y - (y + lh), 0)).toBeLessThanOrEqual(8);
         expect(Math.hypot(b.x - 935, b.y - 750) * 2).toBeLessThan(200);
