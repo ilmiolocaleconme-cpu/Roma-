@@ -4,7 +4,7 @@
 // Budget del telefono (gioco già a 23-32 fps col bosco): al massimo MAX_ANIMATI figure con scheletro e animazione,
 // le più vicine alla telecamera entro DIST_ANIMATI; tutte le altre sono sagome ferme istanziate (LOD2, ~170 triangoli,
 // una chiamata di disegno per modello). Il tocco e i comandi stanno in main.ts e nel nucleo, non qui.
-import { PosaChiatta } from "./pose_chiatta";
+import { GESTO_CHIATTA, PosaChiatta } from "./pose_chiatta";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
@@ -27,7 +27,7 @@ export type MsgAbitanti = {
   /** facoltativo: 0 nessuno, 1 campo, 2 bosco, 3 pascolo, 4 soldato. Sceglie la figura degli uomini adulti
    *  (boscaiolo, pastore, guerriero della leva) e il lavoro di chi non manda `lavoro` */
   mestiere?: Uint8Array;
-  /** facoltativo, solo con stato 2: 0 zappa/scavo, 1 semina, 2 mietitura, 3 taglio dell'albero, 4..7 fune e bastone sulla chiatta (pose_chiatta.ts) */
+  /** facoltativo, solo con stato 2: 0 zappa/scavo, 1 semina, 2 mietitura, 3 taglio dell'albero, 4..7 fune e bastone sulla chiatta, 8 seduto al fuoco (pose_chiatta.ts) */
   lavoro?: Uint8Array;
 };
 
@@ -321,7 +321,7 @@ export class AbitantiRenderer {
         continue;
       }
       const mo = nome ? this.modelli.get(nome) : undefined; if (!mo) continue;
-      this.s.setScalar(mp.scala); this.v.set(a.x, a.y, a.z);
+      this.s.setScalar(mp.scala); this.v.set(a.x, a.y - (a.stato === 2 && a.lavoro === GESTO_CHIATTA.seduto ? 0.42 : 0), a.z); // da lontano chi è seduto è solo più basso
       this.m.compose(this.v, this.q, this.s);
       if (mo.sagome.length && mo.usate >= mo.sagome[0].instanceMatrix.count) this.allarga(mo);
       scegliTinta(TINTE_VESTE, a.id, 17, this.ca); scegliTinta(TINTE_MANTELLO, a.id, 91, this.cb);

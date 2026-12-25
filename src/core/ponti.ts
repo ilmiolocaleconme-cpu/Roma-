@@ -24,7 +24,33 @@ export function luceSaputaCm(P: ProgettoPontiDati, esperienza: number): number {
   const C = P.campateEsperienza;
   return Math.round(C.luceSenzaCm + (P.luceMaxCm - C.luceSenzaCm) * Math.min(1, Math.max(0, esperienza) / C.esperienzaPiena));
 }
-export interface PontiDati { sito: SitoPontiDati; calcolo: CalcoloPontiDati; progetto: ProgettoPontiDati }
+/** un tipo di ponte (data/ponti/tipi.json): cambia misure e lavoro, e dice chi passa */
+export interface TipoPonteDati {
+  nome: string; descrizione: string; certezza: string; fonte: string;
+  /** come regge: travi appoggiate, o travi sorrette da puntoni. Le epoche dopo aggiungeranno qui (arco, barche) */
+  struttura: "travi" | "puntoni";
+  passaggi: Classe[];
+  /** esperienza da carpentiere della famiglia più brava per saperlo fare */
+  esperienza: number;
+  /** il piano si toglie e si rimette */
+  smontabile?: boolean;
+  puntoni?: { diametroCm: number; pendenza: number; scesaMaxCm: number; luceRidotta: number };
+  misure: Partial<ProgettoPontiDati>;
+}
+export interface TipiPonteDati { predefinito: string; tipi: Record<string, TipoPonteDati> }
+export interface PontiDati { sito: SitoPontiDati; calcolo: CalcoloPontiDati; progetto: ProgettoPontiDati; /** assente = solo il ponte su pali */ tipi?: TipiPonteDati }
+export const TIPO_BASE = "pali";
+export const tipoDi = (D: PontiDati, tipo = TIPO_BASE): TipoPonteDati | undefined => D.tipi?.tipi[tipo];
+/** i dati con le misure di quel tipo */
+export function datiTipo(D: PontiDati, tipo?: string): PontiDati {
+  const T = tipoDi(D, tipo); return T ? { ...D, progetto: { ...D.progetto, ...T.misure } } : D;
+}
+/** calcolo di portata, tolto chi su quel tipo non passa mai (piano troppo stretto) */
+export function esitoTipo(p: ProgettoPonte, D: PontiDati, tipo?: string): EsitoPonte {
+  const e = calcolaPonte(p, D.calcolo), T = tipoDi(D, tipo); return T ? { ...e, ammesse: e.ammesse.filter((c) => T.passaggi.includes(c)) } : e;
+}
+/** scelte del giocatore; quello che manca lo decide il nucleo */
+export interface SceltePonte { campate?: number; larghezzaCm?: number; tipo?: string }
 
 type Cella = [number, number];
 /** pezzi in ordine di lavoro: prima ciò che regge, poi ciò che ci poggia sopra; ogni campata finita regge la successiva */
@@ -38,6 +64,7 @@ export function partiPonte(campate: number): Parte[] {
 
 export interface PropostaPonte {
   ok: boolean; motivo?: string;
+  tipo: string;
   sito: RapportoSito;
   progetto?: ProgettoPonte; esito?: EsitoPonte; preventivo?: Preventivo;
   pianoCm: number; lunghezzaCm: number;
@@ -53,22 +80,25 @@ export interface PropostaPonte {
 
 const tondo = (dCm: number, lCm: number) => (3.141592653589793 * (dCm / 200) * (dCm / 200) * lCm) / 100; // m³
 
-function progettoRegolare(s: RapportoSito, D: PontiDati, n: number, larghezzaCm: number): ProgettoPonte {
-  const P = D.progetto, luce = s.lunghezzaCm / n;
+function progettoRegolare(s: RapportoSito, D: PontiDati, n: number, larghezzaCm: number, tipo: string): ProgettoPonte {
+  const P = D.progetto, luce = s.lunghezzaCm / n, U = tipoDi(D, tipo)?.puntoni;
   const file: FilaPali[] = [];
   for (let k = 1; k < n; k++) {
     const d = k * luce, q = s.profilo.reduce((a, b) => (Math.abs(b.distCm - d) < Math.abs(a.distCm - d) ? b : a));
     file.push({ pali: Math.max(2, Math.round(larghezzaCm / P.paliPassoCm) + 1), diametroCm: P.paloDiametroCm, altezzaCm: Math.max(50, s.pianoMinCm - q.quotaCm), infissoCm: D.sito.pali[q.suolo] ?? 0, suolo: q.suolo });
   }
   return { larghezzaCm, campateCm: Array.from({ length: n }, () => luce), file, travi: { numero: Math.max(2, Math.round(larghezzaCm / P.travePassoCm)), diametroCm: P.traveDiametroCm },
-    traversaCm: P.traversaCm, pianoCm: P.pianoCm, controventi: true };
+    traversaCm: P.traversaCm, pianoCm: P.pianoCm, controventi: true,
+    // i puntoni non scendono più del punto più basso da scavalcare
+    ...(U ? { puntoni: { diametroCm: U.diametroCm, luceRidotta: U.luceRidotta, scesaCm: Math.round(Math.max(20, Math.min(U.scesaMaxCm, (luce / 3) * U.pendenza, s.pianoMinCm - Math.min(...s.profilo.map((q) => q.quotaCm)) - 50))) } } : {}) };
 }
 
 /** legno (kg) di ogni parte del ponte */
 export function legnoParti(p: ProgettoPonte, s: Pick<RapportoSito, "rive">, D: PontiDati) {
   const ro = D.calcolo.legno.densitaKgM3, P = D.progetto, L = p.larghezzaCm;
   const pali = p.file.map((f) => (f.pali * tondo(f.diametroCm, f.altezzaCm + f.infissoCm) + tondo(p.traversaCm, L + 50)) * ro);
-  const travi = p.campateCm.map((l) => p.travi.numero * tondo(p.travi.diametroCm, l + 50) * ro);
+  const Q = p.puntoni, obliqui = (l: number) => (Q ? 2 * tondo(Q.diametroCm, Math.sqrt((l / 3) * (l / 3) + Q.scesaCm * Q.scesaCm) + 40) : 0);
+  const travi = p.campateCm.map((l) => p.travi.numero * (tondo(p.travi.diametroCm, l + 50) + obliqui(l)) * ro);
   const piano = p.campateCm.map((l) => (l / 100) * (L / 100) * (p.pianoCm / 100) * ro);
   const somma = [...pali, ...travi, ...piano].reduce((a, b) => a + b, 0);
   const rampe = (s.rive ?? []).reduce((a, r) => a + (r.rampaCm / 100) * (L / 100) * (P.rampaPianoCm / 100) * ro * 1.5, 0); // tavole e sostegni
@@ -109,20 +139,21 @@ function preventivoPonte(p: ProgettoPonte, s: RapportoSito, D: PontiDati): Preve
  * quello che ne regge di più). Con `campate` fa quello chiesto e dice solo com'è: niente correzioni di nascosto.
  * `luceCm` = campata più lunga che i carpentieri sanno fare: sotto quel numero di campate non si scende.
  */
-export function proponiPonte(c: ContestoSito, D: PontiDati, a: Cella, b: Cella, scelte: { campate?: number; larghezzaCm?: number } = {}, luceCm = D.progetto.luceMaxCm): PropostaPonte {
+export function proponiPonte(c: ContestoSito, D0: PontiDati, a: Cella, b: Cella, scelte: SceltePonte = {}, luceCm = datiTipo(D0, scelte.tipo).progetto.luceMaxCm): PropostaPonte {
+  const tipo = scelte.tipo !== undefined && tipoDi(D0, scelte.tipo) ? scelte.tipo : TIPO_BASE, D = datiTipo(D0, tipo), quanti = tipoDi(D, tipo)?.passaggi.length ?? CLASSI.length;
   const sito = analizzaSito(c, D.sito, a, b), P = D.progetto, L = sito.lunghezzaCm;
   const campateMin = Math.max(1, Math.ceil(L / Math.min(P.luceMaxCm, luceCm))), campateMax = Math.max(campateMin, Math.floor(L / P.luceMinCm));
-  const vuota = { sito, pianoCm: sito.pianoMinCm, lunghezzaCm: L, legnoKg: 0, traviKg: 0, pietraKg: 0, giornate: 0, campateMin, campateMax, luceSaputaCm: Math.min(P.luceMaxCm, luceCm), giorniStimati: 0 };
+  const vuota = { tipo, sito, pianoCm: sito.pianoMinCm, lunghezzaCm: L, legnoKg: 0, traviKg: 0, pietraKg: 0, giornate: 0, campateMin, campateMax, luceSaputaCm: Math.min(P.luceMaxCm, luceCm), giorniStimati: 0 };
   if (!sito.ok) return { ...vuota, ok: false, motivo: sito.blocchi[0].testo };
   const larg = P.larghezzeCm.includes(scelte.larghezzaCm!) ? scelte.larghezzaCm! : P.larghezzaCm;
   let progetto: ProgettoPonte, esito: EsitoPonte;
   if (scelte.campate !== undefined) {
     const n = Math.max(campateMin, Math.min(campateMax, scelte.campate | 0));
-    progetto = progettoRegolare(sito, D, n, larg); esito = calcolaPonte(progetto, D.calcolo);
+    progetto = progettoRegolare(sito, D, n, larg, tipo); esito = esitoTipo(progetto, D, tipo);
   } else {
-    progetto = progettoRegolare(sito, D, campateMin, larg); esito = calcolaPonte(progetto, D.calcolo);
-    for (let n = campateMin + 1; n <= campateMax && esito.ammesse.length < CLASSI.length; n++) {
-      const p = progettoRegolare(sito, D, n, larg), e = calcolaPonte(p, D.calcolo);
+    progetto = progettoRegolare(sito, D, campateMin, larg, tipo); esito = esitoTipo(progetto, D, tipo);
+    for (let n = campateMin + 1; n <= campateMax && esito.ammesse.length < quanti; n++) {
+      const p = progettoRegolare(sito, D, n, larg, tipo), e = esitoTipo(p, D, tipo);
       if (e.ammesse.length > esito.ammesse.length) { progetto = p; esito = e; }
     }
   }
@@ -189,6 +220,8 @@ export interface Ponte {
   /** rampe alle due rive (cm) */
   rampeCm: [number, number];
   cantiere: StatoCantiere | null;
+  /** assente = ponte su pali (anche nei salvataggi vecchi) */ tipo?: string;
+  /** piano tolto: non si passa finché non si rimette */ smontato?: boolean;
 }
 
 /** Quello che serve del World (evita un import circolare). */
@@ -199,6 +232,8 @@ export interface MondoPerPonti {
   /** la riva si raggiunge a piedi dal villaggio (anche passando da altri ponti)? */
   raggiunta(c: Cella): boolean;
   distanzaM(c: Cella): number;
+  /** metri dalla casa più vicina */
+  casaM?(c: Cella): number;
   /** ponti e chiatte che ci sono già */
   altri?(): { a: Cella; b: Cella }[];
 }
@@ -210,6 +245,7 @@ export interface PonteInfo {
   /** quanto è fatto di ogni pezzo, 0..1 (partiPonte) */
   fatto: number[];
   aperto: boolean; ammesse: Classe[];
+  tipo: string; nome: string; smontabile: boolean; smontato: boolean; puntoni: { diametroCm: number; scesaCm: number } | null;
   posto: number | null; fase: string; quota: number; fermo: string[];
 }
 
@@ -224,14 +260,27 @@ export class PontiMondo {
   versione = 0;
   constructor(public dati: PontiDati) {}
 
-  aperti(): Ponte[] { return this.lista.filter((p) => !p.cantiere); }
+  /** finiti e col piano al suo posto: ci si passa */
+  aperti(): Ponte[] { return this.lista.filter((p) => !p.cantiere && !p.smontato); }
+  finiti(): Ponte[] { return this.lista.filter((p) => !p.cantiere); }
+
+  /** Toglie o rimette il piano di un ponte smontabile. Restituisce il motivo del rifiuto, o null. */
+  piano(w: Pick<MondoPerPonti, "tick" | "registro">, id: number, togli: boolean, occupato = false): string | null {
+    const p = this.lista.find((q) => q.id === id), T = p && tipoDi(this.dati, p.tipo);
+    const no = !p || p.cantiere ? "il ponte non è finito" : !T?.smontabile ? "questo ponte non si smonta" : !!p.smontato === togli ? (togli ? "il piano è già tolto" : "il piano è già al suo posto") : togli && occupato ? "sta passando una carovana" : null;
+    if (no) { w.registro.push({ tick: w.tick, testo: `ponte: ${no}` }); return no; }
+    if (togli) p!.smontato = true; else delete p!.smontato;
+    this.versione++;
+    w.registro.push({ tick: w.tick, testo: togli ? "piano del ponte tolto: il Tevere qui è chiuso" : "piano del ponte rimesso: si passa di nuovo" });
+    return null;
+  }
 
   /** Proposta per il giocatore, con i controlli del mondo. La riva raggiungibile dal villaggio diventa la prima. */
-  prova(w: MondoPerPonti, a: Cella, b: Cella, scelte: { campate?: number; larghezzaCm?: number } = {}): PropostaPonte & { a: Cella; b: Cella } {
+  prova(w: MondoPerPonti, a: Cella, b: Cella, scelte: SceltePonte = {}): PropostaPonte & { a: Cella; b: Cella } {
     const c = w.sito(), dentro = (q: Cella) => q.every((v) => Number.isInteger(v) && v >= 0 && v < c.size);
     if (dentro(a) && dentro(b) && !w.raggiunta(a) && w.raggiunta(b)) [a, b] = [b, a];
-    const P = this.dati.progetto, e = w.economia;
-    const r = { ...proponiPonte(c, this.dati, a, b, scelte, luceSaputaCm(P, e?.migliore(P.campateEsperienza.mestiere) ?? 0)), a, b };
+    const T = tipoDi(this.dati, scelte.tipo), P = datiTipo(this.dati, scelte.tipo).progetto, e = w.economia, bravura = e?.migliore(P.campateEsperienza.mestiere) ?? 0;
+    const r = { ...proponiPonte(c, this.dati, a, b, scelte, luceSaputaCm(P, bravura)), a, b };
     if (e && r.preventivo && r.progetto) {
       const parti = partiPonte(r.progetto.campateCm.length), rende = new Map<string, number>(), al = P.lavoratori * e.dati.lavoro.giorniLavoroPerAdulto;
       let g = 0, pronte = e.materialePronto("travi"); // quelle già squadrate in bottega non si rifanno
@@ -244,6 +293,7 @@ export class PontiMondo {
     }
     if (!r.ok) return r;
     const no = (motivo: string) => ({ ...r, ok: false, motivo });
+    if (T && bravura < T.esperienza) return no(`non lo sapete ancora fare: ai carpentieri serve esperienza ${T.esperienza} su 100, la famiglia più brava ha ${Math.floor(bravura)}`);
     if (!w.economia?.dati.lavoro.cantieri) return no("in questo mondo non ci sono persone per costruire");
     if (!w.raggiunta(a)) return no("nessuna delle due rive si raggiunge dal villaggio");
     const m = c.cellCm / 100;
@@ -251,11 +301,11 @@ export class PontiMondo {
     return r;
   }
 
-  posa(w: MondoPerPonti, a0: Cella, b0: Cella, scelte: { campate?: number; larghezzaCm?: number } = {}): PropostaPonte {
+  posa(w: MondoPerPonti, a0: Cella, b0: Cella, scelte: SceltePonte = {}): PropostaPonte {
     const r = this.prova(w, a0, b0, scelte);
     if (!r.ok) { w.registro.push({ tick: w.tick, testo: `ponte: non si può costruire qui (${r.motivo})` }); return r; }
     const e = w.economia!, p: Ponte = { id: this.next++, a: r.a, b: r.b, pianoCm: r.pianoCm, lunghezzaCm: r.lunghezzaCm, progetto: r.progetto!,
-      rampeCm: [r.sito.rive![0].rampaCm, r.sito.rive![1].rampaCm], cantiere: { fase: 0, giornateFase: 0, arrivati: {} } };
+      rampeCm: [r.sito.rive![0].rampaCm, r.sito.rive![1].rampaCm], cantiere: { fase: 0, giornateFase: 0, arrivati: {} }, ...(r.tipo !== TIPO_BASE ? { tipo: r.tipo } : {}) };
     this.lista.push(p); this.prev.set(p.id, r.preventivo!);
     const q = e.creaPosto("cantiere", 0, this.dati.progetto.lavoratori, undefined, 1), S = w.sito().size, lim = (v: number) => Math.max(0, Math.min(S, v));
     const [x, y] = p.a; q.zona = [[lim(x - 5), lim(y - 5)], [lim(x + 6), lim(y - 5)], [lim(x + 6), lim(y + 6)], [lim(x - 5), lim(y + 6)]];
@@ -320,7 +370,8 @@ export class PontiMondo {
   }
   delPosto(postoId: number): Ponte | undefined { for (const [id, p] of this.posto) if (p === postoId) return this.lista.find((x) => x.id === id); return undefined; }
 
-  esito(p: Ponte): EsitoPonte { return calcolaPonte(p.progetto, this.dati.calcolo); }
+  esito(p: Ponte): EsitoPonte { return esitoTipo(p.progetto, this.dati, p.tipo); }
+  nome(p: Ponte): string { return tipoDi(this.dati, p.tipo)?.nome ?? "Ponte di legno"; }
   nomiAmmesse(p: Ponte): string { return this.esito(p).ammesse.map((c) => this.dati.calcolo.carichi[c].nome).join(", ") || "nessuno"; }
 
   /** ponte sotto un punto della mappa (entro `m` metri dall'asse) */
@@ -335,7 +386,7 @@ export class PontiMondo {
       return { id: p.id, a: p.a, b: p.b, pianoCm: p.pianoCm, lunghezzaCm: p.lunghezzaCm, larghezzaCm: p.progetto.larghezzaCm, campateCm: p.progetto.campateCm,
         file: p.progetto.file.map(({ altezzaCm, infissoCm, pali, diametroCm }) => ({ altezzaCm, infissoCm, pali, diametroCm })), travi: p.progetto.travi, rampeCm: p.rampeCm,
         fatto: Array.from({ length: n }, (_, k) => (!s || k < s.fase ? 1 : k === s.fase ? quota : 0)),
-        aperto: !s, ammesse: this.esito(p).ammesse, posto: this.posto.get(p.id) ?? null, fase: f?.nome ?? "", quota, fermo: this.fermo.get(p.id) ?? [] };
+        aperto: !s && !p.smontato, tipo: p.tipo ?? TIPO_BASE, nome: this.nome(p), smontabile: !!tipoDi(this.dati, p.tipo)?.smontabile, smontato: !!p.smontato, puntoni: p.progetto.puntoni ?? null, ammesse: this.esito(p).ammesse, posto: this.posto.get(p.id) ?? null, fase: f?.nome ?? "", quota, fermo: this.fermo.get(p.id) ?? [] };
     });
   }
 
@@ -346,6 +397,8 @@ export class PontiMondo {
       const P = p.progetto;
       v.push(p.id, ...p.a, ...p.b, n(p.pianoCm), n(p.lunghezzaCm), P.larghezzaCm, P.campateCm.length, ...P.campateCm.map(n), P.travi.numero, ...p.rampeCm.map(n), this.posto.get(p.id) ?? 0);
       for (const f of P.file) v.push(f.pali, n(f.altezzaCm), f.infissoCm);
+      if (p.tipo) { v.push(-3); for (const ch of p.tipo) v.push(ch.charCodeAt(0)); if (P.puntoni) v.push(P.puntoni.diametroCm, P.puntoni.scesaCm); }
+      if (p.smontato) v.push(-4);
       const s = p.cantiere;
       if (s) { v.push(-1, s.fase, Math.round(s.giornateFase * 1e6), s.asciuga ?? 0); for (const m of MATERIALI) v.push(n(s.arrivati[m] ?? 0)); if (s.arrivati.travi) v.push(-2, n(s.arrivati.travi)); }
     }
@@ -361,11 +414,14 @@ export class PontiMondo {
     const cella = (c: unknown): c is Cella => Array.isArray(c) && c.length === 2 && c.every((v) => Number.isInteger(v) && v >= 0 && v < size);
     for (const r of s.lista) {
       if (!Number.isInteger(r.id) || r.id >= s.next || !cella(r.a) || !cella(r.b) || !(r.pianoCm > 0) || !(r.lunghezzaCm > 0) || !Array.isArray(r.rampeCm) || r.rampeCm.length !== 2) male("ponte non valido");
+      if (r.tipo !== undefined && !tipoDi(this.dati, r.tipo)) male(`tipo di ponte sconosciuto (${r.tipo})`);
+      if (r.smontato && (r.cantiere || !tipoDi(this.dati, r.tipo)?.smontabile)) male("ponte smontato non valido");
       try { calcolaPonte(r.progetto, this.dati.calcolo); } catch { male("progetto del ponte non valido"); }
       const n = partiPonte(r.progetto.campateCm.length).length;
       if (r.cantiere && (!r.prev || !Array.isArray(r.prev.fasi) || r.prev.fasi.length !== n || !Number.isInteger(r.cantiere.fase) || r.cantiere.fase < 0 || r.cantiere.fase >= n || !Number.isInteger(r.posto))) male("cantiere del ponte non valido");
       this.lista.push({ id: r.id, a: [r.a[0], r.a[1]], b: [r.b[0], r.b[1]], pianoCm: r.pianoCm, lunghezzaCm: r.lunghezzaCm, progetto: structuredClone(r.progetto), rampeCm: [r.rampeCm[0], r.rampeCm[1]],
-        cantiere: r.cantiere ? { fase: r.cantiere.fase, giornateFase: Number(r.cantiere.giornateFase) || 0, arrivati: { ...r.cantiere.arrivati }, ...(r.cantiere.asciuga ? { asciuga: r.cantiere.asciuga | 0 } : {}) } : null });
+        cantiere: r.cantiere ? { fase: r.cantiere.fase, giornateFase: Number(r.cantiere.giornateFase) || 0, arrivati: { ...r.cantiere.arrivati }, ...(r.cantiere.asciuga ? { asciuga: r.cantiere.asciuga | 0 } : {}) } : null,
+        ...(r.tipo !== undefined ? { tipo: r.tipo } : {}), ...(r.smontato ? { smontato: true } : {}) });
       if (r.cantiere) { this.prev.set(r.id, structuredClone(r.prev!)); this.posto.set(r.id, r.posto!); }
     }
   }
@@ -380,17 +436,23 @@ export interface PonteScheda {
   /** giorni di calendario stimati, senza soste per legna o fiume */ giorniStimati: number;
   classi: { nome: string; verdetto: Verdetto; testo: string; causa: string }[];
   avvisi: string[];
+  tipo: string; nome: string; descrizione: string; fonte: string;
+  /** tutti i tipi, con quelli che il villaggio non sa ancora fare */ tipi: { id: string; nome: string; esperienza: number }[];
+  larghezzeCm: number[];
   /** disegno in anteprima */ disegno?: PonteInfo;
 }
-export function schedaPonte(r: PropostaPonte & { a: Cella; b: Cella }, D: PontiDati): PonteScheda {
+export function schedaPonte(r: PropostaPonte & { a: Cella; b: Cella }, D0: PontiDati): PonteScheda {
+  const T = tipoDi(D0, r.tipo), D = datiTipo(D0, r.tipo);
   const p = r.progetto, n = p?.campateCm.length ?? 0;
-  return { ok: r.ok, ...(r.motivo ? { motivo: r.motivo } : {}), a: r.a, b: r.b, lunghezzaM: Math.round(r.lunghezzaCm / 10) / 10, larghezzaCm: p?.larghezzaCm ?? 0, campate: n,
+  return { tipo: r.tipo, nome: T?.nome ?? "Ponte di legno", descrizione: T?.descrizione ?? "", fonte: T ? `${T.certezza} ${T.fonte}` : "", larghezzeCm: D.progetto.larghezzeCm,
+    tipi: Object.entries(D0.tipi?.tipi ?? {}).map(([id, t]) => ({ id, nome: t.nome, esperienza: t.esperienza })),
+    ok: r.ok, ...(r.motivo ? { motivo: r.motivo } : {}), a: r.a, b: r.b, lunghezzaM: Math.round(r.lunghezzaCm / 10) / 10, larghezzaCm: p?.larghezzaCm ?? 0, campate: n,
     campateMin: r.campateMin, campateMax: r.campateMax, luceM: n ? Math.round(r.lunghezzaCm / n / 10) / 10 : 0, legnoKg: r.legnoKg, traviKg: r.traviKg, pietraKg: r.pietraKg, giornate: Math.ceil(r.giornate), giorniStimati: r.giorniStimati, mesiPali: nomiMesi(r.sito.mesiPali),
-    classi: r.esito ? CLASSI.map((c) => { const e = r.esito!.classi[c]; return { nome: D.calcolo.carichi[c].nome, verdetto: e.verdetto, testo: NOME_VERDETTO[e.verdetto], causa: e.causa }; }) : [],
+    classi: r.esito ? CLASSI.map((c) => { const e = r.esito!.classi[c]; if (T && !T.passaggi.includes(c)) return { nome: D.calcolo.carichi[c].nome, verdetto: "nonRegge" as const, testo: "non passa", causa: "il piano è troppo stretto" }; return { nome: D.calcolo.carichi[c].nome, verdetto: e.verdetto, testo: NOME_VERDETTO[e.verdetto], causa: e.causa }; }) : [],
     avvisi: [...r.sito.avvisi.map((m) => m.testo),
       ...(n && r.luceSaputaCm < D.progetto.luceMaxCm ? [`senza carpentieri più esperti le campate arrivano a ${(Math.floor(r.luceSaputaCm / 10) / 10).toLocaleString("it-IT")} m: si impara costruendo in legno, fino a ${D.progetto.luceMaxCm / 100} m`] : [])],
     ...(p && r.sito.rive ? { disegno: { id: 0, a: r.a, b: r.b, pianoCm: r.pianoCm, lunghezzaCm: r.lunghezzaCm, larghezzaCm: p.larghezzaCm, campateCm: p.campateCm, file: p.file, travi: p.travi,
-      rampeCm: [r.sito.rive[0].rampaCm, r.sito.rive[1].rampaCm] as [number, number], fatto: partiPonte(n).map(() => 1), aperto: false, ammesse: r.esito?.ammesse ?? [], posto: null, fase: "", quota: 1, fermo: [] } } : {}) };
+      rampeCm: [r.sito.rive[0].rampaCm, r.sito.rive[1].rampaCm] as [number, number], fatto: partiPonte(n).map(() => 1), aperto: false, tipo: r.tipo, nome: T?.nome ?? "Ponte di legno", smontabile: !!T?.smontabile, smontato: false, puntoni: p.puntoni ?? null, ammesse: r.esito?.ammesse ?? [], posto: null, fase: "", quota: 1, fermo: [] } } : {}) };
 }
 
 // ---------------------------------------------------------------- geometria (celle)

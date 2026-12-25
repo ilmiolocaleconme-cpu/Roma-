@@ -4,11 +4,13 @@
 import * as THREE from "three";
 
 /** valore di `lavoro` nei messaggi: fune o bastone, a destra o a sinistra di chi lavora */
-export const GESTO_CHIATTA = { funeDx: 4, funeSx: 5, bastoneDx: 6, bastoneSx: 7 } as const;
+export const GESTO_CHIATTA = { funeDx: 4, funeSx: 5, bastoneDx: 6, bastoneSx: 7, /** la sera, su un tronco accanto al fuoco */ seduto: 8 } as const;
 /** corda rispetto a chi la tira: di lato e altezza sul piano */
 export const FUNE_LATO = 0.3, FUNE_ALTA = 1.0;
 const PRESA = 0.62, GIRO_M = PRESA / 0.6; // m di corda per ogni giro delle mani
 const BASTONE_M = 4.8;
+/** altezza del bacino di chi è seduto su un tronco */
+const SEDUTA = 0.46;
 
 const v = () => new THREE.Vector3(), q = () => new THREE.Quaternion();
 const S = v(), E = v(), H = v(), T = v(), D = v(), P = v(), K = v(), A = v(), B = v(), Q = q(), QP = q();
@@ -17,11 +19,11 @@ const liscio = (t: number) => { t = Math.min(1, Math.max(0, t)); return t * t * 
 export class PosaChiatta {
   private ossa = new Map<string, THREE.Object3D>();
   private prima = new Map<THREE.Object3D, THREE.Quaternion>();
-  private bastone: THREE.Mesh | null = null;
+  private bastone: THREE.Mesh | null = null; private giu: { o: THREE.Object3D; p: THREE.Vector3 } | null = null;
   private fase = Math.random();
   constructor(private obj: THREE.Object3D) { obj.traverse((o) => { if (o.name) this.ossa.set(o.name, o); }); }
   /** rimette le ossa com'erano: va fatto prima di far avanzare l'animazione, che riscrive solo quello che cambia */
-  togli() { for (const [o, r] of this.prima) o.quaternion.copy(r); this.prima.clear(); if (this.bastone) this.bastone.visible = false; }
+  togli() { if (this.giu) { this.giu.o.position.copy(this.giu.p); this.giu = null; } for (const [o, r] of this.prima) o.quaternion.copy(r); this.prima.clear(); if (this.bastone) this.bastone.visible = false; }
   private gira(o: THREE.Object3D, giro: THREE.Quaternion) {
     if (!this.prima.has(o)) this.prima.set(o, o.quaternion.clone());
     o.parent!.getWorldQuaternion(QP); o.quaternion.premultiply(Q.copy(QP).invert().multiply(giro).multiply(QP)); o.updateWorldMatrix(false, true);
@@ -42,6 +44,14 @@ export class PosaChiatta {
   /** vel = m/s della chiatta: ferma, le mani restano sulla corda */
   metti(gesto: number, vel: number, dt: number) {
     this.obj.updateWorldMatrix(true, true);
+    if (gesto === GESTO_CHIATTA.seduto) {
+      const o = this.ossa.get("bacino"); if (!o) return;
+      this.giu = { o, p: o.position.clone() }; o.getWorldPosition(S); o.position.copy(o.parent!.worldToLocal(S.addScaledVector(B.set(0, 1, 0), this.obj.position.y + SEDUTA - S.y))); o.updateWorldMatrix(false, true);
+      this.fase += dt / 5; const r = Math.sin(this.fase * 6.283) * 0.03;
+      for (const l of ["dx", "sx"]) { this.piega(`coscia_${l}`, 1.45); this.piega(`gamba_${l}`, -1.35); }
+      this.piega("torace", -0.22 + r);
+      this.mano("dx", 0.42, SEDUTA + 0.13, 0.13); this.mano("sx", 0.42, SEDUTA + 0.13, -0.13); return;
+    }
     const lato = gesto === GESTO_CHIATTA.funeDx || gesto === GESTO_CHIATTA.bastoneDx ? 1 : -1, va = vel > 0.05;
     if (gesto <= GESTO_CHIATTA.funeSx) {
       if (va) this.fase += Math.min(1.3, vel / GIRO_M) * dt;

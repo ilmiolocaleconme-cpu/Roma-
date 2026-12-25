@@ -26,6 +26,7 @@ import type { TerraDati } from "./terra";
 import mercatoEtaRegia from "../../data/mercato/eta_regia.json";
 import type { MercatoDati } from "./mercato";
 import pontiEtaRegia from "../../data/ponti/eta_regia.json";
+import tipiPonte from "../../data/ponti/tipi.json";
 import type { PontiDati } from "./ponti";
 import chiatteEtaRegia from "../../data/ponti/chiatte.json";
 import type { ChiatteDati } from "./chiatte";
@@ -100,7 +101,7 @@ export const ETA_REGIA: EraData = {
   filiera: filieraEtaRegia as unknown as FilieraDati,
   terra: terraEtaRegia as unknown as TerraDati,
   mercato: mercatoEtaRegia as unknown as MercatoDati,
-  ponti: pontiEtaRegia as unknown as PontiDati,
+  ponti: { ...pontiEtaRegia, tipi: tipiPonte } as unknown as PontiDati,
   chiatte: chiatteEtaRegia as unknown as ChiatteDati,
   acqua: {
     tickPerPasso: 10,

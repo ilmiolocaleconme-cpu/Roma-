@@ -97,7 +97,19 @@ export class AnimaliRenderer {
   }
 
   /** nuovo stato delle greggi dal worker */
-  imposta(s: StatoMotoGreggi) { this.greggi.imposta(s.n, s.x, s.y, s.dir, s.specie, s.azione); }
+  imposta(s: StatoMotoGreggi) {
+    const ora = performance.now(), a = this.greggi.alfa(ora), prima = this.barche, uguali = s.n === this.greggi.n;
+    this.greggi.imposta(s.n, s.x, s.y, s.dir, s.specie, s.azione);
+    // chi era a bordo riparte da dove si vedeva, non dal mezzo della barca
+    if (uguali && this.bordo) for (let i = 0; i < s.n; i++) if (this.bordo[i] && this.visti[i * 2]) { this.greggi.prevX[i] = this.visti[i * 2]; this.greggi.prevY[i] = this.visti[i * 2 + 1]; }
+    this.barche = (s.barche ?? []).map((b) => { const q = prima.find((k) => k.chiave === b.chiave); return { chiave: b.chiave, da: q ? q.da + (q.a - q.da) * a : b.u, a: b.u }; });
+    this.saliti = uguali ? this.bordo : null; this.bordo = s.bordo ?? null; this.posto = s.posto ?? null; if (this.visti.length !== s.n * 2) this.visti = new Float32Array(s.n * 2);
+  }
+  private barche: { chiave: string; da: number; a: number }[] = []; private bordo: Uint8Array | null = null; private saliti: Uint8Array | null = null; private posto: Float32Array | null = null; private visti = new Float32Array(0);
+  /** barche che passano le greggi in questo fotogramma, per Chiatte.greggi */
+  traghetti(): Map<string, number> { const a = this.greggi.alfa(performance.now()); return new Map(this.barche.map((b) => [b.chiave, b.da + (b.a - b.da) * a])); }
+  /** cella di un punto della barca disegnata (avanti e di lato, in metri) */
+  aBordo: ((chiave: string, avanti: number, lato: number) => [number, number] | null) | null = null;
 
   /** messaggio {t:"animaliLavoro", lista} del worker (src/sim/animali_lavoro_moto.ts): specie per nome o per indice */
   /** celle esatte di questo fotogramma, nell'ordine dell'ultima lista mandata (null = quelle dei messaggi) */
@@ -277,7 +289,12 @@ vec3 vatMix(int k) {
     // greggi
     const B = this.greggi, a = B.alfa(ora);
     for (let i = 0; i < B.n; i++) {
-      const [gx, gy, rot] = B.muovi(i, a, giro);
+      let [gx, gy, rot] = B.muovi(i, a, giro); const k = this.bordo?.[i] ?? 0;
+      if (k && this.posto) { // fermo sul ponte della barca, a ogni fotogramma; nel primo messaggio ci sale da riva
+        const q = this.aBordo?.(this.barche[k - 1].chiave, this.posto[i * 2], this.posto[i * 2 + 1]), t = this.saliti?.[i] ? 1 : a;
+        if (q) { gx = B.prevX[i] + (q[0] - B.prevX[i]) * t; gy = B.prevY[i] + (q[1] - B.prevY[i]) * t; }
+        this.visti[i * 2] = gx; this.visti[i * 2 + 1] = gy;
+      }
       this.disegna(camera, B.sp[i], gx, gy, rot, B.az[i], i, 0.92 + ((i * 0.6180339) % 1) * 0.16);
     }
     // al lavoro: i buoi che arano vanno a coppie sotto lo stesso giogo (il secondo si mette accanto al primo)

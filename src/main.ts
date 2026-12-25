@@ -80,7 +80,7 @@ let pontiLista: PonteInfo[] = [];
 let chiatte: Chiatte | null = null; // chiatte del villaggio e quelle sulle strade (src/render/chiatte.ts)
 let tevereCm = 0;
 let chiatteMsg: Extract<FromWorker, { t: "chiatte" }> | null = null;
-const mostraChiatte = () => { if (chiatte && chiatteMsg && terrain) chiatte.imposta(chiatteMsg.lista, (x, y) => terrain!.toScene(x, y), chiatteMsg.livelloCm / 100, chiatteMsg.diLa); };
+const mostraChiatte = () => { if (chiatte && chiatteMsg && terrain) chiatte.imposta(chiatteMsg.lista, (x, y) => terrain!.toScene(x, y), chiatteMsg.livelloCm / 100, chiatteMsg.diLa, datiChiatte.livelloPienaCm / 100); };
 /** su cosa poggia chi cammina: terra, piano del ponte o della chiatta */
 const pianoDi = (x: number, z: number) => (terrain ? Math.max(terrain.heightAt(x, z), ponti?.quota(x, z) ?? -Infinity, chiatte?.quota(x, z) ?? -Infinity) : 0);
 let officine: OfficineRenderer | null = null; // cave, botteghe e deposito un passo alla volta, merci in viaggio (src/render/officine.ts)
@@ -142,7 +142,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     case "chiatte": chiatteMsg = m; mostraChiatte(); break;
     case "chiattaEsito": {
       if (m.prova) { if (mode === "chiatta" && rive.length === 2) pannelloPonti.chiatta(m.scheda); }
-      else if (m.scheda.ok) { toast("Cantiere della chiatta aperto: 8 persone. Tocca la riva per cambiarle", 6000); barra.attivo({ mode: "guarda" }); setMode("guarda"); }
+      else if (m.scheda.ok) { toast("Cantiere del traghetto aperto: 8 persone. Tocca la riva per cambiarle", 6000); barra.attivo({ mode: "guarda" }); setMode("guarda"); }
       else pannelloPonti.chiatta(m.scheda);
       break;
     }
@@ -224,7 +224,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
       $("lavok").toggleAttribute("disabled", m.entrano <= 0);
       break;
     }
-    case "avviso": toast(m.testo.replace(/^mercanti in viaggio dalla (.*)$/, "Carovana dei metalli dalla $1: arriva a Roma tra un minuto. Segui → Carovana dei metalli").replace(/^mercanti in viaggio (.*)$/, "Mercanti $1: arrivano a Roma tra poco. Segui → Mercanti di Veio").replace(/^comando lavoro rifiutato: /, "Non si può: ").replace(/^campo/, "Campo"), 5000); break;
+    case "avviso": toast(m.testo.replace(/^barca nuova possibile: (.*)$/, "Ora $1. La ordini toccando il traghetto").replace(/^mercanti in viaggio dalla (.*)$/, "Carovana dei metalli dalla $1: arriva a Roma tra un minuto. Segui → Carovana dei metalli").replace(/^mercanti in viaggio (.*)$/, "Mercanti $1: arrivano a Roma tra poco. Segui → Mercanti di Veio").replace(/^comando lavoro rifiutato: /, "Non si può: ").replace(/^campo/, "Campo"), 5000); break;
     case "demolisciEsito":
       luogo.esitoDemolisci(m);
       toast(m.ok ? "Demolizione avviata: le persone del posto smontano dall'alto in basso" : `Demolizione rifiutata: ${m.motivo ?? ""}`);
@@ -304,8 +304,8 @@ function apriTerritorio() {
   const modelli = ["capanna_ovale", "capanna_rettangolare", "capanna_grande"];
   caseTutte = T.dati.case.map(([x, z, m, rot], i) => { const [gx, gy] = t.toGrid(x, z); return { x, z, e: { id: ID_FUORI + i, tipo: modelli[m], x: gx, y: gy, rot: rot as EdificioInfo["rot"], cant: null } }; });
   scegliCase();
-  chiatte!.strade(T, datiChiatte.larghezzaFiumeM);
-  viaggiatori = new Viaggiatori(scene, t, T, new URL("./", document.baseURI).href, chiatte!, datiChiatte.larghezzaFiumeM, pianoDi, ([x, y]) => t.toScene(x, y), (p) => vie?.aggiungi(p));
+  chiatte!.strade(T, datiChiatte.larghezzaFiumeM, datiChiatte.vicinoM);
+  viaggiatori = new Viaggiatori(scene, t, T, new URL("./", document.baseURI).href, chiatte!, datiChiatte.larghezzaFiumeM, pianoDi, ([x, y]) => t.toScene(x, y), (p) => { vie?.aggiungi(p); chiatte?.strada(p); });
   if (boscoStato) alberi?.imposta(boscoStato); // il bosco si ridisegna anche oltre il bordo
   for (const m of Object.values(ultimeCarovane)) mostraCarovana(m);
   segui.apri(T, viaggiatori); segui.onCarovana = apriCarovana;
@@ -373,7 +373,8 @@ function start(s: FullState) {
     // i programmi della scheda grafica si preparano tutti ora: compilarli quando un albero appare per la prima volta fa scattare il gioco
     .then(() => { avvio.segna("alberi", 0.5); alberi!.cuoci(renderer, scene.environment); alberi!.preparaTutte(); alberiPronti = true; arredaCarta(); })
     .catch((err) => toast(`Alberi non caricati: ${err.message}`, 6000)).finally(() => avvio.segna("alberi"));
-  animali = new AnimaliRenderer(terrain);
+  animali = new AnimaliRenderer(terrain); animali.suolo = pianoDi;
+  animali.aBordo = (k, av, l) => { const q = chiatte?.aBordo(k, av, l); return q ? [(q.x + 1500) / 2, (1500 - q.z) / 2] : null; };
   scene.add(animali.group);
   if (ultimiAlLavoro.length) animali.impostaLavoroLista(ultimiAlLavoro);
   const greggi = animali.carica(new URL("./animali/animali.json", document.baseURI).href)
@@ -523,6 +524,7 @@ function frame(now: number) {
   if (dinCambia) { dinCambia = false; applicaRes(); resize(); }
   if (heldRot) { if (heldRot[0]) segui.giraAMano(); orbit.rotate(heldRot[0], heldRot[1]); }
   const dtV = Math.min(0.1, (now - prevFrame) / 1000);
+  if (chiatte && animali) chiatte.greggi = animali.traghetti();
   viaggiatori?.aggiorna(dtV, camera, paused ? 0 : segui.ritmo, (officine?.dove() ?? []).map(([, x, z]) => ({ x, z })));
   if (carta) segui.rilievo = carta.rilievo;
   segui.passo(dtV, orbit);
@@ -1179,7 +1181,8 @@ const up = (e: PointerEvent) => {
       if (rive.length !== 1) { rive = []; ponti?.anteprima(null); }
       rive.push(g); ponti?.punti(rive);
       if (rive.length === 1) pannelloPonti.messaggio("Ora tocca la riva di fronte.");
-      else send({ t: mode === "chiatta" ? "chiatta" : "ponte", prova: true, a: rive[0], b: rive[1] });
+      else if (mode === "chiatta") send({ t: "chiatta", prova: true, a: rive[0], b: rive[1] });
+      else send({ t: "ponte", prova: true, a: rive[0], b: rive[1], tipo: tipoPonte });
     }
   }
   if (wasTool && mode === "edifici") {
@@ -1250,10 +1253,12 @@ holdButton("tiltu", [0, 0.015]); holdButton("tiltd", [0, -0.015]);
 
 /** rive toccate per il ponte (celle) */
 let rive: [number, number][] = [];
-const pannelloPonti = creaPannelloPonti((campate, larghezzaCm) => { if (rive.length === 2) send({ t: "ponte", prova: true, a: rive[0], b: rive[1], campate, larghezzaCm }); },
-  (campate, larghezzaCm) => { if (rive.length === 2) send({ t: "ponte", prova: false, a: rive[0], b: rive[1], campate, larghezzaCm }); },
+/** ultimo tipo di ponte guardato: resta scelto toccando altre rive */
+let tipoPonte = "pali";
+const pannelloPonti = creaPannelloPonti((campate, larghezzaCm, tipo) => { tipoPonte = tipo; if (rive.length === 2) send({ t: "ponte", prova: true, a: rive[0], b: rive[1], campate, larghezzaCm, tipo }); },
+  (campate, larghezzaCm, tipo) => { if (rive.length === 2) send({ t: "ponte", prova: false, a: rive[0], b: rive[1], campate, larghezzaCm, tipo }); },
   () => { barra.attivo({ mode: "guarda" }); setMode("guarda"); },
-  () => { if (rive.length === 2) send({ t: "chiatta", prova: false, a: rive[0], b: rive[1] }); });
+  (barca, prova) => { if (rive.length === 2) send({ t: "chiatta", prova, a: rive[0], b: rive[1], barca }); });
 
 function setMode(m: Mode) {
     rive = []; ponti?.punti([]); ponti?.anteprima(null);
@@ -1382,7 +1387,9 @@ $("ponteBtn").addEventListener("click", () => {
   const p = pontiLista[0], c = p ? [(p.a[0] + p.b[0]) / 2, (p.a[1] + p.b[1]) / 2] : [596, 707]; // senza ponti: la stretta del Tevere a valle dell'isola
   const [x, z] = terrain.toScene(c[0], c[1]);
   orbit.target.set(x, 0, z); orbit.dist = 90;
-  if (!p) toast("Nessun ponte ancora: qui il Tevere è stretto. Costruisci → Strade → Ponte di legno", 6000);
+  // si guarda da una riva verso l'altra: sul telefono tutte e due restano a sinistra dei pulsanti
+  if (!p) { orbit.yaw = Math.atan2(-34, 20); orbit.pitch = 0.95; orbit.dist = 95; const s = 14; orbit.target.x -= Math.cos(orbit.yaw) * s; orbit.target.z += Math.sin(orbit.yaw) * s; }
+  if (!p) toast("Nessun ponte ancora: qui il Tevere è stretto. Costruisci → Strade → Ponte", 6000);
 });
 let speed = 1;
 $("speed").addEventListener("click", () => {

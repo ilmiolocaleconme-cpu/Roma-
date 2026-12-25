@@ -34,9 +34,11 @@ export type ToWorker =
   | { t: "fuoco"; id: number; acceso: boolean }
   /** zona per abitazioni: prova = quante capanne ci stanno (non cambia nulla) */
   /** chiatta fra due rive: prova = proposta da mostrare */
-  | { t: "chiatta"; prova: boolean; a: [number, number]; b: [number, number] }
+  | { t: "chiatta"; prova: boolean; a: [number, number]; b: [number, number]; /** assente = la migliore che si sa fare */ barca?: string }
   /** ponte fra due rive (celle toccate): prova = proposta da mostrare (non cambia nulla); senza campate sceglie il nucleo */
-  | { t: "ponte"; prova: boolean; a: [number, number]; b: [number, number]; campate?: number; larghezzaCm?: number }
+  | { t: "ponte"; prova: boolean; a: [number, number]; b: [number, number]; campate?: number; larghezzaCm?: number; tipo?: string }
+  /** toglie o rimette il piano di un ponte smontabile */
+  | { t: "pianoPonte"; id: number; togli: boolean }
   | { t: "quartiere"; op: import("../core/world").ComandoQuartiere | { op: "prova"; zona: [number, number][] } };
 
 /** Scheda di un abitante (solo lettura). */
@@ -78,7 +80,7 @@ export interface EconomiaInfo {
     /** vino (L) e olio (kg) dalle vigne e dagli oliveti */
     vino: number; olio: number;
   };
-  posti: { id: number; tipo: "campo" | "bosco" | "cantiere" | "pascolo" | "fieno" | "coltura" | "bottega" | "traghetto"; /** oltre il fiume, e oggi non si passa */ isolato?: boolean; /** solo traghetto */ traghetto?: { /** chi tiene la chiatta, chi le dà una mano, valore del pedaggio avuto (kg di farro), focolari accesi di notte */ famiglia: number | null; aiutano: number[]; pedaggio: number; accesi: boolean; presenti: number; ferma: string | null }; /** solo fieno: ettari falciati in questa stagione */ falciatoHa?: number;
+  posti: { id: number; tipo: "campo" | "bosco" | "cantiere" | "pascolo" | "fieno" | "coltura" | "bottega" | "traghetto"; /** oltre il fiume, e oggi non si passa */ isolato?: boolean; /** solo traghetto */ traghetto?: { /** barca che c'è, quelle più grandi, quella in cantiere */ barca: import("../core/chiatte").BarcaScelta; altre: import("../core/chiatte").BarcaScelta[]; nuova: import("../core/chiatte").ChiattaInfo["nuova"]; /** chi tiene la chiatta, chi le dà una mano, valore del pedaggio avuto (kg di farro), focolari accesi di notte */ famiglia: number | null; aiutano: number[]; pedaggio: number; accesi: boolean; presenti: number; ferma: string | null }; /** solo fieno: ettari falciati in questa stagione */ falciatoHa?: number;
     /** solo vigna/oliveto: stato delle piante e del lavoro */
     vigna?: { pianta: "vite" | "olivo"; piante: number; anni: number; fase: string; daPiantare: number; piantaTot: number; cura: number; fruttoAppeso: number; lavoroMese: string | null; giornateMese: number; fatteMese: number; primoFruttoAnni: number; mesiPianta: number[]; mesiRaccolta: number[] }; coltura?: string; ettari: number; voluti: number; priorita: number; pulitoHa: number; aratoHa: number; arato2Ha: number; erpicatoHa: number; seminatoHa: number; sarchiatoHa: number; raccoltoHa: number; covoniKg: number;
     /** metri dal villaggio, zona disegnata sulla mappa (vertici in celle), parte del lavoro che resta dopo il cammino (0..1) */
@@ -99,7 +101,7 @@ export interface EconomiaInfo {
     /** solo pascolo: il gregge, i pastori consigliati (greggi.pastoriVoluti) e quelli al lavoro nell'ultimo passo */
     pascolo?: { gregge: number; specie: string; adulti: number; giovani: number; cani: number; consigliati: number; pastori: number; quotaCibo: number; stazzoCapi: number;
       /** dove dorme di notte: nome del riparo costruito, o null = recinto di frasche al margine del pascolo; distanza dal pascolo (m) */
-      riparo: string | null; riparoM: number;
+      riparo: string | null; riparoM: number; /** dorme oltre il fiume: per il ponte, o in barca a turni */ passa: { ponte: boolean; capi: number; corse: number } | null;
       /** come cresce il gregge: quando nascono i piccoli, a che età diventano adulti, perché non nascono */
       allevamento: string };
     /** solo bottega: mestiere, ricetta scelta (null = decide la bottega), cosa ha fatto nell'ultima giornata o perché è ferma */

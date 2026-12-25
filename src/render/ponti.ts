@@ -105,11 +105,21 @@ export class PontiRenderer {
           }
           case "travi": {
             const t0 = inizio(q.k), t1 = fila[q.k], yy = y - sp - dt / 2;
-            for (let i = 0; i < Math.ceil(f * P.travi.numero); i++) { const l = (i + 0.5) * passoTrave - larg / 2; tronco(X(t0 - 0.2, l), yy, Z(t0 - 0.2, l), X(t1 + 0.2, l), yy, Z(t1 + 0.2, l), dt, toni(i + j * 5)); }
+            for (let i = 0; i < Math.ceil(f * P.travi.numero); i++) { const l = (i + 0.5) * passoTrave - larg / 2; tronco(X(t0 - 0.2, l), yy, Z(t0 - 0.2, l), X(t1 + 0.2, l), yy, Z(t1 + 0.2, l), dt, toni(i + j * 5));
+              if (P.puntoni) { // travi oblique dagli appoggi a un terzo della campata
+                const terzo = (t1 - t0) / 3, giu = y - sp - dt - P.puntoni.scesaCm / 100, su = yy - dt / 2, dq = P.puntoni.diametroCm / 100;
+                tronco(X(t0 + 0.15, l), giu, Z(t0 + 0.15, l), X(t0 + terzo, l), su, Z(t0 + terzo, l), dq, toni(i + j * 3)); tronco(X(t1 - 0.15, l), giu, Z(t1 - 0.15, l), X(t1 - terzo, l), su, Z(t1 - terzo, l), dq, toni(i + j * 9));
+              } }
+            if (P.puntoni && f >= 1) for (const [t, giu] of [[t0 + (t1 - t0) / 3, 0], [t1 - (t1 - t0) / 3, 0], [t0 + 0.15, P.puntoni.scesaCm / 100], [t1 - 0.15, P.puntoni.scesaCm / 100]]) { const h = y - sp - dt - giu - 0.1; tronco(X(t, -larg / 2), h, Z(t, -larg / 2), X(t, larg / 2), h, Z(t, larg / 2), 0.2, toni(j)); }
             break;
           }
           case "piano": {
             const t0 = inizio(q.k), t1 = fila[q.k], tot = Math.round((t1 - t0) / TAVOLA), passo = (t1 - t0) / tot;
+            if (P.smontato) { // tavole accatastate accanto alla rampa del villaggio, una catasta per campata
+              const t = -1.5 - q.k * (larg + 0.6), l0 = larg / 2 + 1.6;
+              for (let i = 0; i < Math.min(tot, 24); i++) { const l = l0 + (i % 4) * TAVOLA, yy = this.terra(X(t, l0), Z(t, l0)) + 0.06 + Math.floor(i / 4) * sp * 1.1; base.makeBasis(new THREE.Vector3(-uz, 0, ux), this.su, new THREE.Vector3(-ux, 0, -uz)); this.q.setFromRotationMatrix(base); this.m4.compose(p0.set(X(t, l), yy, Z(t, l)), this.q, sc.set(TAVOLA * 0.93, sp, larg)); metti("tavola", toni(i + j * 13)); }
+              break;
+            }
             for (let i = 0; i < Math.ceil(f * tot); i++) tavola(t0 + (i + 0.5) * passo, y, 0, i + j * 13);
             break;
           }

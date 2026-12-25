@@ -38,7 +38,7 @@ const GRUPPI: Record<"acqua" | "terra" | "lavoro" | "edifici" | "strade", { nome
     { nome: "Vigna", a: { mode: "lavoro", tipo: "vite" } }, { nome: "Oliveto", a: { mode: "lavoro", tipo: "olivo" } },
   ] },
   edifici: { nome: "Edifici", voci: [{ nome: "Zona per abitazioni", a: { mode: "lavoro", tipo: "case" } }, { nome: "Capanne, granai, legnaia, aia", a: { mode: "edifici" } }] },
-  strade: { nome: "Strade", voci: [{ nome: "Strada", a: null }, { nome: "Ponte di legno", a: { mode: "ponte" } }, { nome: "Chiatta", a: { mode: "chiatta" } }] },
+  strade: { nome: "Strade", voci: [{ nome: "Strada", a: null }, { nome: "Ponte", a: { mode: "ponte" } }, { nome: "Barca", a: { mode: "chiatta" } }] },
 };
 
 export function creaBarra(scegli: (a: Attrezzo) => void, persone: () => void) {
