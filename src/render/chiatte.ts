@@ -46,7 +46,7 @@ export class Chiatte {
   private fisse: Vista[] = []; private mie: Vista[] = [];
   private legno: THREE.MeshLambertMaterial; private corda = new THREE.MeshLambertMaterial({ color: 0xb79c6c });
   private delta = 0; private momento_: Momento = "giorno"; private piena = false;
-  private pezzi = capannaPezzi(); private mat: Record<string, THREE.Material>; private pietra = new THREE.MeshLambertMaterial({ color: 0x8d877c }); private brace = new THREE.MeshLambertMaterial({ color: 0x3a2a20 }); private tronco = new THREE.MeshLambertMaterial({ color: 0x5b4632 }); private taglio = new THREE.MeshLambertMaterial({ color: 0xb48c5a });
+  private pezzi = capannaPezzi(); private mat: Record<string, THREE.Material>; private pietra = new THREE.MeshLambertMaterial({ color: 0x8d877c }); private brace = new THREE.MeshLambertMaterial({ color: 0x3a2a20 }); private tronco = new THREE.MeshLambertMaterial({ color: 0x5b4632 }); private taglio = new THREE.MeshLambertMaterial({ color: 0xb48c5a, side: THREE.DoubleSide });
   /** cambia quando si accendono o si spengono i focolari */
   onFuochi: ((f: FuocoLibero[]) => void) | null = null; private firma = "";
   constructor(private terra: (x: number, z: number) => number, base = "./") {
