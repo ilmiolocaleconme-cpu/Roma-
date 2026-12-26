@@ -4,7 +4,14 @@
 import * as THREE from "three";
 
 /** valore di `lavoro` nei messaggi: fune o bastone, a destra o a sinistra di chi lavora */
-export const GESTO_CHIATTA = { funeDx: 4, funeSx: 5, bastoneDx: 6, bastoneSx: 7, /** la sera, su un tronco accanto al fuoco */ seduto: 8 } as const;
+export const GESTO_CHIATTA = { funeDx: 4, funeSx: 5, bastoneDx: 6, bastoneSx: 7, /** la sera, su un tronco accanto al fuoco */ seduto: 8, /** tira la fune del maglio, a tempo coi colpi */ battipalo: 9 } as const;
+/** fune del maglio rispetto a chi la tira: davanti a lui, altezza delle mani, quanto la tira giù */
+export const FUNE_MAGLIO = { avanti: 0.42, alta: 1.95, corsa: 0.95 } as const;
+/** ritmo del battipalo, uguale per la zattera e per chi tira: numero del colpo e quanto è alto il maglio (0..1) */
+export function colpoMaglio(sec: number): { n: number; su: number } {
+  const c = sec / 2.4, n = Math.floor(c), f = c - n; // si alza tirando, cade, un attimo fermo
+  return { n, su: f < 0.12 ? 0 : f < 0.85 ? liscio((f - 0.12) / 0.73) : 1 - ((f - 0.85) / 0.15) ** 2 };
+}
 /** corda rispetto a chi la tira: di lato e altezza sul piano */
 export const FUNE_LATO = 0.3, FUNE_ALTA = 1.0;
 const PRESA = 0.62, GIRO_M = PRESA / 0.6; // m di corda per ogni giro delle mani
@@ -51,6 +58,10 @@ export class PosaChiatta {
       for (const l of ["dx", "sx"]) { this.piega(`coscia_${l}`, 1.45); this.piega(`gamba_${l}`, -1.35); }
       this.piega("torace", -0.22 + r);
       this.mano("dx", 0.42, SEDUTA + 0.13, 0.13); this.mano("sx", 0.42, SEDUTA + 0.13, -0.13); return;
+    }
+    if (gesto === GESTO_CHIATTA.battipalo) {
+      const t = colpoMaglio(performance.now() / 1000).su, y = FUNE_MAGLIO.alta - FUNE_MAGLIO.corsa * t;
+      this.piega("bacino", 0.05 + 0.12 * t); this.piega("torace", -0.02 - 0.3 * t); this.mano("dx", FUNE_MAGLIO.avanti, y, 0.05); this.mano("sx", FUNE_MAGLIO.avanti, y - 0.16, -0.05); return;
     }
     const lato = gesto === GESTO_CHIATTA.funeDx || gesto === GESTO_CHIATTA.bastoneDx ? 1 : -1, va = vel > 0.05;
     if (gesto <= GESTO_CHIATTA.funeSx) {

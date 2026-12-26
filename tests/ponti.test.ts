@@ -20,7 +20,7 @@ const giorni = (w: World, n: number) => { for (let k = 0; k < n * DAY; k++) w.st
 const legna = (w: World, kg: number) => { w.economia!.granaio.legna = kg; };
 const testi = (w: World) => w.registro.map((r) => r.testo).join("\n");
 /** i viaggi li fa il mondo: qui il fabbisogno arriva subito sul piazzale */
-const scarica = (w: World, p: Ponte) => { const m = w.ponti!.fabbisogno(p, w.economia!); if (p.pila) { p.pila.legnoDuro += m.legnoDuro; w.economia!.granaio.legna -= m.legnoDuro; } };
+const scarica = (w: World, p: Ponte) => { const m = w.ponti!.fabbisogno(p, w.economia!); if (p.pila) { p.pila.legnoDuro += m.legnoDuro; w.economia!.granaio.legna -= m.legnoDuro; p.pila.pietra += m.raccolta!; p.pila.raccolta = (p.pila.raccolta ?? 0) + m.raccolta!; } };
 /** porta avanti il cantiere giorno per giorno, senza il resto del mondo (veloce): 20 giornate al giorno e legna a volontà */
 function costruisci(w: World, finoA = Infinity, giorno = 120, legnaKg = 1e6) {
   const P = w.ponti!, e = w.economia!;
@@ -156,7 +156,7 @@ describe("mestieri nelle fasi del ponte", () => {
     for (let d = 0; d < 40; d++) { // il mestiere del giorno è quello della fase con cui comincia
       const f = w.ponti!.info()[0].fase.split(" ")[0]; giorni(w, 1); visti.set(f, e.mestiereDi(cant(w)));
     }
-    expect(Object.fromEntries(visti)).toEqual({ tracciato: "costruttore", zattera: "carpentiere", rive: "costruttore", pali: "costruttore", traversa: "carpentiere", travi: "carpentiere", piano: "carpentiere" });
+    expect(Object.fromEntries(visti)).toEqual({ tracciato: "costruttore", zattera: "carpentiere", spalla: "costruttore", pali: "costruttore", traversa: "carpentiere", travi: "carpentiere", piano: "carpentiere" });
     const v = e.famiglie.map((f) => f.esperienza);
     expect(Math.max(...v.map((x) => x.carpentiere ?? 0))).toBeGreaterThan(0);
     expect(Math.max(...v.map((x) => x.costruttore ?? 0))).toBeGreaterThan(0);
@@ -208,7 +208,7 @@ describe("le travi sono un prodotto", () => {
       const w = nuovo(), e = w.economia!, P = w.ponti!, r = P.posa(w.mondoPonti(), EST, OVEST), q = e.posti.find((x) => x.id === P.posto.get(1))!;
       legna(w, 1e6); if (pronte) e.filiera!.merci.travi = pronte;
       let d = 0;
-      for (; d < 400 && P.posto.size; d++) { q.cantiere!.credito = 20; q.cantiere!.perGiorno = 20; const p = P.lista[0], m = P.fabbisogno(p, e); p.pila!.legnoDuro += m.legnoDuro; p.pila!.travi += m.travi; e.granaio.legna -= m.legnoDuro; if (m.travi) e.prendiMateriale("travi", m.travi); P.giorno(w.mondoPonti(), 120); }
+      for (; d < 400 && P.posto.size; d++) { q.cantiere!.credito = 20; q.cantiere!.perGiorno = 20; const p = P.lista[0], m = P.fabbisogno(p, e); p.pila!.legnoDuro += m.legnoDuro; p.pila!.travi += m.travi; p.pila!.pietra += m.raccolta!; p.pila!.raccolta = (p.pila!.raccolta ?? 0) + m.raccolta!; e.granaio.legna -= m.legnoDuro; if (m.travi) e.prendiMateriale("travi", m.travi); P.giorno(w.mondoPonti(), 120); }
       expect(P.aperti()).toHaveLength(1);
       return { giorni: d, legna: 1e6 - e.granaio.legna, avanzo: e.filiera!.merci.travi ?? 0, r };
     };

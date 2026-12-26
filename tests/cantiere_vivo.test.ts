@@ -35,8 +35,8 @@ describe("cantiere vivo", () => {
     expect(serveZattera(basso, D)).toBe(false); expect(partiDi(basso, D).some((q) => q.tipo === "zattera")).toBe(false);
   });
   it("il legno esce dalla scorta alla partenza, si adopera solo dopo l'arrivo, e niente si perde", () => {
-    const w = nuovo(), p = posa(w); let k = 0; while (!p.viaggi!.length && k++ < DAY) w.step();
-    const v = p.viaggi![0]; expect(v.m).toBe("legnoDuro"); expect(p.pila!.legnoDuro).toBe(0); expect(v.via.length).toBeGreaterThan(1);
+    const w = nuovo(), p = posa(w); let k = 0; const tronchi = () => p.viaggi!.find((v) => v.m === "legnoDuro")!; while (!tronchi() && k++ < DAY) w.step();
+    const v = tronchi(); expect(v.m).toBe("legnoDuro"); expect(p.pila!.legnoDuro).toBe(0); expect(v.via.length).toBeGreaterThan(1);
     const kg = v.kg, prima = w.economia!.granaio.legna + pileKg(w); passi(w, v.arriva - w.tick); expect(p.pila!.legnoDuro).toBeGreaterThanOrEqual(kg);
     expect(w.economia!.granaio.legna + pileKg(w)).toBeLessThanOrEqual(prima); // nel mezzo solo i focolari
     const pr = w.ponti!.fabbisogno(p, w.economia!); expect(pr.legnoDuro).toBeGreaterThan(0);
@@ -53,6 +53,12 @@ describe("cantiere vivo", () => {
     expect(ok).toBe(true); passi(w, DAY); const p = posa(w); passi(w, DAY * 2);
     expect(p.viaggi!.map((v) => v.da)).toContain("dal taglio del bosco");
     const [x, y] = p.piazza!, k = y * w.size + x; expect(w.water[k]).toBe(0); expect(w.opera[k]).toBe(0); const S = (w as unknown as { sponde: { di(c: [number, number]): number } }).sponde; expect(S.di([x, y])).toBe(S.di(EST));
+  });
+  it("le pietre che in magazzino non ci sono vengono dalla roccia, su un viaggio; chi monta la spalla usa solo quelle arrivate", () => {
+    const w = nuovo(), p = posa(w), visti = new Set<string>(); let messe = 0;
+    for (let d = 0; d < 12 * DAY; d++) { w.step(); for (const v of p.viaggi!) if (v.m === "pietra") { visti.add(v.da); if (v.da === "dalla roccia affiorante") expect(v.raccolta).toBe(true); } messe = Math.max(messe, p.pila!.raccolta ?? 0); expect(p.pila!.pietra).toBeGreaterThanOrEqual(p.pila!.raccolta ?? 0); }
+    expect([...visti]).toContain("dalla roccia affiorante"); expect(messe).toBeGreaterThan(500);
+    expect(p.cantiere!.fase).toBeGreaterThan(w.ponti!.parti(p).findIndex((q) => q.tipo === "rive"));
   });
   it("salvare e ricaricare a metà cantiere dà lo stesso seguito; guardare non cambia i conti", () => {
     const w = nuovo(), p = posa(w); passi(w, DAY * 6); expect(p.pila).toBeDefined();

@@ -5,12 +5,14 @@ import type { PonteInfo } from "../core/ponti";
 import type { ZatteraInfo } from "../sim/cantiere_ponte";
 import { barcaGeo, PIANI } from "./barche_geo";
 import { telefono } from "./scena";
+import { colpoMaglio, FUNE_MAGLIO } from "./pose_chiatta";
 import { stoneTexture, woodTexture } from "./works";
 
 const KG_TRONCO = 420, TRONCHI_MAX = 70, KG_TRAVE = 260; // un tronco disegnato sul piazzale
 const ZATTERA = { lunga: 6.5, larga: 4.4 };
 /** zattera d'opera: castello con la fune e il maglio che sale e cade */
-interface Zattera { gruppo: THREE.Group; maglio: THREE.Mesh; castello: THREE.Group; info: ZatteraInfo; nata: boolean }
+interface Zattera { gruppo: THREE.Group; maglio: THREE.Group; castello: THREE.Group; info: ZatteraInfo; nata: boolean; funi: THREE.Mesh[]; tronchi: THREE.Mesh[]; sassi: THREE.Mesh[]; palo: THREE.Mesh; chiave: string; giu: number; colpo: number }
+const CASTELLO_X = 2.5, CASTELLO_Y = 7.4, CORSA = 1.3; // il maglio scorre fra due guide, davanti alla zattera
 const TAVOLA = 0.32; // m: larghezza di una tavola del piano
 type Mesh = "tondo" | "tavola" | "pietra";
 
@@ -70,13 +72,19 @@ export class PontiRenderer {
       if (!z) {
         const gruppo = new THREE.Group(), castello = new THREE.Group(), M = (g: THREE.BufferGeometry, x: number, y: number, zz: number) => { const m = new THREE.Mesh(g, this.matLegno); m.position.set(x, y, zz); m.castShadow = !telefono; m.receiveShadow = true; return m; };
         gruppo.add(M(barcaGeo("zattera", ZATTERA), 0, 0, 0)); const pal = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, r: number) => { const u = new THREE.Vector3(x1 - x0, y1 - y0, z1 - z0), l = u.length(), m = M(new THREE.CylinderGeometry(r, r, l, 6), (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); m.quaternion.setFromUnitVectors(this.su, u.divideScalar(l)); castello.add(m); };
-        // il castello sporge verso la fila di pali (-X del gruppo = indietro lungo l'asse)
-        const P = PIANI.zattera ?? 0.3; for (const s of [-0.55, 0.55]) { pal(-1.9, P, s, -2.3, P + 5.2, s * 0.4, 0.09); pal(0.4, P, s * 1.4, -2.2, P + 5, s * 0.4, 0.07); } pal(-2.3, P + 5.2, -0.5, -2.3, P + 5.2, 0.5, 0.09); pal(-0.6, P + 1.9, -0.75, -0.6, P + 1.9, 0.75, 0.05);
-        const maglio = M(new THREE.CylinderGeometry(0.24, 0.24, 0.8, 8), -2.3, P + 3, 0); castello.add(maglio); gruppo.add(castello); this.group.add(gruppo); this.zattere.set(i.ponte, z = { gruppo, maglio, castello, info: i, nata: true });
+        // castello: due guide verticali davanti alla zattera, due puntoni dietro, carrucola in cima
+        const P = PIANI.zattera ?? 0.3, X = CASTELLO_X, Y = P + CASTELLO_Y; for (const s of [-1, 1]) { pal(X + 0.1, P - 0.1, s * 0.42, X + 0.1, Y, s * 0.42, 0.08); pal(-0.1, P, s * 1.5, X, Y - 0.3, s * 0.42, 0.08); pal(X - 0.7, P + 0.05, s * 0.42, X + 0.2, P + 0.05, s * 0.42, 0.1); }
+        pal(X + 0.1, Y, -0.6, X + 0.1, Y, 0.6, 0.09); pal(1.2, P + 3.1, -0.95, 1.2, P + 3.1, 0.95, 0.05); pal(X + 0.1, P + 0.1, -0.6, X + 0.1, P + 0.1, 0.6, 0.07);
+        const maglio = new THREE.Group(), ceppo = M(new THREE.CylinderGeometry(0.3, 0.3, 0.95, 10), 0, 0.475, 0); maglio.add(ceppo); for (const y of [0.12, 0.83]) { const c = M(new THREE.CylinderGeometry(0.315, 0.315, 0.09, 10), 0, y, 0); c.material = this.matFune; maglio.add(c); } castello.add(maglio);
+        const fune = () => { const m = new THREE.Mesh(this.geoFune, this.matFune); castello.add(m); return m; }, funi = [fune(), fune(), fune(), fune()];
+        const tondo = (l: number, d: number) => { const m = M(new THREE.CylinderGeometry(d / 2, d / 2, l, 8), 0, 0, 0); m.visible = false; gruppo.add(m); return m; };
+        const tronchi = Array.from({ length: 6 }, (_, n) => { const m = tondo(7.4, 0.28); m.rotation.x = Math.PI / 2; m.position.set(-1.95 + (n % 3) * 0.3 + (n > 2 ? 0.15 : 0), P + 0.14 + (n > 2 ? 0.25 : 0), (n % 2) * 0.25 - 0.1); return m; });
+        const sassi = Array.from({ length: 8 }, (_, n) => { const m = M(new THREE.BoxGeometry(0.62, 0.42, 0.55), -1.6 + (n % 2) * 0.7, P + 0.21 + (n > 3 ? 0.43 : 0), ((n >> 1) % 2) * 0.65 - 0.3); m.material = this.matSasso; m.visible = false; gruppo.add(m); return m; });
+        gruppo.add(castello); this.group.add(gruppo); this.zattere.set(i.ponte, z = { gruppo, maglio, castello, info: i, nata: true, funi, tronchi, sassi, palo: tondo(1, 1), chiave: "", giu: 0, colpo: 0 });
       }
       z.info = i;
     }
-    const vive = new Set(lista.map((i) => i.ponte)); for (const [id, z] of [...this.zattere]) if (!vive.has(id)) { this.group.remove(z.gruppo); z.gruppo.traverse((o: THREE.Object3D) => { if (o instanceof THREE.Mesh && o.parent !== z.gruppo) o.geometry.dispose(); }); this.zattere.delete(id); }
+    const vive = new Set(lista.map((i) => i.ponte)); for (const [id, z] of [...this.zattere]) if (!vive.has(id)) { this.group.remove(z.gruppo); z.gruppo.traverse((o: THREE.Object3D) => { if (o instanceof THREE.Mesh && o.geometry !== this.geoFune && !(o.geometry.type === "BufferGeometry")) o.geometry.dispose(); }); this.zattere.delete(id); }
   }
   /** ogni fotogramma: la zattera scivola, il maglio batte */
   aggiorna(dt: number, tempo: number) {
@@ -84,9 +92,29 @@ export class PontiRenderer {
       const g = z.gruppo.position, a = z.nata || Math.hypot(z.info.x - g.x, z.info.z - g.z) > 25 ? 1 : 1 - Math.exp(-dt * 5); z.nata = false;
       g.x += (z.info.x - g.x) * a; g.z += (z.info.z - g.z) * a; g.y = this.pelo(g.x, g.z) - 0.06 + Math.sin(tempo * 1.3) * 0.025; z.gruppo.rotation.y = z.info.dir;
       const q = z.info.q; z.gruppo.scale.set(1, 1, Math.max(0.15, Math.min(1, q * 1.4))); z.castello.visible = q > 0.7;
-      const c = (tempo * 0.45) % 1; z.maglio.position.y = (PIANI.zattera ?? 0.3) + 3 + (z.info.batte ? (c < 0.8 ? (c / 0.8) * 1.6 : 1.6 * (1 - ((c - 0.8) / 0.2) ** 2)) : 0);
+      z.tronchi.forEach((m, n) => { m.visible = n < z.info.tronchi; }); z.sassi.forEach((m, n) => { m.visible = n < z.info.sassi; });
+      this.battipalo(z, tempo);
     }
   }
+  /** Un palo alla volta: la fune lo alza da sdraiato a dritto nelle guide, poi ogni colpo del maglio lo fa scendere un poco. Il palo scende solo quando il maglio arriva. */
+  private battipalo(z: Zattera, tempo: number) {
+    const P = PIANI.zattera ?? 0.3, i = z.info, X = CASTELLO_X, alto = P + CASTELLO_Y, ponte = this.lista.find((p) => p.id === i.ponte), F = i.palo && ponte ? ponte.file[i.palo.k] : null; let cima = P + 2.2, alza = 0, tira = 0;
+    z.palo.visible = !!F && !!i.palo;
+    if (F && i.palo && ponte) {
+      const D = F.diametroCm / 100, lung = (F.altezzaCm + F.infissoCm) / 100 - 0.7, testa = ponte.pianoCm / 100 - 0.4 - ponte.travi.diametroCm / 100 - z.gruppo.position.y, infisso = F.infissoCm / 100; // come in disegna()
+      const chiave = `${i.palo.k}:${i.palo.i}`, su = Math.min(1, i.palo.p / 0.18), q = Math.max(0, (i.palo.p - 0.18) / 0.82), c = colpoMaglio(tempo);
+      if (chiave !== z.chiave) { z.chiave = chiave; z.giu = q; z.colpo = c.n; }
+      if (c.n !== z.colpo && i.batte) { z.colpo = c.n; z.giu = q; } // arriva il colpo: il palo cede
+      z.palo.scale.set(D, lung, D); const s = su * su * (3 - 2 * su), a = (1 - s) * (Math.PI / 2);
+      const dritto = testa + infisso * (1 - z.giu) - lung / 2; z.palo.rotation.set(a, 0, 0); z.palo.position.set(-1.2 + (X + 1.2) * Math.min(1, s * 1.3), (P + 0.35) * (1 - s) + dritto * s + Math.sin(s * Math.PI) * 0.9, 0);
+      cima = su < 1 ? Math.min(alto - 1.2, Math.max(testa + infisso + 0.15, P + 2)) : testa + infisso * (1 - z.giu); if (su >= 1 && i.batte) { alza = c.su; tira = c.su; }
+    }
+    z.maglio.position.set(X, Math.min(alto - 1.05, cima + alza * Math.min(CORSA, alto - 1.1 - cima)), 0);
+    // funi: dal maglio alla carrucola, poi giù alle mani dei tre che tirano
+    const fune = (m: THREE.Mesh, ax: number, ay: number, az: number, bx: number, by: number, bz: number) => { this.fa.set(ax, ay, az); this.fb.set(bx, by, bz).sub(this.fa); const l = this.fb.length(); m.position.copy(this.fa).addScaledVector(this.fb, 0.5); m.scale.set(1, l, 1); m.quaternion.setFromUnitVectors(this.su, this.fb.divideScalar(l)); };
+    fune(z.funi[0], X, z.maglio.position.y + 0.95, 0, X, alto, 0); for (let k = 0; k < 3; k++) { z.funi[k + 1].visible = i.batte; fune(z.funi[k + 1], X, alto, 0, -0.5 + FUNE_MAGLIO.avanti, P + FUNE_MAGLIO.alta - FUNE_MAGLIO.corsa * tira, (k - 1) * 0.95); }
+  }
+  private fa = new THREE.Vector3(); private fb = new THREE.Vector3(); private geoFune = new THREE.CylinderGeometry(0.022, 0.022, 1, 4); private matFune = new THREE.MeshLambertMaterial({ color: 0x9b8156 }); private matSasso = new THREE.MeshLambertMaterial({ color: 0xb5aea2, map: stoneTexture() });
   private pelo(x: number, z: number) { return Math.max(this.terra(x, z) + 0.12, this.acqua(x, z)); }
   /** ponte proposto, trasparente: verde se si può costruire, rosso se no; null = niente */
   anteprima(p: PonteInfo | null, ok = true) { this.disegna(this.prova, p ? [p] : [], ok ? 0x7fd06a : 0xe06a4a); }
@@ -136,12 +164,18 @@ export class PontiRenderer {
       };
       const blocco = (t: number, l: number, yy: number, i: number) => {
         this.q.setFromAxisAngle(this.su, Math.atan2(-uz, ux) + (((i * 31) % 10) - 5) * 0.03); const s = vario(i);
-        this.m4.compose(p0.set(X(t, l), yy, Z(t, l)), this.q, sc.set(0.9 * s, 0.7, 0.8 * s)); metti("pietra", 0xffffff);
+        this.m4.compose(p0.set(X(t, l), yy, Z(t, l)), this.q, sc.set(0.9 * s, 0.54, Math.max(0.8, larg / 3.6) * s)); metti("pietra", 0xffffff);
       };
       // distanze delle file di pali dalla prima riva
       const fila: number[] = []; { let s = 0; for (const c of P.campateCm) fila.push((s += (c / 100) * (L / (P.lunghezzaCm / 100)))); }
       const inizio = (k: number) => (k ? fila[k - 1] : 0), passoTrave = larg / P.travi.numero;
       const fini = P.parti.some((q) => q.tipo === "traverse"), punta = tinta === null && !P.aperto ? this.punta(P, L) : null;
+      /** spalla di pietra: corsi posati dal terreno in su, fin sotto le travi */
+      const spalla = (capo: number, f: number) => {
+        const H = 0.5, t = capo + (capo ? 0.5 : -0.5), cima = y - sp - 0.3, col = [0, 1, 2, 3].map((c) => { const l = (c / 3 - 0.5) * larg, g = this.terra(X(t, l), Z(t, l)); return { l, n: Math.max(1, Math.min(8, Math.ceil((cima - g) / H))) }; });
+        const tot = col.reduce((a, c) => a + c.n, 0); let messi = Math.ceil(f * tot - 1e-6);
+        for (let r = 0; r < 8 && messi > 0; r++) for (const c of col) if (r < c.n && messi-- > 0) blocco(t + ((r % 2) - 0.5) * 0.12, c.l, cima - (c.n - 1 - r) * H - H / 2, r * 4 + Math.round(c.l * 3) + 20);
+      };
       const traversa = (k: number, f: number, j: number) => {
         const F = P.file[k], t = fila[k], testa = y - sp - dt - dT, y0 = y - (F.altezzaCm / 100) * 0.62, D = F.diametroCm / 100, l1 = (larg - D) / 2, g = Math.min(1, f * 2);
         tronco(X(t, -larg / 2 - 0.25), testa + dT / 2, Z(t, -larg / 2 - 0.25), X(t, -larg / 2 - 0.25 + (larg + 0.5) * g), testa + dT / 2, Z(t, -larg / 2 - 0.25 + (larg + 0.5) * g), dT, toni(j));
@@ -177,14 +211,11 @@ export class PontiRenderer {
       P.parti.forEach((q, j) => {
         const f = P.fatto[j]; if (f <= 0) return;
         switch (q.tipo) {
-          case "rive": {
-            const tot = Math.ceil(f * 16);
-            for (let i = 0; i < tot; i++) { const capo = i >= 8 ? L : 0, l = ((i % 4) / 3 - 0.5) * larg, piano = (i % 8) >> 2; blocco(capo + (capo ? 0.5 : -0.5), l, Math.max(this.terra(X(capo, l), Z(capo, l)) + 0.2, y - 0.75 - piano * 0.6), i); }
-            break;
-          }
+          case "rive": spalla(0, fini ? f : Math.min(1, f * 2)); if (!fini) spalla(L, Math.max(0, f * 2 - 1)); break;
+          case "spalla": spalla(L, f); break;
           case "pali": {
-            const F = P.file[q.k], t = fila[q.k], giu = y - (F.altezzaCm + F.infissoCm) / 100, testa = y - sp - dt - dT, quanti = f * F.pali, D = F.diametroCm / 100;
-            const lat = (i: number) => (i / (F.pali - 1) - 0.5) * (larg - D);
+            const F = P.file[q.k], t = fila[q.k], giu = y - (F.altezzaCm + F.infissoCm) / 100, testa = y - sp - dt - dT, zatt = P.parti.some((x) => x.tipo === "zattera"), quanti = zatt ? (f >= 1 ? F.pali : Math.floor(Math.max(0, (f - 0.25) / 0.75) * F.pali + 1e-4)) : f * F.pali, D = F.diametroCm / 100;
+            const lat = (i: number) => (F.pali > 1 ? i / (F.pali - 1) - 0.5 : 0) * (larg - D);
             for (let i = 0; i < Math.ceil(quanti); i++) { // il palo in corso scende un po' alla volta
               const alza = Math.max(0, 1 - (quanti - i)) * (F.infissoCm / 100); tronco(X(t, lat(i)), giu + alza, Z(t, lat(i)), X(t, lat(i)), testa + alza, Z(t, lat(i)), D, toni(i + j * 7));
             }

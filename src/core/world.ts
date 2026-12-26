@@ -1062,11 +1062,11 @@ export class World {
     return best;
   }
   /** Da dove viene un materiale: i tronchi dal taglio del bosco dove si lavora, se no dalla legnaia; le travi dalla bottega del carpentiere; la pietra dal deposito. Se non c'è niente, dal villaggio. */
-  private origineMateriale(m: "legnoDuro" | "travi" | "pietra", a: [number, number]): { da: [number, number]; nome: string; r: { celle: number; passi: [number, number][] } } | null {
+  private origineMateriale(m: "legnoDuro" | "travi" | "pietra", a: [number, number], sassi = false): { da: [number, number]; nome: string; r: { celle: number; passi: [number, number][] } } | null {
     const e = this.economia!, E = this.edifici, oggi = this.passaggi(true);
     const vivi = (tipo: string) => (E?.lista ?? []).filter((b) => b.tipo === tipo && !b.cantiere && b.stato > 0 && !E!.inDemolizione(b.id)).map((b) => { const im = impronta(E!.dati.edifici[b.tipo], b.x, b.y, b.rot); return [Math.round(im.x0 + (im.w - 1) / 2), Math.round(im.y0 + (im.h - 1) / 2)] as [number, number]; });
     const tagli = () => e.posti.filter((p) => p.tipo === "bosco" && !p.finito && !p.debbio && e.assegnati.some((q) => q.posto === p.id && q.n > 0)).map((p) => this.cellaPosto(p)).filter((c): c is [number, number] => !!c);
-    const v = this.cellaVillaggio(), gruppi: [string, () => [number, number][]][] = m === "legnoDuro" ? [["dal taglio del bosco", tagli], ["dalla legnaia", () => vivi("legnaia")]] : m === "travi" ? [["dalla bottega del carpentiere", () => vivi("bottega_carpentiere")]] : [["dal deposito", () => vivi("deposito")]];
+    const v = this.cellaVillaggio(), gruppi: [string, () => [number, number][]][] = m === "legnoDuro" ? [["dal taglio del bosco", tagli], ["dalla legnaia", () => vivi("legnaia")]] : m === "travi" ? [["dalla bottega del carpentiere", () => vivi("bottega_carpentiere")]] : sassi ? [["dalla cava di tufo", () => vivi("cava_tufo")], ["dalla roccia affiorante", () => this.rocciaVicina(a)]] : [["dal deposito", () => vivi("deposito")]];
     gruppi.push(["dal villaggio", () => (v ? [v] : [])]);
     for (const [nome, celle] of gruppi) {
       let best: { da: [number, number]; nome: string; r: { celle: number; passi: [number, number][] } } | null = null;
@@ -1075,12 +1075,25 @@ export class World {
     }
     return null;
   }
+  /** il tufo in superficie più vicino, sulla stessa riva, entro 1 km: lì si raccolgono le pietre se in magazzino non ce ne sono */
+  private rocciaVicina(a: [number, number]): [number, number][] {
+    const S = this.size, casa = this.sponde.di(a);
+    for (let r = 4; r <= 500; r += 4) {
+      let best: [number, number] | null = null, d2 = Infinity;
+      for (let i = -r; i <= r; i += 4) for (const [x, y] of [[a[0] + i, a[1] - r], [a[0] + i, a[1] + r], [a[0] - r, a[1] + i], [a[0] + r, a[1] + i]] as [number, number][]) {
+        if (x < 0 || y < 0 || x >= S || y >= S) continue; const k = y * S + x, d = (x - a[0]) ** 2 + (y - a[1]) ** 2;
+        if (d < d2 && this.soil[k] === 0 && this.water[k] === 0 && (this.edifici?.cella[k] ?? 0) === 0 && this.sponde.di([x, y]) === casa) { best = [x, y]; d2 = d; }
+      }
+      if (best) return [best];
+    }
+    return [];
+  }
   /** I materiali vanno al piazzale di ogni ponte in cantiere. Solo conti: escono dalla scorta alla partenza, si possono adoperare quando arrivano; il disegno legge i viaggi. */
   private avanzaRifornimenti(): void {
     const P = this.ponti, e = this.economia, C = P?.dati.cantiere; if (!P || !e || !C || !P.posto.size) return;
     const D = C.trasporto, F = e.filiera;
     for (const p of P.lista) if (p.pila) {
-      for (const v of p.viaggi!) if (this.tick >= v.arriva && v.kg > 0) { p.pila[v.m] += v.kg; v.kg = 0; }
+      for (const v of p.viaggi!) if (this.tick >= v.arriva && v.kg > 0) { p.pila[v.m] += v.kg; if (v.raccolta) p.pila.raccolta = (p.pila.raccolta ?? 0) + v.kg; v.kg = 0; }
       if (p.viaggi!.some((v) => this.tick >= v.torna)) p.viaggi = p.viaggi!.filter((v) => this.tick < v.torna);
     }
     if (this.tick % 10 !== 0) return;
@@ -1092,15 +1105,16 @@ export class World {
       const q = e.posti.find((x) => x.id === P.posto.get(p.id)); if (!q?.cantiere) continue;
       const serve = P.fabbisogno(p, e), libera = Math.floor(e.granaio.legna - (F?.dati.riservaLegnaKgFamiglia ?? 0) * e.famiglie.length);
       serve.legnoDuro = Math.min(serve.legnoDuro, D.scortaPiazzaleKg - p.pila.legnoDuro - p.viaggi!.reduce((t, v) => t + (v.m === "legnoDuro" ? v.kg : 0), 0));
-      const m = (["travi", "legnoDuro", "pietra"] as const).find((k) => (k === "legnoDuro" ? Math.min(serve[k], libera) >= Math.max(1, Math.min(serve[k], D.caricoMinKg)) : serve[k] >= 1)); if (!m) continue;
+      const sassi = serve.pietra < 1 && (serve.raccolta ?? 0) >= 1; if (sassi) serve.pietra = serve.raccolta!;
+      const m = (["pietra", "travi", "legnoDuro"] as const).find((k) => (k === "legnoDuro" ? Math.min(serve[k], libera) >= Math.max(1, Math.min(serve[k], D.caricoMinKg)) : serve[k] >= 1 && (k !== "pietra" || !p.viaggi!.some((v) => v.m === k && v.kg > 0)))); if (!m) continue;
       const quanto = m === "legnoDuro" ? Math.min(serve[m], libera) : serve[m], buoi = capi("bue") - usati("bue") - usati("carro");
       const mezzo: MezzoCantiere = quanto > D.portataKg.bue && buoi >= 1 && (F?.merci.carro ?? 0) - usati("carro") >= 0.5 ? "carro" : m !== "pietra" && quanto > D.portataKg.asino && buoi >= 1 ? "bue" : m === "pietra" && capi("asino") - usati("asino") >= 1 ? "asino" : "persona";
-      const o = this.origineMateriale(m, p.piazza!); if (!o) continue;
+      const o = this.origineMateriale(m, p.piazza!, sassi); if (!o) continue;
       const kg = Math.floor(Math.min(quanto, D.portataKg[mezzo])), tappe = [o.da, ...o.r.passi, p.piazza!], via: [number, number][] = []; let celle = 0;
       for (let k = 0; k + 1 < tappe.length; k += 2) { const t = this.stradaLibera(tappe[k], tappe[k + 1]); via.push(...t.via); celle += t.celle; }
-      if (m === "legnoDuro") e.granaio.legna -= kg; else e.prendiMateriale(m, kg);
+      if (m === "legnoDuro") e.granaio.legna -= kg; else if (!(sassi && m === "pietra")) e.prendiMateriale(m, kg);
       const dura = Math.round(Math.min(D.maxTick, Math.max(D.minTick, ((celle * this.cellCm) / 100 / D.velocitaMs[mezzo]) * this.era.tickPerSecondo)));
-      p.viaggi!.push({ n: p.nViaggio!++, m, kg, mezzo, da: o.nome, parte: this.tick, arriva: this.tick + dura, torna: this.tick + 2 * dura, via });
+      p.viaggi!.push({ n: p.nViaggio!++, m, ...(sassi && m === "pietra" ? { raccolta: true } : {}), kg, mezzo, da: o.nome, parte: this.tick, arriva: this.tick + dura, torna: this.tick + 2 * dura, via });
     }
   }
   private abbassaCave(): void {

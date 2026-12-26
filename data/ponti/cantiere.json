@@ -4,7 +4,7 @@
     "_nota": "Un viaggio disegnato vale i viaggi veri di qualche giorno, come in data/filiera. persona = una squadra con un tronco a spalla; bue = tronchi trascinati; carro = se il villaggio ne ha uno e c'è un bue libero.",
     "portataKg": { "persona": 600, "asino": 700, "bue": 1500, "carro": 3000 },
     "velocitaMs": { "persona": 1.0, "asino": 1.1, "bue": 0.8, "carro": 0.8 },
-    "viaggiInsieme": 4, "scortaPiazzaleKg": 14000, "_scortaPiazzaleKg": "si porta quello che serve nei prossimi giorni: i viaggi durano per tutta la costruzione e la scorta comune resta al villaggio", "caricoMinKg": 200, "minTick": 60, "maxTick": 257
+    "viaggiInsieme": 5, "scortaPiazzaleKg": 14000, "_scortaPiazzaleKg": "si porta quello che serve nei prossimi giorni: i viaggi durano per tutta la costruzione e la scorta comune resta al villaggio", "caricoMinKg": 200, "minTick": 60, "maxTick": 257
   },
   "acquaAPiediCm": 120,
   "_acquaAPiediCm": "fino a qui si piantano i pali stando nell'acqua; oltre serve la zattera d'opera col maglio",
@@ -16,7 +16,7 @@
   "tappe": [
     { "nome": "Tracciato e piazzale", "parti": ["tracciato"] },
     { "nome": "Zattera d'opera", "parti": ["zattera"] },
-    { "nome": "Spalle di pietra", "parti": ["rive"] },
+    { "nome": "Spalle di pietra", "parti": ["rive", "spalla"] },
     { "nome": "Pali", "parti": ["pali"] },
     { "nome": "Traverse e croci", "parti": ["traverse"] },
     { "nome": "Travi", "parti": ["travi"] },
@@ -26,5 +26,5 @@
     { "nome": "Parapetti", "parti": ["parapetti", "rifiniture"] },
     { "nome": "Collaudo", "parti": ["collaudo"] }
   ],
-  "mestieri": { "tracciato": "costruttore", "zattera": "carpentiere", "traverse": "carpentiere", "puntoni": "carpentiere", "rampe": "carpentiere", "parapetti": "carpentiere" }
+  "mestieri": { "spalla": "costruttore", "tracciato": "costruttore", "zattera": "carpentiere", "traverse": "carpentiere", "puntoni": "carpentiere", "rampe": "carpentiere", "parapetti": "carpentiere" }
 }
