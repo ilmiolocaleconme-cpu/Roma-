@@ -276,6 +276,7 @@ export class AlberiRenderer {
       if (Math.hypot(x - this.centro.x, z - this.centro.y) > RAGGIO || this.sgombro?.(x, z)) return;
       const c = t.cell(gx, gy);
       if (c.w >= 300 && !nome.startsWith("canna") && !nome.startsWith("tifa") && !nome.startsWith("giunco")) return; // niente alberi nell'acqua
+      if (st.soil[gy < 0 || gx < 0 || gx >= st.size || gy >= st.size ? -1 : Math.floor(gy) * st.size + Math.floor(gx)] === 4 && c.w < 1000) return; // letto di un ruscello: lì corre l'acqua
       if (!this.istanzeDi(nome)) return;
       let info = infoNome.get(nome);
       if (!info) {

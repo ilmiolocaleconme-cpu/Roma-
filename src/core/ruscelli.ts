@@ -44,9 +44,8 @@ export function scavaRuscelli(g: Grid, acque: AcqueData, D: RuscelliDati): { gri
         const i = y * S + x; if (g.water[i] >= FIUME_MM) continue;
         const d2 = ((x - x0) ** 2 + (y - y0) ** 2) * 4, dentro = d2 <= meta * meta;
         let d = 0; while ((d + 1) * (d + 1) <= d2) d++; // distanza in mezze celle, intera
-        const v = dentro ? letto[k] : letto[k] + POZZA_CM + 12 + Math.floor(((d - meta) * SPONDA_CM) / 2), p = fatto.get(i);
+        const v = dentro ? letto[k] + (soglia[k] ? POZZA_CM : 0) : letto[k] + POZZA_CM + 12 + Math.floor(((d - meta) * SPONDA_CM) / 2), p = fatto.get(i);
         if (!p || (dentro ? (p[1] >= 0 ? d2 < p[1] : true) : p[1] < 0 && v < p[0])) fatto.set(i, [v, dentro ? d2 : -1]);
-        if (dentro && soglia[k]) fatto.set(i, [letto[k] + POZZA_CM, 0]);
       }
     }
     for (const [i, [v, d]] of fatto) {

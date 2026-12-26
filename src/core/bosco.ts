@@ -407,6 +407,7 @@ export function daVegetazione(t: TerrenoBosco, dati: DatiBosco, seme = 1): Bosco
     const v = r.prevalente[c];
     if (v === VEG.canneto || (r.acqua[c] > 0 && r.acqua[c] < 90)) { // acqua bassa: canneto anche dentro il prato
       const s = r.acqua[c] > 50 ? id("tifa") : r.acqua[c] > 0 ? id("canna_palustre") : id("giunco");
+      if (v !== VEG.canneto && (c * 7 + (c / r.nx | 0) * 3) % 5 !== 0) continue; // ruscelli nel prato: un ciuffo ogni tanto, sennò l'acqua non si vede più
       if (r.riva[c]) b.imposta(c, s, { adulti: frazione(dati.specie[s].maxPerCella, 60, 100) });
       continue;
     }
