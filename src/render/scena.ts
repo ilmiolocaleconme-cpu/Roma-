@@ -54,6 +54,8 @@ export class Scena {
 
   /** da dove viene la luce che fa ombra: il sole, o di notte la luna */
   private luceDir = new THREE.Vector3(0, 1, 0);
+  /** verso della luce che fa ombra adesso (sole o luna) */
+  get versoLuce(): THREE.Vector3 { return this.luceDir; }
   private lunaDir = new THREE.Vector3(0, 0.7, 0.7);
   private notte = { value: 0 };
   private coloreSole = new THREE.Color();

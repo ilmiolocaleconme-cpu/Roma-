@@ -696,6 +696,17 @@ Richiesta utente: «polish, bolder, tutta la grafica». **Solo disegno e interfa
 - **Scena.** `src/render/gradazione.ts`: contrasto, colori un po' più staccati, ombre fredde, in coda alla curva ACES, senza passate in più. Acqua: fondo visibile dove è bassa, schiuma a tratti sulla riva. Terra bagnata vicino all'acqua. Grana fine sul suolo nudo da vicino. Il legno dei ponti prende la luce del cielo sul telefono.
 - **Limiti.** Fps sul telefono da misurare: la grana fine aggiunge due letture di texture entro 90 m, solo sul suolo nudo.
 
+## Versione 81 (2026-12-26) — persone, edifici e animali rifiniti
+
+Richiesta utente. **Solo disegno: conti e salvataggi non cambiano.** Stessi modelli e stessi triangoli di prima.
+
+- **Persone.** Immagini ridipinte da `tools/pittura/` (`leggi.mjs`, poi `persone.py`, dagli originali della versione 80): mani di pelle, capelli e barba col bordo netto, occhi, sopracciglia, bocca, pieghe, orli tessuti, fibula. L'alfa dell'immagine dice che cosa ritingere (255 niente, 150 veste, 60 mantello); `tinta_base` in `persone.json` è 0,6. Statura e tono di pelle variano per persona.
+- **Animali.** `MANTELLI` in `animali.ts`: ogni capo ha il suo colore; maiali scuri e non più rosa [Probabile], quote [Ipotesi]. Dorso in luce, pancia in ombra.
+- **Ombra a terra.** `ombre_terra.ts`: una macchia allungata lontano dal sole, una chiamata di disegno per le persone e una per gruppo di animali, entro 90 m.
+- **Capanne.** Tetti di cinque età e cinque intonaci, scelti dall'id; piede dei muri più scuro.
+- **Costo.** Immagini delle persone da 512 a 1024 punti: circa 4 MB in più di memoria video per ogni modello in uso. Fps sul telefono da misurare.
+- **Limiti.** Le forme restano quelle: gonne rigide, zampe grosse. Edifici che non sono capanne (granai, stalle, botteghe) non hanno varianti di colore.
+
 ## Prossimo passo: rilievi veri
 
 Vedi `docs/PASSAGGIO_ETRURIA.md`.

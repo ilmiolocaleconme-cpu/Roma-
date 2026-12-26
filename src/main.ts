@@ -40,6 +40,7 @@ import { RecintiRenderer } from "./render/recinti";
 import { creaPannelloEdifici } from "./ui/edifici";
 import { creaPannelloPonti } from "./ui/ponti";
 import { PontiRenderer } from "./render/ponti";
+import { soleATerra } from "./render/ombre_terra";
 import { Chiatte } from "./render/chiatte";
 import datiChiatte from "../data/ponti/chiatte.json";
 import type { PonteInfo } from "./core/ponti";
@@ -545,6 +546,7 @@ function frame(now: number) {
   let t0 = performance.now();
   const passo = (nome: string) => { const t = performance.now(); parts[nome] = (parts[nome] ?? 0) + t - t0; t0 = t; };
   scegliCase();
+  soleATerra(scena.versoLuce, scena.luceGiorno);
   carta?.update(orbit.dist, camera.fov, scena.luceGiorno, window.innerHeight);
   if (carta?.piena) { // da lontanissimo si disegna solo la carta: il mondo vicino resta fermo dov'era, la partita va avanti
     carta.disegna(renderer, camera); passo("disegno"); updateStats(now); return;

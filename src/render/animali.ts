@@ -9,6 +9,7 @@ import * as THREE from "three";
 import { illumina } from "./fuochi_shader";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { OmbreTerra } from "./ombre_terra";
 import { telefono } from "./scena";
 import { AMBIENTE_LAMBERT } from "./alberi";
 import type { TerrainRenderer } from "./terrain";
@@ -72,6 +73,28 @@ const LARGHEZZA = 2048;                           // larghezza della texture del
 const DIST = telefono ? [15, 45, 220] : [30, 90, 450]; // metri: LOD0 sotto, LOD1, LOD2, oltre niente
 const OMBRE_LOD = telefono ? 0 : 1;               // gettano ombra solo i LOD fino a questo
 
+/** mantelli per specie: colore che moltiplica quello del modello, con quanto è comune. Le razze dell'VIII secolo a.C. non si conoscono
+ *  nei colori: capi misti, maiali setolosi e scuri [Probabile], quote [Ipotesi]. */
+const MANTELLI: Record<string, [number, number, number, number][]> = {
+  pecora: [[1.04, 1, 0.92, 5], [0.98, 0.88, 0.72, 3], [0.62, 0.56, 0.50, 1.5], [0.36, 0.27, 0.21, 1.5], [0.24, 0.21, 0.20, 0.7]],
+  capra: [[0.85, 1.05, 1.15, 3], [1.75, 2.15, 2.35, 2], [3.2, 4.5, 5.6, 1.6], [0.36, 0.48, 0.58, 2], [1.45, 1.45, 1.25, 1.6]],
+  maiale: [[0.33, 0.35, 0.33, 4], [0.20, 0.23, 0.24, 3], [0.46, 0.42, 0.35, 2], [0.66, 0.72, 0.68, 0.6]],
+  bue: [[1, 1, 1, 3], [1.22, 1.30, 1.42, 2.5], [0.72, 0.62, 0.56, 2], [0.86, 0.76, 0.66, 2]],
+  asino: [[1, 1, 1, 4], [0.78, 0.70, 0.64, 2], [0.55, 0.52, 0.52, 1]],
+  cavallo: [[1, 1, 1, 3], [0.55, 0.50, 0.50, 1.5], [1.7, 1.45, 1.15, 1.5], [2.3, 2.9, 3.6, 0.8]],
+  cane: [[1, 1, 1, 2], [0.5, 0.45, 0.42, 1.5], [1.5, 1.4, 1.25, 1]],
+};
+/** mezza lunghezza, mezza larghezza e altezza (m) per l'ombra a terra */
+const IMPRONTE: Record<string, [number, number, number]> = { pecora: [0.46, 0.22, 0.65], capra: [0.46, 0.19, 0.7], maiale: [0.52, 0.22, 0.6], bue: [0.95, 0.33, 1.3], asino: [0.68, 0.23, 1.05], cavallo: [0.85, 0.27, 1.35], cane: [0.32, 0.12, 0.48],
+  capriolo: [0.48, 0.17, 0.75], cinghiale: [0.6, 0.23, 0.8], cervo: [0.8, 0.25, 1.2], lepre: [0.2, 0.09, 0.25], volpe: [0.34, 0.11, 0.38], lupo: [0.52, 0.16, 0.72] };
+const mantello = new THREE.Color();
+function scegliMantello(nome: string, seme: number, sale: number): THREE.Color {
+  const t = MANTELLI[nome], h = (Math.imul(Math.round(seme * 16) + 1 + sale * 977, 2654435761) >>> 0) / 4294967296, v = 0.92 + ((h * 97) % 1) * 0.16;
+  if (!t) return mantello.setRGB(v, v, v);
+  let u = h * t.reduce((a, q) => a + q[3], 0), s = t[0]; for (const q of t) { if (u < q[3]) { s = q; break; } u -= q[3]; }
+  return mantello.setRGB(s[0] * v, s[1] * v, s[2] * v);
+}
+
 interface Lod { mesh: THREE.InstancedMesh; ani: THREE.InstancedBufferAttribute; n: number }
 interface Specie { lod: Lod[]; clip: { inizio: number; n: number }[]; velPasso: number; geo: THREE.BufferGeometry[]; mat: THREE.Material[]; dep: THREE.Material[] }
 
@@ -79,6 +102,7 @@ const mx = new THREE.Matrix4(), q = new THREE.Quaternion(), su = new THREE.Vecto
 
 export class AnimaliRenderer {
   readonly group = new THREE.Group();
+  private ombre = new OmbreTerra(telefono ? 160 : 300);
   /** velocità del gioco (×1, ×5): le zampe vanno a tempo con lo spostamento */
   ritmo = 1;
   private specie: (Specie | null)[];
@@ -93,7 +117,7 @@ export class AnimaliRenderer {
   /** quota su cui poggiano, se non è solo il terreno (ponti e chiatte) */
   suolo: ((x: number, z: number) => number) | null = null;
   constructor(private terrain: TerrainRenderer, readonly nomi: readonly string[] = SPECIE_DISEGNO) {
-    this.attrezzi = new Attrezzi(this.group);
+    this.attrezzi = new Attrezzi(this.group); this.group.add(this.ombre.mesh);
     this.specie = nomi.map(() => null);
   }
 
@@ -224,6 +248,7 @@ export class AnimaliRenderer {
     const g = geo.clone(); g.setAttribute("aAni", ani);
     const mesh = new THREE.InstancedMesh(g, mat, cap);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3); mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
     mesh.customDepthMaterial = dep;
     mesh.castShadow = l <= OMBRE_LOD; mesh.receiveShadow = !telefono;
     mesh.frustumCulled = false; mesh.count = 0;
@@ -262,7 +287,12 @@ vec3 vatMix(int k) {
   return mix(vatLeggi(aAni.x + f0, k), vatLeggi(aAni.x + f1, k), ff - f0);
 }`)
         .replace("#include <beginnormal_vertex>", "vec3 objectNormal = normalize(vatMix(1));")
-        .replace("#include <begin_vertex>", "vec3 transformed = vatMix(0);");
+        .replace("#include <begin_vertex>", "vec3 transformed = vatMix(0);\nvSu = clamp(vatMix(1).y * 0.5 + 0.5, 0.0, 1.0);")
+        .replace("#include <common>", "#include <common>\nvarying float vSu;");
+      // pancia e zampe in ombra, dorso in luce: il corpo si legge anche sul telefono, dove la luce è semplice
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vSu;")
+        .replace("#include <map_fragment>", "#include <map_fragment>\ndiffuseColor.rgb *= mix(0.60, 1.08, vSu);")
+        .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n#ifdef USE_COLOR\ntotalEmissiveRadiance *= vColor.rgb;\n#endif\ntotalEmissiveRadiance *= mix(0.45, 1.10, vSu);");
     };
     mat.customProgramCacheKey = () => `vat${nv}`;
   }
@@ -286,7 +316,7 @@ vec3 vatMix(int k) {
       }
     }
     const giro = Math.min(1, dt * 3);
-    this.attrezzi.inizia();
+    this.attrezzi.inizia(); this.ombre.inizia(camera);
     // greggi
     const B = this.greggi, a = B.alfa(ora);
     for (let i = 0; i < B.n; i++) {
@@ -319,10 +349,10 @@ vec3 vatMix(int k) {
       if (st === LAVORO.traina && sp === bue) this.attrezzi.tronco(this.terrain, gx, gy, rot);
       if ((st === LAVORO.bastoCarico || st === LAVORO.bastoVuoto) && sp === asino) this.attrezzi.basto(this.terrain, this.suolo, gx, gy, rot, st === LAVORO.bastoCarico);
     }
-    this.attrezzi.finisci();
+    this.attrezzi.finisci(); this.ombre.fine();
     for (const s of this.specie) if (s) for (const lod of s.lod) {
       lod.mesh.count = lod.n;
-      if (lod.n) { lod.mesh.instanceMatrix.needsUpdate = true; lod.ani.needsUpdate = true; }
+      if (lod.n) { lod.mesh.instanceMatrix.needsUpdate = true; lod.mesh.instanceColor!.needsUpdate = true; lod.ani.needsUpdate = true; }
     }
   }
 
@@ -336,6 +366,8 @@ vec3 vatMix(int k) {
     const lod = s.lod[l], j = lod.n++;
     pos.set(x, y, z); q.setFromAxisAngle(su, rot); sc.setScalar(taglia);
     mx.compose(pos, q, sc); lod.mesh.setMatrixAt(j, mx);
+    const nome = this.nomi[spi], im = IMPRONTE[nome]; lod.mesh.setColorAt(j, scegliMantello(nome, seme, spi));
+    if (im && d < 90) this.ombre.metti(x, y, z, im[0] * taglia, im[1] * taglia, -rot, im[2] * taglia);
     const c = s.clip[clip] ?? s.clip[0];
     const fps = clip === 1 || clip === 3 || clip === 4 ? FPS * this.ritmo / taglia : FPS;
     lod.ani.setXYZW(j, c.inizio, c.n, fps, ((seme * 0.7548776) % 1) * c.n);

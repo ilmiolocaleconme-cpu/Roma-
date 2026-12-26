@@ -33,6 +33,8 @@ export function aspetto(tipo: string, id: number): { forma: string; variante: nu
 /** cosa cresce nell'orto; "" = ancora niente (capanna in cantiere o senza famiglia): solo il recinto */
 const coltura = (e: Podere): string => (e.cant ? "" : e.casa?.orto?.prodotto ?? "");
 
+/** tetti di età diverse: paglia appena rifatta dorata, poi grigia e scura di fumo; muri d'argilla con intonaci diversi [Ipotesi, solo aspetto] */
+const ETA_TETTO = [[1.16, 1.06, 0.84], [1.04, 0.98, 0.88], [0.86, 0.84, 0.82], [0.74, 0.75, 0.77], [0.66, 0.60, 0.54]], INTONACI = [[1, 1, 1], [1.12, 1.10, 1.04], [1.10, 0.92, 0.78], [0.86, 0.84, 0.82], [1.22, 1.20, 1.12]], BIANCO = [1, 1, 1];
 type Istanze = { im: THREE.InstancedMesh[]; n: number };
 type Orto = { chiave: string; e: Podere; cx: number; cz: number; y: number };
 
@@ -161,7 +163,8 @@ export class PoderiRenderer {
         this.istanze.set(k, s);
       }
       for (const im of s.im) {
-        v.m.forEach((m, i) => { im.setMatrixAt(i, m); const h = hash(v.id[i], 3), l = 0.88 + ((h & 255) / 255) * 0.18, c = (((h >>> 8) & 255) / 255 - 0.5) * 0.08; im.setColorAt(i, col.setRGB(l * (1 + c), l, l * (1 - c))); });
+        const nome = (im.material as THREE.Material).name, tab = nome.startsWith("paglia") || nome.startsWith("frangia") ? ETA_TETTO : nome === "argilla" ? INTONACI : null;
+        v.m.forEach((m, i) => { im.setMatrixAt(i, m); const h = hash(v.id[i], 3), l = 0.90 + ((h & 255) / 255) * 0.18, c = (((h >>> 8) & 255) / 255 - 0.5) * 0.08, t = tab ? tab[(h >>> 16) % tab.length] : BIANCO; im.setColorAt(i, col.setRGB(l * (1 + c) * t[0], l * t[1], l * (1 - c) * t[2])); });
         im.count = v.m.length; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
         this.triCase += (im.geometry.index!.count / 3) * im.count;
       }
@@ -193,7 +196,11 @@ export class PoderiRenderer {
     const ritaglio = RITAGLIO.has(nome), side = ritaglio || nome === "vimini" || nome === "graticcio" ? THREE.DoubleSide : THREE.FrontSide, color = nome === "buio" ? 0x1a130d : 0xffffff;
     if (telefono) m = new THREE.MeshLambertMaterial({ map, color, vertexColors: true, side, alphaTest: ritaglio ? 0.42 : 0, emissive: new THREE.Color(1, 1, 1).multiplyScalar(nome === "buio" ? 0 : AMBIENTE_LAMBERT), emissiveMap: map });
     else m = new THREE.MeshStandardMaterial({ map, normalMap: nor, color, vertexColors: true, side, alphaTest: ritaglio ? 0.42 : 0, roughness: 0.95, metalness: 0 });
-    m.onBeforeCompile = (sh) => { conFuochi(sh); // l'emissione (luce del cielo sul telefono) segue il colore dei vertici
+    m.name = nome;
+    m.onBeforeCompile = (sh) => { conFuochi(sh);
+      // il piede dei muri è più scuro: umido, schizzi e ombra. Si vede che la casa poggia a terra
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying float vPiede;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvPiede = position.y;");
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vPiede;").replace("#include <map_fragment>", "#include <map_fragment>\n" + (ritaglio ? "" : "diffuseColor.rgb *= mix(0.58, 1.0, smoothstep(-0.05, 0.75, vPiede));")); // l'emissione (luce del cielo sul telefono) segue il colore dei vertici
       sh.fragmentShader = sh.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n#ifdef USE_COLOR\ntotalEmissiveRadiance *= vColor.rgb;\n#endif"); };
     this.mat.set(nome, m); return m;
   }

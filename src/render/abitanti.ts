@@ -12,6 +12,7 @@ import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.j
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { telefono } from "./scena";
 import { AMBIENTE_LAMBERT } from "./alberi";
+import { OmbreTerra } from "./ombre_terra";
 
 /** messaggio del Worker (formato concordato col nucleo) */
 export type MsgAbitanti = {
@@ -48,6 +49,9 @@ const SCELTA_OGNI = 0.25; // s: ogni quanto si ricalcola chi è animato
 
 /** figura per tipo e mestiere. Anziani e bambini: il nucleo non manda il sesso, si alterna con l'id [scelta di disegno]. */
 function modelloPer(tipo: number, id: number, mestiere = 0): { nome: string; scala: number; attrezzo: boolean } {
+  const m = figuraPer(tipo, id, mestiere); m.scala = (tipo === 3 ? 0.80 : 0.955) + ((id * 0.754877) % 1) * (tipo === 3 ? 0.30 : 0.085); return m; // nessuno alto uguale; i bambini hanno età diverse
+}
+function figuraPer(tipo: number, id: number, mestiere: number): { nome: string; scala: number; attrezzo: boolean } {
   switch (tipo) {
     case 1: return { nome: "donna", scala: 1, attrezzo: true };
     case 2: return { nome: id % 2 ? "anziana" : "anziano", scala: 1, attrezzo: true };
@@ -92,17 +96,22 @@ function tinteggia(m: THREE.Material, base: Meta["tinta_base"], uni: Tinte | nul
     if (uni) { sh.uniforms.tintaA = uni.tintaA; sh.uniforms.tintaB = uni.tintaB; }
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", `#include <common>
-attribute vec4 maschera; varying vec2 vMasc;${ist ? "\nattribute vec3 tintaA; attribute vec3 tintaB; varying vec3 vTA; varying vec3 vTB;" : ""}`)
+varying float vSu;${ist ? "\nattribute vec3 tintaA; attribute vec3 tintaB; varying vec3 vTA; varying vec3 vTB;" : ""}`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>
-vMasc = maschera.rg;${ist ? " vTA = tintaA; vTB = tintaB;" : ""}`);
+vSu = clamp(normal.y * 0.5 + 0.5, 0.0, 1.0);${ist ? " vTA = tintaA; vTB = tintaB;" : ""}`);
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <common>", `#include <common>
-uniform float refA; uniform float refB; varying vec2 vMasc;${ist ? " varying vec3 vTA; varying vec3 vTB;" : " uniform vec3 tintaA; uniform vec3 tintaB;"}`)
+uniform float refA; uniform float refB; varying float vSu;${ist ? " varying vec3 vTA; varying vec3 vTB;" : " uniform vec3 tintaA; uniform vec3 tintaB;"}`)
       .replace("#include <map_fragment>", `#include <map_fragment>
 { float l = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
   vec3 ta = ${ist ? "vTA" : "tintaA"}; vec3 tb = ${ist ? "vTB" : "tintaB"};
-  diffuseColor.rgb = mix(diffuseColor.rgb, ta * min(l / refA, 1.8), vMasc.r);
-  diffuseColor.rgb = mix(diffuseColor.rgb, tb * min(l / refB, 1.8), vMasc.g); }`)
+  // che cosa si ritinge è scritto nell'alfa dell'immagine (tools/pittura/persone.py): 1 niente, 0,59 veste, 0,24 mantello
+  float al = sampledDiffuseColor.a, mB = 1.0 - smoothstep(0.32, 0.50, al), mA = (1.0 - smoothstep(0.70, 0.88, al)) * (1.0 - mB);
+  float tono = 0.84 + 0.24 * fract(dot(tb, vec3(12.99, 78.23, 37.72))); // pelle e capelli: ognuno un po' diverso
+  diffuseColor.rgb *= mix(tono, 1.0, max(mA, mB));
+  diffuseColor.rgb = mix(diffuseColor.rgb, ta * min(l / refA, 1.8), mA);
+  diffuseColor.rgb = mix(diffuseColor.rgb, tb * min(l / refB, 1.8), mB);
+  diffuseColor.rgb *= mix(0.72, 1.06, vSu); diffuseColor.a = 1.0; }`)
       // telefono: la luce del cielo segue il colore ritinto della veste
       .replace("#include <emissivemap_fragment>", telefono ? `totalEmissiveRadiance = diffuseColor.rgb * ${AMBIENTE_LAMBERT.toFixed(2)};` : "#include <emissivemap_fragment>");
   };
@@ -127,6 +136,7 @@ type Ab = {
 
 export class AbitantiRenderer {
   readonly group = new THREE.Group();
+  readonly ombre = new OmbreTerra(telefono ? 260 : 400);
   private modelli = new Map<string, Modello>();
   private figure: Figura[] = [];
   private ab = new Map<number, Ab>();
@@ -150,7 +160,7 @@ export class AbitantiRenderer {
   private sfera = new THREE.Sphere(new THREE.Vector3(), 1.2);
 
   constructor(private scene: THREE.Scene, private quota: (x: number, z: number) => number) {
-    scene.add(this.group);
+    scene.add(this.group); this.group.add(this.ombre.mesh);
     // anello sotto l'abitante scelto: si vede da lontano anche quando la figura è piccola
     const g = new THREE.RingGeometry(0.55, 0.8, 24).rotateX(-Math.PI / 2);
     this.anello = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.9, depthWrite: false }));
@@ -304,10 +314,12 @@ export class AbitantiRenderer {
 
     const cam = camera.position;
     for (const mo of this.modelli.values()) mo.usate = 0;
+    this.ombre.inizia(camera);
     for (const a of this.ordine) {
       const mp = modelloPer(a.tipo, a.id, a.mestiere);
       const nome = this.nomeModello(a);
       this.q.setFromAxisAngle(this.su, a.yaw + FRONTE);
+      this.ombre.metti(a.x, a.y, a.z, 0.30 * mp.scala, 0.30 * mp.scala, 0, 1.6 * mp.scala);
       if (a.fig) {
         const f = a.fig, o = f.obj;
         o.position.set(a.x, a.y, a.z); o.quaternion.copy(this.q); o.scale.setScalar(mp.scala);
@@ -340,6 +352,7 @@ export class AbitantiRenderer {
     }
     for (const mo of this.modelli.values()) for (const im of mo.sagome) { im.count = mo.usate; im.instanceMatrix.needsUpdate = true; }
 
+    this.ombre.fine();
     const s = this.sel !== null ? this.ab.get(this.sel) : undefined;
     this.anello.visible = !!s;
     if (s) { this.anello.position.set(s.x, s.y + 0.06, s.z); this.anello.scale.setScalar(s.tipo === 3 ? 0.75 : 1); }
