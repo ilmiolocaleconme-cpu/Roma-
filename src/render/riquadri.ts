@@ -7,6 +7,7 @@
 // Solo aspetto: qui fuori non c'è simulazione.
 import * as THREE from "three";
 import { LATO_RIQUADRO, Territorio, type Terra } from "../core/territorio";
+import { affiora, tintaRoccia } from "./roccia";
 import { telefono } from "./scena";
 import type { TerrainRenderer } from "./terrain";
 import { seccoVerde, tintaPrato } from "./vegetazione_colore";
@@ -45,7 +46,7 @@ export class Riquadri {
       sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vFuori;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvFuori = abs(position.xz);");
       sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vFuori;").replace("#include <map_fragment>", `if (max(vFuori.x, vFuori.y) < ${(LATO_RIQUADRO / 2).toFixed(1)}) discard;`);
     };
-    for (const f of T.dati.fiumi) this.fiumi.add(this.nastro(f.p, f.y, f.larghezza));
+    for (const f of T.dati.fiumi) this.fiumi.add(this.nastro(f.p, f.y, f.larghezza, f.q));
     this.mare(); this.sassi();
   }
 
@@ -151,7 +152,7 @@ export class Riquadri {
     for (let j = 0; j < G; j++) { for (let i = 0; i < G; i++) alt[j * G + i] = T.quota(p.x0 + (i - 1) * passo, p.z0 + (j - 1) * passo, passo > 8 ? passo : 0); if (j % 4 === 3) yield; }
     const pos = new Float32Array(tot * 3), nor = new Float32Array(tot * 3), col = new Float32Array(tot * 3), uv = new Float32Array(tot * 2);
     const prato = new Float32Array(tot), bosco = new Float32Array(tot), colt = new Float32Array(tot);
-    const t: Terra = { bosco: 0, coltivo: 0, umido: 0 }, tp: [number, number, number] = [1, 1, 1];
+    const t: Terra = { bosco: 0, coltivo: 0, umido: 0 }, tp: [number, number, number] = [1, 1, 1], tr: [number, number, number] = [0, 0, 0];
     let k = 0, mn = 1e9, mx = -1e9;
     for (let j = 0; j < g; j++) {
       for (let i = 0; i < g; i++, k++) {
@@ -169,10 +170,13 @@ export class Riquadri {
         tintaPrato(seccoVerde(x + LATO_RIQUADRO / 2, LATO_RIQUADRO / 2 - z), tp);
         r *= 1 + (tp[0] - 1) * (1 - b); v *= 1 + (tp[1] - 1) * (1 - b); bl *= 1 + (tp[2] - 1) * (1 - b);
         let p1 = 1 - b;
-        if (a && a.d < 2.5) { const s = a.d < 0 ? 0.7 : 1; r = 0.6 * s; v = 0.54 * s; bl = 0.4 * s; p1 = 0; } // greto
+        const ro = affiora(Math.hypot(dx, dz), x, z, y, true) * (1 - t.coltivo); // pietra grigia sui pendii
+        if (ro > 0) { tintaRoccia(x, z, y, true, tr); r += (tr[0] - r) * ro; v += (tr[1] - v) * ro; bl += (tr[2] - bl) * ro; p1 = p1 * (1 - ro) - ro; }
+        if (a && a.larg > 20 && a.d < 2.5) { const s = a.d < 0 ? 0.7 : 1; r = 0.6 * s; v = 0.54 * s; bl = 0.4 * s; p1 = 0; } // greto
+        else if (a && a.d < 5) { const q = 1 - Math.max(0, a.d) / 5; r += (0.38 - r) * q; v += (0.34 - v) * q; bl += (0.24 - bl) * q; p1 = Math.max(0, p1) * (1 - q); } // letto di un affluente: terra umida, sfumata nel prato
         const s = T.riva(x, z), mi = T.miniera(x, z);
         if (s && s.d < 70 && y < s.y + 3) { // spiaggia, poi fondale
-          const q = 1 - Math.min(1, Math.max(0, (s.d - 25) / 45)), u = s.d < 2 ? 0.72 : 1; r += (0.74 * u - r) * q; v += (0.66 * u - v) * q; bl += (0.48 * u - bl) * q; p1 *= 1 - q;
+          const q = 1 - Math.min(1, Math.max(0, (s.d - 25) / 45)), u = s.d < 2 ? 0.72 : 1; r += (0.74 * u - r) * q; v += (0.66 * u - v) * q; bl += (0.48 * u - bl) * q; p1 = Math.max(0, p1) * (1 - q);
         }
         if (mi) { // terra battuta e detriti; ocra dove c'è ferro, venature verdi dove c'è rame, più scuro nelle fosse
           const g = T.scavato(mi, x, z), n = Math.abs(Math.sin(x * 0.21 + Math.sin(z * 0.13) * 2.2) * Math.sin(z * 0.17 + 1.3)), q = Math.min(1, Math.abs(g) / 3) * 0.6 + n * 0.3, u = 1 + Math.max(-0.35, Math.min(0.12, g * 0.05));
@@ -181,11 +185,11 @@ export class Riquadri {
         }
         const chiaro = Math.min(1, Math.max(0, (y - 10) / 60)) * 0.12;
         col[k * 3] = lin(r + chiaro); col[k * 3 + 1] = lin(v + chiaro); col[k * 3 + 2] = lin(bl + chiaro * 0.7);
-        prato[k] = p1; bosco[k] = b; colt[k] = t.coltivo;
+        prato[k] = p1; bosco[k] = b * (1 - ro); colt[k] = t.coltivo;
       }
       if (j % 4 === 3) yield;
     }
-    const giu = 5 + passo * 0.6;
+    const giu = 8 + passo * 1.2;
     for (const s of contorno(g)) {
       pos.copyWithin(k * 3, s * 3, s * 3 + 3); pos[k * 3 + 1] -= giu; nor.copyWithin(k * 3, s * 3, s * 3 + 3); col.copyWithin(k * 3, s * 3, s * 3 + 3); uv.copyWithin(k * 2, s * 2, s * 2 + 2);
       prato[k] = prato[s]; bosco[k] = bosco[s]; colt[k] = colt[s]; k++;
@@ -202,15 +206,15 @@ export class Riquadri {
   }
 
   /** l'acqua di un fiume: un nastro lungo il tracciato, appena più largo dell'alveo (la riva lo taglia) */
-  private nastro(p: number[], y: number[], larg: number): THREE.Mesh {
-    const n = y.length, r = larg / 2 + (larg > 50 ? 14 : larg > 20 ? 3 : 0.5), pos: number[] = [], nor: number[] = [], col: number[] = [], uv: number[] = [], idx: number[] = [];
+  private nastro(p: number[], y: number[], larg: number, q?: number[]): THREE.Mesh {
+    const n = y.length, piena = larg / 2, oltre = (larg > 50 ? 14 : larg > 20 ? 3 : 0.5), pos: number[] = [], nor: number[] = [], col: number[] = [], uv: number[] = [], idx: number[] = [];
     for (let i = 0; i < n; i++) {
-      const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), dx = p[b * 2] - p[a * 2], dz = p[b * 2 + 1] - p[a * 2 + 1], l = Math.hypot(dx, dz) || 1;
+      const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), dx = p[b * 2] - p[a * 2], dz = p[b * 2 + 1] - p[a * 2 + 1], l = Math.hypot(dx, dz) || 1, r = piena * (q ? q[i] : 1) + oltre;
       for (const s of [-1, 0, 1]) {
         const x = p[i * 2] - (dz / l) * r * s, z = p[i * 2 + 1] + (dx / l) * r * s, c = s ? 0.3 : 0;
         pos.push(x, y[i], z); nor.push(0, 1, 0); uv.push(x / 24, z / 24); col.push(0.03 + 0.04 * c, 0.06 + 0.05 * c, 0.065 + 0.025 * c);
       }
-      if (i) { const q = i * 3; for (const s of [0, 1]) idx.push(q - 3 + s, q - 2 + s, q + s, q - 2 + s, q + 1 + s, q + s); }
+      if (i) { const k = i * 3; for (const s of [0, 1]) idx.push(k - 3 + s, k - 2 + s, k + s, k - 2 + s, k + 1 + s, k + s); }
     }
     const g = new THREE.BufferGeometry();
     for (const [nome, d, k] of [["position", pos, 3], ["normal", nor, 3], ["color", col, 3], ["uv", uv, 2]] as const) g.setAttribute(nome, new THREE.Float32BufferAttribute(d, k));

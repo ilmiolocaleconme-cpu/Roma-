@@ -749,3 +749,13 @@ Richiesta utente: «non si vede nella mappa la collina, la montagna, sembra quas
 - **Costo.** Sul computer di prova il tick medio passa da 0,45 a 0,64 ms (nel worker). Fps sul telefono da misurare.
 - **Manca.** Strade e sentieri non modellano ancora il terreno. La terra scavata non si conserva: chi scava non ottiene terra da riportare altrove. L'acqua non erode e non deposita.
 - Test: `tests/rilievo.test.ts`.
+
+## Versione 84 (2026-12-26) — affluenti d'accordo col terreno, roccia grigia
+
+Dalle foto dell'utente sul telefono (50-60 fps in «Medio»): fiumi che finiscono prima di unirsi, sorgenti su rampe con buchi, nessuna roccia.
+
+- **Causa.** Gli affluenti fuori dalla mappa avevano una quota dell'acqua scritta nel pacchetto; dove stava sopra il suolo (Cremera: 50 m) `quota()` alzava un terrapieno. I tracciati finivano a 124 m (Cremera) e 76 m (Piordo) dal fiume di arrivo.
+- **Regola nuova** (`Territorio.adattaFiumi`, ogni fiume fino a 20 m di larghezza): quota rifatta dal terreno, sotto il punto più basso della sezione, sempre in discesa; ultimo tratto fino al centro del fiume che riceve; alla sorgente un filo d'acqua. Il letto solo scava, non alza mai. Tevere e Aniene invariati: ponti e traghetti contano su quelli.
+- **Buchi.** Spariti con i dirupi; in più i bordi dei pezzi di terreno scendono più in basso.
+- **Roccia grigia** (`src/render/roccia.ts`): dove il pendio è forte affiora pietra a strati, con massi sulle pareti e ai piedi. Stessa regola dentro e fuori Roma; cappellaccio grigio nei colli, calcare più chiaro fuori [Ipotesi]. Solo aspetto: non è una cava e non dà pietra.
+- Test: `tests/territorio.test.ts`, «affluenti d'accordo col terreno».

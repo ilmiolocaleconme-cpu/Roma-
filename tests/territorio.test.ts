@@ -1,7 +1,7 @@
 // Territorio intorno al Palatino: il mondo deve essere continuo e le strade percorribili (src/core/territorio.ts).
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
-import { LATO_RIQUADRO, Territorio, type PaccoLargo, type PaccoTerritorio } from "../src/core/territorio";
+import { Percorso, LATO_RIQUADRO, Territorio, type PaccoLargo, type PaccoTerritorio } from "../src/core/territorio";
 
 let T: Territorio;
 beforeAll(async () => { T = await Territorio.leggi(JSON.parse(readFileSync("public/territorio/roma_veio.json", "utf8")) as PaccoTerritorio); });
@@ -86,5 +86,31 @@ describe("territorio largo: mare, lago e miniere", () => {
   });
   it("le strade nuove non finiscono in acqua", () => {
     for (const s of G.strade.slice(3)) for (let d = 0; d < s.lunghezza; d += 40) { const p = s.punto(d); expect(G.profondita(p.x, p.z)).toBeLessThan(1.2); }
+  });
+});
+
+describe("affluenti d'accordo col terreno (versione 84)", () => {
+  const leggiPacco = (n: string) => JSON.parse(readFileSync(new URL(`../public/territorio/${n}.json`, import.meta.url), "utf8"));
+  let G: Territorio, piccoli: Territorio["dati"]["fiumi"] = [];
+  beforeAll(async () => { G = await (await Territorio.leggi(leggiPacco("roma_veio"))).allarga(leggiPacco("tirreno")); piccoli = G.dati.fiumi.filter((f) => f.larghezza <= 20); });
+  it("l'acqua non sta mai sopra le sponde: niente terrapieni", () => {
+    expect(piccoli.length).toBeGreaterThan(5);
+    for (const f of piccoli) {
+      let peggio = 0, dove = "";
+      for (let i = 1; i + 1 < f.y.length; i++) {
+        const x = f.p[i * 2], z = f.p[i * 2 + 1], s = G.riva(x, z); if (s && s.d < 150) continue; // la foce in mare è spiaggia
+        const g = G.dati.fiumi.some((o) => o.larghezza > 20 && o.y.some((_, k) => Math.hypot(o.p[k * 2] - x, o.p[k * 2 + 1] - z) < o.larghezza / 2 + 60)); if (g) continue; // dentro la sponda del fiume grande vale la sua
+        const dx = f.p[i * 2 + 2] - f.p[i * 2 - 2], dz = f.p[i * 2 + 3] - f.p[i * 2 - 1], l = Math.hypot(dx, dz) || 1;
+        for (const m of [25, -25]) { const v = f.y[i] - G.quota(x - (dz / l) * m, z + (dx / l) * m); if (v > peggio) { peggio = v; dove = `${f.nome} ${i}/${f.y.length} (${x | 0},${z | 0})`; } }
+      }
+      expect(peggio, dove).toBeLessThan(1.5);
+    }
+  });
+  it("Cremera e Piordo arrivano davvero nel fiume che li riceve, senza tratti asciutti", () => {
+    for (const nome of ["Cremera", "Fosso Piordo"]) {
+      const f = piccoli.find((q) => q.nome === nome)!, n = f.y.length, x = f.p[n * 2 - 2], z = f.p[n * 2 - 1];
+      expect(G.dati.fiumi.some((o) => o !== f && new Percorso("", o.p).lunghezza > 0 && o.y.some((_, k) => Math.hypot(o.p[k * 2] - x, o.p[k * 2 + 1] - z) < 40))).toBe(true);
+      for (let i = 1; i < n; i++) if (!Territorio.dentro(f.p[i * 2], f.p[i * 2 + 1])) expect(G.profondita(f.p[i * 2], f.p[i * 2 + 1])).toBeGreaterThan(0);
+    }
   });
 });

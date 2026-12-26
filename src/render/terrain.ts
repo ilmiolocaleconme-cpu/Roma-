@@ -9,6 +9,7 @@ import { onde, suolo } from "./texture";
 import type { Territorio } from "../core/territorio";
 import { CIGLIO_M, GLSL_APPEZZAMENTO } from "./particelle";
 import { VIE_LATI, type Vie } from "./vie";
+import { affiora, tintaRoccia } from "./roccia";
 import { TEVERE_ROMA } from "./carta";
 import { seccoVerde, tintaPrato, tintaStagione } from "./vegetazione_colore";
 
@@ -54,9 +55,7 @@ function correnteTevere(x: number, z: number): [number, number] {
   const a = P[k + 2] - P[k], b = P[k + 3] - P[k + 1], l = Math.hypot(a, b) || 1;
   return [a / l, b / l];
 }
-/** roccia di tufo: da quale pendenza (dislivello su distanza) affiora, e dove è tutta nuda */
-const ROCCIA_DA = 0.46, ROCCIA_PIENA = 0.74;
-const sfuma = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+const tr: [number, number, number] = [0, 0, 0];
 
 export class TerrainRenderer {
   readonly group = new THREE.Group();
@@ -139,6 +138,12 @@ if (vPrato > 0.02) {
   float g1 = texture2D(map, mat2(0.6, 0.8, -0.8, 0.6) * vMapUv * 0.083 + vec2(0.31, 0.77)).r, g2 = texture2D(map, mat2(0.92, -0.39, 0.39, 0.92) * vMapUv * 0.023 + vec2(0.83, 0.19)).r;
   float gr = smoothstep(0.50, 0.70, g1 * 0.5 + g2 * 0.5 + (m1 - 0.6) * 0.3); // la grana in luce lineare sta intorno a 0,6
   diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.74, 0.74, 0.62), vec3(1.50, 1.08, 1.0), gr), vPrato);
+}
+if (vRoccia > 0.02) { // pietra: strati in piano, crepe e blocchi (aPrato negativo = quanta roccia)
+  float s1 = texture2D(map, vec2((vCampoXZ.x + vCampoXZ.y) * 0.006, vQuota * 0.11)).r, s2 = texture2D(map, mat2(0.8, 0.6, -0.6, 0.8) * vCampoXZ / 38.0).r;
+  float s3 = lontanoM < 500.0 ? texture2D(map, vec2((vCampoXZ.x - vCampoXZ.y) * 0.05, vQuota * 0.45)).g : 0.6;
+  float pietra = s1 * 0.4 + s2 * 0.3 + s3 * 0.3;
+  diffuseColor.rgb *= mix(1.0, mix(0.42, 1.38, smoothstep(0.46, 0.74, pietra)), min(1.0, vRoccia * 1.6));
 }
 vec3 pratoNudo = diffuseColor.rgb;
 diffuseColor.rgb *= mix(gA.rgb * (0.72 + 0.4 * gB.r), vec3(0.8), gFade);
@@ -232,10 +237,10 @@ if (vColtivo > 0.05) {
 }`).replace("#include <normal_fragment_maps>",
         THREE.ShaderChunk.normal_fragment_maps.replace("mapN.xy *= normalScale;", "mapN.xy *= normalScale * (1.0 - gFade);"));
       sh.vertexShader = sh.vertexShader
-        .replace("#include <common>", "#include <common>\nvarying float vQuota;\nvarying vec2 vCampoXZ;\nattribute float aPrato;\nvarying float vPrato;\nattribute float aBosco;\nvarying float vBosco;\nattribute float aColtivo;\nvarying float vColtivo;")
-        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvQuota = (modelMatrix * vec4(transformed, 1.0)).y;\nvCampoXZ = (modelMatrix * vec4(transformed, 1.0)).xz;\nvPrato = aPrato;\nvBosco = aBosco;\nvColtivo = aColtivo;");
+        .replace("#include <common>", "#include <common>\nvarying float vQuota;\nvarying vec2 vCampoXZ;\nattribute float aPrato;\nvarying float vPrato;\nvarying float vRoccia;\nattribute float aBosco;\nvarying float vBosco;\nattribute float aColtivo;\nvarying float vColtivo;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvQuota = (modelMatrix * vec4(transformed, 1.0)).y;\nvCampoXZ = (modelMatrix * vec4(transformed, 1.0)).xz;\nvPrato = max(aPrato, 0.0);\nvRoccia = max(-aPrato, 0.0);\nvBosco = aBosco;\nvColtivo = aColtivo;");
       sh.fragmentShader = sh.fragmentShader
-        .replace("#include <common>", "#include <common>\nvarying float vQuota;\nvarying float vPrato;\nvarying float vBosco;\nvarying float vColtivo;\nuniform vec3 uAmbiente;\nuniform sampler2D uVieA;\nuniform sampler2D uVieB;\nuniform vec4 uVieC;\nuniform vec3 uChiome;\nuniform vec3 uStagione;\nuniform sampler2D uPrato;\nuniform float uContour;\nvarying vec2 vCampoXZ;\nuniform sampler2D uCampi;\nuniform vec4 uCampiInfo;\nuniform float uCampiOn;\nuniform vec2 uCampiCresce;" + GLSL_APPEZZAMENTO)
+        .replace("#include <common>", "#include <common>\nvarying float vQuota;\nvarying float vPrato;\nvarying float vRoccia;\nvarying float vBosco;\nvarying float vColtivo;\nuniform vec3 uAmbiente;\nuniform sampler2D uVieA;\nuniform sampler2D uVieB;\nuniform vec4 uVieC;\nuniform vec3 uChiome;\nuniform vec3 uStagione;\nuniform sampler2D uPrato;\nuniform float uContour;\nvarying vec2 vCampoXZ;\nuniform sampler2D uCampi;\nuniform vec4 uCampiInfo;\nuniform float uCampiOn;\nuniform vec2 uCampiCresce;" + GLSL_APPEZZAMENTO)
         .replace("#include <dithering_fragment>", `#include <dithering_fragment>
 if (uContour > 0.5) {
   float f = vQuota;
@@ -502,10 +507,10 @@ if (uContour > 0.5) {
         if (op !== 0) prato[k] = 0;
         else if (W[idx] < 50) {
           // fianco ripido: tufo a strati orizzontali al posto dell'erba, così il colle si legge anche da lontano
-          const ro = sfuma(ROCCIA_DA, ROCCIA_PIENA, Math.hypot(dx, dzN)) * (y > 11 ? 1 : 0);
+          const rx = gx * this.cellM - this.half, rz = this.half - gy * this.cellM, ro = affiora(Math.hypot(dx, dzN), rx, rz, y, false);
           if (ro > 0) {
-            const st = 0.86 + 0.24 * h2(Math.floor(y / 1.4 + h2(gx >> 3, gy >> 3) * 1.2), 7) + (h2(gx, gy) - 0.5) * 0.10;
-            r += (0.70 * st - r) * ro; gg += (0.56 * st - gg) * ro; b += (0.40 * st - b) * ro; prato[k] *= 1 - ro; bosco[k] *= 1 - ro;
+            tintaRoccia(rx, rz, y, false, tr);
+            r += (tr[0] - r) * ro; gg += (tr[1] - gg) * ro; b += (tr[2] - b) * ro; prato[k] = prato[k] * (1 - ro) - ro; bosco[k] *= 1 - ro;
           }
           // valli più scure e crinali più chiari: dice la forma anche dove il sole batte piatto
           const conca = (hAt(gx - 9, gy) + hAt(gx + 9, gy) + hAt(gx, gy - 9) + hAt(gx, gy + 9)) / 4 - y, om = 1 - Math.max(-0.14, Math.min(0.26, conca * 0.075));
