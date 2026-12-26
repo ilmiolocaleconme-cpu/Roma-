@@ -655,6 +655,24 @@ Il catalogo è `data/ponti/tipi.json`: ogni tipo cambia le misure e il lavoro di
 
 **Limiti.** Le esperienze richieste e i costi sono [Ipotesi]. Chi è già di là quando si toglie il piano non viene bloccato: torna a casa col salto dei percorsi. Fps sul telefono da misurare.
 
+## Versione 78 (2026-12-25) — luna, fuochi che illuminano, fumo che si vede da lontano
+
+Richiesta utente 2026-12-25: notte leggermente illuminata dalla luna; focolari e fiaccole che illuminano davvero anche i personaggi; fuoco vero e fumo visibile da più lontano. **Solo disegno: legna, conti e salvataggi non cambiano.**
+
+| Cosa | Dove | Note |
+| --- | --- | --- |
+| Luna: luce azzurra con ombre, sorge al tramonto e cala all'alba; cielo blu con stelle | `scena.ts` (`cielo`, `CIELO_NOTTE`, `LUNA`) | Usa la stessa lampada del sole: nessuna luce in più. Sempre piena, niente fasi [semplificazione] |
+| La luce dei fuochi arriva su persone, animali, alberi, recinti, ponti, opere e barche | `fuochi_shader.ts` (`conFuochi`, `illumina`) | Conta l'altezza della fiamma e da che parte guarda la superficie. I 16 fuochi più vicini, come prima. Un materiale nuovo: `illumina(materiale)` |
+| Di notte la luce finta del cielo si spegne sul telefono | `uCielo` | Prima case, alberi e animali restavano chiari sul terreno nero |
+| Persone sul telefono: prendono la luce del cielo | `abitanti.ts` (`leggero`, `tinteggia`) | Prima erano nere controluce anche di giorno |
+| Fiamma, scintille, fumo, chiarore | `luci.ts` | Due chiamate di disegno per tutti i fuochi. Colonna di 26 m sul falò, 13 m sulle capanne [scelta di disegno] |
+| Fumo dai tetti delle capanne abitate con legna in casa: sera e alba, poco di notte | `luci.ts` (`impostaCase`, `momento`) | Ore [Ipotesi]; la legna la dice il nucleo |
+| Fumo delle botteghe alto 15 m, scuro di notte | `officine.ts` | Prima 5,5 m |
+
+- Di giorno falò e fiaccole si spengono con l'alba: il nucleo brucia la legna solo di notte.
+- Misura con disegno software, stessa vista prima e dopo: da 0 a +2% per fotogramma. **Fps sul telefono da misurare**, soprattutto di notte in Vicino.
+- **Limiti.** I fuochi non fanno ombra. L'acqua non riflette le fiamme. Oltre i 16 fuochi più vicini si vede la fiamma ma non la luce intorno. Le città fuori Roma non fumano: non sono simulate.
+
 ## Versione 79 (2026-12-26) — il cantiere del ponte si vede
 
 Richiesta utente: materiali presi dal posto giusto, trasportati e ammucchiati dove si vede; imbarcazioni dove i pali vanno in acqua profonda; costruzione che cresce in molte fasi. Tutti i numeri in `data/ponti/cantiere.json` sono [Ipotesi].
@@ -666,6 +684,17 @@ Richiesta utente: materiali presi dal posto giusto, trasportati e ammucchiati do
 - **Salvataggi:** versione 24. I cantieri già aperti continuano con le fasi di prima e senza piazzale.
 - **Tempi misurati** sul passaggio di prova: ponte su pali 117 giorni (prima 116), puntoni 146 (130), passerella 42 (34, soprattutto per la zattera).
 - Test: `tests/cantiere_vivo.test.ts`, `tests/cantiere_gente.test.ts`.
+
+## Versione 80 (2026-12-26) — grafica rifinita e più decisa
+
+Richiesta utente: «polish, bolder, tutta la grafica». **Solo disegno e interfaccia: conti e salvataggi non cambiano.** Contiene le versioni 78 e 79, coi conflitti risolti.
+
+- **Interfaccia.** Idea: il vasellame d'impasto delle capanne del Palatino, argilla bruna con incisioni riempite di gesso [scelta di disegno, ispirata alla ceramica laziale; il fregio non copia un reperto]. I colori sono variabili in testa a `index.html` (`--argilla`, `--gesso`, `--ocra`, `--patina`, `--grano`, `--acqua`): usare quelle, non colori nuovi. L'ocra rossa è solo la scelta di adesso; il verde patina è fatto o conferma. Il meandro sta solo in testa a ciò che si apre.
+- **Carattere.** Fira Sans (OFL), tre pesi in `public/caratteri`, circa 73 kB. Niente più richieste a Google Fonts.
+- **Caricamento.** ROMA in lettere incise, riempite dal gesso man mano che carica (`--q`, `src/ui/avvio.ts`).
+- **Comandi.** Data in evidenza e fps piccoli; altezze come asta graduata; scritte del binario da 9 a 11 px; crediti in una riga che si apre col tocco. Tolte le sfocature dietro i pannelli.
+- **Scena.** `src/render/gradazione.ts`: contrasto, colori un po' più staccati, ombre fredde, in coda alla curva ACES, senza passate in più. Acqua: fondo visibile dove è bassa, schiuma a tratti sulla riva. Terra bagnata vicino all'acqua. Grana fine sul suolo nudo da vicino. Il legno dei ponti prende la luce del cielo sul telefono.
+- **Limiti.** Fps sul telefono da misurare: la grana fine aggiunge due letture di texture entro 90 m, solo sul suolo nudo.
 
 ## Prossimo passo: rilievi veri
 

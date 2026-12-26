@@ -35,18 +35,18 @@ export interface PannelloEdifici {
 }
 
 const CSS = `
-#edifici{position:fixed;left:76px;right:8px;bottom:max(8px,env(safe-area-inset-bottom));z-index:20;pointer-events:none;
-  font:12px/1.35 system-ui,sans-serif;color:#f2ead8}
-#edifici .str{pointer-events:auto;background:rgba(28,24,18,.58);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
-  border:1px solid rgba(138,117,86,.55);border-radius:12px;padding:6px;max-width:640px;margin:0 auto}
+#edifici{position:fixed;left:80px;right:8px;bottom:max(8px,env(safe-area-inset-bottom));z-index:20;pointer-events:none;
+  font-size:13px;line-height:1.35;color:var(--gesso)}
+#edifici .str{pointer-events:auto;background:var(--panel);
+  border:1px solid var(--incisa);border-radius:5px;padding:6px;max-width:640px;margin:0 auto}
 #edifici .riga{display:flex;gap:6px;overflow-x:auto;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;scrollbar-width:none}
 #edifici .riga::-webkit-scrollbar{display:none}
-#edifici button{font:inherit;color:inherit;background:rgba(40,34,26,.7);border:1px solid rgba(138,117,86,.7);border-radius:9px;
+#edifici button{font:inherit;color:inherit;background:var(--argilla-chiara);border:1px solid var(--incisa);border-radius:5px;
   min-height:40px;padding:3px 9px;flex:none;touch-action:manipulation}
-#edifici .t{width:68px;height:68px;padding:2px;display:flex;flex-direction:column;align-items:center;justify-content:center;
-  scroll-snap-align:start;font-size:11px;white-space:nowrap}
+#edifici .t{width:78px;height:76px;padding:2px;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  scroll-snap-align:start;font-size:12px;white-space:nowrap}
 #edifici .t img{width:42px;height:42px;pointer-events:none}
-#edifici .on{background:#8a5a2b;border-color:#c89a62}
+#edifici .on{background:var(--ocra);color:#fff8ee}
 #edifici .pos{display:flex;align-items:center;gap:6px}
 #edifici .pos>button:not(.nome){min-width:40px;padding:3px 8px}
 #edifici .ok{font-size:18px;min-width:52px!important}

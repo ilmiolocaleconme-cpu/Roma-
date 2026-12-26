@@ -102,7 +102,7 @@ export class Erba {
         // ombra tra i fili: in basso il ciuffo è scuro come l'erba fitta vera, la punta prende il sole
         .replace("#include <map_fragment>", "#include <map_fragment>\n  diffuseColor.rgb *= mix(0.55, 1.15, smoothstep(0.0, 0.75, vMapUv.y)) * vec3(1.14, 1.0, 0.72);")
         // telefono (Lambert): la luce ambiente finta segue il colore finale del ciuffo (tinta per istanza e ombra alla base)
-        .replace("#include <emissivemap_fragment>", telefono ? "#include <emissivemap_fragment>\n  totalEmissiveRadiance = diffuseColor.rgb * 0.35 * (1.0 - 0.93 * uFuochiNotte);" : "#include <emissivemap_fragment>");
+        .replace("#include <emissivemap_fragment>", telefono ? "#include <emissivemap_fragment>\n  totalEmissiveRadiance = diffuseColor.rgb * 0.35;" : "#include <emissivemap_fragment>");
       conFuochi(sh); // di notte l'erba vicino ai fuochi si accende di arancio
     };
     this.mesh = new THREE.InstancedMesh(ciuffo(), mat, this.N);

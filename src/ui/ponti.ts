@@ -9,13 +9,13 @@ const t = (kg: number) => `${(kg / 1000).toLocaleString("it-IT", { maximumFracti
 const breve = (n: string) => { const s = n.replace(/^Ponte /, ""); return s[0].toUpperCase() + s.slice(1); };
 const COLORE = { stabile: "#cfe8b8", conLimiti: "#f0d890", aRischio: "#f2b27a", nonRegge: "#f2a08f" };
 const CSS = `
-#ponti{position:fixed;left:76px;right:8px;bottom:max(8px,env(safe-area-inset-bottom));z-index:20;pointer-events:none;font:12px/1.4 system-ui,sans-serif;color:#f2ead8}
-#ponti .str{pointer-events:auto;background:rgba(28,24,18,.8);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border:1px solid rgba(138,117,86,.55);border-radius:12px;padding:8px;max-width:560px;margin:0 auto}
-#ponti button{font:inherit;color:inherit;background:rgba(40,34,26,.7);border:1px solid rgba(138,117,86,.7);border-radius:9px;min-width:40px;min-height:40px;padding:3px 9px;touch-action:manipulation}
+#ponti{position:fixed;left:80px;right:8px;bottom:max(8px,env(safe-area-inset-bottom));z-index:20;pointer-events:none;font-size:13px;line-height:1.4;color:var(--gesso)}
+#ponti .str{pointer-events:auto;background:var(--panel);border:1px solid var(--incisa);border-radius:5px;padding:8px;max-width:560px;margin:0 auto}
+#ponti button{font:inherit;color:inherit;background:var(--argilla-chiara);border:1px solid var(--incisa);border-radius:5px;min-width:40px;min-height:40px;padding:3px 9px;touch-action:manipulation}
 #ponti button:disabled{opacity:.4}
-#ponti .on{background:#8a5a2b;border-color:#c89a62}
+#ponti .on{background:var(--ocra);color:#fff8ee}
 #ponti .r{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px}
-#ponti b{font-size:13px}
+#ponti b{font-size:17px;font-weight:800}
 #ponti ul{list-style:none;margin:4px 0 0;padding:0}
 #ponti .av{color:#f0d890;margin-top:4px}
 #ponti .sp{flex:1}
@@ -79,7 +79,7 @@ export function testoCantierePonte(p: PonteInfo): string {
   const c = p.cant; if (!c) return "";
   const kg = (v: number) => (v >= 1000 ? `${(v / 1000).toLocaleString("it-IT", { maximumFractionDigits: 1 })} t` : `${Math.round(v)} kg`);
   const nomi = { legnoDuro: "tronchi", travi: "travi", pietra: "pietra" } as const, ora = c.tappe.findIndex((t) => t.q < 1);
-  const righe = c.tappe.map((t, i) => `<div style="display:flex;align-items:center;gap:8px;margin:3px 0;opacity:${t.q > 0 || i === ora ? 1 : 0.55}"><span style="flex:0 0 46%">${i + 1}. ${esc(t.nome)}</span><span style="flex:1;height:6px;border-radius:3px;background:rgba(128,128,128,.35);overflow:hidden"><span style="display:block;height:100%;width:${Math.round(t.q * 100)}%;background:${t.q >= 1 ? "#7fae5a" : "#d9a441"}"></span></span><span style="flex:0 0 3em;text-align:right">${t.q >= 1 ? "fatto" : `${Math.floor(t.q * 100)}%`}</span></div>`).join("");
+  const righe = c.tappe.map((t, i) => `<div style="display:flex;align-items:center;gap:8px;margin:3px 0;opacity:${t.q > 0 || i === ora ? 1 : 0.55}"><span style="flex:0 0 46%">${i + 1}. ${esc(t.nome)}</span><span style="flex:1;height:7px;border-radius:1px;background:var(--incisa);overflow:hidden"><span style="display:block;height:100%;width:${Math.round(t.q * 100)}%;background:${t.q >= 1 ? "var(--patina)" : "var(--grano)"}"></span></span><span style="flex:0 0 3em;text-align:right">${t.q >= 1 ? "fatto" : `${Math.floor(t.q * 100)}%`}</span></div>`).join("");
   const pila = (["legnoDuro", "travi", "pietra"] as const).filter((m) => c.pila[m] > 0).map((m) => `${kg(c.pila[m])} di ${nomi[m]}`).join(", ") || "vuoto";
   const mezzi = { persona: "a spalla", asino: "con l'asino", bue: "trascinati dal bue", carro: "col carro" } as const;
   const arrivi = c.inViaggio.map((v) => `${kg(v.kg)} di ${nomi[v.m]} ${v.da} ${mezzi[v.mezzo]}`);

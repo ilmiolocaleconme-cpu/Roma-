@@ -52,8 +52,8 @@ export class Chiatte {
   constructor(private terra: (x: number, z: number) => number, base = "./") {
     const tex = (f: string, n: number) => { const t = new THREE.TextureLoader().load(`${base}poderi/${f}`); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(n, 1); return t; };
     this.mat = { graticcio: new THREE.MeshLambertMaterial({ map: tex("graticcio_col.jpg", 5), side: THREE.DoubleSide }), paglia: new THREE.MeshLambertMaterial({ map: tex("paglia_col.jpg", 6), side: THREE.DoubleSide }), buio: new THREE.MeshLambertMaterial({ color: 0x1b1410 }) };
-    for (const m of [...Object.values(this.mat), this.pietra, this.brace, this.tronco, this.taglio]) m.onBeforeCompile = (sh) => conFuochi(sh); // di notte prendono la luce del focolare
-    this.legno = new THREE.MeshLambertMaterial({ map: woodTexture() }); this.legno.color.setRGB(0.78, 0.86, 0.95);
+    for (const m of [...Object.values(this.mat), this.pietra, this.brace, this.tronco, this.taglio, this.corda]) m.onBeforeCompile = (sh) => conFuochi(sh); // di notte prendono la luce del focolare
+    this.legno = new THREE.MeshLambertMaterial({ map: woodTexture() }); this.legno.onBeforeCompile = (sh) => conFuochi(sh); this.legno.color.setRGB(0.78, 0.86, 0.95);
   }
   private vie: Percorso[] = [];
   /** una strada nuova: capanna e fuochi che ci starebbero sopra si spostano */

@@ -39,6 +39,9 @@ interface Chunk {
   lod: number; minY: number; maxY: number;
 }
 
+/** celle intorno in cui si cerca l'acqua per bagnare la riva */
+const RIVA: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1], [2, 0], [-2, 0], [0, 2], [0, -2], [1, 1], [-1, -1], [1, -1], [-1, 1]];
+
 export class TerrainRenderer {
   readonly group = new THREE.Group();
   /** tinta di stagione del prato (vegetazione_colore.ts), aggiornata da giorno() */
@@ -98,6 +101,11 @@ float lontanoM = length(vViewPosition), gFade = smoothstep(60.0, 220.0, lontanoM
 vec4 gA = vec4(0.6, 0.6, 0.58, 1.0), gB = gA;
 if (gFade < 1.0) gA = texture2D(map, vMapUv);
 if (lontanoM < 700.0) gB = texture2D(map, vMapUv * 0.171 + vec2(0.37, 0.61));
+// terra e sabbia da vicino: grana fine, altrimenti il suolo nudo sembra sfocato
+if (lontanoM < 90.0 && vPrato < 0.95) {
+  float fine_ = texture2D(map, mat2(0.6, 0.8, -0.8, 0.6) * vMapUv * 6.7).r * 0.6 + texture2D(map, vMapUv * 17.0 + 0.3).g * 0.4;
+  gA.rgb *= mix(1.0, 0.62 + 0.64 * fine_, (1.0 - smoothstep(35.0, 90.0, lontanoM)) * (1.0 - vPrato));
+}
 diffuseColor.rgb *= mix(vec3(1.0), uStagione, vPrato);   // prato verde in primavera, paglia d'estate
 // prato: foto di erba vera (CC0, public/terreno/prato.jpg) letta a due scale e girata, al posto della grana generica
 if (lontanoM < 160.0 && vPrato > 0.02) {
@@ -221,11 +229,22 @@ if (uContour > 0.5) {
   gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.12, 0.08, 0.04), line * (0.3 + 0.45 * major));
 }`);
       if (telefono) sh.fragmentShader = sh.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n  totalEmissiveRadiance = (diffuseColor.rgb + 0.075) * uAmbiente;");
-      conFuochi(sh); // luce dei falò e delle fiaccole di notte (src/render/luci.ts)
+      conFuochi(sh, !telefono); // luce dei falò e delle fiaccole di notte (src/render/luci.ts)
     };
     // acqua: superficie liscia che riflette il cielo, increspature che scorrono; il colore dice la profondità reale
     const wn = onde();
     this.waterMat = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.86, depthWrite: false, roughness: 0.08, metalness: 0, normalMap: wn, normalScale: new THREE.Vector2(0.28, 0.28), envMapIntensity: 1.1 });
+    // riva: dove l'acqua è bassa si vede il fondo, e sul bordo corre un filo di schiuma che ondeggia
+    this.waterMat.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float aFondo;\nvarying float vFondo;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvFondo = aFondo;");
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vFondo;").replace("#include <color_fragment>", `#include <color_fragment>
+  float onda = texture2D(normalMap, vNormalMapUv * 2.7).r - 0.5, fondo = max(0.0, vFondo);
+  diffuseColor.a = mix(0.42, 0.93, smoothstep(0.02, 1.3, fondo));
+  float rotta = smoothstep(0.42, 0.60, texture2D(normalMap, vNormalMapUv * 0.9 + 0.37).g); // a tratti, non un nastro continuo
+  float schiuma = (1.0 - smoothstep(0.0, 0.075, fondo + onda * 0.16)) * (0.12 + 0.50 * rotta);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.44, 0.38), schiuma);
+  diffuseColor.a = max(diffuseColor.a * smoothstep(-0.02, 0.10, fondo), schiuma);`);
+    };
     for (let cy = 0; cy < this.n; cy++)
       for (let cx = 0; cx < this.n; cx++) {
         const mesh = new THREE.Mesh(undefined, this.mat);
@@ -432,6 +451,10 @@ if (uContour > 0.5) {
           prato[k] = vv === 1 ? 1 : 0.6;
         }
         if (W[idx] >= 50) { r *= 0.7; gg *= 0.75; b *= 0.7; prato[k] = 0; }
+        else if (step <= 2) { // riva bagnata: la terra a due celle dall'acqua è più scura
+          let vicina = 0; for (const [a, o] of RIVA) if (W[cl(gy + o) * S + cl(gx + a)] >= 50) vicina = Math.max(vicina, Math.abs(a) + Math.abs(o) < 2 ? 1 : 0.5);
+          if (vicina) { const s = 1 - 0.38 * vicina; r *= s; gg *= s; b *= s * 1.03; prato[k] *= 1 - 0.6 * vicina; }
+        }
         const op = this.s.opera[idx];
         if (op === 1) { r = 0.62; gg = 0.5; b = 0.33; } // argine: terra battuta
         else if (op === 6) { r = 0.55; gg = 0.46; b = 0.3; } // diga: terra compattata
@@ -514,7 +537,7 @@ if (uContour > 0.5) {
         uv[k * 2] = x / 24; uv[k * 2 + 1] = z / 24;
         nor[k * 3 + 1] = 1;
         const deep = Math.min(1, w / 2500); // colori in spazio lineare: acqua torbida di fiume, più scura dove è profonda
-        col[k * 3] = 0.07 - 0.05 * deep; col[k * 3 + 1] = 0.11 - 0.06 * deep; col[k * 3 + 2] = 0.09 - 0.03 * deep;
+        col[k * 3] = 0.115 - 0.103 * deep; col[k * 3 + 1] = 0.140 - 0.082 * deep; col[k * 3 + 2] = 0.088 - 0.022 * deep;
       }
     // Riva: i vertici asciutti fino a due passi dall'acqua prendono il pelo dei vicini bagnati, ma restano
     // sotto il loro terreno. La superficie taglia così la sponda alla quota reale dell'acqua (riva continua,
@@ -535,6 +558,7 @@ if (uContour > 0.5) {
           if (n) { ring[k] = r; lvl[k] = sum / n; }
         }
     for (let k = 0; k < g * g; k++) pos[k * 3 + 1] = ring[k] === 0 ? lvl[k] : ring[k] < 3 ? Math.min(lvl[k], gnd[k] - 0.05) : gnd[k] - 0.6;
+    const fondo = new Float32Array(g * g); for (let k = 0; k < g * g; k++) fondo[k] = pos[k * 3 + 1] - gnd[k]; // m d'acqua; sotto zero dove è asciutto
     const idx: number[] = [];
     for (let j = 0; j < g - 1; j++)
       for (let i = 0; i < g - 1; i++) {
@@ -546,6 +570,7 @@ if (uContour > 0.5) {
     geo.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
     geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
     geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+    geo.setAttribute("aFondo", new THREE.BufferAttribute(fondo, 1));
     geo.setIndex(idx);
     this.setBounds(geo, c);
     this.geometryBytes += bytesOf(geo);

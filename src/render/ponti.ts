@@ -4,6 +4,8 @@ import * as THREE from "three";
 import type { PonteInfo } from "../core/ponti";
 import type { ZatteraInfo } from "../sim/cantiere_ponte";
 import { barcaGeo, PIANI } from "./barche_geo";
+import { AMBIENTE_LAMBERT } from "./alberi";
+import { illumina } from "./fuochi_shader";
 import { telefono } from "./scena";
 import { colpoMaglio, FUNE_MAGLIO } from "./pose_chiatta";
 import { stoneTexture, woodTexture } from "./works";
@@ -31,11 +33,12 @@ export class PontiRenderer {
   /** acqua = quota dell'acqua (m), o del terreno all'asciutto */
   constructor(private toScene: (gx: number, gy: number) => [number, number], private terra: (x: number, z: number) => number, private acqua: (x: number, z: number) => number = terra) {
     const legno = woodTexture(), pietra = stoneTexture();
-    this.matLegno = telefono ? new THREE.MeshLambertMaterial({ map: legno, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ map: legno, roughness: 0.9, metalness: 0, side: THREE.DoubleSide }); (this.matLegno as THREE.MeshLambertMaterial).color.setRGB(1.75, 1.75, 1.7);
+    this.matLegno = telefono ? new THREE.MeshLambertMaterial({ map: legno, side: THREE.DoubleSide, emissiveMap: legno, emissive: new THREE.Color(1.22, 1.38, 1.52).multiplyScalar(AMBIENTE_LAMBERT * 0.7) }) : new THREE.MeshStandardMaterial({ map: legno, roughness: 0.9, metalness: 0, side: THREE.DoubleSide }); (this.matLegno as THREE.MeshLambertMaterial).color.setRGB(1.22, 1.38, 1.52); illumina(this.matLegno);
     const mk = (geo: THREE.BufferGeometry, color: number, n: number, map: THREE.Texture | null, finto: boolean) => {
       const o = finto ? { color, transparent: true, opacity: 0.8 } : { color, map };
       const m = new THREE.InstancedMesh(geo, telefono || finto ? new THREE.MeshLambertMaterial(o) : new THREE.MeshStandardMaterial({ ...o, roughness: 0.9, metalness: 0 }), n);
-      if (!finto && map === legno) (m.material as THREE.MeshLambertMaterial).color.setRGB(1.75, 1.75, 1.7); // la trama del legno è scura
+      if (!finto && map === legno) { const c = m.material as THREE.MeshLambertMaterial; c.color.setRGB(1.22, 1.38, 1.52); if (telefono) { c.emissiveMap = legno; c.emissive.copy(c.color).multiplyScalar(AMBIENTE_LAMBERT * 0.7); } } // la trama del legno è scura
+      if (!finto) illumina(m.material as THREE.Material);
       m.count = 0; m.frustumCulled = false; m.castShadow = !finto && !telefono; m.receiveShadow = !finto; if (finto) m.renderOrder = 4; // sopra l'acqua, che è trasparente
       this.group.add(m); return m;
     };
@@ -114,7 +117,7 @@ export class PontiRenderer {
     const fune = (m: THREE.Mesh, ax: number, ay: number, az: number, bx: number, by: number, bz: number) => { this.fa.set(ax, ay, az); this.fb.set(bx, by, bz).sub(this.fa); const l = this.fb.length(); m.position.copy(this.fa).addScaledVector(this.fb, 0.5); m.scale.set(1, l, 1); m.quaternion.setFromUnitVectors(this.su, this.fb.divideScalar(l)); };
     fune(z.funi[0], X, z.maglio.position.y + 0.95, 0, X, alto, 0); for (let k = 0; k < 3; k++) { z.funi[k + 1].visible = i.batte; fune(z.funi[k + 1], X, alto, 0, -0.5 + FUNE_MAGLIO.avanti, P + FUNE_MAGLIO.alta - FUNE_MAGLIO.corsa * tira, (k - 1) * 0.95); }
   }
-  private fa = new THREE.Vector3(); private fb = new THREE.Vector3(); private geoFune = new THREE.CylinderGeometry(0.022, 0.022, 1, 4); private matFune = new THREE.MeshLambertMaterial({ color: 0x9b8156 }); private matSasso = new THREE.MeshLambertMaterial({ color: 0xb5aea2, map: stoneTexture() });
+  private fa = new THREE.Vector3(); private fb = new THREE.Vector3(); private geoFune = new THREE.CylinderGeometry(0.022, 0.022, 1, 4); private matFune = illumina(new THREE.MeshLambertMaterial({ color: 0x9b8156, emissive: 0x352b1c })); private matSasso = illumina(new THREE.MeshLambertMaterial({ color: 0xb5aea2, map: stoneTexture() }));
   private pelo(x: number, z: number) { return Math.max(this.terra(x, z) + 0.12, this.acqua(x, z)); }
   /** ponte proposto, trasparente: verde se si può costruire, rosso se no; null = niente */
   anteprima(p: PonteInfo | null, ok = true) { this.disegna(this.prova, p ? [p] : [], ok ? 0x7fd06a : 0xe06a4a); }

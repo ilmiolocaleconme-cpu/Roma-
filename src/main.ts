@@ -1,5 +1,6 @@
 // Interfaccia del banco di prova (fasi 0-1): grafica, telecamera, misure. Nessuna regola di gioco qui:
 // tutto ciò che cambia il mondo passa come comando al nucleo nel Web Worker.
+import "./render/gradazione"; // prima di ogni materiale
 import * as THREE from "three";
 import { AgentsRenderer } from "./render/agents";
 import { OrbitCam } from "./render/camera";
@@ -242,6 +243,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
       const G = ETA_REGIA.case?.giorno;
       if (G) scena.cielo(m.ora, m.giornoAnno, G);
       if (avvio.attivo && !fermoPerAvvio) { fermoPerAvvio = true; send({ t: "pause", paused: true }); } // luce fatta: il tempo riparte quando si vede
+      luci?.momento(m.momento);
       chiatte?.giornata(m.momento, tevereCm >= datiChiatte.livelloPienaCm);
       const h = Math.floor(m.ora), mi = Math.floor((m.ora - h) * 60 / 15) * 15;
       oraTesto = ` · ${String(h).padStart(2, "0")}:${String(mi).padStart(2, "0")} ${MOMENTO[m.momento] ?? ""}`;
@@ -284,7 +286,7 @@ function scegliCase() {
 function mostraEdifici() {
   if (!edificiLista) return;
   const tutti = caseFuori.length ? [...edificiLista, ...caseFuori] : edificiLista;
-  edifici?.imposta(tutti); basamenti?.imposta(tutti.filter((e) => !TIPI_NUOVI.includes(e.tipo))); poderi?.imposta(tutti); mercato?.imposta(edificiLista); officine?.edifici(edificiLista);
+  edifici?.imposta(tutti); basamenti?.imposta(tutti.filter((e) => !TIPI_NUOVI.includes(e.tipo))); poderi?.imposta(tutti); mercato?.imposta(edificiLista); officine?.edifici(edificiLista); luci?.impostaCase(edificiLista);
 }
 async function caricaTerritorio() {
   const prendi = async <T>(f: string) => { const r = await fetch(new URL(`./territorio/${f}.json`, document.baseURI).href); if (!r.ok) throw new Error(`${f} ${r.status}`); return (await r.json()) as T; };
@@ -362,6 +364,7 @@ function start(s: FullState) {
   luci = new LuciRenderer(terrain);
   scene.add(luci.mesh);
   if (ultimiFuochi.length) luci.imposta(ultimiFuochi);
+  if (edificiLista) luci.impostaCase(edificiLista);
   campi = new CampiRenderer(terrain);
   scene.add(campi.group);
   recinti = new RecintiRenderer(terrain, terrain.toGrid(VILLAGGIO.x, VILLAGGIO.z));
@@ -553,7 +556,7 @@ function frame(now: number) {
   erba?.update(orbit.target, orbit.dist, now / 1000); passo("erba");
   campi?.update(orbit.target, orbit.dist); passo("campi");
   recinti?.update(camera.position); alberi?.impostori.luce(scena.luceGiorno); alberi?.anello(terrain.chiome.value);
-  luci?.update(orbit.target, now / 1000, scena.luceGiorno); passo("luci");
+  luci?.update(orbit.target, now / 1000, scena.luceGiorno, canvas.height); passo("luci");
   alberi?.update(camera, orbit.target, now / 1000); passo("alberi");
   const dtA = Math.min(0.1, (now - prevFrame) / 1000);
   const svelto = (segui.conCarovana?.info?.fase ?? "sosta") !== "sosta" ? 1 : speed; // a tempo rallentato la gente va al suo passo
@@ -570,7 +573,7 @@ function frame(now: number) {
   works?.update(); passo("opere");
   agents?.update(now); passo("soldati");
   abitanti.aggiorna(Math.min(0.1, (now - tAbitanti) / 1000), camera); tAbitanti = now; passo("abitanti");
-  officine?.update(camera, paused ? 0 : dtV, now / 1000); passo("botteghe");
+  officine?.update(camera, paused ? 0 : dtV, now / 1000, scena.luceGiorno, canvas.height); passo("botteghe");
   ponti?.aggiorna(paused ? 0 : dtV, now / 1000);
   renderer.render(scene, camera); if (carta && carta.alfa > 0) carta.disegna(renderer, camera); passo("disegno");
   updateStats(now);

@@ -1,6 +1,7 @@
 // Grafica delle opere: palizzate, muri e paratoie come oggetti 3D (si vedono anche da lontano,
 // dove il terreno è semplificato). Gli argini sono terreno colorato. Nessuna regola qui.
 import * as THREE from "three";
+import { illumina } from "./fuochi_shader";
 import type { FullState } from "../sim/protocol";
 
 const OP = { argine: 1, palizzata: 2, muro: 3, chiusa: 4, aperta: 5, diga: 6, bocca: 7, boccaAperta: 8, boccaMuro: 9, boccaMuroAperta: 10, boccaPalo: 11, boccaPaloAperta: 12, uscita: 13, uscitaAperta: 14 };
@@ -63,7 +64,7 @@ export class WorksRenderer {
   constructor(private s: FullState, private toScene: (gx: number, gy: number) => [number, number], private cellM: number) {
     const wood = woodTexture(), stone = stoneTexture();
     const mk = (geo: THREE.BufferGeometry, color: number, n: number, map?: THREE.Texture) => {
-      const m = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color, map: map ?? null, roughness: 0.9, metalness: 0 }), n);
+      const m = new THREE.InstancedMesh(geo, illumina(new THREE.MeshStandardMaterial({ color, map: map ?? null, roughness: 0.9, metalness: 0 })), n);
       m.count = 0; m.frustumCulled = false; m.castShadow = m.receiveShadow = true;
       this.group.add(m);
       return m;

@@ -114,7 +114,7 @@ export class CantieriPonte {
         s.xz[i * 2] = A.ax + A.ux * u.t - A.uz * u.l; s.xz[i * 2 + 1] = A.az + A.uz * u.t + A.ux * u.l;
         s.lavoro[i] = gesto; if (porta && merce) this.mani.push({ persona: id, merce });
         const cammina = via > 0.02 && Math.hypot(meta.t - u.t, meta.l - u.l) > 0.05;
-        s.stato[i] = cammina ? (stato === 4 ? 4 : 1) : stato === 2 ? 2 : 0;
+        s.stato[i] = cammina ? (stato === 4 && !merce ? 4 : 1) : stato === 2 ? 2 : 0;
         const verso = cammina ? { t: u.t - prima.t, l: u.l - prima.l } : guarda(A, q, f, u, u.bordo);
         s.dir[i] = Math.atan2(A.ux * verso.t - A.uz * verso.l, A.uz * verso.t + A.ux * verso.l);
       }
