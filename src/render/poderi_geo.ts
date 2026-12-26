@@ -173,7 +173,7 @@ const COLTURE = {
 };
 function righe(K, w, d, px, pz, fn) { const k = K.d > 0.6 ? 1 : 1.12, nx = Math.max(1, Math.floor((w - 0.2) / (px * k))), nz = Math.max(1, Math.floor((d - 0.2) / (pz * k))); for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) if (K.r() > 0.05) fn(-w / 2 + (i + 0.5) * w / nx + (K.r() - 0.5) * 0.08, -d / 2 + (j + 0.5) * d / nz + (K.r() - 0.5) * 0.08); }
 /** aiuola: cornice di tronchi, terra smossa, piante */
-const VERDI = { cavolo: [0.4, 0.5, 0.36], bietola: [0.42, 0.5, 0.22], cipolla: [0.46, 0.55, 0.3], fave: [0.34, 0.44, 0.2], rampicanti: [0.36, 0.46, 0.2], erbe: [0.45, 0.47, 0.3] };
+const VERDI = { cavolo: [0.5, 0.56, 0.45], bietola: [0.5, 0.55, 0.35], cipolla: [0.52, 0.58, 0.4], fave: [0.46, 0.52, 0.34], rampicanti: [0.46, 0.52, 0.34], erbe: [0.52, 0.53, 0.4] };
 function aiuola(K, S, x, z, w, d, rot, coltura) {
   S.aiuole.push([x, z, w, d, rot]);
   if (K.lontano) { const H = { fave: 0.7, rampicanti: 1.4, cipolla: 0.35 }[coltura] ?? 0.3; K.dentro(x, 0, z, rot, () => {
@@ -332,7 +332,7 @@ export function ortoModello(w: number, d: number, prodotto: string, seme: number
 }
 
 /** colore medio (sRGB) delle texture, per i modelli da lontano */
-const MEDIA = { paglia: [0.54, 0.45, 0.3], paglia_vecchia: [0.43, 0.39, 0.32], argilla: [0.63, 0.5, 0.35], legno: [0.58, 0.47, 0.36], vimini: [0.53, 0.42, 0.26], graticcio: [0.42, 0.33, 0.23], terra: [0.47, 0.38, 0.28], pietra: [0.62, 0.58, 0.5], buio: [0.06, 0.045, 0.03], tinta: [1, 1, 1] };
+const MEDIA = { paglia: [0.54, 0.45, 0.3], paglia_vecchia: [0.43, 0.39, 0.32], argilla: [0.63, 0.5, 0.35], legno: [0.58, 0.47, 0.36], vimini: [0.53, 0.42, 0.26], graticcio: [0.42, 0.33, 0.23], terra: [0.47, 0.38, 0.28], battuta: [0.6, 0.49, 0.36], pietra: [0.62, 0.58, 0.5], buio: [0.06, 0.045, 0.03], tinta: [1, 1, 1] };
 /** tutto in un solo pezzo coi colori nei vertici: una chiamata di disegno, niente texture. Aggiunge in coda a `out`. */
 export function fondi(mat: Modello, out: Pezzi = { p: [], n: [], u: [], c: [], i: [] }, x = 0, y = 0, z = 0): Pezzi {
   for (const [nome, m] of Object.entries(mat)) { const c = MEDIA[nome]; if (!c) continue; const b = out.p.length / 3; for (let i = 0; i < m.p.length; i += 3) { out.p.push(m.p[i] + x, m.p[i + 1] + y, m.p[i + 2] + z); out.n.push(m.n[i], m.n[i + 1], m.n[i + 2]); out.c.push(m.c[i] * c[0], m.c[i + 1] * c[1], m.c[i + 2] * c[2]); } for (const i of m.i) out.i.push(i + b); }
@@ -341,4 +341,4 @@ export function fondi(mat: Modello, out: Pezzi = { p: [], n: [], u: [], c: [], i
 export const triangoli = (m: Modello): number => Object.values(m).reduce((t, q) => t + q.i.length / 3, 0);
 
 /** gli stessi attrezzi per chi modella altro nello stesso stile (src/render/officine_geo.ts) */
-export { Costruttore, tettoia, vaso, cesto, catasta, tavolo, rum, tono };
+export { Costruttore, recinto, tettoia, vaso, cesto, catasta, tavolo, rum, tono };

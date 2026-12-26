@@ -5,6 +5,7 @@
 // Le posizioni arrivano dal worker (src/sim/greggi_moto.ts, messaggio {t:"greggi"}) circa una volta al secondo e qui
 // vengono interpolate fra un messaggio e l'altro (il disegno sta indietro di un intervallo, come nei giochi in rete).
 // Limiti noti: cambio di clip senza dissolvenza; cammino in linea retta (deciso dal worker); niente piccoli/adulti.
+import { usati } from "./istanze";
 import * as THREE from "three";
 import { illumina } from "./fuochi_shader";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -426,7 +427,7 @@ class Attrezzi {
 
   inizia() { for (const p of this.parti) p.n = 0; }
   finisci() {
-    for (const p of this.parti) { p.mesh.count = p.n; if (p.n) p.mesh.instanceMatrix.needsUpdate = true; }
+    for (const p of this.parti) { p.mesh.count = p.n; usati(p.mesh.instanceMatrix, p.n); }
   }
   triangoli(): number {
     let t = 0;

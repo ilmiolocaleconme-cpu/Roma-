@@ -9,7 +9,7 @@ const LANA = [0.86, 0.82, 0.72], ROSSO = [0.62, 0.2, 0.14], BLU = [0.2, 0.3, 0.4
 const var_ = (K, c, k = 0.12) => tono(1 - k + K.r() * 2 * k, c);
 
 /** parallelepipedo (senza la faccia sotto), angolo in basso al centro */
-function cassa(K, x, y, z, w, h, d, c, rot = 0, mat = "tinta") {
+export function cassa(K, x, y, z, w, h, d, c, rot = 0, mat = "tinta") {
   const m = K.m(mat), a = w / 2, b = d / 2;
   K.dentro(x, y, z, rot, () => {
     const f = (P, n, k) => { const i = P.map((p, j) => K.v(m, p, n, j === 1 || j === 2 ? w : 0, j > 1 ? h : 0, tono(k, c))); m.i.push(i[0], i[1], i[2], i[0], i[2], i[3]); };
@@ -18,10 +18,10 @@ function cassa(K, x, y, z, w, h, d, c, rot = 0, mat = "tinta") {
   });
 }
 /** solido di rotazione a tinta unita */
-const giro = (K, x, y, z, P, c, segs = 12, amm = 0.02) => K.tornio(x, y, z, P, { mat: "tinta", col: c, segs, amm });
-const mucchio = (K, x, z, r, h, c, y = 0) => giro(K, x, y - 0.05, z, [[r, 0], [r * 0.82, h * 0.42], [r * 0.45, h * 0.84], [0.02, h]], c, 11, 0.16);
+export const giro = (K, x, y, z, P, c, segs = 12, amm = 0.02) => K.tornio(x, y, z, P, { mat: "tinta", col: c, segs, amm });
+export const mucchio = (K, x, z, r, h, c, y = 0) => giro(K, x, y - 0.05, z, [[r, 0], [r * 0.82, h * 0.42], [r * 0.45, h * 0.84], [0.02, h]], c, 11, 0.16);
 /** pelle o stoffa: rettangolo a due facce */
-function telo(K, a, b, h, c, onda = 0.06) {
+export function telo(K, a, b, h, c, onda = 0.06) {
   const n = K.d > 0.6 ? 6 : 3, P = Array.from({ length: n + 1 }, (_, i) => { const f = i / n, x = a[0] + (b[0] - a[0]) * f, z = a[2] + (b[2] - a[2]) * f, y = a[1] + (b[1] - a[1]) * f - 0.12 * Math.sin(Math.PI * f), o = onda * Math.sin(i * 2.1); return [[x, y, z], [x + o * 0.4, y - h * 0.5, z + o], [x, y - h, z + o * 0.6]]; });
   for (const s of [1, -1]) K.griglia("tinta", P, () => [0, 0], { centro: [(a[0] + b[0]) / 2, a[1] - h / 2, (a[2] + b[2]) / 2 - s * 5], col: (i, j) => tono(0.86 + 0.14 * ((i + j) % 2), c) });
 }
@@ -31,12 +31,12 @@ function piazzale(K, w, d, x0, z0, c = [0.86, 0.8, 0.72], scosceso = false) {
     const a = (i / nx - 0.5) * 2, b = (j / nz - 0.5) * 2, k = 1 - 0.13 * (a * a * b * b) + 0.03 * rum(i * 0.6, j * 0.6, K.seme), x = x0 + a * k * w / 2, z = z0 + b * k * d / 2, orlo = Math.max(Math.abs(a), Math.abs(b)) > 0.98;
     const y = scosceso ? Math.max(...[-0.8, 0, 0.8].flatMap((u) => [-0.8, 0, 0.8].map((v) => K.terra(x + u, z + v)))) : K.terra(x, z); // sul gradino dello scavo la terra battuta copre lo spigolo
     return [x, y + (orlo ? 0.1 : 0.15), z]; }));
-  K.griglia("terra", P, (i, j) => [i / nx * w / 3, j / nz * d / 3], { centro: [x0, -99, z0], n: () => [0, 1, 0], col: (i, j) => tono(0.82 + 0.16 * rum(i * 0.7, 3, j * 0.7), c) });
+  K.griglia("battuta", P, (i, j) => [i / nx * w / 3, j / nz * d / 3], { centro: [x0, -99, z0], n: () => [0, 1, 0], col: (i, j) => tono(0.82 + 0.16 * rum(i * 0.7, 3, j * 0.7), c) });
 }
 /** quante cose su n, con almeno una se c'è qualcosa */
 const quante = (q, n) => (q <= 0.005 ? 0 : Math.max(1, Math.round(q * n)));
 const fila = (n, per, fn) => { for (let i = 0; i < n; i++) fn(i % per, Math.floor(i / per), i); };
-const orcio = (K, x, z, s, c = COTTO, y = 0) => giro(K, x, y, z, [[0.09, 0], [0.24, 0.2], [0.29, 0.42], [0.22, 0.62], [0.13, 0.7], [0.17, 0.78], [0.12, 0.77]].map(([a, b]) => [a * s, b * s]), var_(K, c, 0.08), 10);
+export const orcio = (K, x, z, s, c = COTTO, y = 0) => giro(K, x, y, z, [[0.09, 0], [0.24, 0.2], [0.29, 0.42], [0.22, 0.62], [0.13, 0.7], [0.17, 0.78], [0.12, 0.77]].map(([a, b]) => [a * s, b * s]), var_(K, c, 0.08), 10);
 const dolio = (K, x, z, pieno) => { giro(K, x, -0.1, z, [[0.5, 0], [0.62, 0.35], [0.5, 0.7], [0.38, 0.78], [0.42, 0.86], [0.34, 0.86], [0.32, 0.74]], var_(K, COTTO), 12); if (pieno) giro(K, x, 0.62, z, [[0.36, 0], [0.02, 0.02]], UVA, 10); };
 const fuocoBase = (K, x, z) => { for (let i = 0; i < 7; i++) { const a = i / 7 * TAU; K.dentro(x, 0, z, 0, () => K.sasso(Math.cos(a) * 0.52, Math.sin(a) * 0.52, 0.17)); } for (let i = 0; i < 4; i++) { const a = i * 1.6; K.tronco([x - Math.cos(a) * 0.4, 0.06, z - Math.sin(a) * 0.4], [x + Math.cos(a) * 0.1, 0.26, z + Math.sin(a) * 0.1], 0.05, { segs: 5, col: [0.4, 0.33, 0.28] }); } };
 const paiolo = (K, x, z, liquido) => { for (let i = 0; i < 3; i++) { const a = i / 3 * TAU; K.tronco([x + Math.cos(a) * 0.75, -0.1, z + Math.sin(a) * 0.75], [x, 1.75, z], 0.035, { segs: 5 }); } K.tubo([[x, 1.7, z], [x, 0.95, z]], 0.012, { segs: 3, tappo: false }); giro(K, x, 0.42, z, [[0.12, 0], [0.38, 0.14], [0.44, 0.36], [0.4, 0.5], [0.36, 0.48]], [0.34, 0.24, 0.2], 12); giro(K, x, 0.82, z, [[0.38, 0], [0.02, 0.02]], liquido, 10); };
@@ -208,7 +208,7 @@ export const TIPI_NUOVI = Object.keys(FERMO);
 export function officinaModello(tipo: string, seme: number, dett: number, passi: PassoDisegno[], scavo: number, terra: (x: number, z: number) => number): Modello {
   const K = new Costruttore(seme * 7 + 3, dett); K.terra = terra;
   if (FERMO[tipo]) FERMO[tipo](K, scavo);
-  else if (DAVANTI[tipo]) piazzale(K, DAVANTI[tipo][0], DAVANTI[tipo][1], 0, DAVANTI[tipo][2]);
+  else if (DAVANTI[tipo]) piazzale(K, DAVANTI[tipo][0], DAVANTI[tipo][1], 0, DAVANTI[tipo][2], undefined, true);
   passi.forEach((p, i) => { const f = FARE[`${tipo}.${i}`]; if (f) { K.r = new Costruttore(seme * 31 + i, dett).r; K.dentro(p.pos[0], terra(p.pos[0], p.pos[1]) + 0.13, p.pos[1], 0, () => f(K, p.q, p.attivo, passi)); } });
   return K.mat;
 }

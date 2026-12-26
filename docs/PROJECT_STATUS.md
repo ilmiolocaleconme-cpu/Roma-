@@ -707,6 +707,16 @@ Richiesta utente. **Solo disegno: conti e salvataggi non cambiano.** Stessi mode
 - **Costo.** Immagini delle persone da 512 a 1024 punti: circa 4 MB in più di memoria video per ogni modello in uso. Fps sul telefono da misurare.
 - **Limiti.** Le forme restano quelle: gonne rigide, zampe grosse. Edifici che non sono capanne (granai, stalle, botteghe) non hanno varianti di colore.
 
+## Versione 82 (2026-12-26) — tutti gli edifici rifiniti, meno scatti
+
+Richiesta utente («fps da 25 a 39, a volte 9; aggiungi tutti gli edifici»). **Solo disegno: conti e salvataggi non cambiano.**
+
+- **Edifici.** `src/render/edifici_geo.ts` rifà dal codice granaio su pali, fosse granarie, legnaia, fienile, stalla, stazzo, fucina, fornace, conceria, carpentiere, tintoria e le quattro campate: tetti a corsi di paglia con la frangia, pareti di rami e argilla, pali veri, attrezzi. Tre livelli di dettaglio; dei file GLB restano i pezzi del cantiere. Forme [Ipotesi]. Colori per edificio dalle stesse tavole delle capanne (`tintaCasa`). Pozzo, cisterna, aia, falò e fiaccola tengono il loro modello.
+- **Cortili.** Terra calpestata più chiara (`battuta`), cortili delle botteghe non più bucati dall'erba, niente ciuffi sotto gli edifici (`basamenti.coperta`).
+- **Scatti, misurati sul computer di prova.** L'acqua si ridisegna un riquadro alla volta e solo se il cambiamento si vede: fermi sul villaggio `terrain.update` da 4,4 ms di media a circa 2. Alla scheda grafica vanno solo le matrici usate (`istanze.ts`): spostandosi, 104 MB invece di 224 sullo stesso percorso.
+- **Costo.** Nel villaggio con tutti i tipi: 38 mila triangoli su 670 mila e 59 chiamate di disegno su 299.
+- **Limiti.** Fps sul telefono da misurare: il riquadro in alto a sinistra, toccato, dice quale parte ha causato il minimo.
+
 ## Prossimo passo: rilievi veri
 
 Vedi `docs/PASSAGGIO_ETRURIA.md`.

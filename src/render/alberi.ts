@@ -9,6 +9,7 @@ import * as THREE from "three";
 import { illumina } from "./fuochi_shader";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { usati } from "./istanze";
 import { telefono } from "./scena";
 import type { TerrainRenderer } from "./terrain";
 import { Impostori } from "./impostor";
@@ -435,7 +436,7 @@ export class AlberiRenderer {
     }
     for (const g of this.istanze.values()) for (const l of g) for (const im of l)
       this.triangoli += im.count * (im.geometry.index ? im.geometry.index.count : im.geometry.attributes.position.count) / 3;
-    for (const g of this.istanze.values()) for (const l of g) for (const im of l) im.instanceMatrix.needsUpdate = true;
+    for (const g of this.istanze.values()) for (const l of g) for (const im of l) { im.visible = im.count > 0; usati(im.instanceMatrix, im.count); }
     // anello lontano: matrici già pronte, si scartano solo quelle dietro la telecamera
     const L = this.lontani;
     if (this.renderer) for (let i = 0; i < L.n; i++) {
