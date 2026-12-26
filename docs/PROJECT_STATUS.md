@@ -759,3 +759,15 @@ Dalle foto dell'utente sul telefono (50-60 fps in «Medio»): fiumi che finiscon
 - **Buchi.** Spariti con i dirupi; in più i bordi dei pezzi di terreno scendono più in basso.
 - **Roccia grigia** (`src/render/roccia.ts`): dove il pendio è forte affiora pietra a strati, con massi sulle pareti e ai piedi. Stessa regola dentro e fuori Roma; cappellaccio grigio nei colli, calcare più chiaro fuori [Ipotesi]. Solo aspetto: non è una cava e non dà pietra.
 - Test: `tests/territorio.test.ts`, «affluenti d'accordo col terreno».
+
+## Versione 85 (2026-12-27) — fiumi vivi, montagne, colline dolci
+
+Richiesta utente: colline che salgono dolci e montagne più alte; fiumi che da vicino sembrano strisce dritte; parti sabbiose, slarghi, sponde diverse; forza del fiume; foci che sembrano tagli netti di blu.
+
+- **Forma** (`Territorio.adattaFiumi`, `presso`): gli affluenti serpeggiano, hanno strettoie e slarghi e si aprono a imbuto alla foce. Riva irregolare per tutti; entro 260 m dal Palatino si torna al tracciato, per combaciare.
+- **Sponde** (`Territorio.sponda`): sabbia dentro le curve lente, ghiaia dove corre, terra tagliata fuori dalle curve, altrove erba. Dentro Roma spiagge a tratti lungo il Tevere (solo colore, le quote non cambiano).
+- **Forza** (`corre`, `corrente(x, z)`): velocità da pendenza e profondità (Manning), più forte nelle strettoie. Per ora la usa solo il disegno; il numero è nel nucleo, pronto per traghetti, mulini e piene.
+- **Acqua** (`src/render/corsi.ts`): tratti da 900 m a due finezze; fondale vero, corrente e schiuma con lo stesso shader del gioco. Il nastro si spegne dentro il fiume o il mare che lo riceve. Costa a maglia da 75 m.
+- **Montagne** (`Territorio.monte`): sopra i 150 m crescono con crinali e valloni; Soratte da 711 a circa 1.070 m, Tolfa circa 900 [Ipotesi, scelta di gioco]. Zero vicino a strade, villaggi, miniere e lago. `monti_lontani.ts`: profili all'orizzonte (Colli Albani, Lucretili, Soratte...) oltre i 9 km disegnati.
+- **Colline dolci** (`rilievo.py`): scarpate verso il Tevere, dorsali morbide a est (Celio, Esquilino, Quirinale).
+- **Fossati, misura fatta:** una buca isolata con 1 m d'acqua ad aprile: 904 mm dopo 30 giorni, 553 dopo 90, 124 dopo 180, asciutta entro l'anno. Si perde solo per evaporazione: il suolo non assorbe e la pioggia non esiste ancora. Da decidere con l'utente.

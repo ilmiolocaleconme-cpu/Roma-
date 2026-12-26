@@ -113,4 +113,24 @@ describe("affluenti d'accordo col terreno (versione 84)", () => {
       for (let i = 1; i < n; i++) if (!Territorio.dentro(f.p[i * 2], f.p[i * 2 + 1])) expect(G.profondita(f.p[i * 2], f.p[i * 2 + 1])).toBeGreaterThan(0);
     }
   });
+  it("la corrente corre nelle strettoie, rallenta a riva e sta in valori da fiume vero", () => {
+    for (const f of G.dati.fiumi) for (const v of f.v!) { expect(v).toBeGreaterThanOrEqual(0.1); expect(v).toBeLessThanOrEqual(4); }
+    const T0 = G.dati.fiumi.find((f) => f.nome === "Tevere")!, med = [...T0.v!].sort((a, b) => a - b)[T0.v!.length >> 1]; expect(med).toBeGreaterThan(0.4); expect(med).toBeLessThan(2);
+    const c = piccoli.find((f) => f.nome === "Cremera")!; let q = 0, n = 0;
+    for (let i = 60; i + 1 < c.y.length; i++) if (Math.abs(c.y[i - 1] - c.y[i] - (c.y[i] - c.y[i + 1])) < 0.02 && c.q![i] < c.q![i + 1]) { n++; if (c.v![i] >= c.v![i + 1] - 0.25) q++; }
+    expect(q / n).toBeGreaterThan(0.8);
+  });
+  it("lungo i fiumi si trovano rive di ogni tipo: sabbia, ghiaia, terra tagliata ed erba", () => {
+    const n = { sabbia: 0, ghiaia: 0, taglio: 0, erba: 0 };
+    for (const f of G.dati.fiumi) for (let i = 2; i + 2 < f.y.length; i += 3) for (const l of [-1, 1]) {
+      const dx = f.p[i * 2 + 2] - f.p[i * 2 - 2], dz = f.p[i * 2 + 3] - f.p[i * 2 - 1], e = Math.hypot(dx, dz) || 1, m = (f.larghezza / 2) * (f.q ? f.q[i] : 1) + 3, x = f.p[i * 2] - (dz / e) * m * l, z = f.p[i * 2 + 1] + (dx / e) * m * l;
+      if (Territorio.dentro(x, z)) continue; const s = G.sponda(x, z); if (!s) continue;
+      if (s.sabbia > 0.5) n.sabbia++; else if (s.ghiaia > 0.5) n.ghiaia++; else if (s.taglio > 0.5) n.taglio++; else n.erba++;
+    }
+    const tot = n.sabbia + n.ghiaia + n.taglio + n.erba; console.log(JSON.stringify(n)); for (const v of Object.values(n)) expect(v / tot).toBeGreaterThan(0.01);
+  });
+  it("le montagne crescono, ma strade e villaggi restano dov'erano", async () => {
+    let max = 0; for (let x = 0; x < 4000; x += 200) for (let z = -41500; z < -38000; z += 200) max = Math.max(max, G.rilievo(x, z)); expect(max).toBeGreaterThan(850); expect(max).toBeLessThan(1600); // Soratte
+    const o = { x: 0, z: 0, dir: 0 }; for (const s of G.strade) { let p = NaN; for (let d = 0; d < s.lunghezza; d += 40) { s.punto(d, o); const h = G.rilievo(o.x, o.z); if (!Number.isNaN(p)) expect(Math.abs(h - p)).toBeLessThan(26); p = h; } }
+  });
 });

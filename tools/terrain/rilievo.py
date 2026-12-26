@@ -63,10 +63,14 @@ def main():
     fondo = sfuma(minimo(h, 25), 220); alto = np.maximum(0, h - fondo)
     alto_r = np.maximum(0, alto + rumore(n, 18, 1) * 1.3 + rumore(n, 8, 2) * 0.7)
     prof = np.minimum(alto_r, PIEDE_M) * BASSA + np.clip(alto_r - PIEDE_M, 0, CIGLIO_M - PIEDE_M) * RIPIDA + np.maximum(0, alto_r - CIGLIO_M) * DOLCE
+    # non tutti i colli hanno pareti: verso il Tevere (Campidoglio, Palatino, Aventino) scarpate di tufo; a est Celio, Esquilino,
+    # Viminale e Quirinale sono dorsali che salgono dolci [Probabile]. Un rumore largo mette anche ai colli ripidi un lato facile
+    est = np.arange(n)[None, :].repeat(n, 0); ripido = np.clip(1.15 - np.clip((est - 196) / 34, 0, 1) * 1.05 + rumore(n, 34, 5) * 0.75, 0, 1); ripido = ripido * ripido * (3 - 2 * ripido)
+    prof = prof * ripido + sfuma(alto, 12) * 1.55 * (1 - ripido)
     # il Campo Marzio e le altre piane fino a ~20 m restano piane: la scarpata vale solo dove c'e' davvero un colle
     colle = np.clip((sfuma(h, 6) - 21) / 6, 0, 1); colle = colle * colle * (3 - 2 * colle)
     su = fondo + prof * colle + alto * BASSA * (1 - colle)
-    su = erodi(np.where(w > 0, h, np.maximum(su, np.minimum(h, 12))), (w > 0) | (h < PIANA_M), m, 30, 0.20, 1 - 0.85 * np.clip((alto - CIGLIO_M) / 5, 0, 1))
+    su = erodi(np.where(w > 0, h, np.maximum(su, np.minimum(h, 12))), (w > 0) | (h < PIANA_M), m, 30, 0.20, (1 - 0.85 * np.clip((alto - CIGLIO_M) / 5, 0, 1)) * (0.25 + 0.75 * ripido))
     su = np.where(su > 78, 78 + (MAX_M - 78) * (1 - np.exp(-(su - 78) / (MAX_M - 78))), su)
     t = np.clip((h - PIANA_M) / 4, 0, 1); t = t * t * (3 - 2 * t)
     nuovo = np.maximum(h * (1 - t) + su * t, np.minimum(h, PIANA_M))

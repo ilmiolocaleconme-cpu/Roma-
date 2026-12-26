@@ -57,6 +57,8 @@ function correnteTevere(x: number, z: number): [number, number] {
 }
 const tr: [number, number, number] = [0, 0, 0];
 
+const sfumaRiva = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+const rumoreRiva = (x: number, y: number) => { const i = Math.floor(x), j = Math.floor(y), u = sfumaRiva(0, 1, x - i), v = sfumaRiva(0, 1, y - j); return (h2(i, j) * (1 - u) + h2(i + 1, j) * u) * (1 - v) + (h2(i, j + 1) * (1 - u) + h2(i + 1, j + 1) * u) * v; };
 export class TerrainRenderer {
   readonly group = new THREE.Group();
   /** tinta di stagione del prato (vegetazione_colore.ts), aggiornata da giorno() */
@@ -87,7 +89,7 @@ export class TerrainRenderer {
 
   /** ambiente: luce del cielo per il materiale del telefono (scena.ts) */
   constructor(private s: FullState, ambiente: { value: THREE.Color } = { value: new THREE.Color(0.4, 0.44, 0.5) }) {
-    this.cellM = s.cellCm / 100;
+    this.cellM = s.cellCm / 100; this.misuraRiva();
     this.half = (s.size * this.cellM) / 2;
     this.n = Math.ceil(s.size / CHUNK);
     // colori dalla griglia (suolo, vegetazione, opere) moltiplicati per una grana di dettaglio ripetuta ogni 6 m
@@ -289,8 +291,26 @@ if (uContour > 0.5) {
       }
   }
 
+  /** distanza dal Tevere in metri (fino a 60), un punto ogni 10 m: per disegnare spiagge e sponde */
+  private dRiva = new Float32Array(0); private nRiva = 0;
+  private misuraRiva() {
+    const S = this.s.size, k = 5, n = Math.floor(S / k), D = new Float32Array(n * n).fill(60), W = this.s.water;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (W[(j * k + 2) * S + i * k + 2] >= 1500) D[j * n + i] = 0;
+    for (let g = 0; g < 2; g++) for (let q = 0; q < n * n; q++) {
+      const c = g ? n * n - 1 - q : q, i = c % n, j = (c / n) | 0, o = g ? 1 : -1; let v = D[c];
+      if (i + o >= 0 && i + o < n) v = Math.min(v, D[c + o] + 10);
+      if (j + o >= 0 && j + o < n) { v = Math.min(v, D[c + o * n] + 10); for (const a of [-1, 1]) if (i + a >= 0 && i + a < n) v = Math.min(v, D[c + o * n + a] + 14); }
+      D[c] = v;
+    }
+    this.dRiva = D; this.nRiva = n;
+  }
+  private rivaA(gx: number, gy: number): number {
+    const n = this.nRiva; if (!n) return 60; const x = Math.min(n - 1.001, Math.max(0, gx / 5 - 0.5)), y = Math.min(n - 1.001, Math.max(0, gy / 5 - 0.5)), i = x | 0, j = y | 0, t = x - i, u = y - j, D = this.dRiva, k = j * n + i;
+    return (D[k] * (1 - t) + D[k + 1] * t) * (1 - u) + (D[k + n] * (1 - t) + D[k + n + 1] * t) * u;
+  }
+
   setState(s: FullState) {
-    this.s = s;
+    this.s = s; this.misuraRiva();
     for (const c of this.chunks) this.invalidate(c);
   }
 
@@ -507,6 +527,11 @@ if (uContour > 0.5) {
         if (op !== 0) prato[k] = 0;
         else if (W[idx] < 50) {
           // fianco ripido: tufo a strati orizzontali al posto dell'erba, così il colle si legge anche da lontano
+          const dr = this.rivaA(gx, gy);
+          if (dr < 50 && y < 10) { // rive del Tevere: spiagge a tratti, altrove terra tagliata e poi erba
+            const px = gx * this.cellM, pz = gy * this.cellM, m = rumoreRiva(px / 165, pz / 165), B = 5 + 46 * Math.max(0, m - 0.42) * 1.7 + (rumoreRiva(px / 23 + 7, pz / 23) - 0.5) * 9, sab = 1 - sfumaRiva(B * 0.6, B + 2, dr), tg = m < 0.4 ? 1 - sfumaRiva(3, 9, dr) : 0;
+            if (sab > 0 && !tg) { r += (0.74 - r) * sab; gg += (0.66 - gg) * sab; b += (0.48 - b) * sab; prato[k] *= 1 - sab; } else if (tg) { r += (0.40 - r) * tg; gg += (0.29 - gg) * tg; b += (0.19 - b) * tg; prato[k] *= 1 - tg; }
+          }
           const rx = gx * this.cellM - this.half, rz = this.half - gy * this.cellM, ro = affiora(Math.hypot(dx, dzN), rx, rz, y, false);
           if (ro > 0) {
             tintaRoccia(rx, rz, y, false, tr);

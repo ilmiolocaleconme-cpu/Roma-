@@ -15,6 +15,7 @@ import { TIPI_NUOVI } from "./render/officine_geo";
 import { Territorio, type PaccoLargo, type PaccoTerritorio } from "./core/territorio";
 import { Riquadri } from "./render/riquadri";
 import { Massi } from "./render/roccia";
+import { MontiLontani } from "./render/monti_lontani";
 import { Vie } from "./render/vie";
 import { Viaggiatori, type CarovanaVista } from "./render/viaggiatori";
 import type { QualeCarovana } from "./core/carovana";
@@ -266,6 +267,7 @@ worker.onerror = (e) => toast(`Errore nel nucleo: ${e.message}`, 8000);
 
 // ---------- mondo oltre la mappa del Palatino ----------
 let territorio: Territorio | null = null; // quote, fiumi, boschi, strade e villaggi (src/core/territorio.ts)
+let montiLontani: MontiLontani | null = null;
 let massi: Massi | null = null; // pietre grigie sulle pareti (src/render/roccia.ts)
 let riquadri: Riquadri | null = null;     // terreno a riquadri da 3 km che si prepara mentre ci si muove (src/render/riquadri.ts)
 let vie: Vie | null = null;
@@ -308,6 +310,7 @@ function apriTerritorio() {
   t.oltre = T;
   vie = new Vie(T.strade); t.usaVie(vie);
   riquadri = new Riquadri(t, T); scene.add(riquadri.group);
+  montiLontani = new MontiLontani(); scene.add(montiLontani.mesh);
   massi = new Massi((x, z) => t.heightAt(x, z), (x, z) => {
     if (Territorio.dentro(x, z)) { const [gx, gy] = t.toGrid(x, z), i = Math.floor(gy) * t.state.size + Math.floor(gx); return t.state.water[i] < 50 && !t.state.opera[i]; }
     const a = T.acqua(x, z), s = T.riva(x, z); return T.strada(x, z) > 7 && !(a && a.d < 2) && !(s && s.d < 5);
@@ -572,7 +575,7 @@ function frame(now: number) {
     carta.disegna(renderer, camera); passo("disegno"); updateStats(now); return;
   }
   terrain.update(camera.position); passo("terreno");
-  riquadri?.update(camera.position); massi?.update(camera.position); vie?.update(orbit.target.x, orbit.target.z); passo("riquadri");
+  riquadri?.update(camera.position); massi?.update(camera.position); if (montiLontani && scene.fog) { montiLontani.mesh.visible = camera.position.y < 2500; montiLontani.update(camera.position, (scene.fog as THREE.Fog).color); } vie?.update(orbit.target.x, orbit.target.z); passo("riquadri");
   terrain.animate(now / 1000); passo("acqua");
   scena.update(orbit.target, orbit.dist); passo("luce");
   erba?.update(orbit.target, orbit.dist, now / 1000); passo("erba");
