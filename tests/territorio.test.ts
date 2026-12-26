@@ -61,8 +61,8 @@ describe("territorio largo: mare, lago e miniere", () => {
     const leggi = (f: string) => JSON.parse(readFileSync(`public/territorio/${f}.json`, "utf8"));
     G = await (await Territorio.leggi(leggi("roma_veio") as PaccoTerritorio)).allarga(leggi("tirreno") as PaccoLargo);
   });
-  it("dentro il pacchetto fine non cambia niente", () => {
-    for (let x = -11000; x < 9000; x += 1370) for (let z = -20000; z < 6000; z += 1130) expect(Math.abs(G.quota(x, z) - T.quota(x, z))).toBeLessThan(0.01);
+  it("dentro il pacchetto fine non cambia niente, tranne i monti sopra i 150 m che crescono (versione 85)", () => {
+    for (let x = -11000; x < 9000; x += 1370) for (let z = -20000; z < 6000; z += 1130) if (T.rilievo(x, z) >= 150) expect(G.rilievo(x, z)).toBeGreaterThanOrEqual(T.rilievo(x, z) - 0.01); else expect(Math.abs(G.quota(x, z) - T.quota(x, z))).toBeLessThan(0.01);
   });
   it("passando dal pacchetto fine a quello largo non c'è gradino", () => {
     for (const x of [-13500, -12600, 10500, 9600]) for (let z = -21000; z < 6500; z += 230) expect(Math.abs(G.quota(x - 0.5, z) - G.quota(x + 0.5, z))).toBeLessThan(1);
@@ -131,6 +131,8 @@ describe("affluenti d'accordo col terreno (versione 84)", () => {
   });
   it("le montagne crescono, ma strade e villaggi restano dov'erano", async () => {
     let max = 0; for (let x = 0; x < 4000; x += 200) for (let z = -41500; z < -38000; z += 200) max = Math.max(max, G.rilievo(x, z)); expect(max).toBeGreaterThan(850); expect(max).toBeLessThan(1600); // Soratte
-    const o = { x: 0, z: 0, dir: 0 }; for (const s of G.strade) { let p = NaN; for (let d = 0; d < s.lunghezza; d += 40) { s.punto(d, o); const h = G.rilievo(o.x, o.z); if (!Number.isNaN(p)) expect(Math.abs(h - p)).toBeLessThan(26); p = h; } }
+    const o = { x: 0, z: 0, dir: 0 }, I = G as unknown as { liscia(x: number, z: number): number; monte(x: number, z: number, h: number): number }, cresce = (x: number, z: number) => I.monte(x, z, I.liscia(x, z));
+    for (const s of G.strade) for (let d = 0; d < s.lunghezza; d += 40) { s.punto(d, o); expect(cresce(o.x, o.z)).toBeLessThan(3); }
+    for (const c of G.dati.citta) expect(cresce(c.x, c.z)).toBe(0);
   });
 });
