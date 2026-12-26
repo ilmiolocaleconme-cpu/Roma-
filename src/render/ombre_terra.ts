@@ -1,6 +1,7 @@
 // Ombra a terra di persone e animali: una macchia morbida sotto i piedi, allungata dalla parte opposta al sole.
 // Sul telefono le figure non entrano nella mappa delle ombre (costa troppo) e sembravano sospese. Qui è una sola chiamata
 // di disegno per tutti, due triangoli a testa, solo entro 90 m. Solo disegno.
+import { usati } from "./istanze";
 import * as THREE from "three";
 
 const LONTANO = 90;
@@ -34,5 +35,5 @@ export class OmbreTerra {
     this.m.set((a + det) / t, 0, b / t, x + ox, 0, 1, 0, y + 0.045, b / t, 0, (d + det) / t, z + oz, 0, 0, 0, 1);
     this.mesh.setMatrixAt(this.n++, this.m);
   }
-  fine() { this.mesh.count = this.n; this.mesh.instanceMatrix.needsUpdate = true; (this.mesh.material as THREE.ShaderMaterial).uniforms.uForza.value = SOLE_A_TERRA.forza; }
+  fine() { this.mesh.count = this.n; usati(this.mesh.instanceMatrix, this.n); (this.mesh.material as THREE.ShaderMaterial).uniforms.uForza.value = SOLE_A_TERRA.forza; }
 }

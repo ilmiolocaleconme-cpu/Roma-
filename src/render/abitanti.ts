@@ -4,6 +4,7 @@
 // Budget del telefono (gioco già a 23-32 fps col bosco): al massimo MAX_ANIMATI figure con scheletro e animazione,
 // le più vicine alla telecamera entro DIST_ANIMATI; tutte le altre sono sagome ferme istanziate (LOD2, ~170 triangoli,
 // una chiamata di disegno per modello). Il tocco e i comandi stanno in main.ts e nel nucleo, non qui.
+import { usati } from "./istanze";
 import { GESTO_CHIATTA, PosaChiatta } from "./pose_chiatta";
 import * as THREE from "three";
 import { illumina } from "./fuochi_shader";
@@ -350,7 +351,7 @@ export class AbitantiRenderer {
       }
       mo.usate++;
     }
-    for (const mo of this.modelli.values()) for (const im of mo.sagome) { im.count = mo.usate; im.instanceMatrix.needsUpdate = true; }
+    for (const mo of this.modelli.values()) for (const im of mo.sagome) { im.count = mo.usate; usati(im.instanceMatrix, mo.usate); }
 
     this.ombre.fine();
     const s = this.sel !== null ? this.ab.get(this.sel) : undefined;

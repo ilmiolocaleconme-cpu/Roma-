@@ -14,7 +14,7 @@ import { conFuochi } from "./fuochi_shader";
 import { impronta, type EdificiDati, type Rotazione } from "../core/edifici";
 import datiEdifici from "../../data/edifici/eta_regia.json";
 
-type Ed = { id: number; tipo: string; x: number; y: number; rot: number };
+type Ed = { id: number; tipo: string; x: number; y: number; rot: number; campate?: number };
 const DATI = datiEdifici as unknown as EdificiDati;
 const MIN_DISLIVELLO = 0.12; // m: sotto, la terra battuta basta e non serve muretto
 const SPIANATO_CM = 5; // impronta con meno di 5 cm di differenza = già spianata
@@ -98,8 +98,18 @@ export class BasamentiRenderer {
     return (h(x0, y0) * (1 - fx) + h(x0 + 1, y0) * fx) * (1 - fy) + (h(x0, y0 + 1) * (1 - fx) + h(x0 + 1, y0 + 1) * fx) * fy;
   }
 
+  /** celle sotto un edificio o un cantiere: lì l'erba non cresce (src/render/erba.ts) */
+  private celle = new Set<number>(); private chiaveCelle = ""; onCambio: (() => void) | null = null;
+  coperta(ix: number, iy: number): boolean { return this.celle.has(iy * 65536 + ix); }
+
   imposta(lista: Ed[]) {
     let cambiato = false; const vivi = new Set<number>();
+    const chi = lista.filter((e) => DATI.edifici[e.tipo] && !DATI.edifici[e.tipo].funzione.banchi), k = chi.map((e) => `${e.id},${e.x},${e.y},${e.rot},${e.campate ?? 0}`).join(";");
+    if (k !== this.chiaveCelle) {
+      this.chiaveCelle = k; this.celle.clear();
+      for (const e of chi) { const q = impronta(DATI.edifici[e.tipo], e.x, e.y, (e.rot & 3) as Rotazione, e.campate ?? 0); for (let y = q.y0; y < q.y0 + q.h; y++) for (let x = q.x0; x < q.x0 + q.w; x++) this.celle.add(y * 65536 + x); }
+      this.onCambio?.();
+    }
     for (const e of lista) {
       const d = DATI.edifici[e.tipo]; if (!d || d.funzione.banchi) continue; // i banchi del mercato seguono il terreno, niente terrazza
       vivi.add(e.id);

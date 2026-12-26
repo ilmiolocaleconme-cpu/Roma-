@@ -4,6 +4,8 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import type { TerrainRenderer } from "./terrain";
 import { telefono } from "./scena";
+import { usati } from "./istanze";
+import { tintaCasa } from "./poderi";
 import { quotaPavimento } from "./basamenti";
 import { AMBIENTE_LAMBERT } from "./alberi";
 import { impronta, type EdificiDati, type Materiale, type Rotazione } from "../core/edifici";
@@ -19,7 +21,7 @@ import datiEdifici from "../../data/edifici/eta_regia.json";
 
 const DATI = datiEdifici as unknown as EdificiDati;
 const MATERIALI: Materiale[] = ["legnoDuro", "legnoTenero", "paglia", "argilla", "pietra"];
-const LOD_DIST = telefono ? [70, 150, 500] : [70, 170, 500];
+const LOD_DIST = telefono ? [50, 150, 500] : [70, 170, 500];
 /** biche di covoni sui campi: disegnate solo entro questo raggio (oltre basta il colore del campo) */
 const RAGGIO_RACCOLTO = telefono ? 150 : 250;
 /** entro questo raggio la bica a nastri di steli (S_bica, ~790 tri), oltre la tenda semplice (S_bica_1, 60 tri) */
@@ -61,7 +63,11 @@ function tinta(id: number, parte: number, out: THREE.Color) {
   return out.setRGB(luce * (1 + caldo), luce, luce * (1 - caldo * 1.4));
 }
 
-const acceso = <T extends THREE.Material>(m: T): T => { m.onBeforeCompile = (sh) => conFuochi(sh); return m; };
+const acceso = <T extends THREE.Material>(m: T): T => {
+  // sul telefono la luce del cielo è emissione: deve seguire anche lei la tinta dell'edificio, se no le differenze si dimezzano
+  m.onBeforeCompile = (sh) => { conFuochi(sh); sh.fragmentShader = sh.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n#ifdef USE_COLOR\ntotalEmissiveRadiance *= vColor.rgb;\n#endif"); };
+  return m;
+};
 
 /** tipi scaricati appena arriva l'indice: le capanne di partenza ci sono già nel mondo (v44: 40 capanne) */
 const PRIMA = ["capanna_ovale", "capanna_rettangolare"];
@@ -126,6 +132,8 @@ export class EdificiRenderer {
   /** edifici finiti disegnati altrove (src/render/poderi.ts): qui restano cantiere, icona e anteprima */
   altrove: ((e: EdificioDisegno) => boolean) | null = null;
   /** edifici fatti dal codice (src/render/officine.ts), senza file: il modello serve qui solo per anteprima e misure */
+  /** tipi col modello finito rifatto dal codice, tre livelli di dettaglio: dei file restano i pezzi del cantiere */
+  rifatti: ((tipo: string) => Parte[][] | null) | null = null;
   fattiDaCodice: ((tipo: string) => Parte[] | null) | null = null;
 
   constructor(private terrain: TerrainRenderer) {}
@@ -189,7 +197,7 @@ export class EdificiRenderer {
       o.traverse((m) => { const me = m as THREE.Mesh; if (me.isMesh) parti.push({ geometry: me.geometry, material: this.materiale(me.material as THREE.MeshStandardMaterial), local: me.matrixWorld.clone() }); });
       lods.push(parti);
     }
-    this.protos.set(tipo, lods);
+    this.protos.set(tipo, this.rifatti?.(tipo) ?? lods);
   }
 
   private leggiCantiere(sc: THREE.Object3D) {
@@ -608,7 +616,7 @@ export class EdificiRenderer {
       if (this.altrove?.(e)) continue;
       let parte = 0;
       for (const b of f.lod[Math.min(lv, f.lod.length - 1)]) {
-        b.im.setColorAt(b.im.count, tinta(e.id, parte++, col));
+        b.im.setColorAt(b.im.count, (b.im.material as THREE.Material).userData.casa ? tintaCasa((b.im.material as THREE.Material).name, e.id, col) : tinta(e.id, parte++, col));
         b.im.setMatrixAt(b.im.count++, tmp.multiplyMatrices(o.matrixWorld, b.local));
         tri += (b.im.geometry.index ? b.im.geometry.index.count : b.im.geometry.attributes.position.count) / 3;
       }
@@ -619,14 +627,14 @@ export class EdificiRenderer {
         let parte = 0;
         for (const b of fc.lod[Math.min(lv, fc.lod.length - 1)]) {
           if (b.im.count >= fc.cap) break;
-          b.im.setColorAt(b.im.count, tinta(e.id, parte++, col));
+          b.im.setColorAt(b.im.count, (b.im.material as THREE.Material).userData.casa ? tintaCasa((b.im.material as THREE.Material).name, e.id, col) : tinta(e.id, parte++, col));
           b.im.setMatrixAt(b.im.count++, tmp.multiplyMatrices(o.matrixWorld, b.local));
           tri += (b.im.geometry.index ? b.im.geometry.index.count : b.im.geometry.attributes.position.count) / 3;
         }
       }
     }
     for (const [tipo, f] of this.finiti) {
-      for (const l of f.lod) for (const b of l) { b.im.instanceMatrix.needsUpdate = true; if (b.im.instanceColor) b.im.instanceColor.needsUpdate = true; }
+      for (const l of f.lod) for (const b of l) { b.im.visible = b.im.count > 0; usati(b.im.instanceMatrix, b.im.count); usati(b.im.instanceColor, b.im.count); }
       f.icone.geometry.setDrawRange(0, conta.get(tipo) ?? 0); f.icone.geometry.attributes.position.needsUpdate = true;
     }
     this.triangoli = tri;

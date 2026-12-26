@@ -35,10 +35,14 @@ interface Chunk {
   cx: number; cy: number;
   geos: (THREE.BufferGeometry | null)[];
   water: THREE.BufferGeometry | null; waterLod: number; hasWater: boolean;
+  /** mm d'acqua cambiati da quando è disegnata (0 = in pari) e da quando aspetta (ms) */ mossa?: number; mossaDa?: number;
   mesh: THREE.Mesh; waterMesh: THREE.Mesh;
   lod: number; minY: number; maxY: number;
 }
 
+/** da quanti mm di differenza l'acqua si ridisegna subito */
+const ACQUA_VISTA_MM = 30;
+const stessaForma = (a: THREE.BufferGeometry, b: THREE.BufferGeometry) => a.getAttribute("position").count === b.getAttribute("position").count && a.index!.count >= b.index!.count && a.index!.array.constructor === b.index!.array.constructor;
 /** celle intorno in cui si cerca l'acqua per bagnare la riva */
 const RIVA: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1], [2, 0], [-2, 0], [0, 2], [0, -2], [1, 1], [-1, -1], [1, -1], [-1, 1]];
 
@@ -285,18 +289,21 @@ if (uContour > 0.5) {
 
   /** Solo l'acqua è cambiata: si rifà la superficie dell'acqua dei blocchi toccati, non il terreno. */
   waterPatch(x0: number, y0: number, w: number, h: number, water: Uint16Array) {
-    const S = this.s.size;
-    for (let y = 0; y < h; y++) this.s.water.set(water.subarray(y * w, y * w + w), (y0 + y) * S + x0);
+    // quanto si è mossa: i ritocchi di pochi millimetri non si vedono, chi si bagna o si asciuga sì
+    const S = this.s.size, W = this.s.water; let mm = 0;
+    for (let y = 0; y < h; y++) for (let x = 0, k = (y0 + y) * S + x0; x < w; x++, k++) { const a = W[k], b = water[y * w + x]; if (a === b) continue; const d = Math.abs(a - b) + ((a >= 50) !== (b >= 50) ? ACQUA_VISTA_MM : 0); if (d > mm) mm = d; W[k] = b; }
+    if (!mm) return;
     const c0 = Math.max(0, Math.floor((x0 - 1) / CHUNK)), c1 = Math.min(this.n - 1, Math.floor((x0 + w) / CHUNK));
     const r0 = Math.max(0, Math.floor((y0 - 1) / CHUNK)), r1 = Math.min(this.n - 1, Math.floor((y0 + h) / CHUNK));
     for (let cy = r0; cy <= r1; cy++) for (let cx = c0; cx <= c1; cx++) {
       const c = this.chunks[cy * this.n + cx];
-      if (c.water) { this.geometryBytes -= bytesOf(c.water); c.water.dispose(); c.water = null; }
-      this.scanChunk(c);
+      if (!c.mossa) c.mossaDa = performance.now();
+      c.mossa = (c.mossa ?? 0) + mm; // si rifà in update, uno per volta; intanto resta quella di prima
     }
   }
 
   private invalidate(c: Chunk) {
+    c.mossa = 0;
     for (let i = 0; i < c.geos.length; i++) { const g = c.geos[i]; if (g) { this.geometryBytes -= bytesOf(g); g.dispose(); c.geos[i] = null; } }
     if (c.water) { this.geometryBytes -= bytesOf(c.water); c.water.dispose(); c.water = null; }
     c.lod = -1;
@@ -368,7 +375,15 @@ if (uContour > 0.5) {
   }
 
   /** Sceglie il dettaglio di ogni blocco secondo la distanza; costruisce al massimo `budget` geometrie per fotogramma. */
-  update(cam: THREE.Vector3, budget = 3) {
+  update(cam: THREE.Vector3, budget = telefono ? 1 : 3) {
+    // acqua cambiata: un riquadro per fotogramma, prima i vicini; quelli lontani aspettano di più
+    const ora = performance.now(); let acqua: Chunk | null = null, voto = 0;
+    for (const c of this.chunks) if (c.mossa) {
+      const [x, z] = this.toScene(c.cx * CHUNK + CHUNK / 2, c.cy * CHUNK + CHUNK / 2), d = Math.hypot(cam.x - x, cam.z - z), attesa = ora - (c.mossaDa ?? 0);
+      if (attesa < (c.mossa >= ACQUA_VISTA_MM ? (d < 400 ? 600 : 1500) : 6000)) continue;
+      const v = (attesa + 1) / (d + 100); if (v > voto) { voto = v; acqua = c; }
+    }
+    if (acqua) { acqua.mossa = 0; this.scanChunk(acqua); acqua.waterLod = -1; }
     for (const c of this.chunks) {
       const [x, z] = this.toScene(c.cx * CHUNK + CHUNK / 2, c.cy * CHUNK + CHUNK / 2);
       const dy = Math.max(0, cam.y - c.maxY);
@@ -388,9 +403,12 @@ if (uContour > 0.5) {
       if (c.hasWater) {
         const wl = Math.max(use, 1);
         if (!c.water || c.waterLod !== wl) {
-          if (c.water) { this.geometryBytes -= bytesOf(c.water); c.water.dispose(); }
-          c.water = this.buildWater(c, LOD_STEPS[wl]); c.waterLod = wl;
-          c.waterMesh.geometry = c.water;
+          const v = c.water, n = this.buildWater(c, LOD_STEPS[wl]); c.waterLod = wl;
+          if (v && stessaForma(v, n)) { // stessa griglia: si riscrivono i numeri nella memoria video che c'è già
+            for (const k of ["position", "color", "aFondo"]) { const a = v.getAttribute(k) as THREE.BufferAttribute; (a.array as Float32Array).set(n.getAttribute(k).array as Float32Array); a.needsUpdate = true; }
+            v.index!.array.set(n.index!.array); v.index!.needsUpdate = true; v.setDrawRange(0, n.index!.count); v.boundingBox = n.boundingBox; v.boundingSphere = n.boundingSphere; this.geometryBytes -= bytesOf(n);
+          } else { if (v) { this.geometryBytes -= bytesOf(v); v.dispose(); } c.water = n; }
+          c.waterMesh.geometry = c.water!;
         }
         c.waterMesh.visible = true;
       } else c.waterMesh.visible = false;

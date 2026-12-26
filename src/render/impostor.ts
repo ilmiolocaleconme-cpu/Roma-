@@ -2,6 +2,7 @@
 // da 8 lati e 2 altezze in un'unica texture; da lontano ogni albero è un solo rettangolo rivolto alla telecamera
 // che mostra la foto presa dal lato più vicino a quello da cui lo si guarda. 2 triangoli invece di 30-130, e
 // l'aspetto è quello dell'albero vero (non una sagoma semplificata). Solo aspetto: nessuna regola qui.
+import { usati } from "./istanze";
 import * as THREE from "three";
 import { comeDiGiorno } from "./fuochi_shader";
 import { telefono } from "./scena";
@@ -169,6 +170,6 @@ export class Impostori {
   }
 
   finisci() {
-    this.mesh.instanceMatrix.needsUpdate = true; this.aRiga.needsUpdate = true; this.aDim.needsUpdate = true;
+    const n = this.mesh.count; usati(this.mesh.instanceMatrix, n); usati(this.aRiga, n); usati(this.aDim, n);
   }
 }

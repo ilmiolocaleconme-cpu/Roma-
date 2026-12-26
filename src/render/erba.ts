@@ -1,6 +1,7 @@
 // Erba e canne vicino al punto osservato, lette dallo strato vegetazione della griglia:
 // crescono solo dove la simulazione dice prato, macchia o canneto, mai sull'acqua o sulle opere,
 // e spariscono da sole dove si scava o si allaga. Solo aspetto: nessuna regola qui.
+import { usati } from "./istanze";
 import * as THREE from "three";
 import { conFuochi } from "./fuochi_shader";
 import { telefono } from "./scena";
@@ -203,8 +204,7 @@ export class Erba {
     if (!this.mesh.instanceColor) this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(this.N * 3), 3);
     (this.mesh.instanceColor.array as Float32Array).set(C.subarray(0, k * 3));
     this.mesh.count = k;
-    this.mesh.instanceMatrix.needsUpdate = true;
-    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+    usati(this.mesh.instanceMatrix, k); usati(this.mesh.instanceColor, k);
   }
 }
 

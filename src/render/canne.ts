@@ -2,6 +2,7 @@
 // molti steli (come l'erba), non come steli 3D uno per uno. Gli steli sottili 3D, a risoluzione da telefono,
 // diventavano pixel tremolanti e scuri; una carta con 40-60 steli dipinti costa 6 triangoli e resta leggibile.
 // Solo aspetto: dove crescono e quanti sono lo decide il bosco simulato (src/core/bosco.ts).
+import { usati } from "./istanze";
 import { conFuochi } from "./fuochi_shader";
 import * as THREE from "three";
 import { telefono } from "./scena";
@@ -138,7 +139,7 @@ export class Canneti {
     im.setMatrixAt(im.count++, m);
   }
 
-  finisci() { for (const im of this.mesh.values()) im.instanceMatrix.needsUpdate = true; }
+  finisci() { for (const im of this.mesh.values()) usati(im.instanceMatrix, im.count); }
 
   get triangoli() { let n = 0; for (const im of this.mesh.values()) n += im.count * 6; return n; }
 }
