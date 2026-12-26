@@ -149,7 +149,7 @@ export class Riquadri {
   private *costruisci(p: Pezzo): Generator<void> {
     const T = this.T, g = N + 1, passo = p.lato / N, G = g + 2, nc = 4 * N, tot = g * g + nc;
     const alt = new Float32Array(G * G);
-    for (let j = 0; j < G; j++) { for (let i = 0; i < G; i++) alt[j * G + i] = T.quota(p.x0 + (i - 1) * passo, p.z0 + (j - 1) * passo, passo > 8 ? passo : 0); if (j % 4 === 3) yield; }
+    for (let j = 0; j < G; j++) { for (let i = 0; i < G; i++) alt[j * G + i] = T.quota(p.x0 + (i - 1) * passo, p.z0 + (j - 1) * passo, passo); if (j % 4 === 3) yield; }
     const pos = new Float32Array(tot * 3), nor = new Float32Array(tot * 3), col = new Float32Array(tot * 3), uv = new Float32Array(tot * 2);
     const prato = new Float32Array(tot), bosco = new Float32Array(tot), colt = new Float32Array(tot);
     const t: Terra = { bosco: 0, coltivo: 0, umido: 0 }, tp: [number, number, number] = [1, 1, 1], tr: [number, number, number] = [0, 0, 0];

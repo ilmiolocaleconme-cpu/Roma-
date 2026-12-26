@@ -312,15 +312,15 @@ export class Territorio {
     // prima il fiume grande, poi l'affluente che ci entra: così la foce resta aperta anche dentro la sponda del grande
     const a = this.presso(this.lGrandi, this.nGrandi, x, z), mare = !!s && s.d < -20;
     if (a && a.d < 60 + passo && !mare) {
-      const d = a.d - Math.min(40, passo * 0.75), R = 42;
+      const d = a.d - (passo > 8 ? Math.min(40, passo * 0.75) : 0), R = 42;
       if (d <= 0) h = a.y - a.prof * Math.min(1, -d / (a.larg * 0.28));
       else if (d < R) h = a.y + 0.03 + d * 0.05 + (Math.max(h, a.y + 0.5) - a.y - 0.03 - d * 0.05) * liscio(0, R, d);
     }
     if (!mare && !(a && a.d < 0)) {
       const c = this.presso(this.lPiccoli, this.nPiccoli, x, z);
       if (c) {
-        const d = c.d - Math.min(40, passo * 0.75), alto = Math.max(0, h - c.y), R = Math.min(90, 11 + alto * 1.8); // valle tanto più larga quanto più è incassata
-        if (d <= 0) h = Math.min(h, c.y - c.prof * Math.min(1, -d / (c.larg * 0.28)) + 0.02);
+        const d = c.d - Math.min(40, passo * 0.85), alto = Math.max(0, h - c.y), R = Math.min(90, 11 + alto * 1.8); // valle tanto più larga quanto più è incassata
+        if (d <= 0) h = Math.min(h, c.y - (c.prof + Math.min(2, passo * 0.08)) * Math.min(1, -d / (c.larg * 0.28)) + 0.02); // maglia larga: letto più largo e fondo, sennò la terra copre l'acqua a tratti
         else if (d < R) h = Math.min(h, c.y + 0.03 + d * 0.09 + (h - c.y - 0.03 - d * 0.09) * liscio(0, R, d)); // solo scavo, mai terrapieno
       }
     }
