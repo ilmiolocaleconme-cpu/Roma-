@@ -7,7 +7,8 @@ export type ToWorker =
   /** punto guardato dalla telecamera, in celle: il worker muove la selvaggina lì intorno */
   | { t: "vista"; x: number; y: number }
   | { t: "save" }
-  | { t: "load"; json: string }
+  /** base = terreno di partenza del salvataggio, se non è quello già in uso; vecchio = quello fino alla versione 82 */
+  | { t: "load"; json: string; base?: ArrayBuffer; vecchio?: boolean }
   | { t: "hash" }
   | { t: "crowd"; count: number }
   | { t: "crowdGo"; x: number; z: number }

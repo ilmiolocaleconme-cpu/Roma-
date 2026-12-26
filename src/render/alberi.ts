@@ -5,6 +5,7 @@
 // Si disegna solo intorno al punto osservato (oltre, il colore del terreno basta); le posizioni degli alberi
 // dentro una cella vengono da un hash della cella, quindi restano ferme tra un aggiornamento e l'altro.
 // Stagioni: in inverno le foglie delle specie che le perdono si spengono; primavera e autunno cambiano tinta.
+import { GLSL_RILIEVO, RILIEVO_U } from "./rilievo_luce";
 import * as THREE from "three";
 import { illumina } from "./fuochi_shader";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -156,16 +157,18 @@ export class AlberiRenderer {
     m.alphaTest = 0.4; m.alphaToCoverage = true; m.transparent = false; m.side = THREE.DoubleSide;
     const vento = this.vento;
     m.onBeforeCompile = (sh) => {
-      sh.uniforms.uVento = vento;
-      sh.vertexShader = "uniform float uVento;\n" + sh.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
+      sh.uniforms.uVento = vento; Object.assign(sh.uniforms, RILIEVO_U);
+      sh.vertexShader = "uniform float uVento;\nvarying float vRilievo;\n" + GLSL_RILIEVO + "\n" + sh.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
         vec4 wp = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+        vRilievo = luceRilievo(wp.xyz);
         float k = 0.025 * max(position.y, 0.0);
         transformed.x += sin(uVento * 1.7 + wp.x * 0.35 + wp.z * 0.2) * k + sin(uVento * 4.3 + wp.z) * k * 0.3;
         transformed.z += cos(uVento * 1.3 + wp.z * 0.3) * k * 0.6;`);
       // le foglie prendono la luce come una chioma, non come tante lastre: normale quasi verso l'alto, niente retro nero
       // tinta più calda: le chiome del Lazio tirano all'oliva, non al verde azzurro della texture
-      sh.fragmentShader = sh.fragmentShader.replace("#include <map_fragment>",
-        "#include <map_fragment>\n  diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), diffuseColor.rgb, 0.85) * vec3(1.18, 1.0, 0.62);")
+      sh.fragmentShader = "varying float vRilievo;\n" + sh.fragmentShader.replace("#include <map_fragment>",
+        "#include <map_fragment>\n  diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), diffuseColor.rgb, 0.85) * vec3(1.18, 1.0, 0.62) * vRilievo;")
+        .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n  totalEmissiveRadiance *= vRilievo;")
         .replace("#include <normal_fragment_begin>",
         "#include <normal_fragment_begin>\n  normal = normalize(vNormal * 0.45 + (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz * 0.85);");
     };

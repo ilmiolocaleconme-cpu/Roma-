@@ -29,6 +29,7 @@ import { luce, momento, oraDelGiorno, oraDelGiornoNotteVeloce, type Momento } fr
 import { CantiereTerra, costoCella, improntaCantiere, NOME_CANTIERE, quotaStrato, quotaTrasportoTerra, restaGiornate, stratiCantiere } from "./cantieri_terra";
 import { cellaAdatta, distanzaCelle, ettariCelle, MAX_LATO_AREA, MIN_CELLE_ZONA, SCAVO_MAX_CAMPO_CM } from "./area";
 import { preparaCelleCampo, statiCelle, type CelleCampo } from "./campo_celle";
+import { quotaTerrazzo } from "./terrazze";
 import { celleSiToccano, controllaPoligono, inMetri, Poligono, poligonoInCelle } from "./poligono";
 import { CONTRIBUTI, REGOLE_GRANAIO, Terra, type Causa, type Contributo, type RegolaGranaio } from "./terra";
 import { codiceBotola, lineCells, MAX_DIGA_CM, OPERA, Paratoia, TipoOpera } from "./works";
@@ -1399,6 +1400,29 @@ export class World {
 
   pendingCommands(): readonly Command[] { return this.pending; }
 
+  /** Campi arati e orti recintati in pendenza diventano terrazzi (terrazze.ts): cambia il terreno vero, una striscia alla volta come avanza l'aratro. */
+  private terrazza(): void {
+    const S = this.size, H = this.height, B = this.base.height, E = this.edifici, lavori: number[][] = [];
+    for (const p of this.economia?.posti ?? []) {
+      if (p.tipo !== "campo") continue;
+      // quanta parte è arata si legge dai contatori salvati: così una partita ricaricata fa lo stesso terreno di una mai chiusa
+      const zona = this.celleDelPosto(p), fino = p.ettari > 0 ? Math.min(zona.length, Math.floor((zona.length * p.aratoHa) / p.ettari)) : 0, celle: number[] = [];
+      for (let k = 0; k < fino; k++) { const i = zona[k]; if (H[i] === B[i] && cellaAdatta("campo", 0, this.veg[i], 0)) celle.push(i); } // il resto è già lavorato
+      lavori.push(celle);
+    }
+    for (const b of E?.lista ?? []) if (b.lotto && !b.cantiere) lavori.push([...celleLotto(b.lotto, S)]);
+    for (const celle of lavori) {
+      let x0 = S, y0 = S, x1 = -1, y1 = -1;
+      for (const i of celle) {
+        if (H[i] !== B[i] || this.opera[i] !== 0 || this.water[i] > 0 || (E?.cella[i] ?? 0) !== 0) continue; // già lavorata, costruita o bagnata
+        const q = quotaTerrazzo(B, i, S); if (q === H[i]) continue;
+        H[i] = q; const x = i % S, y = Math.floor(i / S);
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      }
+      if (x1 >= 0) { this.dirty.push({ x0, y0, x1, y1 }); this.waterSim.wakeRect(x0, y0, x1, y1); }
+    }
+  }
+
   /** Un passo fisso di simulazione. */
   step(): void {
     this.tick++;
@@ -1411,7 +1435,7 @@ export class World {
     }
     this.avanzaCarovana("veio"); this.avanzaCarovana("metalli");
     this.avanzaTrasporti(); this.avanzaRifornimenti();
-    if (this.tick % this.era.tickPerGiorno === 0) { this.waterSim.onNewDay(this.calendar().giorno); this.avanzaEconomia(); this.avanzaCantieri(); this.avanzaFauna(); this.avanzaGreggi(); this.avanzaColture(); this.edifici?.giorno(this.mondoEdifici(), (Math.floor(this.tick / this.era.tickPerGiorno) + this.era.giornoInizio) % 365);
+    if (this.tick % this.era.tickPerGiorno === 0) { this.waterSim.onNewDay(this.calendar().giorno); this.avanzaEconomia(); this.avanzaCantieri(); this.terrazza(); this.avanzaFauna(); this.avanzaGreggi(); this.avanzaColture(); this.edifici?.giorno(this.mondoEdifici(), (Math.floor(this.tick / this.era.tickPerGiorno) + this.era.giornoInizio) % 365);
       const G = (Math.floor(this.tick / this.era.tickPerGiorno) + this.era.giornoInizio) % 365, prima = this.ponti?.versione;
       if (this.ponti?.posto.size) this.ponti.giorno(this.mondoPonti(), G);
       const chiatta = !!this.chiatte?.lista.length && this.chiatte.giorno(this.mondoPonti(), G);

@@ -2,6 +2,7 @@
 // da 8 lati e 2 altezze in un'unica texture; da lontano ogni albero è un solo rettangolo rivolto alla telecamera
 // che mostra la foto presa dal lato più vicino a quello da cui lo si guarda. 2 triangoli invece di 30-130, e
 // l'aspetto è quello dell'albero vero (non una sagoma semplificata). Solo aspetto: nessuna regola qui.
+import { GLSL_RILIEVO, RILIEVO_U } from "./rilievo_luce";
 import { usati } from "./istanze";
 import * as THREE from "three";
 import { comeDiGiorno } from "./fuochi_shader";
@@ -40,7 +41,10 @@ export class Impostori {
         varying vec2 vUv;
         varying float vTinta;
         varying float vAlto;
+        varying float vRilievo;
+        ${GLSL_RILIEVO}
         void main() {
+          vRilievo = luceRilievo(instanceMatrix[3].xyz);
           float s = length(instanceMatrix[0].xyz);
           float rot = atan(-instanceMatrix[0].z, instanceMatrix[0].x);
           vAlto = uv.y;
@@ -66,6 +70,7 @@ export class Impostori {
         varying vec2 vUv;
         varying float vTinta;
         varying float vAlto;
+        varying float vRilievo;
         void main() {
           vec4 t = texture2D(tAtlas, vUv);
           // più la fotografia è piccola sullo schermo, più le foglie si mescolano al vuoto: la soglia scende, sennò restano i tronchi
@@ -73,12 +78,13 @@ export class Impostori {
           if (t.a < mix(0.3, 0.1, piccola)) discard;
           // chiome non tutte uguali; dal basso all'alto prendono più luce; di notte si spengono con il resto
           vec3 col = t.rgb / max(t.a, 0.1) * mix(vec3(0.76, 0.86, 0.84), vec3(1.06, 1.02, 0.92), vTinta);
-          gl_FragColor = vec4(col * mix(0.7, 1.15, smoothstep(0.15, 0.85, vAlto)) * uLuce, 1.0);
+          gl_FragColor = vec4(col * mix(0.7, 1.15, smoothstep(0.15, 0.85, vAlto)) * vRilievo * uLuce, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
           #include <fog_fragment>
         }`,
     });
+    Object.assign(this.mat.uniforms, RILIEVO_U); // dopo il merge, che copierebbe i valori
     this.mesh = new THREE.InstancedMesh(geo, this.mat, this.cap);
     this.mesh.count = 0; this.mesh.frustumCulled = false;
   }

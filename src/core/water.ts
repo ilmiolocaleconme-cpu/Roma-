@@ -4,7 +4,7 @@
 // Unità: quote in cm, acqua in mm (le pendenze dolci di un canale si misurano in millimetri per cella).
 import { EraData } from "./era";
 
-export interface Sorgente { nome: string; x: number; y: number; raggio: number; mmPerPasso: number }
+export interface Sorgente { nome: string; x: number; y: number; raggio: number; mmPerPasso: number; /** portata mese per mese, in % (gonfio d'inverno, un filo d'estate) */ mese?: number[] }
 export interface AcqueData { sorgenti: Sorgente[] }
 
 export const TILE = 50;
@@ -111,7 +111,10 @@ export class WaterSim {
 
   private monthOf(giorno: number) { return Math.min(11, Math.floor(((giorno - 1) * 12) / this.era.giorniPerAnno)); }
 
+  /** mese del calendario (0-11): decide la portata delle sorgenti */
+  private mese = 0;
   setRiverLevelFor(giorno: number) {
+    this.mese = this.monthOf(giorno);
     const lvl = this.era.acqua.livelloTevereCm[this.monthOf(giorno)];
     if (lvl !== this.riverLevel) {
       this.riverLevel = lvl;
@@ -162,7 +165,7 @@ export class WaterSim {
     if (giro === 0) {
       // le portate dei dati sono per 5 tick: con passi più lunghi la fonte versa di più a ogni passo
       for (const s of this.data.sorgenti) {
-        const add = Math.floor((s.mmPerPasso * tp) / 5);
+        const add = Math.floor((s.mmPerPasso * tp * (s.mese ? s.mese[this.mese] : 100)) / 500);
         for (let y = s.y - s.raggio; y <= s.y + s.raggio; y++)
           for (let x = s.x - s.raggio; x <= s.x + s.raggio; x++) {
             if (x < 0 || y < 0 || x >= S || y >= S) continue;

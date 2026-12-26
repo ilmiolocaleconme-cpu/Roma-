@@ -1,5 +1,6 @@
 // Interfaccia del banco di prova (fasi 0-1): grafica, telecamera, misure. Nessuna regola di gioco qui:
 // tutto ciò che cambia il mondo passa come comando al nucleo nel Web Worker.
+import { cuociRilievo, soleRilievo } from "./render/rilievo_luce";
 import "./render/gradazione"; // prima di ogni materiale
 import * as THREE from "three";
 import { AgentsRenderer } from "./render/agents";
@@ -133,7 +134,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
   const m = e.data;
   switch (m.t) {
     case "ready": avvio.segna("terreno"); start(m); break;
-    case "loaded": terrain?.setState(m); works?.setState(m); toast("Salvataggio caricato"); break;
+    case "loaded": conVecchio = inArrivo; terrain?.setState(m); if (terrain) cuociRilievo(terrain); works?.setState(m); toast("Salvataggio caricato"); break;
     case "patch": terrain?.patch(m.x0, m.y0, m.w, m.h, m.height, m.water, m.veg, m.opera); works?.patch(m.x0, m.y0, m.w, m.h); break;
     case "bosco": boscoStato = m.stato; alberi?.imposta(m.stato); break;
     case "animaliLavoro": ultimiAlLavoro = m.lista; animali?.impostaLavoroLista(m.lista); break;
@@ -328,8 +329,8 @@ function arredaCarta() {
 }
 caricaTerritorio().catch((err) => { avvio.segna("territorio"); avvio.segna("mappa"); toast(`Territorio intorno a Roma non caricato: ${err.message}`, 6000); });
 
-async function loadBase() {
-  const url = new URL("./terrain/palatino_base.b64.txt", document.baseURI).href;
+async function scaricaBase(nome: string): Promise<ArrayBuffer> {
+  const url = new URL(`./terrain/${nome}.b64.txt`, document.baseURI).href;
   const res = await fetch(url);
   if (!res.ok || !res.body) throw new Error(`terreno non trovato (${res.status})`);
   const reader = res.body.getReader();
@@ -345,7 +346,18 @@ async function loadBase() {
   const bin = atob(new TextDecoder().decode(txt).trim());
   const buf = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
-  send({ t: "init", base: buf.buffer, seed: 753 });
+  return buf.buffer;
+}
+async function loadBase() { send({ t: "init", base: await scaricaBase("palatino_base"), seed: 753 }); }
+/** Un salvataggio porta con sé il nome del suo terreno: quelli fino alla versione 82 continuano sul vecchio, più dolce. */
+let conVecchio = false, inArrivo = false;
+async function caricaPartita(json: string) {
+  const vecchio = /"id":"palatino_base_v2"/.test(json.slice(0, 400));
+  try {
+    send({ t: "load", json, vecchio, ...(vecchio !== conVecchio ? { base: await scaricaBase(vecchio ? "palatino_base_v2" : "palatino_base") } : {}) });
+    inArrivo = vecchio; // vale quando il nucleo conferma
+    if (vecchio) toast("Partita iniziata prima dei nuovi colli: il terreno resta quello di allora", 6000);
+  } catch (err) { toast(`Partita non caricata: ${(err as Error).message}`, 6000); }
 }
 loadBase().catch((err) => { avvio.errore(`Impossibile caricare il terreno: ${err.message}`); });
 
@@ -373,6 +385,7 @@ function start(s: FullState) {
   { const c = campi, e = erba; e.altezza = (ix, iy) => (c.pascolo(ix, iy) ? 0.5 : 1); e.escludi = (ix, iy) => c.stato(ix, iy) >= 2; c.onCambio = () => e.rifai(); }
   if (ultimiCampi) campi.imposta(ultimiCampi);
   if (ultimoGiorno >= 0) campi.giorno(ultimoGiorno);
+  cuociRilievo(terrain);
   alberi = new AlberiRenderer(terrain);
   scene.add(alberi.group);
   if (boscoStato) alberi.imposta(boscoStato);
@@ -547,7 +560,7 @@ function frame(now: number) {
   let t0 = performance.now();
   const passo = (nome: string) => { const t = performance.now(); parts[nome] = (parts[nome] ?? 0) + t - t0; t0 = t; };
   scegliCase();
-  soleATerra(scena.versoLuce, scena.luceGiorno);
+  soleATerra(scena.versoLuce, scena.luceGiorno); soleRilievo(scena.versoLuce);
   carta?.update(orbit.dist, camera.fov, scena.luceGiorno, window.innerHeight);
   if (carta?.piena) { // da lontanissimo si disegna solo la carta: il mondo vicino resta fermo dov'era, la partita va avanti
     carta.disegna(renderer, camera); passo("disegno"); updateStats(now); return;
@@ -1434,11 +1447,11 @@ $("load").addEventListener("click", () => $<HTMLInputElement>("file").click());
 $("qload").addEventListener("click", () => {
   let json: string | null = null;
   try { json = localStorage.getItem(QUICK_KEY); } catch { /* memoria del browser non disponibile */ }
-  if (json) send({ t: "load", json }); else toast("Nessun salvataggio rapido su questo dispositivo");
+  if (json) void caricaPartita(json); else toast("Nessun salvataggio rapido su questo dispositivo");
 });
 $<HTMLInputElement>("file").addEventListener("change", async (e) => {
   const f = (e.target as HTMLInputElement).files?.[0];
-  if (f) send({ t: "load", json: await f.text() });
+  if (f) await caricaPartita(await f.text());
   (e.target as HTMLInputElement).value = "";
 });
 

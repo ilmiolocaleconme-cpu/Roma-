@@ -734,3 +734,18 @@ Richiesta utente 2026-12-25: abitazioni sempre diverse, col terreno annesso, nel
 - Il mercato tra famiglie di ortaggi, frutta e miele c'è già dalla versione 61 (`src/core/mercato.ts`). Manca un mercato comandato dal giocatore.
 - Triangoli da vicino: casa 6-12 mila sul PC e 3-6 mila sul telefono, orto 9-13 mila sul telefono. **Fps sul telefono da misurare.**
 - Forme delle capanne [Probabile], disposizione di aiuole e arnie [Ipotesi]. Niente olivi: nel gioco arrivano dal 650 a.C.
+
+## Versione 83 (2026-12-26) — colli che si vedono, lavoro che cambia il terreno, ruscelli
+
+Richiesta utente: «non si vede nella mappa la collina, la montagna, sembra quasi tutto piatto; ogni lavoro si fa terraforming; poi rivedere insieme l'acqua, come sgorga e si trasforma». **Cambiano terreno e acqua: terreno di partenza `palatino_base_v3`.**
+
+- **Perché era piatto.** `build_base.py` toglie gli edifici moderni con un filtro largo 160 m: dei colli restavano gobbe, il 97% del terreno sotto i 15 gradi. In più il bosco aveva una tinta sola e la vista guardava troppo dall'alto.
+- **Rilievo.** `tools/terrain/rilievo.py` parte da `palatino_base_v2.bin`: scarpate ripide, pianori, vallette scavate da un modello di erosione. Palatino da 47 a circa 70 m: l'altezza è accentuata per scelta di gioco, forme [Ipotesi]. Sotto i 15 m e nell'acqua le quote non cambiano. Oltre 35 gradi roccia nuda, oltre 27 macchia al posto del bosco.
+- **Come si legge.** Tufo a strati dove è ripido, valli scure e crinali chiari (`terrain.ts`); le chiome prendono la luce del pendio (`rilievo_luce.ts`, una lettura per vertice). Lontano e Medio guardano più di taglio (0,42 e 0,36).
+- **Terra lavorata.** `src/core/terrazze.ts`. Campi arati e orti in pendenza diventano terrazzi di 60 cm, terra tolta e messa in pari. Lo spianamento degli edifici avanza ogni giorno e lascia una scarpa attorno, non un gradino. Cave, fossati, argini e dighe cambiavano già il terreno. Niente stato in più nel salvataggio: il terrazzo si ricava da quota di partenza ed ettari arati.
+- **Ruscelli.** `tools/terrain/ruscelli.py` li traccia, `src/core/ruscelli.ts` scava il letto a pozze e soglie: Valle Murcia, Lupercale, Petronia, Gianicolo [Ipotesi]. Sotto i 30 cm, si guadano. Portata per mese: pieni in primavera, quasi in secca ad agosto. Passano ad almeno 50 m dalla palude del Foro, che resta da prosciugare al giocatore.
+- **Corrente.** Le increspature viaggiano a valle; nel Tevere lungo il suo asse; schiuma dove l'acqua salta.
+- **Salvataggi.** Formato invariato. Le partite iniziate prima si riaprono sul terreno vecchio (`palatino_base_v2`, scaricato solo in quel caso), senza colli nuovi né ruscelli.
+- **Costo.** Sul computer di prova il tick medio passa da 0,45 a 0,64 ms (nel worker). Fps sul telefono da misurare.
+- **Manca.** Strade e sentieri non modellano ancora il terreno. La terra scavata non si conserva: chi scava non ottiene terra da riportare altrove. L'acqua non erode e non deposita.
+- Test: `tests/rilievo.test.ts`.
