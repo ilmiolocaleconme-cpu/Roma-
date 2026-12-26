@@ -28,7 +28,8 @@ export interface CalcoloPontiDati {
 }
 
 /** fila di pali fra due campate */
-export interface FilaPali { pali: number; diametroCm: number; /** dal letto al piano */ altezzaCm: number; infissoCm: number; suolo: Suolo }
+export interface FilaPali { pali: number; diametroCm: number; /** dal letto al piano */ altezzaCm: number; infissoCm: number; suolo: Suolo;
+  /** acqua più alta nei mesi in cui si piantano i pali (cm): dice se serve la zattera d'opera; non entra nel calcolo */ acquaCm?: number }
 
 export interface ProgettoPonte {
   larghezzaCm: number;

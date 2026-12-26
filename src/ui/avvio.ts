@@ -17,7 +17,8 @@ export function creaAvvio(schermo: HTMLElement, testo: HTMLElement, barra: HTMLE
   const mostra = () => {
     if (errore) return;
     const p = NOMI.reduce((s, n) => s + TAPPE[n][1] * quanto[n], 0); mostrato = Math.max(mostrato, p);
-    barra.style.width = `${mostrato.toFixed(1)}%`; testo.textContent = `${TAPPE[NOMI.find((n) => quanto[n] < 1) ?? "scena"][0]} · ${Math.round(mostrato)}%`;
+    barra.style.width = `${mostrato.toFixed(1)}%`; schermo.style.setProperty("--q", (mostrato / 100).toFixed(3)); // il gesso riempie le lettere
+    testo.textContent = `${TAPPE[NOMI.find((n) => quanto[n] < 1) ?? "scena"][0]}, ${Math.round(mostrato)}%`;
   };
   return {
     get attivo() { return !aperto; },
@@ -28,6 +29,6 @@ export function creaAvvio(schermo: HTMLElement, testo: HTMLElement, barra: HTMLE
     get pronto() { return NOMI.every((n) => n === "scena" || quanto[n] >= 1); },
     get scaduto() { return performance.now() - inizio > PAZIENZA; },
     errore(t: string) { errore = true; testo.textContent = t; },
-    apri() { if (aperto) return; aperto = true; barra.style.width = "100%"; schermo.classList.add("via"); window.setTimeout(() => (schermo.style.display = "none"), 700); },
+    apri() { if (aperto) return; aperto = true; barra.style.width = "100%"; schermo.style.setProperty("--q", "1"); schermo.classList.add("via"); window.setTimeout(() => (schermo.style.display = "none"), 700); },
   };
 }

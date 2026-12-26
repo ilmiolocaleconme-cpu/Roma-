@@ -1,6 +1,7 @@
 // Luce e aria della scena: cielo fisico, luce ambiente presa dal cielo, sole con ombre che segue
 // il punto osservato, nebbia del colore dell'orizzonte, tone mapping. Nessuna regola di gioco qui.
 import * as THREE from "three";
+import { FUOCHI_U } from "./fuochi_shader";
 import { Sky } from "three/examples/jsm/objects/Sky.js";
 import { albaTramonto, luce, type GiornoDati } from "../core/giorno";
 
@@ -25,6 +26,21 @@ function ombreLeggere() {
     ` + s.slice(b);
 }
 
+/** quanto rischiara la luna (il sole a picco è 2,6) e sotto che luce del giorno prende il posto del sole [scelta di disegno] */
+const LUNA = 1.5, CAMBIO = 0.12;
+/** cielo di notte: blu, più chiaro verso l'orizzonte, con stelle e luna piena col suo alone */
+const CIELO_NOTTE = /* glsl */ `uniform vec3 uFoschia; uniform float uNotte; uniform vec3 uLuna;
+vec3 cieloNotte( vec3 d ) {
+  vec3 c = mix( vec3( 0.0120, 0.0180, 0.0360 ), vec3( 0.0035, 0.0060, 0.0160 ), smoothstep( 0.0, 0.5, d.y ) );
+  vec3 g = floor( d * 130.0 ), f = fract( d * 130.0 ) - 0.5;
+  float s = fract( sin( dot( g, vec3( 12.99, 78.23, 37.72 ) ) ) * 43758.55 );
+  c += vec3( 0.80, 0.88, 1.0 ) * smoothstep( 0.9965, 1.0, s ) * smoothstep( 0.45, 0.10, length( f ) ) * smoothstep( 0.02, 0.25, d.y ) * 0.8;
+  float m = dot( d, uLuna );
+  c += vec3( 0.95, 0.96, 0.90 ) * smoothstep( 0.99972, 0.99982, m ) * 1.6;
+  return c + vec3( 0.30, 0.38, 0.55 ) * ( pow( max( m, 0.0 ), 900.0 ) * 0.30 + pow( max( m, 0.0 ), 40.0 ) * 0.035 );
+}
+`;
+
 export class Scena {
   readonly sun: THREE.DirectionalLight;
   private hemi: THREE.HemisphereLight;
@@ -35,6 +51,12 @@ export class Scena {
   /** colore dell'aria lontana, condiviso da nebbia e cielo basso */
   private foschia = new THREE.Color(0.5, 0.6, 0.68);
   private _ombre = true;
+
+  /** da dove viene la luce che fa ombra: il sole, o di notte la luna */
+  private luceDir = new THREE.Vector3(0, 1, 0);
+  private lunaDir = new THREE.Vector3(0, 0.7, 0.7);
+  private notte = { value: 0 };
+  private coloreSole = new THREE.Color();
 
   private ombraChiave = "";
   private ombraTempo = 0;
@@ -55,11 +77,12 @@ export class Scena {
     const u = this.sky.material.uniforms;
     u.turbidity.value = 3; u.rayleigh.value = 2; u.mieCoefficient.value = 0.004; u.mieDirectionalG.value = 0.8;
     // cielo che si vede: meno abbagliante e velato all'orizzonte, dello stesso colore della foschia. La luce ambiente usa il cielo intero.
-    this.sky.material.fragmentShader = "uniform vec3 uFoschia;\n" + this.sky.material.fragmentShader.replace("gl_FragColor = vec4( retColor, 1.0 );",
+    this.sky.material.fragmentShader = CIELO_NOTTE + this.sky.material.fragmentShader.replace("gl_FragColor = vec4( retColor, 1.0 );",
       `float alto = normalize( vWorldPosition - cameraPosition ).y;
       vec3 cielo = min( retColor * vec3( 0.50, 0.56, 0.66 ), vec3( 3.0 ) );
-      gl_FragColor = vec4( mix( uFoschia * clamp( dot( cielo, vec3( 0.33 ) ) * 1.9, 0.0, 1.0 ), cielo, smoothstep( 0.0, 0.22, alto ) ), 1.0 );`);
-    this.sky.material.uniforms.uFoschia = { value: this.foschia };
+      gl_FragColor = vec4( mix( uFoschia * clamp( dot( cielo, vec3( 0.33 ) ) * 1.9, 0.0, 1.0 ), cielo, smoothstep( 0.0, 0.22, alto ) ), 1.0 );
+      if ( uNotte > 0.0 ) gl_FragColor.rgb += cieloNotte( normalize( vWorldPosition - cameraPosition ) ) * uNotte;`);
+    Object.assign(this.sky.material.uniforms, { uFoschia: { value: this.foschia }, uNotte: this.notte, uLuna: { value: this.lunaDir } });
     scene.add(this.sky);
 
     this.hemi = new THREE.HemisphereLight(0xdfe8f0, 0x4a3c2a, 0.35); // per i materiali che non leggono la luce del cielo
@@ -84,7 +107,8 @@ export class Scena {
     this.sunDir.setFromSphericalCoords(1, phi, Math.PI - theta);
     this.sky.material.uniforms.sunPosition.value.copy(this.sunDir);
     const low = Math.max(0, 1 - elev / 40);
-    this.sun.color.setRGB(1, 0.94 - 0.2 * low, 0.84 - 0.35 * low);
+    this.sun.color.copy(this.coloreSole.setRGB(1, 0.94 - 0.2 * low, 0.84 - 0.35 * low));
+    this.luceDir.copy(this.sunDir);
     // luce ambiente = il cielo stesso, calcolato una volta (non a ogni fotogramma)
     const solo = new THREE.Scene();
     const s2 = new Sky(); s2.scale.setScalar(1000);
@@ -115,12 +139,26 @@ export class Scena {
     const q = Math.round(elev / 6) * 6;
     if (q !== this.elevFatta) { this.elevFatta = q; this.setSole(q, Math.round(azim / 10) * 10); }
     this.luceGiorno = l;
-    this.sun.intensity = 2.6 * l;
-    this.hemi.intensity = 0.35 * (0.3 + 0.7 * l);
-    this.hemi.color.setRGB(0.55 + 0.32 * l, 0.62 + 0.29 * l, 0.8 + 0.14 * l); // di notte più azzurra
+    const n = 1 - l, luna = l < CAMBIO;
+    if (luna) {
+      // luna piena: sorge al tramonto, passa alta e cala all'alba; a scatti come il sole, per non rifare le ombre di continuo
+      const g = Math.min(1, Math.max(0, (((ora - tramonto + 24) % 24) / (24 - (tramonto - alba)))));
+      const e = Math.round(Math.max(24, 52 * Math.sin(Math.PI * g)) / 4) * 4, a = Math.round((90 + 180 * g) / 10) * 10;
+      this.lunaDir.setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - e), Math.PI - THREE.MathUtils.degToRad(a));
+    }
+    if (luna) this.sun.color.setRGB(0.36, 0.58, 1); else this.sun.color.copy(this.coloreSole);
+    this.luceDir.copy(luna ? this.lunaDir : this.sunDir);
+    // il passaggio fra sole e luna avviene quando tutti e due sono spenti: niente scatto delle ombre
+    this.sun.intensity = luna ? LUNA * (1 - l / CAMBIO) : (2.6 * (l - CAMBIO)) / (1 - CAMBIO);
+    this.notte.value = n * n;
+    // di notte poca luce azzurra dappertutto: si riconoscono case, gente e strade, e i fuochi restano la cosa più chiara
+    this.hemi.intensity = 0.35 * l + 0.85 * n;
+    this.hemi.color.setRGB(0.87 * l + 0.24 * n, 0.91 * l + 0.44 * n, 0.94 * l + n);
     this.scene.environmentIntensity = 0.6 * (0.12 + 0.88 * l);
-    this.ambiente.value.setRGB(0.45, 0.58, 0.68).multiplyScalar((0.05 + 0.95 * l) * (0.3 + 0.7 * Math.min(1, Math.max(0, elev / 30)))); // tarato sul terreno disegnato col cielo intero
-    (this.scene.fog as THREE.Fog).color.copy(this.foschia).multiplyScalar(0.04 + 0.96 * l); // di notte la foschia non brilla
+    const g = 0.95 * l * (0.3 + 0.7 * Math.min(1, Math.max(0, elev / 30))); // tarato sul terreno disegnato col cielo intero
+    this.ambiente.value.setRGB(0.45 * g + 0.035 * n, 0.58 * g + 0.075 * n, 0.68 * g + 0.21 * n);
+    FUOCHI_U.uCielo.value.setRGB(l + 0.09 * n, l + 0.18 * n, l + 0.55 * n); // luce finta del cielo nei materiali semplici del telefono
+    const fo = this.foschia; (this.scene.fog as THREE.Fog).color.setRGB(fo.r * l + 0.045 * n, fo.g * l + 0.062 * n, fo.b * l + 0.105 * n); // foschia blu, senza brillare
   }
 
   get ombre() { return this._ombre; }
@@ -147,9 +185,9 @@ export class Scena {
     const texel = (2 * half) / this.sun.shadow.mapSize.x;
     const tx = Math.round(target.x / texel) * texel, tz = Math.round(target.z / texel) * texel;
     this.sun.target.position.set(tx, target.y, tz);
-    this.sun.position.set(tx, target.y, tz).addScaledVector(this.sunDir, half + 700);
+    this.sun.position.set(tx, target.y, tz).addScaledVector(this.luceDir, half + 700);
     if (!this.renderer.shadowMap.autoUpdate) {
-      const chiave = `${tx.toFixed(1)},${tz.toFixed(1)},${half},${this.sunDir.x.toFixed(3)},${this.sunDir.y.toFixed(3)}`;
+      const chiave = `${tx.toFixed(1)},${tz.toFixed(1)},${half},${this.luceDir.x.toFixed(3)},${this.luceDir.y.toFixed(3)}`;
       const ora = performance.now();
       if (chiave !== this.ombraChiave || ora - this.ombraTempo > 500) {
         this.ombraChiave = chiave; this.ombraTempo = ora; this.renderer.shadowMap.needsUpdate = true;

@@ -5,6 +5,8 @@
 import type { MerciKg } from "./mestieri";
 
 export type Mezzo = "persona" | "asino" | "carro";
+/** nei cantieri dei ponti anche un bue che trascina i tronchi */
+export type MezzoVisto = Mezzo | "bue";
 export interface TrasportoDati {
   /** kg portati in un viaggio disegnato, che vale i viaggi veri di qualche giorno */
   portataKg: Record<Mezzo, number>;

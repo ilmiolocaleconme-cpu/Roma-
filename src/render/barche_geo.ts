@@ -52,7 +52,7 @@ const FORME: Record<string, (L: number, W: number, y: number) => THREE.BufferGeo
 const fatte = new Map<string, THREE.BufferGeometry>();
 /** forma pronta di una barca (condivisa: non va eliminata) */
 export function barcaGeo(tipo: string, m: { lunga: number; larga: number }): THREE.BufferGeometry {
-  let g = fatte.get(tipo);
-  if (!g) { const p = (FORME[tipo] ?? FORME.chiatta)(m.lunga, m.larga, PIANI[tipo] ?? 0.55); g = mergeGeometries(p.map((q) => { for (const k of Object.keys(q.attributes)) if (!["position", "normal", "uv"].includes(k)) q.deleteAttribute(k); return q; }))!; p.forEach((q) => q.dispose()); fatte.set(tipo, g); }
+  let g = fatte.get(`${tipo}:${m.lunga}:${m.larga}`);
+  if (!g) { const p = (FORME[tipo] ?? FORME.chiatta)(m.lunga, m.larga, PIANI[tipo] ?? 0.55); g = mergeGeometries(p.map((q) => { for (const k of Object.keys(q.attributes)) if (!["position", "normal", "uv"].includes(k)) q.deleteAttribute(k); return q; }))!; p.forEach((q) => q.dispose()); fatte.set(`${tipo}:${m.lunga}:${m.larga}`, g); }
   return g;
 }

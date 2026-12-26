@@ -2,9 +2,17 @@
 // I modelli non hanno queste animazioni: si parte dalla posa "fermo" e si portano le mani dove servono, con due ossa per braccio.
 // Misure in metri nel riferimento della figura: +x avanti, +y su, +z a destra. Solo disegno.
 import * as THREE from "three";
+import { illumina } from "./fuochi_shader";
 
 /** valore di `lavoro` nei messaggi: fune o bastone, a destra o a sinistra di chi lavora */
-export const GESTO_CHIATTA = { funeDx: 4, funeSx: 5, bastoneDx: 6, bastoneSx: 7, /** la sera, su un tronco accanto al fuoco */ seduto: 8 } as const;
+export const GESTO_CHIATTA = { funeDx: 4, funeSx: 5, bastoneDx: 6, bastoneSx: 7, /** la sera, su un tronco accanto al fuoco */ seduto: 8, /** tira la fune del maglio, a tempo coi colpi */ battipalo: 9 } as const;
+/** fune del maglio rispetto a chi la tira: davanti a lui, altezza delle mani, quanto la tira giù */
+export const FUNE_MAGLIO = { avanti: 0.42, alta: 1.95, corsa: 0.95 } as const;
+/** ritmo del battipalo, uguale per la zattera e per chi tira: numero del colpo e quanto è alto il maglio (0..1) */
+export function colpoMaglio(sec: number): { n: number; su: number } {
+  const c = sec / 2.4, n = Math.floor(c), f = c - n; // si alza tirando, cade, un attimo fermo
+  return { n, su: f < 0.12 ? 0 : f < 0.85 ? liscio((f - 0.12) / 0.73) : 1 - ((f - 0.85) / 0.15) ** 2 };
+}
 /** corda rispetto a chi la tira: di lato e altezza sul piano */
 export const FUNE_LATO = 0.3, FUNE_ALTA = 1.0;
 const PRESA = 0.62, GIRO_M = PRESA / 0.6; // m di corda per ogni giro delle mani
@@ -52,6 +60,10 @@ export class PosaChiatta {
       this.piega("torace", -0.22 + r);
       this.mano("dx", 0.42, SEDUTA + 0.13, 0.13); this.mano("sx", 0.42, SEDUTA + 0.13, -0.13); return;
     }
+    if (gesto === GESTO_CHIATTA.battipalo) {
+      const t = colpoMaglio(performance.now() / 1000).su, y = FUNE_MAGLIO.alta - FUNE_MAGLIO.corsa * t;
+      this.piega("bacino", 0.05 + 0.12 * t); this.piega("torace", -0.02 - 0.3 * t); this.mano("dx", FUNE_MAGLIO.avanti, y, 0.05); this.mano("sx", FUNE_MAGLIO.avanti, y - 0.16, -0.05); return;
+    }
     const lato = gesto === GESTO_CHIATTA.funeDx || gesto === GESTO_CHIATTA.bastoneDx ? 1 : -1, va = vel > 0.05;
     if (gesto <= GESTO_CHIATTA.funeSx) {
       if (va) this.fase += Math.min(1.3, vel / GIRO_M) * dt;
@@ -68,7 +80,7 @@ export class PosaChiatta {
     // il piede del bastone resta sul fondo mentre la chiatta va avanti; poi si alza e si ripianta
     const gx = 0.38 - 0.1 * k, gy = 1.16 + alza * 0.18, gz = lato * 0.34, px = 0.3 - 2 * k, py = -3 + alza * 1.1, pz = lato * 0.95;
     A.set(gx - px, gy - py, gz - pz).normalize(); const ax = A.x, ay = A.y, az = A.z;
-    if (!this.bastone) { this.bastone = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.034, BASTONE_M, 6), new THREE.MeshLambertMaterial({ color: 0x8a6b45 })); this.bastone.frustumCulled = false; this.obj.add(this.bastone); }
+    if (!this.bastone) { this.bastone = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.034, BASTONE_M, 6), illumina(new THREE.MeshLambertMaterial({ color: 0x8a6b45 }))); this.bastone.frustumCulled = false; this.obj.add(this.bastone); }
     this.bastone.visible = true; this.bastone.quaternion.setFromUnitVectors(B.set(0, 1, 0), A);
     const su = 0.75 - BASTONE_M / 2; this.bastone.position.set(gx + ax * su, gy + ay * su, gz + az * su);
     const alta = lato > 0 ? "sx" : "dx", bassa = lato > 0 ? "dx" : "sx";

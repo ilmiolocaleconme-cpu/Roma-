@@ -41,7 +41,7 @@ export class OfficineRenderer {
   private modelli = new Map<string, THREE.Group>();
   private finiti = new Map<string, { geometry: THREE.BufferGeometry; material: THREE.Material; local: THREE.Matrix4 }[]>();
   private fumo: THREE.Points;
-  private tFumo = { value: 0 };
+  private tFumo = { value: 0 }; private luceFumo = { value: 1 }; private altoFumo = { value: 450 };
   private chiaveFumo = "";
   private v = new THREE.Vector3();
 
@@ -105,8 +105,8 @@ export class OfficineRenderer {
     if (lista.some((v) => v.mezzo !== "persona") && !this.caricate) { this.caricate = true; this.bestie.carica(this.base + "animali/animali.json").catch((e) => console.warn("bestie da carico:", e)); }
     const m = this.terrain.cellMeters;
     this.bestie.impostaLavoroLista(lista.filter((v) => v.mezzo !== "persona").map((v) => {
-      const av = v.mezzo === "carro" ? 2.6 / m : 0; // il bue sta davanti, attaccato al timone
-      return { specie: v.mezzo === "carro" ? "bue" : "asino", posto: v.posto, stato: v.mezzo === "carro" ? LAVORO.traina : v.carico ? LAVORO.bastoCarico : LAVORO.bastoVuoto, x: v.x + v.dx * av, y: v.y + v.dy * av, dir: Math.atan2(v.dx, -v.dy) };
+      const tira = v.mezzo === "carro" || v.mezzo === "bue", av = tira ? 2.6 / m : 0; // il bue sta davanti, attaccato al timone
+      return { specie: tira ? "bue" : "asino", posto: v.posto, stato: tira ? LAVORO.traina : v.carico ? LAVORO.bastoCarico : LAVORO.bastoVuoto, x: v.x + v.dx * av, y: v.y + v.dy * av, dir: Math.atan2(v.dx, -v.dy) };
     }));
     const vivi = new Set<number>();
     for (const v of lista) {
@@ -115,20 +115,21 @@ export class OfficineRenderer {
       vivi.add(v.posto);
       let c = this.carichi.get(v.posto);
       if (c && c.chiave !== chiave) { this.group.remove(c.gruppo); this.carichi.delete(v.posto); c = undefined; }
-      if (!c) { const g = this.modelloCarico(v.mezzo as "persona" | "carro", merce).clone(); this.group.add(g); this.carichi.set(v.posto, c = { gruppo: g, chiave }); const [x, z] = this.terrain.toScene(v.x, v.y); g.position.set(x, this.terrain.heightAt(x, z), z); }
+      if (!c) { const g = this.modelloCarico(v.mezzo, merce).clone(); this.group.add(g); this.carichi.set(v.posto, c = { gruppo: g, chiave }); const [x, z] = this.terrain.toScene(v.x, v.y); g.position.set(x, this.terrain.heightAt(x, z), z); }
     }
     for (const [id, c] of [...this.carichi]) if (!vivi.has(id)) { this.group.remove(c.gruppo); this.carichi.delete(id); }
   }
-  private modelloCarico(mezzo: "persona" | "carro", merce: string): THREE.Group {
+  private modelloCarico(mezzo: "persona" | "carro" | "bue", merce: string): THREE.Group {
     const k = `${mezzo}:${merce}`; let g = this.modelli.get(k);
     if (!g) { g = new THREE.Group(); for (const [n, p] of Object.entries(trasportoModello(mezzo, merce, DETT))) { const m = new THREE.Mesh(this.poderi.geometria(p), this.poderi.materiale(n)); m.castShadow = true; m.receiveShadow = true; g.add(m); } this.modelli.set(k, g); }
     return g;
   }
 
   /** dove sono adesso i trasporti (per inquadrarli): mezzo, x, z, verso */
-  dove(): [string, number, number, number][] { return this.viaggi_.map((v) => { const [x, z] = this.terrain.toScene(v.x, v.y); return [v.carico ? v.mezzo : `${v.mezzo} vuoto`, x, z, Math.atan2(v.dx, -v.dy)]; }); }
+  dove(): [string, number, number, number][] { return this.viaggi_.filter((v) => v.kg > 0 || !v.carico).map((v) => { const [x, z] = this.terrain.toScene(v.x, v.y); return [v.carico ? v.mezzo : `${v.mezzo} vuoto`, x, z, Math.atan2(v.dx, -v.dy)]; }); }
 
-  update(camera: THREE.Camera, dt: number, tempo: number) {
+  update(camera: THREE.Camera, dt: number, tempo: number, luce = 1, altoPx = 900) {
+    this.luceFumo.value = luce; this.altoFumo.value = altoPx / 2;
     const cp = camera.position; let scelto: Sito | null = null, dMin = Infinity;
     for (const s of this.siti.values()) {
       const d = Math.hypot(cp.x - s.x, cp.y - s.y, cp.z - s.z);
@@ -164,21 +165,21 @@ export class OfficineRenderer {
       punti.push({ x, y: y + (d.fumo ?? 1.3), z, t: 0 });
     });
     const k = punti.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)},${p.z.toFixed(1)},${p.t}`).join("|"); if (k === this.chiaveFumo) return; this.chiaveFumo = k;
-    const N = telefono ? 12 : 22, pos: number[] = [], par: number[] = [];
+    const N = telefono ? 16 : 28, pos: number[] = [], par: number[] = [];
     for (const p of punti) for (let i = 0, n = p.t ? 8 : N; i < n; i++) { pos.push(p.x, p.y, p.z); par.push(p.t, i / n, ((i * 7919) % 97) / 97); }
     this.fumo.geometry.dispose(); const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("par", new THREE.Float32BufferAttribute(par, 3)); this.fumo.geometry = g; this.fumo.visible = punti.length > 0;
   }
   private materialeFumo() {
-    return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: this.tFumo },
-      vertexShader: `attribute vec3 par; uniform float t; varying float vA; varying float vF;
-void main() { float f = par.x, q = fract(par.y + t * (f > 0.5 ? 1.1 : 0.13)), a = par.z * 6.283; vec3 p = position; vF = f;
+    return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: this.tFumo, luce: this.luceFumo, alto: this.altoFumo },
+      vertexShader: `attribute vec3 par; uniform float t; uniform float alto; varying float vA; varying float vF;
+void main() { float f = par.x, q = fract(par.y + t * (f > 0.5 ? 1.1 : 0.07)), a = par.z * 6.283; vec3 p = position; vF = f;
   if (f > 0.5) { p += vec3(cos(a) * 0.16 * (1.0 - q), q * 0.75, sin(a) * 0.16 * (1.0 - q)); vA = 1.0 - q; }
-  else { p += vec3(q * q * 2.6 + sin(q * 9.0 + a) * 0.18, q * 5.5, q * q * 0.9 + cos(q * 7.0 + a) * 0.18); vA = smoothstep(0.0, 0.12, q) * (1.0 - q) * 0.42; }
+  else { p += vec3(q * q * 8.0 + sin(q * 9.0 + a) * (0.18 + q * 0.5), q * 15.0, q * q * 2.8 + cos(q * 7.0 + a) * (0.18 + q * 0.5)); vA = smoothstep(0.0, 0.08, q) * (1.0 - q) * 0.46; } // colonna alta 15 m: si vede anche dalle altezze di sopra
   vec4 m = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * m;
-  gl_PointSize = projectionMatrix[1][1] * (f > 0.5 ? 0.34 * (1.0 - 0.5 * q) : 0.5 + q * 1.9) * ${"ALTEZZA"} / -m.z; }`.replace("ALTEZZA", "450.0"),
-      fragmentShader: `varying float vA; varying float vF; void main() { float r = length(gl_PointCoord - 0.5) * 2.0; float k = smoothstep(1.0, 0.0, r);
-  gl_FragColor = vF > 0.5 ? vec4(1.0, 0.45 + 0.4 * vA, 0.12, k * vA) : vec4(vec3(0.72, 0.7, 0.67), k * vA);
+  gl_PointSize = projectionMatrix[1][1] * (f > 0.5 ? 0.34 * (1.0 - 0.5 * q) : 0.5 + q * 4.2) * alto / -m.z; if (f < 0.5) gl_PointSize = max(gl_PointSize, 2.0); }`,
+      fragmentShader: `uniform float luce; varying float vA; varying float vF; void main() { float r = length(gl_PointCoord - 0.5) * 2.0; float k = smoothstep(1.0, 0.0, r);
+  gl_FragColor = vF > 0.5 ? vec4(1.0, 0.45 + 0.4 * vA, 0.12, k * vA) : vec4(mix(vec3(0.02, 0.026, 0.045), vec3(0.72, 0.7, 0.67), luce), k * vA);
   #include <colorspace_fragment>
 }` });
   }

@@ -1,0 +1,30 @@
+{
+  "_nota": "Come si lavora al cantiere di un ponte (richiesta utente 2026-12-25: materiali presi dal posto giusto, trasportati e ammucchiati dove si vede, imbarcazioni dove l'acqua è profonda, costruzione che cresce in molte fasi). TUTTI i numeri sono [Ipotesi].",
+  "trasporto": {
+    "_nota": "Un viaggio disegnato vale i viaggi veri di qualche giorno, come in data/filiera. persona = una squadra con un tronco a spalla; bue = tronchi trascinati; carro = se il villaggio ne ha uno e c'è un bue libero.",
+    "portataKg": { "persona": 600, "asino": 700, "bue": 1500, "carro": 3000 },
+    "velocitaMs": { "persona": 1.0, "asino": 1.1, "bue": 0.8, "carro": 0.8 },
+    "viaggiInsieme": 5, "scortaPiazzaleKg": 14000, "_scortaPiazzaleKg": "si porta quello che serve nei prossimi giorni: i viaggi durano per tutta la costruzione e la scorta comune resta al villaggio", "caricoMinKg": 200, "minTick": 60, "maxTick": 257
+  },
+  "acquaAPiediCm": 120,
+  "_acquaAPiediCm": "fino a qui si piantano i pali stando nell'acqua; oltre serve la zattera d'opera col maglio",
+  "zattera": { "legnoKg": 1800, "giornate": 30 },
+  "quotaTracciato": 0.2,
+  "_quotaTracciato": "parte delle giornate delle rive che va a tracciare l'asse e liberare il piazzale: il totale non cambia",
+  "quotaCroci": 0.4,
+  "_quotaCroci": "parte del legno delle rifiniture che va nelle croci fra i pali; il resto è parapetti",
+  "tappe": [
+    { "nome": "Tracciato e piazzale", "parti": ["tracciato"] },
+    { "nome": "Zattera d'opera", "parti": ["zattera"] },
+    { "nome": "Spalle di pietra", "parti": ["rive", "spalla"] },
+    { "nome": "Pali", "parti": ["pali"] },
+    { "nome": "Traverse e croci", "parti": ["traverse"] },
+    { "nome": "Travi", "parti": ["travi"] },
+    { "nome": "Puntoni", "parti": ["puntoni"] },
+    { "nome": "Tavole del piano", "parti": ["piano"] },
+    { "nome": "Rampe", "parti": ["rampe"] },
+    { "nome": "Parapetti", "parti": ["parapetti", "rifiniture"] },
+    { "nome": "Collaudo", "parti": ["collaudo"] }
+  ],
+  "mestieri": { "spalla": "costruttore", "tracciato": "costruttore", "zattera": "carpentiere", "traverse": "carpentiere", "puntoni": "carpentiere", "rampe": "carpentiere", "parapetti": "carpentiere" }
+}

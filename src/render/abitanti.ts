@@ -6,10 +6,12 @@
 // una chiamata di disegno per modello). Il tocco e i comandi stanno in main.ts e nel nucleo, non qui.
 import { GESTO_CHIATTA, PosaChiatta } from "./pose_chiatta";
 import * as THREE from "three";
+import { illumina } from "./fuochi_shader";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { telefono } from "./scena";
+import { AMBIENTE_LAMBERT } from "./alberi";
 
 /** messaggio del Worker (formato concordato col nucleo) */
 export type MsgAbitanti = {
@@ -100,10 +102,12 @@ uniform float refA; uniform float refB; varying vec2 vMasc;${ist ? " varying vec
 { float l = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
   vec3 ta = ${ist ? "vTA" : "tintaA"}; vec3 tb = ${ist ? "vTB" : "tintaB"};
   diffuseColor.rgb = mix(diffuseColor.rgb, ta * min(l / refA, 1.8), vMasc.r);
-  diffuseColor.rgb = mix(diffuseColor.rgb, tb * min(l / refB, 1.8), vMasc.g); }`);
+  diffuseColor.rgb = mix(diffuseColor.rgb, tb * min(l / refB, 1.8), vMasc.g); }`)
+      // telefono: la luce del cielo segue il colore ritinto della veste
+      .replace("#include <emissivemap_fragment>", telefono ? `totalEmissiveRadiance = diffuseColor.rgb * ${AMBIENTE_LAMBERT.toFixed(2)};` : "#include <emissivemap_fragment>");
   };
   m.customProgramCacheKey = () => (ist ? "tinta-istanze" : "tinta-figura");
-  m.needsUpdate = true;
+  illumina(m); // di notte falò e fiaccole rischiarano le persone
 }
 type Modello = {
   nome: string; scena: THREE.Object3D; clips: THREE.AnimationClip[]; meta: Meta;
@@ -187,6 +191,7 @@ export class AbitantiRenderer {
         if (c) { mm.geometry.setAttribute("maschera", c); mm.geometry.deleteAttribute("color"); (mm.material as THREE.MeshStandardMaterial).vertexColors = false; }
       });
       if (telefono) g.scene.traverse((o) => { const mm = o as THREE.Mesh; if (mm.isMesh) mm.material = leggero(mm.material as THREE.MeshStandardMaterial); });
+      g.scene.traverse((o) => { const mm = o as THREE.Mesh; if (mm.isMesh && !mm.geometry.getAttribute("maschera")) illumina(mm.material as THREE.Material); }); // attrezzi e carichi: luce dei fuochi (chi ha la maschera la prende in tinteggia)
       this.modelli.set(nome, { nome, scena: g.scene, clips: g.animations, meta: this.indice.meta[nome], sagome: this.sagome(nome, g.scene, this.indice.meta[nome]), usate: 0 });
       this.prossimaScelta = 0; // chi aspettava questo modello lo prende subito
     } catch (e) {
@@ -463,10 +468,10 @@ function angolo(d: number) {
 }
 
 const leggeri = new Map<THREE.Material, THREE.Material>();
-/** sul telefono luce semplice (Lambert) invece di PBR, come gli alberi */
+/** sul telefono luce semplice (Lambert) invece di PBR, come gli alberi: la luce del cielo è un'emissione, sennò chi è controluce è nero */
 function leggero(m: THREE.MeshStandardMaterial): THREE.Material {
   let l = leggeri.get(m);
-  if (!l) { l = new THREE.MeshLambertMaterial({ map: m.map, color: m.color, side: m.side }); leggeri.set(m, l); }
+  if (!l) { l = new THREE.MeshLambertMaterial({ map: m.map, color: m.color, side: m.side, emissiveMap: m.map, emissive: m.color.clone().multiplyScalar(AMBIENTE_LAMBERT) }); leggeri.set(m, l); }
   return l;
 }
 

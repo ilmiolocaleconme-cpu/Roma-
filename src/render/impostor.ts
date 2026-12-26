@@ -3,6 +3,7 @@
 // che mostra la foto presa dal lato più vicino a quello da cui lo si guarda. 2 triangoli invece di 30-130, e
 // l'aspetto è quello dell'albero vero (non una sagoma semplificata). Solo aspetto: nessuna regola qui.
 import * as THREE from "three";
+import { comeDiGiorno } from "./fuochi_shader";
 import { telefono } from "./scena";
 
 const LATI = 8;          // fotografie intorno all'albero
@@ -27,7 +28,7 @@ export class Impostori {
     this.aDim = new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 2), 2);
     geo.setAttribute("aRiga", this.aRiga); geo.setAttribute("aDim", this.aDim);
     this.mat = new THREE.ShaderMaterial({
-      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { tAtlas: { value: null }, uRighe: { value: 1 }, uLuce: { value: 1 } }]),
+      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { tAtlas: { value: null }, uRighe: { value: 1 }, uLuce: { value: new THREE.Color(1, 1, 1) } }]),
       fog: true,
       vertexShader: /* glsl */ `
         #include <common>
@@ -59,7 +60,7 @@ export class Impostori {
         #include <common>
         #include <fog_pars_fragment>
         uniform sampler2D tAtlas;
-        uniform float uLuce;
+        uniform vec3 uLuce;
         uniform float uRighe;
         varying vec2 vUv;
         varying float vTinta;
@@ -88,7 +89,8 @@ export class Impostori {
    * fotografa ogni prototipo (parti del dettaglio intermedio) nell'atlante. Va rifatto quando cambia la stagione:
    * colori e foglie presenti sono quelli dei materiali in quel momento.
    */
-  cuoci(renderer: THREE.WebGLRenderer, protos: Map<string, PartiImpostor[]>, env: THREE.Texture | null) {
+  cuoci(renderer: THREE.WebGLRenderer, protos: Map<string, PartiImpostor[]>, env: THREE.Texture | null) { comeDiGiorno(() => this.fotografa(renderer, protos, env)); }
+  private fotografa(renderer: THREE.WebGLRenderer, protos: Map<string, PartiImpostor[]>, env: THREE.Texture | null) {
     const nomi = [...protos.keys()];
     const colonne = LATI * ALTEZZE.length;
     if (!this.rt || this.rt.height !== nomi.length * CELLA) {
@@ -153,7 +155,7 @@ export class Impostori {
   readonly colonnaAlta = LATI;
 
   /** luce del giorno 0..1 (scena.ts): le fotografie sono di giorno, di notte si scuriscono */
-  luce(l: number) { this.mat.uniforms.uLuce.value = 0.05 + 0.95 * l; }
+  luce(l: number) { const n = 1 - l; (this.mat.uniforms.uLuce.value as THREE.Color).setRGB(l + 0.12 * n, l + 0.20 * n, l + 0.62 * n); } // con la luna restano sagome azzurre
 
   inizia() { this.mesh.count = 0; }
 

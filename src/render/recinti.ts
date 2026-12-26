@@ -2,6 +2,7 @@
 // del pascolo e i capi li decide il nucleo. Mancano dove il giro passa in acqua, nel bosco o su un'opera, e c'è un varco
 // verso il villaggio. Non è la linea tolta il 2026-12-15 (quella segnava ogni zona dopo la conferma): è un oggetto.
 import * as THREE from "three";
+import { illumina } from "./fuochi_shader";
 import { telefono } from "./scena";
 import type { TerrainRenderer } from "./terrain";
 
@@ -43,7 +44,7 @@ export class RecintiRenderer {
   private tutti: { m: THREE.Matrix4; x: number; z: number }[] = [];
 
   constructor(private terrain: TerrainRenderer, private casa: [number, number]) {
-    this.mesh = new THREE.InstancedMesh(pannello(), new THREE.MeshLambertMaterial({ color: 0x6f5638, emissive: 0x1a140d }), MAX);
+    this.mesh = new THREE.InstancedMesh(pannello(), illumina(new THREE.MeshLambertMaterial({ color: 0x6f5638, emissive: 0x1a140d })), MAX);
     this.mesh.count = 0; this.mesh.frustumCulled = false; this.mesh.castShadow = !telefono; this.mesh.name = "recinti";
   }
 

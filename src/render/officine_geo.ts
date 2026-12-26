@@ -213,8 +213,19 @@ export function officinaModello(tipo: string, seme: number, dett: number, passi:
   return K.mat;
 }
 /** quello che si porta: carro (davanti = +X) o carico a spalla (centro della schiena) */
-export function trasportoModello(mezzo: "persona" | "carro", merce: string, dett: number): Modello {
+export function trasportoModello(mezzo: "persona" | "carro" | "bue", merce: string, dett: number): Modello {
   const K = new Costruttore(5, dett); K.terra = () => 0;
+  // tronchi per i ponti: a spalla in due, trascinati dal bue, o legati sul carro
+  const tronco = (x0: number, y0: number, x1: number, y1: number, z: number, r: number) => K.tronco([x0, y0, z], [x1, y1, z], r, { segs: 7 });
+  if (mezzo === "bue") { K.tubo([[2.9, 0.95, 0], [1.2, 0.45, 0]], 0.03, { segs: 4 }); if (merce) for (const z of [-0.3, 0, 0.3]) tronco(1.3 - Math.abs(z), 0.34, -4, 0.14, z * 1.05, 0.15); else tronco(1.2, 0.3, 0.6, 0.1, 0, 0.05); return K.mat; }
+  if (merce === "tronco") { tronco(-1.7, 0.42, 1.7, 0.42, 0.16, 0.1); return K.mat; }
+  if (merce === "palo") { tronco(-1.2, 0.42, 1.2, 0.42, 0.16, 0.05); return K.mat; }
+  if (merce === "tavola") { K.dentro(0, 0.42, 0.16, 0, () => cassa(K, 0, 0, 0, 2.2, 0.06, 0.24, [0.46, 0.33, 0.21])); return K.mat; }
+  if (merce === "tronchi" || merce === "travi") {
+    if (mezzo === "persona") tronco(0.6, 0.42, -4.2, 0.42, 0.16, 0.11);
+    else { carretto(K, 0, 0, null); for (const [z, y] of [[-0.36, 0.9], [-0.12, 0.9], [0.12, 0.9], [0.36, 0.9], [-0.24, 1.12], [0, 1.12], [0.24, 1.12]]) tronco(1.3, y, -3.2, y, z, 0.12); }
+    return K.mat;
+  }
   if (mezzo === "carro") carretto(K, 0, 0, merce || null); else if (merce) CARICO[merceDisegno(merce)](K, 0.42);
   return K.mat;
 }

@@ -1,7 +1,7 @@
 // Pulsanti laterali (DECISO utente 2026-12-13, Soldati tolto e Persone → Magazzini il 2026-12-15): Guarda, Costruisci, Magazzini.
 // Costruisci apre i gruppi Acqua / Terra / Lavoro (campi e bosco sulla mappa) / Strade; ogni gruppo apre i suoi attrezzi.
 // Le strade non esistono ancora nella simulazione: il pulsante c'è ma è spento ("non ancora").
-const ico = (path: string) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+const ico = (path: string) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">${path}</svg>`;
 const ICONE = {
   guarda: ico('<path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
   // pala e martello incrociati
@@ -55,7 +55,7 @@ export function creaBarra(scegli: (a: Attrezzo) => void, persone: () => void) {
   const segna = () => {
     for (const b of rail.querySelectorAll<HTMLButtonElement>("button")) {
       const k = b.dataset.k!;
-      const on = k === "costruisci" ? !r2.hidden || attivo !== "guarda" : k === attivo;
+      const on = k === "costruisci" ? !r2.hidden || attivo !== "guarda" : k === attivo && r2.hidden; // una sola scelta accesa
       b.setAttribute("aria-pressed", String(on));
     }
     for (const b of r2.querySelectorAll<HTMLButtonElement>("button")) b.setAttribute("aria-pressed", String(b.dataset.g === gruppo));
