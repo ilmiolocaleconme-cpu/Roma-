@@ -771,3 +771,17 @@ Richiesta utente: colline che salgono dolci e montagne più alte; fiumi che da v
 - **Montagne** (`Territorio.monte`): sopra i 150 m crescono con crinali e valloni; Soratte da 711 a circa 1.070 m, Tolfa circa 900 [Ipotesi, scelta di gioco]. Zero vicino a strade, villaggi, miniere e lago. `monti_lontani.ts`: profili all'orizzonte (Colli Albani, Lucretili, Soratte...) oltre i 9 km disegnati.
 - **Colline dolci** (`rilievo.py`): scarpate verso il Tevere, dorsali morbide a est (Celio, Esquilino, Quirinale).
 - **Fossati, misura fatta:** una buca isolata con 1 m d'acqua ad aprile: 904 mm dopo 30 giorni, 553 dopo 90, 124 dopo 180, asciutta entro l'anno. Si perde solo per evaporazione: il suolo non assorbe e la pioggia non esiste ancora. Da decidere con l'utente.
+
+## Versione 86 (2026-12-27) — pioggia e suolo che assorbe
+
+Richiesta utente: capire se nei fossati l'acqua si perde o resta. Decisione: pioggia e assorbimento insieme.
+
+- **Pioggia** (`src/core/pioggia.ts`): il tempo di ogni giorno esce da seme della partita e numero del giorno, niente da salvare. Circa 700-720 mm l'anno in 75-80 giorni, novembre piovoso e luglio quasi asciutto [Probabile: clima di oggi]. Piove a gruppi di giorni.
+- **Dove cade** (`WaterSim.cieloESuolo`): sugli specchi d'acqua e negli scavi profondi almeno 50 cm, che ricevono anche lo scolo dei bordi (3,4 volte la pioggia [Ipotesi]). Sul resto non si segue. Niente raccolta su opere, edifici e loro scarpe, cave.
+- **Suolo**, mm al giorno [Ipotesi, valori di gioco]: argilla 1, fango 1, tufo 4, terra di fiume 6, sabbia 15. Non beve dove l'acqua è naturale (palude, ruscelli) né sotto il livello del Tevere.
+- **Ruscelli**: dal 65% al 220% della portata del mese secondo la pioggia degli ultimi quattro giorni.
+- **Palude del Foro, difetto corretto:** senza pioggia si prosciugava da sola (da 15,9 a 0,2 ha nella seconda estate). Ora circa 15 ha d'inverno e 5 a fine estate, e ogni inverno torna.
+- **Misura**: buca di 1,5 m partita vuota: nel tufo fino a 67 cm a febbraio e quasi asciutta d'estate; nella terra di fiume fino a 41 cm, poi vuota. Tick di sola terra e acqua: da 0,72 a 0,97 ms sul computer di prova.
+- **Si vede** (`src/render/piove.ts`, `scena.ts`): gocce, cielo coperto, luce più bassa, foschia più vicina; «piove» o «temporale» accanto alla data. Il fuoco del debbio stenta sotto la pioggia.
+- **Manca.** Rivestire una vasca d'argilla; cisterne che raccolgono davvero; raccolti che sentono pioggia e siccità; Tevere legato alla pioggia (piene).
+- Test: `tests/pioggia.test.ts`.

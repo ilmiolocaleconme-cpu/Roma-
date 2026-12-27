@@ -180,7 +180,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
       coreMem = m.memBytes;
       ultimoAnno = m.anno;
       const anno = m.anno < 0 ? `${-m.anno} a.C.` : `${m.anno} d.C.`;
-      $("date").textContent = `${dataDelGiorno(m.giorno)} ${anno}${oraTesto}${m.paused ? " ⏸" : ""}`;
+      $("date").textContent = `${dataDelGiorno(m.giorno)} ${anno}${oraTesto}${m.pioggia >= 20 ? " · temporale" : m.pioggia > 0 ? " · piove" : ""}${m.paused ? " ⏸" : ""}`;
       alberi?.giorno(m.giorno); // stagione delle foglie
       terrain?.giorno(m.giorno); erba?.giorno(m.giorno); orizzonte?.giorno(m.giorno); // prato verde in primavera, paglia d'estate
       ultimoGiorno = m.giorno; campi?.giorno(m.giorno); // crescita delle colture
@@ -199,6 +199,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
       }
       disegnaPosti(m.economia);
       if (tevere0 === null) tevere0 = m.tevereCm; riquadri?.livello((m.tevereCm - tevere0) / 100); chiatte?.livello((m.tevereCm - tevere0) / 100); tevereCm = m.tevereCm; // fuori dalla mappa il fiume sale e scende insieme
+      scena.pioggia(m.pioggia); $("cielo").textContent = m.pioggia ? `pioggia, ${m.pioggia} mm oggi` : "asciutto";
       $("tevere").textContent = `${(m.tevereCm / 100).toFixed(2).replace(".", ",")} m${m.speed > 1 ? ` · tempo ×${m.speed}` : ""}`;
       break;
     }
@@ -577,7 +578,7 @@ function frame(now: number) {
   terrain.update(camera.position); passo("terreno");
   riquadri?.update(camera.position); massi?.update(camera.position); if (montiLontani && scene.fog) { montiLontani.mesh.visible = camera.position.y < 2500; montiLontani.update(camera.position, (scene.fog as THREE.Fog).color); } vie?.update(orbit.target.x, orbit.target.z); passo("riquadri");
   terrain.animate(now / 1000); passo("acqua");
-  scena.update(orbit.target, orbit.dist); passo("luce");
+  scena.update(orbit.target, orbit.dist, now / 1000, dtV); passo("luce");
   erba?.update(orbit.target, orbit.dist, now / 1000); passo("erba");
   campi?.update(orbit.target, orbit.dist); passo("campi");
   recinti?.update(camera.position); alberi?.impostori.luce(scena.luceGiorno); alberi?.anello(terrain.chiome.value);
