@@ -65,9 +65,9 @@ Ogni passo è una versione a sé, con test, prova di sopravvivenza prima e dopo,
 - Fatto, versione 89. Aggiunti nella 90 gli acquaioli: gente e animali che riempiono le cisterne dal Tevere o dalla fonte (richiesta utente).
 
 **3. Acqua sporca e siccità.**
-Decisioni utente (2026-12-27): malattie con meno lavoro e morti rare; la gente sceglie da sola dove bere e il giocatore può vietare un punto; discesa sul fiume utile ma non obbligatoria; siccità con annate magre e fame rara. In tre versioni: 93 acqua sporca, 94 riva e bestie, 95 siccità.
+Decisioni utente (2026-12-27): malattie con meno lavoro e morti rare; la gente sceglie da sola dove bere e il giocatore può vietare un punto; discesa sul fiume utile ma non obbligatoria; siccità con annate magre e fame rara. In tre versioni: 94 acqua sporca, 95 riva e bestie, 96 siccità.
 - [x] Qualità: conceria, bestie e case a monte sporcano il ruscello a valle (`aValleDelleCase` esiste già come vincolo). Chi beve male si ammala: meno lavoro, poi morti rare.
-- Fatto, versione 93. L'acqua portata in cisterna conserva la sua qualità; dopo le piogge Tevere e ruscelli sono torbidi, e si vede.
+- Fatto, versione 94. L'acqua portata in cisterna conserva la sua qualità; dopo le piogge Tevere e ruscelli sono torbidi, e si vede.
 - [ ] Discesa sulla riva del Tevere (legno e pietre): riempire e caricare più in fretta, non obbligatoria.
 - [ ] Bestie da abbeverare.
 - [ ] Raccolti che sentono pioggia e siccità; un canale o un pozzo vicino aiuta. **Tocca la fame: ultimo pezzo del passo e con la prova di sopravvivenza.**

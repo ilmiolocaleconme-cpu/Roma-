@@ -859,7 +859,7 @@ Segnalazione utente sulla 91: spostandosi bisognava aspettare qualche secondo.
 - **Scheda grafica** (`Posti` in `impostor.ts`): si manda solo il riquadro che cambia, non tutto il bosco 4 volte al secondo.
 - **Misura**, processore rallentato 4 volte, spostamenti di 600, 1.000 e 1.800 m: da 145, 125 e 139 fotogrammi di attesa a 11, 10 e 17. Tempo medio per fotogramma in movimento da 10-17 a 8,5-10,4 ms sul computer. Sul telefono da confermare.
 
-## Versione 93 (2026-12-27) — acqua sporca e malattie
+## Versione 94 (2026-12-27) — acqua sporca e malattie
 
 Passo 3 dell'acqua, prima parte (`docs/PASSAGGIO_ACQUA.md`). DECISO utente: meno lavoro e morti rare; la gente sceglie da sola e il giocatore può vietare un punto.
 
@@ -870,7 +870,7 @@ Passo 3 dell'acqua, prima parte (`docs/PASSAGGIO_ACQUA.md`). DECISO utente: meno
 - **Cisterna**: l'acqua portata conserva la sua qualità e si mescola; la pioggia la migliora.
 - **Si vede**: dopo le piogge i fiumi diventano color fango (`uFango` in `terrain.ts`), avviso quando qualcuno si ammala.
 - **Salvataggi**: versione 28; quelli vecchi si aprono sani e senza divieti.
-- **Manca**: discesa sulla riva e bestie da abbeverare (94), siccità (95).
+- **Manca**: discesa sulla riva e bestie da abbeverare (95), siccità (96). La 93 è il bosco più leggero, fatto in un'altra chat: qui non c'è ancora.
 - Test: `tests/acqua_sporca.test.ts`. Prova: `tools/collaudo.ts --qualita 0.35` (tutte le fonti cattive).
 - **Sopravvivenza**: misure in corso.
 
