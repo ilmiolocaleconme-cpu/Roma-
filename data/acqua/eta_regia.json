@@ -18,6 +18,18 @@
     "_sete": "copertura = parte del bisogno portata a casa. malusLavoro: lavoro perso senza acqua (in proporzione a quanta ne manca). mancaTutto: sotto questa copertura il giorno conta come senza acqua; oltre giorniMorte giorni di fila comincia a morire qualcuno (parte all'anno, come fame e freddo: prima bambini e anziani).",
     "malusLavoro": 0.5, "mancaTutto": 0.15, "giorniMorte": 7, "morteExtraFragili": 13, "morteExtraAdulti": 5
   },
+  "cisterna": {
+    "_cisterna": "Si riempie con la pioggia che cade sulla sua raccolta (data/edifici) e si svuota bevendo. Chi ci va prende al giorno la scorta divisa per giorniScorta: piena serve molte famiglie, bassa poche, e non finisce di colpo. Gli ultimi riservaL litri non si bevono: servono contro il fuoco. Sotto quotaAvviso arriva un avviso.",
+    "giorniScorta": 30, "riservaL": 5000, "quotaAvviso": 0.25
+  },
+  "pozzo": {
+    "_pozzo": "La canna scende sottoFaldaCm sotto l'acqua che trova il giorno in cui si finisce: scavato d'estate è più fondo e non secca, scavato d'inverno sì. La falda si muove con la pioggia degli ultimi giorniPioggia giorni: cmPerMm per ogni mm in più o in meno di mmNormali, fra scartoMinCm e scartoMaxCm. Con colonnaPienaCm d'acqua dà tutta la sua portata. Entro paludeM dalla palude l'acqua è cattiva.",
+    "sottoFaldaCm": 250, "colonnaPienaCm": 200, "giorniPioggia": 120, "mmNormali": 236, "cmPerMm": 1.5, "scartoMinCm": -220, "scartoMaxCm": 80, "paludeM": 60, "qualitaPalude": 0.45
+  },
+  "rivestimento": {
+    "_rivestimento": "Vasca scavata dal giocatore e foderata d'argilla battuta: giornate per cella di 2×2 m, argilla compresa (si cava e si porta) [Ipotesi]. Beve 1 mm al giorno invece di 4-15. È acqua ferma: non si beve, serve a bestie e incendi.",
+    "giornateCella": 0.5, "maxCelle": 2500
+  },
   "punti": {
     "_punti": "riempiMin = minuti per riempire una brocca; coda: con molta gente l'attesa cresce, fino a codaMax volte. qualita 0-1: a parità di strada si sceglie l'acqua migliore (le malattie arrivano col passo 3). La palude e gli scavi non sono punti: acqua ferma, non si beve.",
     "fonte": { "riempiMin": 1, "qualita": 1 },
@@ -27,7 +39,7 @@
     "cisterna": { "riempiMin": 1.5, "qualita": 0.95 },
     "codaMax": 4,
     "raccoltaCisterna": 0.8,
-    "_raccoltaCisterna": "Parte della pioggia che arriva davvero in vasca. Per ora la cisterna dà ogni giorno la media dell'anno; riempirsi con la pioggia e svuotarsi bevendo è il passo 2.",
+    "_raccoltaCisterna": "Parte della pioggia che arriva davvero in vasca; il resto si perde sui tetti e per terra [Ipotesi].",
     "cambiaSeMeglio": 0.15,
     "_cambiaSeMeglio": "Una famiglia lascia il suo punto solo per uno più comodo di almeno questa parte: così non cambia idea ogni settimana."
   }

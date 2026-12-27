@@ -53,7 +53,7 @@ describe("acqua da bere", () => {
   it("una cisterna finita sul colle serve chi le sta vicino e gli rende tempo", () => {
     const w = mondo(), e = w.economia!, E = w.edifici!, c = [...e.case.entries()][0]; let ed = null;
     for (let r = 4; r < 60 && !ed; r += 2) for (let k = 0; k < 12 && !ed; k++) ed = E.posaFinita(w.mondoEdifici(), "cisterna", Math.round(c[1].x + r * Math.cos(k / 2)), Math.round(c[1].y + r * Math.sin(k / 2)), 0);
-    expect(ed).not.toBeNull(); const prima = new Map([...e.acqua!.famiglie].map(([id, a]) => [id, a.ore]));
+    expect(ed).not.toBeNull(); w.edifici!.lista.find((q) => q.id === ed!.id)!.acquaL = 30000; const prima = new Map([...e.acqua!.famiglie].map(([id, a]) => [id, a.ore]));
     while (e.passo < 1) w.step();
     const usa = [...e.acqua!.famiglie].filter(([, a]) => a.prese[0].chiave === `e${ed!.id}`); expect(usa.length).toBeGreaterThan(0);
     for (const [id, a] of usa) expect(a.ore).toBeLessThan(prima.get(id)!);

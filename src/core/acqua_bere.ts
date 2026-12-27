@@ -10,6 +10,9 @@ export interface AcquaBereDati {
   viaggio: { broccaL: number; salitaMh: number; maxM: number };
   casa: { oreDonna: number; oreAnziano: number; oreBambino: number; resaMinima: number; resaMassima: number };
   sete: { malusLavoro: number; mancaTutto: number; giorniMorte: number; morteExtraFragili: number; morteExtraAdulti: number };
+  cisterna: { giorniScorta: number; riservaL: number; quotaAvviso: number };
+  pozzo: { sottoFaldaCm: number; colonnaPienaCm: number; giorniPioggia: number; mmNormali: number; cmPerMm: number; scartoMinCm: number; scartoMaxCm: number; paludeM: number; qualitaPalude: number };
+  rivestimento: { giornateCella: number; maxCelle: number };
   punti: Record<TipoPunto, { riempiMin: number; qualita: number }> & { codaMax: number; raccoltaCisterna: number; cambiaSeMeglio: number };
 }
 
@@ -19,6 +22,8 @@ export interface PuntoAcqua {
   chiave: string;
   tipo: TipoPunto; nome: string;
   litriGiorno: number;
+  /** acqua peggiore del solito per quel tipo (pozzo vicino alla palude); assente = quella dei dati */
+  qualita?: number;
   /** da una capanna: metri in linea d'aria e metri di salita al ritorno; null = non ci si arriva */
   strada(casa: { x: number; y: number }): { m: number; salitaM: number } | null;
 }
@@ -43,6 +48,8 @@ export class AcquaBere {
   readonly famiglie = new Map<number, AcquaFamiglia>();
   constructor(readonly dati: AcquaBereDati, private via: { velocitaMh: number; fattorePercorso: number; oreLavoro: number }) {}
 
+  /** litri al giorno presi da un punto, da tutte le famiglie insieme */
+  presi(chiave: string): number { let n = 0; for (const f of this.famiglie.values()) for (const p of f.prese) if (p.chiave === chiave) n += p.litri; return n; }
   bisogno(f: Gente): number { return persone(f) * this.dati.bisogno.persona; }
 
   /** minuti per una brocca: andata, ritorno in salita e riempimento (senza coda); null = troppo lontano */
@@ -60,7 +67,7 @@ export class AcquaBere {
     const D = this.dati, B = D.viaggio.broccaL, resta = new Map(punti.map((p) => [p.chiave, Math.max(0, p.litriGiorno)])), perChiave = new Map(punti.map((p) => [p.chiave, p]));
     const chi = gente.filter((f) => persone(f) > 0).map((f) => {
       const casa = casaDi(f.id), suo = this.famiglie.get(f.id)?.prese[0]?.chiave;
-      const vie = punti.flatMap((p) => { const min = this.minuti(p, casa); return min === null ? [] : [{ p, min, voto: (min / D.punti[p.tipo].qualita) * (p.chiave === suo ? 1 - D.punti.cambiaSeMeglio : 1) }]; })
+      const vie = punti.flatMap((p) => { const min = this.minuti(p, casa); return min === null ? [] : [{ p, min, voto: (min / (p.qualita ?? D.punti[p.tipo].qualita)) * (p.chiave === suo ? 1 - D.punti.cambiaSeMeglio : 1) }]; })
         .sort((a, b) => a.voto - b.voto || (a.p.chiave < b.p.chiave ? -1 : 1));
       return { f, vie };
     }).sort((a, b) => (a.vie[0]?.min ?? Infinity) - (b.vie[0]?.min ?? Infinity) || a.f.id - b.f.id);

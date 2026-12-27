@@ -811,6 +811,21 @@ Passo 1 di `docs/PASSAGGIO_ACQUA.md`. DECISO utente: la sete uccide solo se l'ac
 - **Manca**: la strada è in linea d'aria × 1,3 e attraversa la palude, il giro vero non si calcola. Fps sul telefono da misurare.
 - Test: `tests/acqua_bere.test.ts`.
 
+## Versione 89 (2026-12-27) — cisterne e pozzi veri
+
+Passo 2 di `docs/PASSAGGIO_ACQUA.md`. Numeri [Ipotesi] in `data/acqua/eta_regia.json`.
+
+- **Cisterna** (`World.avanzaVasche`): si riempie ogni giorno con la pioggia vera e si svuota bevendo. Raccolta da 120 a 400 m² (20×20 m di tetti e terra battuta): a 120 bastava a due famiglie. Due cisterne vicine si dividono la stessa terra.
+- **Quanto se ne prende**: la scorta divisa per 30 giorni, così non finisce di colpo. Gli ultimi 5.000 litri non si bevono: restano per il passo 5, gli incendi.
+- **Misura**, tre cisterne e quattro pozzi, due anni, seme 1: vasche da circa 8.000 litri a fine estate a 35.000 d'inverno; ognuna serve 2-3 famiglie d'estate e 10-12 d'inverno.
+- **Pozzo**: quando è finito misura la falda e scende 2,5 m sotto. La falda segue la pioggia degli ultimi 120 giorni, da -2,2 a +0,8 m. Chi scava d'inverno trova l'acqua alta e d'estate resta quasi a secco. Entro 60 m dalla palude l'acqua è cattiva: si evita se c'è altro.
+- **Vasca d'argilla** (Costruisci → Acqua): si tocca uno scavo e le persone lo foderano, mezza giornata ogni 4 m². Beve 1 mm al giorno invece di 4-15. È acqua ferma: per bestie (passo 3) e incendi (passo 5).
+- **Si vede**: livello nella scheda, «basterebbero a tutti per N giorni» in Magazzini, avvisi quando la cisterna scende sotto un quarto o il pozzo è quasi secco. Sulla mappa la bocca della cisterna è chiusa: il livello non si vede da fuori.
+- **Salvataggi**: versione 26. Nelle partite vecchie le cisterne si aprono a metà.
+- **Manca**: prosciugare la palude non abbassa la falda di un pozzo già scavato.
+- Test: `tests/cisterne_pozzi.test.ts`. Prova: `tools/collaudo.ts --cisterne 3`.
+- **Sopravvivenza**, 4 anni, semi 1-4. Senza cisterne identica alla 88 (semi 1 e 2). Con tre cisterne: persone 944 contro 958, fame 0, freddo 78 contro 67, sete 0: differenze nella variabilità fra semi. Le ore risparmiate non si vedono perché già ora lavora circa metà degli adulti: il valore delle cisterne arriva con malattie (passo 3) e incendi (passo 5).
+
 ## Prossimo passo: tutta l'acqua
 
 Pozzi, acqua da bere, cisterne, temporali, incendi e spegnimento, piene del Tevere: piano, misure e domande in `docs/PASSAGGIO_ACQUA.md`.

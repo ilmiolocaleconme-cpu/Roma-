@@ -91,6 +91,9 @@ if (arg("cave", "0") === "1") {
   fai({ tick: w.tick + 1, kind: "lavoro", op: { op: "mestiere", mestiere: "minatore", lavoratori: 4 } }); azioni.push("4 minatori");
 }
 
+// 7 acqua (--cisterne N): cisterne attorno alle case
+for (let k = 0; k < Number(arg("cisterne", "0")); k++) posaVicino("cisterna");
+
 // ---------- la partita ----------
 type Anno = { pop: number; famiglie: number; nati: number; morti: number; fame: number; freddo: number; mietuto: number; trebbiato: number; persoSenzaAia: number;
   legna: number; fienoMax: number; fienoUsato: number; lupi: number; mortiFameGreggi: number; occupati: number; adulti: number; passi: number; giorniCibo: number };

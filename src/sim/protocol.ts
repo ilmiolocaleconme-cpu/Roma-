@@ -18,6 +18,8 @@ export type ToWorker =
   | { t: "segui"; ritmo: number | null; quale: QualeCarovana }
   | { t: "opera"; punti: [number, number][]; tipo: "argine" | "palizzata" | "muro" | "paratoia" | "diga" | "chiavica"; altezzaCm: number; cimaCm?: number; boccaCm?: number }
   | { t: "paratoia"; x: number; y: number }
+  /** fodera d'argilla lo scavo toccato */
+  | { t: "rivesti"; x: number; y: number }
   | { t: "lavoro"; op: import("../core/world").ComandoLavoro }
   /** scheda di un abitante toccato sulla mappa */
   | { t: "abitante"; id: number }
@@ -138,6 +140,7 @@ export interface EconomiaInfo {
   };
   /** acqua da bere (acqua_bere.ts): bisogno e acqua portata al giorno (litri), ore che ci va in media una famiglia, punti in uso; null = l'era non l'ha */
   acqua: null | { bisognoL: number; bestieL: number; portataL: number; ore: number; /** lavoro perso o guadagnato, % */ lavoro: number; assetate: number; /** giorni di fila senz'acqua, il caso peggiore */ giorniSenza: number;
+    /** acqua nelle cisterne: litri, capienza, per quanti giorni basterebbe a tutti; pozzi con poca acqua */ cisterne: number; scortaL: number; scortaCapL: number; scortaGiorni: number; pozziBassi: number;
     punti: { nome: string; tipo: import("../core/acqua_bere").TipoPunto; famiglie: number; litri: number; /** -1 = quanta se ne vuole */ dal: number }[] };
   /** incendi: celle da 10 m che bruciano ora, ettari bruciati fuori dalle zone di debbio dall'inizio */
   fuoco: { accese: number; fuoriZonaHa: number } | null;
@@ -187,7 +190,7 @@ export type FromWorker =
   /** quando è in strada circa 10 volte al secondo; null = nessuno in viaggio, col giorno in cui parte la prossima */
   | { t: "carovana"; quale: QualeCarovana; stato: CarovanaInfo | null; prossimaGiorno: number | null; /** non viene perché a Roma non c'è un fabbro */ senzaFabbro: boolean }
   | ({ t: "ready" | "loaded" } & FullState)
-  | { t: "patch"; x0: number; y0: number; w: number; h: number; height: Int32Array; water: Uint16Array; veg: Uint8Array; opera: Uint8Array }
+  | { t: "patch"; x0: number; y0: number; w: number; h: number; height: Int32Array; water: Uint16Array; veg: Uint8Array; opera: Uint8Array; soil: Uint8Array }
   | { t: "water"; x0: number; y0: number; w: number; h: number; water: Uint16Array }
   | { t: "status"; tick: number; anno: number; giorno: number; stepMs: number; memBytes: number; paused: boolean;
       acquaMs: number; acquaMax: number; zone: number; tratti: number; tevereCm: number; /** mm di pioggia di oggi */ pioggia: number; speed: number; foro: { ora: number; inizio: number }; acquaPersaM3: number;

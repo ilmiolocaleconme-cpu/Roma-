@@ -18,7 +18,7 @@ const ICONE = {
 };
 
 export type Attrezzo =
-  | { mode: "guarda" | "scava" | "alza" | "fossato" | "botola" | "edifici" | "ponte" | "chiatta" }
+  | { mode: "guarda" | "scava" | "alza" | "fossato" | "botola" | "rivesti" | "edifici" | "ponte" | "chiatta" }
   | { mode: "opere"; tipo: "argine" | "palizzata" | "muro" | "paratoia" | "diga" }
   | { mode: "lavoro"; tipo: "farro" | "fave" | "bosco" | "disbosca" | "debbio" | "case" | "fieno" | "vite" | "olivo" };
 
@@ -27,7 +27,7 @@ const GRUPPI: Record<"acqua" | "terra" | "lavoro" | "edifici" | "strade", { nome
     { nome: "Fossato", a: { mode: "fossato" } }, { nome: "Argine", a: { mode: "opere", tipo: "argine" } },
     { nome: "Palizzata", a: { mode: "opere", tipo: "palizzata" } }, { nome: "Muro", a: { mode: "opere", tipo: "muro" } },
     { nome: "Diga", a: { mode: "opere", tipo: "diga" } }, { nome: "Paratoia", a: { mode: "opere", tipo: "paratoia" } },
-    { nome: "Botola", a: { mode: "botola" } },
+    { nome: "Botola", a: { mode: "botola" } }, { nome: "Vasca d'argilla", a: { mode: "rivesti" } },
   ] },
   terra: { nome: "Terra", voci: [{ nome: "Scava", a: { mode: "scava" } }, { nome: "Riempi", a: { mode: "alza" } }] },
   lavoro: { nome: "Lavoro", voci: [

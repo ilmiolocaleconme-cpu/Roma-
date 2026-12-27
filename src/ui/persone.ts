@@ -151,7 +151,8 @@ function bloccoAcqua(e: EconomiaInfo): string {
   return `<h3>Acqua da bere</h3>
       <p>Servono <b>${l(a.bisognoL)}</b> al giorno, ne arrivano a casa <b>${l(a.portataL)}</b>. Ogni famiglia ci mette in media ${ore(a.ore)} al giorno${a.lavoro ? `: il lavoro ${a.lavoro < 0 ? `perde il ${-a.lavoro}%` : `guadagna il ${a.lavoro}%`}` : ""}.</p>
       ${a.punti.length ? `<table class="mtab"><tr><th></th><th>famiglie</th><th>presi al giorno</th><th>ne dà</th></tr>${a.punti.map((p) => `<tr><td>${esc(p.nome)}</td><td>${p.famiglie}</td><td>${l(p.litri)}</td><td>${p.dal < 0 ? "quanta se ne vuole" : l(p.dal)}</td></tr>`).join("")}</table>` : "<p><b>Nessun punto d'acqua raggiungibile.</b></p>"}
-      <p class="pnota">Più l'acqua è vicina, più braccia restano per i campi. Sul colle la falda è troppo profonda per un pozzo: lì serve una cisterna nel tufo; il pozzo si scava in basso. Palude e fossi non si bevono. Le bestie (${l(a.bestieL)} al giorno) per ora bevono al pascolo.</p>`;
+      ${a.cisterne ? `<p>Nelle cisterne <b>${l(a.scortaL)}</b> su ${l(a.scortaCapL)}: da sole basterebbero a tutti per <b>${a.scortaGiorni} giorni</b>.</p>` : "<p>Nessuna cisterna: niente scorta se le fonti mancano.</p>"}
+      <p class="pnota">Più l'acqua è vicina, più braccia restano per i campi. Sul colle la falda è troppo profonda per un pozzo: lì serve una cisterna nel tufo; il pozzo si scava in basso, lontano dalla palude, e d'estate cala: scavato d'estate viene più fondo. Palude e fossi non si bevono. Le bestie (${l(a.bestieL)} al giorno) per ora bevono al pascolo.</p>`;
 }
 /** merci, attrezzi, beni in uso e scambi con Veio */
 function bloccoFiliera(e: EconomiaInfo): string {
@@ -205,6 +206,8 @@ export function creaPannelloPersone(send: (m: ToWorker) => void, mostra: (id: nu
     if (e.giorniDiCibo < 60) avvisi.push(`⚠ Cibo per ${e.giorniDiCibo} giorni`);
     if (u && u.copertura < 0.999) avvisi.push(`⚠ Fame: mangiato il ${Math.round(u.copertura * 100)}% del necessario`);
     if (e.acqua?.assetate) avvisi.push(e.acqua.giorniSenza ? `⚠ Sete: c'è chi è senz'acqua da ${e.acqua.giorniSenza} giorni e rischia di morire` : `⚠ Poca acqua: ${e.acqua.assetate === 1 ? "una famiglia non ne porta" : `${e.acqua.assetate} famiglie non ne portano`} a casa abbastanza`);
+    if (e.acqua?.cisterne && e.acqua.scortaL < e.acqua.scortaCapL * 0.25) avvisi.push(`⚠ Cisterne basse: ${Math.round((e.acqua.scortaL / Math.max(1, e.acqua.scortaCapL)) * 100)}% della capienza`);
+    if (e.acqua?.pozziBassi) avvisi.push(`⚠ ${e.acqua.pozziBassi === 1 ? "Un pozzo è quasi secco" : `${e.acqua.pozziBassi} pozzi sono quasi secchi`}: la falda è bassa`);
     if (u?.freddo) avvisi.push("⚠ Famiglie al freddo senza legna");
     if (u && u.persoHa > 0.05) avvisi.push(`⚠ Raccolto perso nei campi: ${ha(u.persoHa)}`);
     if (u?.sementeMancante) avvisi.push("⚠ Manca la semente nel granaio");

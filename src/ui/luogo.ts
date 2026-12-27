@@ -213,7 +213,12 @@ export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => v
         <div class="prow"><button data-a="fuoco" data-id="${ed.id}" data-on="${f.spento ? 1 : 0}">${f.spento ? "Accendi" : "Spegni"}</button></div>
         <p class="pnota">Riacceso, riparte dalla prossima giornata se c'è legna.</p>`;
     }
-    if (ed.acqua) dentro += `<p>Dà <b>${ed.acqua.litriGiorno.toLocaleString("it-IT")} litri</b> al giorno${ed.tipo === "cisterna" ? " (media dell'anno)" : ""}: ne prendono ${ed.acqua.presi.toLocaleString("it-IT")} ${ed.acqua.famiglie === 1 ? "una famiglia" : `${ed.acqua.famiglie} famiglie`}.</p>${ed.acqua.famiglie ? "" : `<p class="pnota">Chi ha acqua più comoda altrove non ci viene. Appena finito si comincia a usare dalla prossima giornata.</p>`}`;
+    if (ed.acqua) {
+      const a = ed.acqua, l = (n: number) => `${n.toLocaleString("it-IT")} litri`, v = a.vasca, c = a.canna;
+      if (v) dentro += `<p>In vasca <b>${l(v.litri)}</b> su ${l(v.cap)} (${Math.round((v.litri / v.cap) * 100)}%). Raccoglie la pioggia di ${Math.round(v.raccoltaM2)} m² attorno.</p>`;
+      if (c) dentro += `<p>Canna di ${c.profondoM.toLocaleString("it-IT")} m, <b>${c.acquaM > 0 ? `${c.acquaM.toLocaleString("it-IT")} m d'acqua` : "secca"}</b> sul fondo.${c.cattiva ? " <b>Acqua cattiva</b>: la palude è troppo vicina." : ""}</p>`;
+      dentro += `<p>${v ? "" : `Può dare <b>${l(a.litriGiorno)}</b> al giorno. `}${a.famiglie ? `Ci ${a.famiglie === 1 ? "va una famiglia, prende" : `vanno ${a.famiglie} famiglie, prendono`} ${l(a.presi)} al giorno.` : "Per ora non ci va nessuno."}</p><p class="pnota">${v ? `Gli ultimi ${l(v.riservaL)} non si bevono: restano contro il fuoco. Due cisterne vicine si dividono la stessa pioggia.` : "L'acqua segue la falda: cala d'estate, risale con le piogge d'autunno."}${a.famiglie ? "" : " Chi ha acqua più comoda altrove non ci viene."}</p>`;
+    }
     const pb = e.posti.find((q) => q.bottega?.edificio === ed.id), bottega = pb ? bloccoPosto(pb, e) : "";
     body.innerHTML = `${bloccoPassi(ed.id)}${bottega}${casa}${mercato}${fuoco}${dentro}${righe.length ? `<p>Capienza: ${righe.join(" · ")}</p>` : ""}${aia}${bloccoCampate(ed, e)}${!righe.length && !aia && !bottega && !casa && !mercato && !fuoco && !dentro && !d?.campata && !officine.some((o) => o.ed === ed.id) ? "<p>Finito.</p>" : ""}${demol}`;
   }

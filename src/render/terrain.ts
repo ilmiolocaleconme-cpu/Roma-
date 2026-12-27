@@ -315,14 +315,14 @@ if (uContour > 0.5) {
   }
 
   /** Applica una zona cambiata dal nucleo e ricostruisce i blocchi toccati. */
-  patch(x0: number, y0: number, w: number, h: number, height: Int32Array, water: Uint16Array, veg: Uint8Array, opera: Uint8Array) {
+  patch(x0: number, y0: number, w: number, h: number, height: Int32Array, water: Uint16Array, veg: Uint8Array, opera: Uint8Array, soil: Uint8Array) {
     const S = this.s.size;
     for (let y = 0; y < h; y++) {
       const dst = (y0 + y) * S + x0;
       this.s.height.set(height.subarray(y * w, y * w + w), dst);
       this.s.water.set(water.subarray(y * w, y * w + w), dst);
       this.s.veg.set(veg.subarray(y * w, y * w + w), dst);
-      this.s.opera.set(opera.subarray(y * w, y * w + w), dst);
+      this.s.opera.set(opera.subarray(y * w, y * w + w), dst); this.s.soil.set(soil.subarray(y * w, y * w + w), dst);
     }
     const c0 = Math.max(0, Math.floor((x0 - 1) / CHUNK)), c1 = Math.min(this.n - 1, Math.floor((x0 + w) / CHUNK));
     const r0 = Math.max(0, Math.floor((y0 - 1) / CHUNK)), r1 = Math.min(this.n - 1, Math.floor((y0 + h) / CHUNK));

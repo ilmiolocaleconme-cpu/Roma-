@@ -137,7 +137,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
   switch (m.t) {
     case "ready": avvio.segna("terreno"); start(m); break;
     case "loaded": conVecchio = inArrivo; terrain?.setState(m); if (terrain) cuociRilievo(terrain); massi?.svuota(); works?.setState(m); toast("Salvataggio caricato"); break;
-    case "patch": terrain?.patch(m.x0, m.y0, m.w, m.h, m.height, m.water, m.veg, m.opera); works?.patch(m.x0, m.y0, m.w, m.h); break;
+    case "patch": terrain?.patch(m.x0, m.y0, m.w, m.h, m.height, m.water, m.veg, m.opera, m.soil); works?.patch(m.x0, m.y0, m.w, m.h); break;
     case "bosco": boscoStato = m.stato; alberi?.imposta(m.stato); break;
     case "animaliLavoro": ultimiAlLavoro = m.lista; animali?.impostaLavoroLista(m.lista); break;
     case "campi": ultimiCampi = m.lista; edifici?.raccolto(m.lista); campi?.imposta(m.lista); break; // biche di covoni (thread edifici); terra per stato e colture (campi.ts)
@@ -607,7 +607,7 @@ function frame(now: number) {
 void lastFrame;
 
 // ---------- input: mouse e dita ----------
-type Mode = "guarda" | "scava" | "alza" | "fossato" | "opere" | "botola" | "lavoro" | "edifici" | "ponte" | "chiatta";
+type Mode = "guarda" | "scava" | "alza" | "fossato" | "opere" | "botola" | "rivesti" | "lavoro" | "edifici" | "ponte" | "chiatta";
 let mode: Mode = "guarda";
 const pts = new Map<number, { x: number; y: number }>();
 let gesture: { kind: "none" | "pan" | "tool" | "pinch" | "rotate" | "mouserot"; cx: number; cy: number; d: number; lastTool: number } =
@@ -1112,7 +1112,7 @@ function useTool(px: number, py: number) {
   if (!terrain || mode === "guarda") return;
   if (mode === "fossato" || mode === "opere") { ditchPoint(px, py, false); return; }
   if (mode === "botola") { hatchPlace(px, py); return; }
-  if (mode === "ponte" || mode === "chiatta") return; // le rive si scelgono al rilascio del tocco
+  if (mode === "ponte" || mode === "chiatta" || mode === "rivesti") return; // le rive si scelgono al rilascio del tocco
   if (mode === "edifici") return; // l'edificio si posa al rilascio del tocco
   if (mode === "lavoro") {
     const g = groundAt(px, py), l = lavTratto[lavTratto.length - 1];
@@ -1141,7 +1141,7 @@ canvas.addEventListener("pointerdown", (e) => {
   if (gesture.kind === "tool") {
     if (mode === "fossato" || mode === "opere") { tapStart = { x: e.clientX, y: e.clientY }; ditchPoint(e.clientX, e.clientY, true); }
     else if (mode === "botola") { tapStart = { x: e.clientX, y: e.clientY }; hatchPlace(e.clientX, e.clientY); }
-    else if (mode === "edifici" || mode === "ponte" || mode === "chiatta") tapStart = { x: e.clientX, y: e.clientY };
+    else if (mode === "edifici" || mode === "ponte" || mode === "chiatta" || mode === "rivesti") tapStart = { x: e.clientX, y: e.clientY };
     else if (mode === "lavoro") { const g = groundAt(e.clientX, e.clientY); lavTratto = g ? [g] : []; lavZona = null; $("lavbar").hidden = true; drawLav(); }
     else useTool(e.clientX, e.clientY);
   }
@@ -1207,6 +1207,7 @@ const up = (e: PointerEvent) => {
     if (moved < 10 && g && terrain && botolaVicina(g[0], g[1])) { clearHatch(); send({ t: "paratoia", x: g[0], y: g[1] }); toast("Apro o chiudo la botola"); }
     else if (hatch) $("hatchbar").hidden = false;
   }
+  if (wasTool && mode === "rivesti" && tapStart && Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y) < 14) { const g = groundAt(tapStart.x, tapStart.y); if (g) send({ t: "rivesti", x: g[0], y: g[1] }); }
   if (wasTool && mode === "lavoro") chiudiTratto();
   if (wasTool && (mode === "ponte" || mode === "chiatta") && tapStart && Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y) < 14) {
     const g = groundAt(tapStart.x, tapStart.y);
@@ -1305,6 +1306,7 @@ function setMode(m: Mode) {
     if (works) works.segnali = mode === "botola";
     if (mode === "botola") toast("Tocca vicino a un argine, una diga, un muro o una palizzata: la botola si aggancia e si gira da sola. Trascinala per spostarla, poi Costruisci. Toccane una costruita per aprirla o chiuderla", 7000);
     if ((mode as Mode) === "botola" && terrain && terrain.contour.value < 0.5) { terrain.contour.value = 1; $("contour").setAttribute("aria-pressed", "true"); }
+    if (mode === "rivesti") toast("Tocca uno scavo già fatto: le persone lo foderano d'argilla e la pioggia che raccoglie resta. È acqua ferma: non si beve", 6000);
     if (mode === "opere") toast("Trascina un dito per tracciare argine, palizzata, muro, paratoia o diga; poi scegli tipo e altezza. Tocca una paratoia per aprirla o chiuderla", 6000);
     if ((mode === "fossato" || mode === "opere") && terrain && terrain.contour.value < 0.5) { terrain.contour.value = 1; $("contour").setAttribute("aria-pressed", "true"); }
     if (mode === "fossato") toast("Trascina un dito dal punto più alto al più basso; poi scegli larghezza e profondità e premi Scava. Due dita muovono la telecamera", 6000);

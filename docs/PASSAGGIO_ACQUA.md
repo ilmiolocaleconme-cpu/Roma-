@@ -59,9 +59,10 @@ Ogni passo è una versione a sé, con test, prova di sopravvivenza prima e dopo,
 - [x] Si vede: chi va con le brocche, la coda al pozzo, nel pannello «acqua per N giorni». L'animazione legge soltanto.
 
 **2. Cisterne e pozzi veri.**
-- [ ] La cisterna si riempie con la pioggia che cade sulla sua superficie e si svuota bevendo; d'estate può finire. Livello salvato, visibile, avviso prima che finisca.
-- [ ] Il pozzo segue la falda: d'estate si abbassa, vicino alla palude l'acqua è cattiva.
-- [ ] Vasca rivestita d'argilla scavata dal giocatore (oggi ogni scavo perde).
+- [x] La cisterna si riempie con la pioggia che cade sulla sua superficie e si svuota bevendo; d'estate può finire. Livello salvato, visibile, avviso prima che finisca.
+- [x] Il pozzo segue la falda: d'estate si abbassa, vicino alla palude l'acqua è cattiva.
+- [x] Vasca rivestita d'argilla scavata dal giocatore (oggi ogni scavo perde).
+- Fatto, versione 89.
 
 **3. Acqua sporca e siccità.**
 - [ ] Qualità: conceria, bestie e case a monte sporcano il ruscello a valle (`aValleDelleCase` esiste già come vincolo). Chi beve male si ammala: meno lavoro, poi morti rare.
@@ -104,7 +105,7 @@ Ogni passo è una versione a sé, con test, prova di sopravvivenza prima e dopo,
 - Unione a `main` solo col suo sì, un passo alla volta.
 - Produzione e conti nel nucleo, l'animazione legge (DECISO).
 - Partita ricaricata identica: ciò che dipende dal tempo esce da seme e giorno; ciò che si accumula si salva. **Nessuna memoria non salvata può influire sullo stato.**
-- Se cambia lo stato salvato: `VERSIONE` in `src/core/save.ts` (ora 25), migrazione e test. Le partite vecchie devono aprirsi con scorte d'acqua sensate, non assetate.
+- Se cambia lo stato salvato: `VERSIONE` in `src/core/save.ts` (ora 26), migrazione e test. Le partite vecchie devono aprirsi con scorte d'acqua sensate, non assetate.
 - Paragone per i passi dopo, sul terreno vero (versione 88, somma dei semi 1-4): persone 958, fame 0, freddo 67, sete 0. La tabella delle misure qui sopra è sul mondo senza ruscelli.
 - Vietato peggiorare la sopravvivenza: `tools/collaudo.ts --anni 4 --botteghe 1 --seme N`, semi 1-4, prima e dopo. Si lancia con `bun` e dura meno di due minuti per quattro partite. Punto di partenza sotto.
 - La pioggia muove l'acqua di pochi centimetri: chi sceglie un luogo guardando `water` può cambiare idea di continuo (è successo col canneto, `src/sim/mete.ts`).
