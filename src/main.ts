@@ -144,7 +144,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     case "greggi": ultimiGreggi = m.stato; animali?.imposta(ultimiGreggi); break;
     case "fauna": ultimaFauna = m.stato; fauna?.imposta(m.stato); break;
     case "fuochi": ultimiFuochi = m.lista; luci?.imposta(m.lista); break;
-    case "edifici": edificiLista = m.lista; mostraEdifici(); luogo.edifici(m.lista); break;
+    case "edifici": edificiLista = m.lista; mostraEdifici(); liberaDiscese(); luogo.edifici(m.lista); break;
     case "ponti": pontiLista = m.lista; ponti?.imposta(m.lista); luogo.ponti(m.lista); break;
     case "chiatte": chiatteMsg = m; mostraChiatte(); break;
     case "chiattaEsito": {
@@ -167,7 +167,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
       if (m.prova) {
         if (mode !== "edifici" || !posaEdificio || posaEdificio.x !== m.x || posaEdificio.y !== m.y || pannelloEdifici.scelta().tipo !== m.tipo || pannelloEdifici.scelta().rot !== m.rot) break;
         posaEdificio.ok = m.ok;
-        edifici?.anteprima(m.tipo, m.x, m.y, m.rot, m.ok);
+        edifici?.anteprima(m.tipo, m.qui?.x ?? m.x, m.qui?.y ?? m.y, m.qui?.rot ?? m.rot, m.ok);
         pannelloEdifici.esito(m.ok, m.motivo ?? "Si può costruire qui");
       } else {
         pannelloEdifici.esito(m.ok, m.ok ? "Cantiere aperto: le persone ci vanno al prossimo passo di lavoro (tocca il cantiere per persone e animali)" : m.motivo ?? "Non si può costruire qui");
@@ -289,6 +289,13 @@ function scegliCase() {
   caseDa.x = orbit.target.x; caseDa.z = orbit.target.z;
   const v = caseTutte.filter((c) => Math.hypot(c.x - caseDa.x, c.z - caseDa.z) < VICINE).map((c) => c.e);
   if (v.length !== caseFuori.length || v[0] !== caseFuori[0]) { caseFuori = v; mostraEdifici(); }
+}
+/** discese al fiume: centro dello spiazzo e del pontile, in metri di scena; lì niente canne né alberi */
+let discese: [number, number][] = [];
+function liberaDiscese() {
+  if (!terrain) return; const t = terrain, prima = JSON.stringify(discese);
+  discese = (edificiLista ?? []).filter((e) => e.tipo === "discesa_fiume").flatMap((e) => { const [x, z] = t.toScene(e.x, e.y), a = (-(e.rot & 3) * Math.PI) / 2; return [0, 5, 9].map((k): [number, number] => [x + Math.sin(a) * k, z + Math.cos(a) * k]); });
+  if (JSON.stringify(discese) !== prima) chiatte?.onRive?.();
 }
 function mostraEdifici() {
   if (!edificiLista) return;
@@ -426,7 +433,7 @@ function start(s: FullState) {
     ed.rifatti = (t) => p.edificio(t); const m = mercato = new MercatoRenderer(terrain, p); ed.altrove = (e) => p.prende(e) || m.prende(e); scene.add(p.group, m.group); m.registra(ed); if (erba) { const e = erba, prima = e.escludi; e.escludi = (ix, iy) => p.coltivata(ix, iy) || !!prima?.(ix, iy); p.onCambio = () => e.rifai(); } }
   if (edificiLista) { poderi.imposta(edificiLista); mercato!.imposta(edificiLista); }
   { const p = poderi, ed = edifici; officine = new OfficineRenderer(terrain, p, abitanti, new URL("./", document.baseURI).href); scene.add(officine.group);
-    const o = officine, prima = ed.altrove; ed.altrove = (e) => o.prende(e) || !!prima?.(e); ed.fattiDaCodice = (t) => o.modelloFinito(t);
+    const o = officine, prima = ed.altrove; ed.altrove = (e) => o.prende(e) || !!prima?.(e); ed.fattiDaCodice = (t) => o.modelloFinito(t) ?? (t === "discesa_fiume" ? p.edificio(t)![0] : null);
     if (edificiLista) o.edifici(edificiLista); o.imposta(ultimeOfficine);
     if (erba) { const e = erba, prima2 = e.escludi; e.escludi = (ix, iy) => o.occupata(ix, iy) || !!prima2?.(ix, iy); o.onCambio = () => e.rifai(); } }
   if (erba) { const e = erba, b = basamenti, prima3 = e.escludi; e.escludi = (ix, iy) => b.coperta(ix, iy) || !!prima3?.(ix, iy); b.onCambio = () => e.rifai(); }
@@ -438,7 +445,7 @@ function start(s: FullState) {
   chiatte = new Chiatte((x, z) => (Territorio.dentro(x, z) || !territorio ? terrain!.heightAt(x, z) : territorio.quota(x, z)), new URL("./", document.baseURI).href); scene.add(chiatte.group); mostraChiatte();
   chiatte.onFuochi = (f) => luci?.impostaLiberi(f);
   ponti.onSgombro = () => chiatte?.onRive?.();
-  chiatte.onRive = () => { if (alberi) alberi.sgombro = (x, z) => !!chiatte?.sgombro(x, z) || !!ponti?.sgombro(x, z); if (alberi && boscoStato) alberi.imposta(boscoStato); };
+  chiatte.onRive = () => { if (alberi) alberi.sgombro = (x, z) => !!chiatte?.sgombro(x, z) || !!ponti?.sgombro(x, z) || discese.some((d) => Math.hypot(d[0] - x, d[1] - z) < 6); if (alberi && boscoStato) alberi.imposta(boscoStato); };
   const half = (s.size * s.cellCm) / 200;
   orizzonte = new Orizzonte(terrain, half); scene.add(orizzonte.mesh);
   orbit = new OrbitCam(camera, (x, z) => terrain!.heightAt(x, z), half);

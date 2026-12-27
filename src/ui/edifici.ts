@@ -20,7 +20,7 @@ const CORTI: Record<string, string> = { capanna_ovale: "Ovale", capanna_rettango
   granaio_pali: "Granaio", fosse_granarie: "Fosse", legnaia: "Legnaia", aia: "Aia", stazzo: "Stazzo", stalla_buoi: "Stalla", fienile: "Fienile",
   fucina: "Fucina", fornace: "Fornace", conceria: "Conceria", bottega_carpentiere: "Carpentiere", tintoria: "Tintoria",
   cava_tufo: "Cava tufo", cava_argilla: "Cava argilla", canestraio: "Canestraio", caseificio: "Casaro", torchio: "Torchio", tessitoria: "Telaio", carbonaia: "Carbonaia", deposito: "Deposito",
-  mercato: "Mercato", pozzo: "Pozzo", cisterna: "Cisterna", falo: "Falò", fiaccola: "Fiaccola" };
+  mercato: "Mercato", pozzo: "Pozzo", cisterna: "Cisterna", discesa_fiume: "Discesa", falo: "Falò", fiaccola: "Fiaccola" };
 
 export interface PannelloEdifici {
   apri(): void;

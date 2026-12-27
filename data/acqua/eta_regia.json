@@ -1,7 +1,7 @@
 {
   "_nota": "Acqua da bere, età regia (richiesta utente 2026-12-27, passo 1 di docs/PASSAGGIO_ACQUA.md). Tutti i numeri sono [Ipotesi] salvo dove scritto. DECISO utente: la sete uccide solo se l'acqua manca del tutto per giorni.",
   "bisogno": {
-    "_bisogno": "Litri al giorno. Persona: bere, cucinare e lavarsi poco [Probabile: l'OMS dà 7,5-15 litri come minimo di sopravvivenza e base]. Bestie: capo adulto, stagione media [Ipotesi]. Le bestie per ora bevono dove pascolano: il numero serve al pannello, il conto vero arriva col passo 3.",
+    "_bisogno": "Litri al giorno. Persona: bere, cucinare e lavarsi poco [Probabile: l'OMS dà 7,5-15 litri come minimo di sopravvivenza e base]. Bestie: capo adulto, stagione media [Ipotesi]. Quanta ne trovano le greggi: qui sotto, bestie.",
     "persona": 15,
     "bestia": { "pecora": 5, "capra": 5, "maiale": 10, "bue": 40, "asino": 20, "cavallo": 35 }
   },
@@ -41,6 +41,14 @@
     "valleM": 800, "_valleM": "Nei ruscelli e nel Tevere lo sporco scende con la corrente e si perde in questi metri.",
     "diluizioneTevere": 0.15, "massimo": 0.85,
     "malattia": { "_malattia": "La malattia di una famiglia (0-1) insegue ogni giorno quanto è cattiva l'acqua che beve, in circa giorni giorni; torna indietro allo stesso modo. malusLavoro: lavoro perso a malattia 1. Si muore solo oltre gravi per più di giorniMorte giorni di fila: parti all'anno, moltiplicate per la malattia.", "giorni": 14, "malusLavoro": 0.5, "gravi": 0.15, "giorniMorte": 30, "morteExtraFragili": 0.1, "morteExtraAdulti": 0.012 }
+  },
+  "bestie": {
+    "_bestie": "Le greggi bevono all'acqua più vicina al centro del pascolo: ruscelli, Tevere, palude, vasche d'argilla piene (almeno minMm di fondo e scortaGiorni giorni di bisogno). Fino a vicinoM non cambia niente; da lì a lontanoM latte e nascite calano fino a resaMinima, che vale anche senz'acqua. Nessuno muore di sete: DECISO utente, rendono meno. Tutti [Ipotesi].",
+    "minMm": 100, "scortaGiorni": 5, "vicinoM": 600, "lontanoM": 1500, "resaMinima": 0.6
+  },
+  "discesa": {
+    "_discesa": "Discesa alla riva del Tevere (richiesta utente 2026-12-27): utile, non obbligatoria. Deve stare a non più di acquaM dal fiume; toccando entro agganciaM si mette da sola sulla riva, girata verso l'acqua. riempiMin = minuti per una brocca; carico = parte del tempo di carico degli acquaioli rispetto alla riva nuda [Ipotesi].",
+    "acquaM": 12, "agganciaM": 60, "riempiMin": 0.5, "carico": 0.5
   },
   "rivestimento": {
     "_rivestimento": "Vasca scavata dal giocatore e foderata d'argilla battuta: giornate per cella di 2×2 m, argilla compresa (si cava e si porta) [Ipotesi]. Beve 1 mm al giorno invece di 4-15. È acqua ferma: non si beve, serve a bestie e incendi.",

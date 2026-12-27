@@ -20,6 +20,8 @@ export interface AcquaBereDati {
     raggioM: Record<Exclude<TipoPunto, "cisterna">, number>; valleM: number; diluizioneTevere: number; massimo: number;
     malattia: { giorni: number; malusLavoro: number; gravi: number; giorniMorte: number; morteExtraFragili: number; morteExtraAdulti: number };
   };
+  bestie: { minMm: number; scortaGiorni: number; vicinoM: number; lontanoM: number; resaMinima: number };
+  discesa: { acquaM: number; agganciaM: number; riempiMin: number; carico: number };
   rivestimento: { giornateCella: number; maxCelle: number };
   punti: Record<TipoPunto, { riempiMin: number; qualita: number }> & { codaMax: number; raccoltaCisterna: number; cambiaSeMeglio: number };
 }
@@ -30,10 +32,10 @@ export interface GiroAcqua { litri: number; minuti: number; guide: number; aSpal
  * Quanta acqua arriva in cisterna in un giorno. `forza` = giornate-uomo utili fatte da `persone` (esperienza, luce, sete già dentro).
  * Le persone guidano prima gli asini in fila, poi i buoi con la slitta; chi avanza porta due brocche a spalla.
  */
-export function giroAcqua(D: AcquaBereDati, persone: number, forza: number, bestie: Record<SpecieSoma, number>, via: { m: number; salitaM: number }, oreLavoro: number,
+export function giroAcqua(D: AcquaBereDati, persone: number, forza: number, bestie: Record<SpecieSoma, number>, via: { m: number; salitaM: number; carico?: number }, oreLavoro: number,
   An: { soma: { asino: { velocitaMh: number }; cavallo: { velocitaMh: number }; animaliPerPersona: number }; traino: { velocitaMh: number; personePerBue: number }; fatica: { giorniLavoroMese: number } } | null, velocitaMh: number): GiroAcqua {
   const Q = D.acquaioli, out: GiroAcqua = { litri: 0, minuti: 0, guide: 0, aSpalla: 0, bestie: { asino: 0, cavallo: 0, bue: 0 } }; if (persone <= 0) return out;
-  const minuti = (vel: number, carico: number) => (120 * via.m) / vel + (60 * Math.max(0, via.salitaM)) / D.viaggio.salitaMh + carico, quota = forza / persone;
+  const minuti = (vel: number, carico: number) => (120 * via.m) / vel + (60 * Math.max(0, via.salitaM)) / D.viaggio.salitaMh + carico * (via.carico ?? 1), quota = forza / persone;
   const alGiorno = (n: number, litri: number, min: number) => { out.litri += n * litri * ((oreLavoro * 60) / min) * quota; out.minuti = Math.max(out.minuti, min); };
   let restano = persone;
   if (An) {
@@ -65,6 +67,8 @@ export interface PuntoAcqua {
   chiave: string;
   tipo: TipoPunto; nome: string;
   litriGiorno: number;
+  /** discesa costruita: minuti per una brocca e parte del tempo di carico degli acquaioli; `di` = il fiume di cui segue il divieto */
+  riempiMin?: number; carico?: number; di?: string;
   /** acqua peggiore del solito per quel tipo (pozzo vicino alla palude); assente = quella dei dati */
   qualita?: number;
   /** com'è l'acqua dove la prende questa casa; assente = `qualita` */
@@ -105,7 +109,7 @@ export class AcquaBere {
   minuti(p: PuntoAcqua, casa: { x: number; y: number }): number | null {
     const s = p.strada(casa), V = this.dati.viaggio; if (!s) return null;
     const m = s.m * this.via.fattorePercorso; if (m > V.maxM) return null;
-    return (120 * m) / this.via.velocitaMh + (60 * Math.max(0, s.salitaM)) / V.salitaMh + this.dati.punti[p.tipo].riempiMin;
+    return (120 * m) / this.via.velocitaMh + (60 * Math.max(0, s.salitaM)) / V.salitaMh + (p.riempiMin ?? this.dati.punti[p.tipo].riempiMin);
   }
 
   /**
@@ -113,7 +117,7 @@ export class AcquaBere {
    * Sceglie prima chi abita più vicino a un punto, poi a pari strada l'id più basso; quando un punto è finito si passa al successivo.
    */
   passo(gente: readonly Gente[], casaDi: (id: number) => { x: number; y: number }, tutti: readonly PuntoAcqua[], giorni: number): void {
-    const punti = tutti.filter((p) => !this.vietati.has(p.chiave)), com = (p: PuntoAcqua, casa: { x: number; y: number }) => { const q = p.qualita ?? D.punti[p.tipo].qualita; return p.bonta?.(casa) ?? { qualita: q, vista: q }; };
+    const punti = tutti.filter((p) => !this.vietati.has(p.chiave) && !(p.di && this.vietati.has(p.di))), com = (p: PuntoAcqua, casa: { x: number; y: number }) => { const q = p.qualita ?? D.punti[p.tipo].qualita; return p.bonta?.(casa) ?? { qualita: q, vista: q }; };
     const D = this.dati, B = D.viaggio.broccaL, resta = new Map(punti.map((p) => [p.chiave, Math.max(0, p.litriGiorno)])), perChiave = new Map(punti.map((p) => [p.chiave, p]));
     const chi = gente.filter((f) => persone(f) > 0).map((f) => {
       const casa = casaDi(f.id), suo = this.famiglie.get(f.id)?.prese[0]?.chiave;

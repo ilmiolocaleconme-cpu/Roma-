@@ -342,22 +342,74 @@ export class World {
       };
       return { chiave, tipo, nome, litriGiorno, cella, qualita: base, bonta, strada: (casa: { x: number; y: number }) => { const c = cella(casa); return c && { m: Math.hypot(c[0] - casa.x, c[1] - casa.y) * m, salitaM: (H[casa.y * S + casa.x] - H[c[1] * S + c[0]] - W[c[1] * S + c[0]] / 10) / 100 }; } };
     };
-    const out: ReturnType<typeof punto>[] = [], polle = new Map<string, { celle: number[]; litri: number; fonte: boolean }>();
+    const out: (ReturnType<typeof punto> & Pick<PuntoAcqua, "riempiMin" | "carico" | "di">)[] = [], polle = new Map<string, { celle: number[]; litri: number; fonte: boolean }>();
     for (const s of this.acque.sorgenti) {
       const i = s.y * S + s.x; if (this.opera[i] !== 0 || E?.cella[i]) continue; // chiusa da un'opera o da un edificio
       let q = polle.get(s.nome); if (!q) polle.set(s.nome, q = { celle: [], litri: 0, fonte: !s.mese });
       q.celle.push(i); q.litri += this.waterSim.litriSorgente(s) * this.era.tickPerGiorno;
     }
     for (const [nome, q] of polle) out.push(punto(`s:${nome}`, q.fonte ? "fonte" : "ruscello", nome, Math.floor(q.litri), q.celle));
-    if (this.rivaTevere.length) out.push(punto("tevere", "tevere", "Tevere", 1e9, this.rivaTevere));
+    const fiume = this.rivaTevere.length ? punto("tevere", "tevere", "Tevere", 1e9, this.rivaTevere) : null; if (fiume) out.push(fiume);
     for (const b of E?.lista ?? []) {
       const F = E!.dati.edifici[b.tipo]; if (b.cantiere || b.stato <= 0 || E!.inDemolizione(b.id)) continue;
       if (F.funzione.acquaLitriGiorno) {
         if (!b.pozzo) continue; // finito oggi: la canna si misura all'alba
         const c = this.cannaPozzo(b); out.push(punto(`e${b.id}`, "pozzo", F.nome, Math.floor(F.funzione.acquaLitriGiorno * Math.min(1, c.acquaCm / D.pozzo.colonnaPienaCm)), [b.y * S + b.x], c.cattiva ? D.pozzo.qualitaPalude : undefined, c.cattiva ? "palude" : ""));
+      } else if (F.funzione.discesaTevere) {
+        const c = this.rivaVicina(b.x, b.y); if (!c || !fiume) continue; const q = punto(`e${b.id}`, "tevere", F.nome, 1e9, [c[1] * S + c[0]]), riva = sponde.di([b.x, b.y]);
+        // stessa acqua del Tevere lì davanti; serve solo chi sta sulla sua riva
+        out.push({ ...q, riempiMin: D.discesa.riempiMin, carico: D.discesa.carico, di: "tevere", bonta: () => fiume.bonta({ x: c[0], y: c[1] }), strada: (casa) => (sponde.di([casa.x, casa.y]) === riva ? q.strada(casa) : null) });
       } else if (F.funzione.acquaLitri) out.push(punto(`e${b.id}`, "cisterna", F.nome, Math.floor(Math.max(0, (b.acquaL ?? 0) - D.cisterna.riservaL) / D.cisterna.giorniScorta) + Math.min(this.acquaioliDi(b.id)?.litri ?? 0, Math.max(0, (b.acquaL ?? 0) - D.cisterna.riservaL)), [b.y * S + b.x], (b.acquaQ ?? D.punti.cisterna.qualita * 1000) / 1000, (b.acquaQ ?? 1000) < N.sicura * 1000 ? "acqua versata" : ""));
     }
     return out;
+  }
+  /** la cella d'acqua del Tevere più vicina, se sta a non più di `acquaM` metri: dove si può fare una discesa */
+  private rivaVicina(x: number, y: number): [number, number] | null {
+    const S = this.size, D = this.era.acquaBere?.discesa; if (!D) return null; let b = -1, bd = (D.acquaM / (this.cellCm / 100)) ** 2 + 0.01;
+    for (const i of this.rivaTevere) { const d = (i % S - x) ** 2 + (Math.floor(i / S) - y) ** 2; if (d < bd) { bd = d; b = i; } }
+    return b < 0 ? null : [b % S, Math.floor(b / S)];
+  }
+  /** una discesa al fiume si mette da sola sul punto di riva libero più vicino al tocco, girata verso l'acqua; gli altri edifici restano dove sono */
+  aggancia(tipo: string, x: number, y: number, rot: Rotazione): { x: number; y: number; rot: Rotazione } {
+    const D = this.era.acquaBere?.discesa, E = this.edifici, S = this.size; if (!D || !E?.dati.edifici[tipo]?.funzione.discesaTevere) return { x, y, rot };
+    const R = D.agganciaM / (this.cellCm / 100), fiume = this.waterSim.river, prove: { x: number; y: number; rot: Rotazione; d: number }[] = [], m = this.mondoEdifici();
+    for (const i of this.rivaTevere) {
+      const a = i % S, b = Math.floor(i / S); if (Math.hypot(a - x, b - y) > R) continue;
+      // verso l'acqua: rot 0 = y in giù, 1 = x in giù, 2 = y in su, 3 = x in su (edifici.ts, posa)
+      for (const [r, dx, dy] of [[0, 0, -1], [1, -1, 0], [2, 0, 1], [3, 1, 0]] as const) {
+        if (fiume[(b - dy) * S + a - dx]) continue; // di là c'è ancora fiume: non è la riva da questo lato
+        for (const k of [4, 5]) { const u = a - dx * k, v = b - dy * k; prove.push({ x: u, y: v, rot: r, d: Math.hypot(u - x, v - y) }); }
+      }
+    }
+    for (const p of prove.sort((a, b) => a.d - b.d || a.x - b.x || a.y - b.y || a.rot - b.rot)) if (E.prova(m, tipo, p.x, p.y, p.rot).ok) return { x: p.x, y: p.y, rot: p.rot };
+    return { x, y, rot };
+  }
+  /**
+   * Dove beve un gregge: l'acqua ferma o corrente più vicina al centro del pascolo (o al recinto), se ne ha per qualche giorno.
+   * Funzione dello stato di adesso. null = niente acqua entro lontanoM.
+   */
+  acquaGregge(g: Gregge): { m: number; cella: [number, number] } | null {
+    const A = this.era.acquaBere, B = A?.bestie; if (!A || !B) return null;
+    const S = this.size, W = this.water, cm = this.cellCm / 100, R = Math.floor(B.lontanoM / cm), serve = (g.adulti + g.giovani * 0.5) * (A.bisogno.bestia[g.specie] ?? 0) * B.scortaGiorni;
+    let x = g.recinto[0], y = g.recinto[1];
+    if (g.zona) { const c = poligonoInCelle(g.zona, S); if (c.length) { let sx = 0, sy = 0; for (const i of c) { sx += i % S; sy += Math.floor(i / S); } x = Math.round(sx / c.length); y = Math.round(sy / c.length); } }
+    const secche = new Set<number>(), litri = (da: number) => { // quanta ce n'è in quella pozza, fino a che basta
+      const coda = [da], viste = new Set(coda); let l = 0;
+      for (let k = 0; k < coda.length; k++) { const i = coda[k]; l += W[i] * cm * cm; if (l >= serve) return true; for (const j of [i - 1, i + 1, i - S, i + S]) if (j >= 0 && j < S * S && W[j] >= B.minMm && !viste.has(j)) { viste.add(j); coda.push(j); } }
+      for (const i of coda) secche.add(i); return false;
+    };
+    let best: { d: number; i: number } | null = null;
+    for (let r = 0; r <= R && !(best && best.d <= r); r++) { // cornici quadrate sempre più larghe
+      const prova: { d: number; i: number }[] = [], vedi = (u: number, v: number) => { if (u < 0 || v < 0 || u >= S || v >= S) return; const i = v * S + u; if (W[i] >= B.minMm) { const d = Math.hypot(u - x, v - y); if (d <= R && (!best || d < best.d)) prova.push({ d, i }); } };
+      for (let k = -r; k <= r; k++) { vedi(x + k, y - r); if (r) vedi(x + k, y + r); } for (let k = -r + 1; k < r; k++) { vedi(x - r, y + k); vedi(x + r, y + k); }
+      for (const p of prova.sort((a, b) => a.d - b.d || a.i - b.i)) if (!secche.has(p.i) && litri(p.i)) { best = p; break; }
+    }
+    return best && { m: Math.round(best.d * cm), cella: [best.i % S, Math.floor(best.i / S)] };
+  }
+  /** misura l'acqua di ogni gregge: serve al mese che si chiude (greggi.ts) e ai pannelli */
+  private abbevera(): void {
+    const B = this.era.acquaBere?.bestie; if (!B || !this.greggi) return;
+    for (const g of this.greggi.greggi) { const a = this.acquaGregge(g), m = a ? a.m : B.lontanoM; g.acquaM = a ? a.m : -1; g.quotaAcqua = Math.round((1 - (1 - B.resaMinima) * Math.max(0, Math.min(1, (m - B.vicinoM) / (B.lontanoM - B.vicinoM)))) * 1000) / 1000; }
   }
   /** quanto sta sopra o sotto la media la falda oggi (cm): segue la pioggia degli ultimi mesi, funzione di seme e giorno */
   scartoFaldaCm(): number {
@@ -411,14 +463,14 @@ export class World {
   /** dove prendono l'acqua: il Tevere, o la fonte o il ruscello più comodo dalla cisterna */
   fonteAcquaioli(p: Posto): { punto: ReturnType<World["puntiAcqua"]>[number]; cella: [number, number]; m: number; salitaM: number } | null {
     const b = this.edifici?.lista.find((q) => q.id === p.edificio), A = this.economia?.acqua, T = this.economia?.dati.lavoro.trasporto; if (!b || !A || !T) return null;
-    let best: { punto: ReturnType<World["puntiAcqua"]>[number]; min: number } | null = null;
-    for (const q of this.puntiAcqua()) { if (p.fonte === "fonte" ? q.tipo !== "fonte" && q.tipo !== "ruscello" : q.tipo !== "tevere") continue; const min = A.minuti(q, b); if (min !== null && (!best || min < best.min)) best = { punto: q, min }; }
+    const D = this.era.acquaBere!; let best: { punto: ReturnType<World["puntiAcqua"]>[number]; min: number } | null = null;
+    for (const q of this.puntiAcqua()) { if (p.fonte === "fonte" ? q.tipo !== "fonte" && q.tipo !== "ruscello" : q.tipo !== "tevere") continue; const min = A.minuti(q, b); if (min === null) continue; const tot = min + (q.carico ?? 1) * D.acquaioli.caricoMin.persona; if (!best || tot < best.min) best = { punto: q, min: tot }; }
     const s = best?.punto.strada(b), cella = best?.punto.cella(b); return best && s && cella ? { punto: best.punto, cella, m: s.m * T.fattorePercorso, salitaM: s.salitaM } : null;
   }
   /** quanto portano al giorno, con chi e con che bestie c'è adesso; dalla fonte non più di quella che le famiglie lasciano */
   giroAcquaioli(p: Posto): (GiroAcqua & { m: number; nome: string }) | null {
     const e = this.economia, f = this.fonteAcquaioli(p), T = e?.dati.lavoro.trasporto; if (!e || !f || !T) return null;
-    const { persone, giornate } = e.forzaPosto(p), S = this.animali?.assegnati.get(p.id), g = giroAcqua(this.era.acquaBere!, persone, giornate, { asino: S?.asino ?? 0, cavallo: this.animali?.cavalliDaSoma ? S?.cavallo ?? 0 : 0, bue: S?.bue ?? 0 }, f, T.oreLavoro, this.animali?.dati ?? null, T.velocitaMh);
+    const { persone, giornate } = e.forzaPosto(p), S = this.animali?.assegnati.get(p.id), g = giroAcqua(this.era.acquaBere!, persone, giornate, { asino: S?.asino ?? 0, cavallo: this.animali?.cavalliDaSoma ? S?.cavallo ?? 0 : 0, bue: S?.bue ?? 0 }, { m: f.m, salitaM: f.salitaM, carico: f.punto.carico }, T.oreLavoro, this.animali?.dati ?? null, T.velocitaMh);
     const altri = e.posti.reduce((n, q) => n + (q !== p && q.id < p.id && q.tipo === "acqua" && q.fonte === p.fonte ? q.litri ?? 0 : 0), 0);
     return { ...g, litri: Math.min(g.litri, Math.max(0, f.punto.litriGiorno - (e.acqua?.presi(f.punto.chiave) ?? 0) - altri)), m: Math.round(f.m), nome: f.punto.nome };
   }
@@ -436,7 +488,7 @@ export class World {
     const orlo = (c: [number, number]): [number, number] => { const L = Math.hypot(b.x - c[0], b.y - c[1]), via = (k: number): [number, number] => [Math.round(c[0] + ((b.x - c[0]) * k) / Math.max(1, L)), Math.round(c[1] + ((b.y - c[1]) * k) / Math.max(1, L))]; let k = 0; while (k < L - 3 && this.water[via(k)[1] * S + via(k)[0]] >= 100) k++; return via(k + 1); };
     const libero = ([x, y]: [number, number]) => { for (let v = -4; v <= 4; v += 2) for (let u = -4; u <= 4; u += 2) { const i = (y + v) * S + x + u; if (no[i]) return false; } return true; };
     let a = orlo(f.cella);
-    if (f.punto.tipo === "tevere" && !libero(a)) for (const c of this.rivaTevere.map((i): [number, number] => [i % S, Math.floor(i / S)]).filter((c) => Math.hypot(c[0] - f.cella[0], c[1] - f.cella[1]) < 150).sort((p, q) => Math.hypot(p[0] - f.cella[0], p[1] - f.cella[1]) - Math.hypot(q[0] - f.cella[0], q[1] - f.cella[1]))) { const q = orlo(c); if (libero(q)) { a = q; break; } }
+    if (f.punto.tipo === "tevere" && !f.punto.di && !libero(a)) for (const c of this.rivaTevere.map((i): [number, number] => [i % S, Math.floor(i / S)]).filter((c) => Math.hypot(c[0] - f.cella[0], c[1] - f.cella[1]) < 150).sort((p, q) => Math.hypot(p[0] - f.cella[0], p[1] - f.cella[1]) - Math.hypot(q[0] - f.cella[0], q[1] - f.cella[1]))) { const q = orlo(c); if (libero(q)) { a = q; break; } }
     return this.stradaLibera([b.x, b.y], a, (i) => no[i] === 1).via;
   }
   private misuraPozzi(): void {
@@ -613,7 +665,7 @@ export class World {
       g.alPascolo = !!z && !D.mesiFieno.includes(this.greggiMese % 12);
     }
     // pastori (richiesta utente 2026-12-15: ogni zona ha le sue persone ±): un posto "pascolo" per gregge, quanti ne servono
-    this.aggiornaPascoli(true);
+    this.aggiornaPascoli(true); this.abbevera();
   }
 
   /**
@@ -721,6 +773,7 @@ export class World {
     // pastori con lancia o spada: ne prendono meno
     const F = this.fauna, armi = ec?.filiera?.fattoreLupi(ec.posti.reduce((n, p) => n + (p.tipo === "pascolo" ? p.pastori ?? 0 : 0), 0)) ?? 1;
     const lupi = F || armi < 1 || this.edifici?.accesi.size ? (g: Gregge) => (F ? F.fattoreLupi : 1) * armi * this.lupiFuoco(g) : undefined;
+    this.abbevera();
     const e = G.passoMese(mese, t, pastori, fienoDato, extra, lupi);
     // il fieno in scorta si guasta: poco nei fienili (fino alla loro capienza), di più all'aperto
     if (ec && ec.fienoKg > 0) {
@@ -1561,6 +1614,7 @@ export class World {
       const prima = g.zona;
       G.impostaZona(g.id, z.zona);
       if (G.ettariPascolo(g, { n: this.size, veg: this.veg, acquaMm: this.water }) <= 0) { G.impostaZona(g.id, prima); throw new Error("nella zona nuova non c'è erba (prato o macchia libera)"); }
+      this.abbevera();
       this.aggiornaPascoli();
       this.registro.push({ tick: this.tick, testo: `zona ridisegnata (pascolo del gregge ${g.id})` });
       return;
@@ -1696,7 +1750,7 @@ export class World {
     if (c.kind === "ponte") { this.ponti?.posa(this.mondoPonti(), [c.a[0] | 0, c.a[1] | 0], [c.b[0] | 0, c.b[1] | 0], { campate: c.campate, larghezzaCm: c.larghezzaCm, tipo: c.tipo }); return; }
     if (c.kind === "pianoPonte") { this.ponti?.piano(this, c.id | 0, !!c.togli, this.ponteInUso(c.id | 0)); return; }
     if (c.kind === "chiatta") { this.chiatte?.posa(this.mondoPonti(), [c.a[0] | 0, c.a[1] | 0], [c.b[0] | 0, c.b[1] | 0], c.barca === undefined ? undefined : String(c.barca)); return; }
-    if (c.kind === "edificio") { this.edifici?.posa(this.mondoEdifici(), String(c.tipo), c.x | 0, c.y | 0, ((c.rot | 0) & 3) as Rotazione); return; }
+    if (c.kind === "edificio") { const q = this.aggancia(String(c.tipo), c.x | 0, c.y | 0, ((c.rot | 0) & 3) as Rotazione); this.edifici?.posa(this.mondoEdifici(), String(c.tipo), q.x, q.y, q.rot); return; }
     if ((c.kind === "scava" || c.kind === "alza" || c.kind === "fossato" || c.kind === "opera") && this.cantieriAttivi && this.economia?.dati.lavoro.cantieri) { this.creaCantiere(c); return; }
     this.applyNow(c);
   }
@@ -1844,6 +1898,7 @@ export class World {
         return kg;
       },
       vincoloBottega: (tipo, im) => {
+        if (w.edifici?.dati.edifici[tipo]?.funzione.discesaTevere) { const c = celleImpronta(im, w.size); let sx = 0, sy = 0; for (const i of c) { sx += i % w.size; sy += Math.floor(i / w.size); } return w.rivaVicina(sx / c.length, sy / c.length) ? null : `va sulla riva del Tevere, a non più di ${w.era.acquaBere?.discesa.acquaM ?? 12} m dall'acqua`; }
         const m = w.mestiereDiEdificio(tipo);
         if (!m || !w.edifici) return null;
         const suoli: Record<string, number> = {}, cs = celleImpronta(im, w.size);

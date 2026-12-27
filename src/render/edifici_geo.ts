@@ -87,6 +87,17 @@ const FATTI = {
     const h = 1.35, y = Y + 0.12; parete(K, -2.4, -d / 2, 1.65, -d / 2, h, { y, vista: 0.35 }); parete(K, -2.4, d / 2, 1.65, d / 2, h, { y, vista: 0.35 }); parete(K, 1.65, -d / 2, 1.65, d / 2, (f) => h + 1.25 * (1 - Math.abs(2 * f - 1)), { y });
     tetto(K, -2.3, 1.75, 3.2, Y + 1.5, Y + 2.95, { sporge: 0.5, sx: false });
   },
+  // ---- discesa al fiume: spiazzo in alto, gradoni di tronchi verso l'acqua (+Z), tavolato in fondo e pali per legare le bestie
+  discesa_fiume(K) {
+    const L = [0.5, 0.4, 0.29], giu = (z) => 0.16 - Math.max(0, z - 5.4) * 0.6; pavimento(K, 5.4, 5.2, -1.1);
+    for (let i = 0; i < 8; i++) { const z = 2.1 + i * 0.75, y = giu(z); cassa(K, 0, y - 1.7, z + 0.36, 3.5, 1.7, 0.72, tono(0.9 + 0.12 * K.r(), [0.55, 0.47, 0.37])); K.tronco([-1.9, y - 0.06, z], [1.9, y - 0.06, z], 0.12, { segs: 6 }); for (const s of [-1, 1]) K.tronco([s * 1.72, y - 2.6, z - 0.16], [s * 1.72, y + 0.12, z - 0.16], 0.06, { segs: 5 });
+      if (K.d > 0.4) for (let k = 0; k < 3; k++) K.dentro(0, y, 0, 0, () => K.sasso(-1.4 + K.r() * 2.8, z + 0.2 + K.r() * 0.35, 0.09 + K.r() * 0.07)); }
+    const Y = giu(8.1) - 0.02, n = K.d > 0.4 ? 9 : 1; // tavolato sull'acqua
+    if (n > 1) for (let i = 0; i < n; i++) cassa(K, 0, Y, 8.1 + i * 0.29, 3.3 + 0.2 * K.r(), 0.07, 0.25, tono(0.85 + 0.25 * K.r(), L)); else cassa(K, 0, Y, 9.25, 3.4, 0.07, 2.6, L);
+    for (const x of [-1.45, 1.45]) { K.tronco([x, Y - 0.08, 7.9], [x, Y - 0.08, 10.6], 0.09); for (const z of [8.2, 10.4]) K.tronco([x, Y - 3, z], [x, Y + (z > 9 ? 0.75 : 0.1), z], 0.1); }
+    for (const x of [-2.3, 2.3]) for (const z of [-2.6, 0.6]) K.tronco([x, -0.6, z], [x, 1.1, z], 0.08); for (const x of [-2.3, 2.3]) K.tronco([x, 0.92, -2.8], [x, 0.92, 0.8], 0.05, { segs: 5 });
+    if (K.d > 0.4) for (const [x, z, s] of [[-1.5, -2.4, 0.9], [-0.95, -2.7, 0.75], [1.4, -2.5, 0.85]]) orcio(K, x, z, s);
+  },
   // ---- fosse granarie: bocche col collare d'argilla, chiuse da un cappello di paglia; una aperta
   fosse_granarie(K) {
     const pg = K.seme % 3 === 1 ? "paglia_vecchia" : "paglia", fr = K.seme % 3 === 1 ? "frangia_vecchia" : "frangia"; pavimento(K, 5.7, 5.7, 0, [0.96, 0.85, 0.72]);

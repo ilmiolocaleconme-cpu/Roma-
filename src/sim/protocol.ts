@@ -102,7 +102,7 @@ export interface EconomiaInfo {
     /** opera di terra dove gli animali portano terra o pietre (riporto, argine, diga, muro) */
     portaTerra?: boolean;
     /** solo pascolo: il gregge, i pastori consigliati (greggi.pastoriVoluti) e quelli al lavoro nell'ultimo passo */
-    pascolo?: { gregge: number; specie: string; adulti: number; giovani: number; cani: number; consigliati: number; pastori: number; quotaCibo: number; stazzoCapi: number;
+    pascolo?: { gregge: number; specie: string; adulti: number; giovani: number; cani: number; consigliati: number; pastori: number; acquaM?: number; quotaAcqua?: number; quotaCibo: number; stazzoCapi: number;
       /** dove dorme di notte: nome del riparo costruito, o null = recinto di frasche al margine del pascolo; distanza dal pascolo (m) */
       riparo: string | null; riparoM: number; /** dorme oltre il fiume: per il ponte, o in barca a turni */ passa: { ponte: boolean; capi: number; corse: number } | null;
       /** come cresce il gregge: quando nascono i piccoli, a che età diventano adulti, perché non nascono */
@@ -114,7 +114,7 @@ export interface EconomiaInfo {
     /** cantiere di una demolizione (niente animali: il legno recuperato va alla scorta alla fine) */
     demolizione?: boolean }[];
   /** greggi (per la scheda del pascolo toccato) */
-  greggi?: { id: number; specie: string; adulti: number; giovani: number; cani: number; stazzoCapi: number; quotaCibo: number; alPascolo: boolean }[];
+  greggi?: { id: number; specie: string; adulti: number; giovani: number; cani: number; stazzoCapi: number; quotaCibo: number; alPascolo: boolean; /** metri dall'acqua (-1 = nessuna) e resa di latte e nascite 0..1 */ acquaM?: number; quotaAcqua?: number }[];
   /** animali da lavoro: adulti nelle greggi e quanti sono già su un posto; null = l'era non li ha */
   animali: null | { adulti: { bue: number; asino: number; cavallo: number }; alLavoro: { bue: number; asino: number; cavallo: number }; cavalliDaSoma: boolean };
   /** contributo, granaio comune e malcontento (terra.ts); null = l'era non li ha */
@@ -214,7 +214,7 @@ export type FromWorker =
   | { t: "animaliLavoro"; lista: import("./animali_lavoro_moto").AnimaleAlLavoro[] }
   | { t: "edifici"; lista: import("../core/edifici_mondo").EdificioInfo[] }
   /** risposta a edificio (posa accettata o motivo del rifiuto) e a edificioProva */
-  | { t: "edificioEsito"; prova: boolean; tipo: string; x: number; y: number; rot: number; ok: boolean; motivo?: string }
+  | { t: "edificioEsito"; prova: boolean; tipo: string; x: number; y: number; rot: number; /** dove finisce davvero: la discesa si aggancia alla riva */ qui?: { x: number; y: number; rot: number }; ok: boolean; motivo?: string }
   | { t: "ampliaEsito"; id: number; prova: boolean; ok: boolean; motivo?: string }
   /** ponti finiti e in cantiere, quando cambia qualcosa; e risposta a "ponte" */
   | { t: "ponti"; lista: import("../core/ponti").PonteInfo[] }

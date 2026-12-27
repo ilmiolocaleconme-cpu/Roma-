@@ -35,7 +35,7 @@ const SPECIE_PL: Record<string, string> = { pecora: "pecore", capra: "capre", ma
 function rigaPascolo(p: EconomiaInfo["posti"][number]): string {
   const g = p.pascolo;
   if (!g) return "<b>Pascolo</b>";
-  return `<b>Pascolo</b> · ${g.adulti} ${SPECIE_PL[g.specie] ?? g.specie} adulti e ${g.giovani} giovani${g.cani ? ` · ${g.cani} cani` : ""} · ${ha(p.ettari)} di erba buona · pastori al lavoro ${g.pastori}, ne servono ${g.consigliati}${g.cani ? " (ogni cane vale mezzo pastore)" : ""} · cibo dell'ultimo mese ${Math.round(g.quotaCibo * 100)}%${g.stazzoCapi >= 0 ? ` · lo stazzo ne tiene ${g.stazzoCapi}` : ""} · priorità ${p.priorita}`;
+  return `<b>Pascolo</b> · ${g.adulti} ${SPECIE_PL[g.specie] ?? g.specie} adulti e ${g.giovani} giovani${g.cani ? ` · ${g.cani} cani` : ""} · ${ha(p.ettari)} di erba buona · pastori al lavoro ${g.pastori}, ne servono ${g.consigliati}${g.cani ? " (ogni cane vale mezzo pastore)" : ""} · cibo dell'ultimo mese ${Math.round(g.quotaCibo * 100)}%${doveBevono(g)}${g.stazzoCapi >= 0 ? ` · lo stazzo ne tiene ${g.stazzoCapi}` : ""} · priorità ${p.priorita}`;
 }
 
 const MESI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
@@ -74,6 +74,11 @@ function rigaBarche(p: EconomiaInfo["posti"][number]): string {
   return `<p>Porta ${portata(t.barca)}.${t.nuova ? ` In cantiere: ${esc(t.nuova.nome)}, fatta al ${Math.round(t.nuova.fatto * 100)}%; intanto questa continua.` : ""}</p>${t.altre.length ? `<p class="pnota">Barche più grandi (esperienza della famiglia che traghetta e dei carpentieri migliori). I carpentieri imparano nella loro bottega, anche riparando questa barca, e nei cantieri in legno:</p>${t.altre.map(riga).join("")}` : ""}`;
 }
 
+/** quanto è lontana l'acqua di un gregge e quanto gli costa */
+export function doveBevono(g: { acquaM?: number; quotaAcqua?: number }): string {
+  if (g.acquaM === undefined) return ""; const meno = Math.round((1 - (g.quotaAcqua ?? 1)) * 100);
+  return ` · ${g.acquaM < 0 ? "<b>niente acqua vicina</b>" : `bevono a ${g.acquaM} m`}${meno >= 1 ? `: <b>latte e nascite ${meno}% in meno</b>` : ""}`;
+}
 /** com'è l'acqua, in parole: buona, torbida, cattiva; e il motivo */
 const MOTIVO: Record<string, string> = { pioggia: "torbida per la pioggia", case: "case troppo vicine", bestie: "bestie troppo vicine", palude: "palude vicina", "acqua versata": "ci è stata versata acqua sporca" };
 export function comeAcqua(a: { qualita: number; sicura: number; perche: string[] }): string {
@@ -243,6 +248,8 @@ export function creaPannelloPersone(send: (m: ToWorker) => void, mostra: (id: nu
     if (lontani.length) avvisi.push(`⚠ ${lontani.length === 1 ? "Un posto è lontano" : `${lontani.length} posti sono lontani`}: più di un quarto della giornata se ne va in cammino`);
     if (u && u.boscoVuoto > 0) avvisi.push("⚠ Taglio senza legna: gli alberi della zona sono finiti, disegna un taglio altrove o aspetta che ricresca");
     const affamate = (e.greggi ?? []).filter((g) => g.quotaCibo < 0.8);
+    const assetate = (e.greggi ?? []).filter((g) => (g.quotaAcqua ?? 1) < 0.95 && g.adulti + g.giovani > 0);
+    if (assetate.length) avvisi.push(`⚠ Greggi lontane dall'acqua (${assetate.map((g) => `${SPECIE_PL[g.specie] ?? g.specie} ${g.acquaM === -1 ? "senz'acqua" : `${g.acquaM} m`}`).join(", ")}): meno latte e meno nascite. Sposta il pascolo, o scava lì una vasca e foderala d'argilla`);
     if (affamate.length) avvisi.push(`⚠ Greggi che non mangiano abbastanza (${affamate.map((g) => `${SPECIE_PL[g.specie] ?? g.specie} ${Math.round(g.quotaCibo * 100)}%`).join(", ")}): d'inverno l'erba non basta, serve fieno. Disegna un prato da fieno (Costruisci → Lavoro) e falcialo a maggio-giugno`);
     if (u && u.fuoriCapienzaKg > 0) avvisi.push(`⚠ Granaio pieno: buttati ${kg(u.fuoriCapienzaKg)}`);
     for (const a of e.filiera?.attrezzi ?? []) if (a.servono && a.n * a.stato < a.servono * 0.5) avvisi.push(`⚠ Pochi attrezzi: ${a.nome} (${a.n} su ${a.servono}, stato ${Math.round(a.stato * 100)}%)`);
