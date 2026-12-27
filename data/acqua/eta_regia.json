@@ -33,7 +33,7 @@
     "sottoFaldaCm": 250, "colonnaPienaCm": 200, "giorniPioggia": 120, "mmNormali": 236, "cmPerMm": 1.5, "scartoMinCm": -220, "scartoMaxCm": 80, "paludeM": 60, "qualitaPalude": 0.45
   },
   "sporca": {
-    "_sporca": "Acqua sporca e malattie (passo 3, versione 94). DECISO utente: meno lavoro e morti rare; la gente evita l'acqua che vede sporca. Tutti i numeri sono [Ipotesi]. qualita del punto = quella dei punti × (1 - torbida) × (1 - sporco di chi sta vicino o a monte). Fino a sicura non fa male a nessuno.",
+    "_sporca": "Acqua sporca e malattie (passo 3, versione 96). DECISO utente: meno lavoro e morti rare; la gente evita l'acqua che vede sporca. Tutti i numeri sono [Ipotesi]. qualita del punto = quella dei punti × (1 - torbida) × (1 - sporco di chi sta vicino o a monte). Fino a sicura non fa male a nessuno.",
     "sicura": 0.6,
     "torbida": { "_torbida": "Dopo le piogge: portata dei ruscelli in % (pioggia.ts) da cui l'acqua comincia a intorbidarsi e a cui è al massimo; quanto pesa su ogni tipo. Che un fiume si intorbidi con la pioggia lo racconta Frontino per l'Anio Novus [Probabile].", "daGonfio": 110, "pienoGonfio": 220, "peso": { "fonte": 0, "ruscello": 0.35, "tevere": 0.6, "pozzo": 0, "cisterna": 0 } },
     "fonti": { "_fonti": "Quanto sporca chi sta attaccato all'acqua: bottega che infetta (conceria) o intorbida (tintoria), una casa, un capo nel suo recinto. Cala con la distanza fino a zero a raggioM; conta solo chi sta più in alto dell'acqua (per i pozzi chiunque). Botteghe: si vede e si sente. Case e bestie: non si vede.", "infetta": 0.6, "intorbida": 0.35, "casa": 0.05, "bestia": { "pecora": 0.004, "capra": 0.004, "maiale": 0.008, "bue": 0.015, "asino": 0.01, "cavallo": 0.012 } },

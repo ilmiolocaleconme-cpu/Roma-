@@ -7,7 +7,7 @@ import { telefono } from "./scena";
 import type { TerrainRenderer } from "./terrain";
 
 export interface PascoloDisegno { id: number; zona: [number, number][] }
-const PASSO_M = 2.4, VISTA_M = telefono ? 800 : 1500, VARCO_M = 5, MAX = 6000;
+const PASSO_M = 2.4, VISTA_M = telefono ? 800 : 1500, VARCO_M = 5, MAX = 6000, DETTAGLIO_M = telefono ? 110 : 250;
 
 /** taglia gli angoli due volte (Chaikin): i pascoli di partenza hanno il contorno a denti di sega, una staccionata no */
 export function smussa(z: [number, number][]): [number, number][] {
@@ -37,15 +37,18 @@ export function pannelli(zona: [number, number][], cellaM: number, casa: [number
 }
 
 export class RecintiRenderer {
-  readonly mesh: THREE.InstancedMesh;
+  readonly mesh = new THREE.Group();
+  /** da vicino pali e pertiche tondi; più in là gli stessi con meno facce */
+  private vicine: THREE.InstancedMesh; private lontane: THREE.InstancedMesh;
   private firma = "";
   private zone: PascoloDisegno[] = [];
   private centro = new THREE.Vector3(1e9, 0, 0);
   private tutti: { m: THREE.Matrix4; x: number; z: number }[] = [];
 
   constructor(private terrain: TerrainRenderer, private casa: [number, number]) {
-    this.mesh = new THREE.InstancedMesh(pannello(), illumina(new THREE.MeshLambertMaterial({ color: 0x6f5638, emissive: 0x1a140d })), MAX);
-    this.mesh.count = 0; this.mesh.frustumCulled = false; this.mesh.castShadow = !telefono; this.mesh.name = "recinti";
+    const mat = illumina(new THREE.MeshLambertMaterial({ color: 0x6f5638, emissive: 0x1a140d }));
+    const fai = (facce: number, aperti: boolean) => { const m = new THREE.InstancedMesh(pannello(facce, aperti), mat, MAX); m.count = 0; m.frustumCulled = false; m.castShadow = !telefono; this.mesh.add(m); return m; };
+    this.vicine = fai(5, false); this.lontane = fai(3, true); this.mesh.name = "recinti";
   }
 
   imposta(zone: PascoloDisegno[]) {
@@ -72,17 +75,20 @@ export class RecintiRenderer {
 
   update(cam: THREE.Vector3) {
     if (Math.hypot(cam.x - this.centro.x, cam.z - this.centro.z) < 40) return;
-    this.centro.copy(cam); let n = 0;
-    for (const a of this.tutti) if (n < MAX && Math.hypot(a.x - cam.x, a.z - cam.z) < VISTA_M) this.mesh.setMatrixAt(n++, a.m);
-    this.mesh.count = n; this.mesh.instanceMatrix.needsUpdate = true;
+    this.centro.copy(cam); let n = 0, l = 0;
+    for (const a of this.tutti) {
+      const d = Math.hypot(a.x - cam.x, a.z - cam.z); if (d >= VISTA_M) continue;
+      if (Math.hypot(d, cam.y - a.m.elements[13]) < DETTAGLIO_M + 40) { if (n < MAX) this.vicine.setMatrixAt(n++, a.m); } else if (l < MAX) this.lontane.setMatrixAt(l++, a.m);
+    }
+    for (const [m, k] of [[this.vicine, n], [this.lontane, l]] as const) { m.count = k; m.visible = k > 0; m.instanceMatrix.needsUpdate = true; }
   }
 }
 
 /** due pali e tre pertiche un po' storte, lungo x, base a quota 0 */
-function pannello(): THREE.BufferGeometry {
+function pannello(facce: number, aperti: boolean): THREE.BufferGeometry {
   const pos: number[] = [], nor: number[] = [], idx: number[] = [];
   const trave = (a: number[], b: number[], r: number) => {
-    const g = new THREE.CylinderGeometry(r * 0.85, r, 1, 5, 1), A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A);
+    const g = new THREE.CylinderGeometry(r * 0.85, r, 1, facce, 1, aperti), A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A);
     g.applyMatrix4(new THREE.Matrix4().compose(A.clone().add(B).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize()), new THREE.Vector3(1, d.length(), 1)));
     const o = pos.length / 3; pos.push(...(g.attributes.position.array as Float32Array)); nor.push(...(g.attributes.normal.array as Float32Array));
     idx.push(...Array.from(g.index!.array, (v) => v + o)); g.dispose();
