@@ -1,0 +1,24 @@
+{
+  "parti": [
+    "Corpo",
+    "Tunica",
+    "Capelli",
+    "Cintura",
+    "Borsa",
+    "SuolaS",
+    "LaccioS0.16",
+    "LaccioS0.24",
+    "LaccioS0.32",
+    "SuolaD",
+    "LaccioD0.16",
+    "LaccioD0.24",
+    "LaccioD0.32",
+    "AsciaTesta",
+    "AsciaManico"
+  ],
+  "triangoli_master": 44264,
+  "altezza_m": 1.755,
+  "larghezza_m": 0.581,
+  "profondita_m": 0.452,
+  "triangoli_gameready": 24534
+}
