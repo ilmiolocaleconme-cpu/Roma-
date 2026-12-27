@@ -192,7 +192,7 @@ export function puoPosare(dati: EdificiDati, tipo: string, p: Impronta, c: Conte
   if (hMax - hMin > K.dislivelloMaxCm) return { ok: false, motivo: `terreno troppo ripido (${((hMax - hMin) / 100).toFixed(1)} m di dislivello)` };
   if (d.funzione.profonditaMaxM !== undefined) {
     const f = faldaM(dati, p, c);
-    if (f > d.funzione.profonditaMaxM) return { ok: false, motivo: isFinite(f) ? `acqua troppo profonda (circa ${Math.round(f)} m, si scava fino a ${d.funzione.profonditaMaxM})` : "nessuna acqua sotto terra qui vicino" };
+    if (f > d.funzione.profonditaMaxM) return { ok: false, motivo: isFinite(f) ? `acqua troppo profonda (circa ${Math.round(f)} m, si scava fino a ${d.funzione.profonditaMaxM}): qui serve una cisterna` : "nessuna acqua sotto terra qui vicino" };
   }
   return { ok: true, celle };
 }
@@ -360,6 +360,10 @@ export interface Edificio {
   lotto?: [number, number, number, number];
   /** campate in più già finite (ampliamento); quella in costruzione ha il suo cantiere in campataCantiere */
   campate?: number;
+  /** solo cisterne finite: litri d'acqua in vasca */
+  acquaL?: number;
+  /** solo pozzi finiti: quota della falda (stagione media) e del fondo della canna, cm */
+  pozzo?: { faldaCm: number; fondoCm: number };
   campataCantiere?: StatoCantiere | null;
 }
 

@@ -52,7 +52,9 @@ export interface EdificioInfo {
   /** aggiunto dal worker, solo mercato comune finito: cosa succede oggi e la merce sui banchi (di chi l'ha portata: quante famiglie, e se c'è il tesoro) */
   mercato?: { inUso: boolean; fase: "" | "andata" | "ritorno"; portano: number; giorni: number; ultimo: string; banchi: { merce: string; nome: string; q: number; famiglie: number; tesoro: boolean }[] };
   /** aggiunto dal worker, solo pozzi e cisterne finiti: litri al giorno che danno, quanti se ne prendono, quante famiglie */
-  acqua?: { litriGiorno: number; presi: number; famiglie: number };
+  acqua?: { litriGiorno: number; presi: number; famiglie: number;
+    /** cisterna: litri in vasca, capienza, m² di raccolta veri, litri tenuti per il fuoco */ vasca?: { litri: number; cap: number; raccoltaM2: number; riservaL: number };
+    /** pozzo: metri di canna, metri d'acqua sul fondo oggi, vicino alla palude */ canna?: { profondoM: number; acquaM: number; cattiva: boolean } };
   /** capanne: orto recintato (x0, y0, larghezza, altezza in celle) e se il recinto c'è già */
   lotto?: Lotto; recinto?: boolean;
   /** solo fuochi finiti (falò, fiaccole): brucia adesso, spento dal giocatore, legna a notte, raggio di luce */
@@ -68,6 +70,13 @@ export interface EdificioInfo {
     acqua?: { nome: string; m: number; litri: number; ore: number; copertura: number; giorniSenza: number };
     /** orto, beni di casa, paga dell'ultima giornata, ultimo mercato, tenore di vita */
     orto?: { m2: number; prodotto: string; prodotti: { id: string; nome: string; /** specialità già al completo */ pieno?: boolean }[] }; beni?: string; paga?: string; preso?: string; dato?: string; tenore?: number; livello?: string };
+}
+
+/** acqua di una cisterna o di un pozzo letta da un salvataggio */
+function acquaValida(r: { acquaL?: unknown; pozzo?: { faldaCm?: unknown; fondoCm?: unknown } }): Pick<Edificio, "acquaL" | "pozzo"> {
+  const ok = (x: unknown): x is number => Number.isInteger(x);
+  if ((r.acquaL !== undefined && (!ok(r.acquaL) || r.acquaL < 0)) || (r.pozzo && (!ok(r.pozzo.faldaCm) || !ok(r.pozzo.fondoCm)))) throw new Error("Salvataggio danneggiato: acqua di un edificio non valida");
+  return { ...(r.acquaL !== undefined ? { acquaL: r.acquaL as number } : {}), ...(r.pozzo ? { pozzo: { faldaCm: r.pozzo.faldaCm as number, fondoCm: r.pozzo.fondoCm as number } } : {}) };
 }
 
 export class EdificiMondo {
@@ -510,6 +519,8 @@ export class EdificiMondo {
     }
     // lotti delle capanne: solo se ce ne sono (salvataggi vecchi: impronta uguale)
     for (const ed of this.lista) if (ed.lotto) v.push(-18, ed.id, ...ed.lotto);
+    // acqua di pozzi e cisterne: solo se c'è (salvataggi vecchi: impronta uguale)
+    for (const ed of this.lista) { if (ed.acquaL !== undefined) v.push(-19, ed.id, ed.acquaL); if (ed.pozzo) v.push(-20, ed.id, ed.pozzo.faldaCm, ed.pozzo.fondoCm); }
     // fuochi: solo se ce ne sono (salvataggi vecchi: impronta uguale)
     if (this.accesi.size || this.spenti.size) v.push(-16, ...[...this.accesi].sort((a, b) => a - b), -17, ...[...this.spenti].sort((a, b) => a - b));
     return v;
@@ -580,7 +591,7 @@ export class EdificiMondo {
       const cc: StatoCantiere | null = r.campataCantiere ? { fase: r.campataCantiere.fase | 0, giornateFase: Number(r.campataCantiere.giornateFase) || 0,
         arrivati: { ...r.campataCantiere.arrivati }, ...(r.campataCantiere.asciuga ? { asciuga: r.campataCantiere.asciuga | 0 } : {}) } : null;
       const ed: Edificio = { id: r.id, tipo: r.tipo, x: r.x, y: r.y, rot: r.rot as Rotazione, cantiere: c, stato: Number(r.stato), ...(r.famiglia !== undefined ? { famiglia: r.famiglia } : {}),
-        ...(r.lotto ? { lotto: lottoValido(r.lotto, size) } : {}), ...(campate ? { campate } : {}), ...(cc ? { campataCantiere: cc } : {}) };
+        ...(r.lotto ? { lotto: lottoValido(r.lotto, size) } : {}), ...(campate ? { campate } : {}), ...(cc ? { campataCantiere: cc } : {}), ...acquaValida(r) };
       this.lista.push(ed); if (r.prev && c) this.prev.set(ed.id, r.prev);
       if (cc) this.prevCampata.set(ed.id, r.prevCampata!);
       if (r.posto !== null && r.posto !== undefined) this.posto.set(ed.id, r.posto);

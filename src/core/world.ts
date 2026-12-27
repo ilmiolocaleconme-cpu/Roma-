@@ -23,7 +23,7 @@ import { ChiatteMondo, type Attraversamento, type Passaggio, type PassoGreggi } 
 import { contestoSito } from "./ponti_sito";
 import { celleLotto, posaConLotti, type Lotto } from "./orti";
 import { Fauna, type EsitoMeseFauna } from "./fauna";
-import { capienze, capiStazzo, celleImpronta, contestoPosto, costoRiparazione, impronta, posaNelQuartiere, usura, type Rotazione } from "./edifici";
+import { faldaM, type Edificio, capienze, capiStazzo, celleImpronta, contestoPosto, costoRiparazione, impronta, posaNelQuartiere, usura, type Rotazione } from "./edifici";
 import { assegnaCase, daRiparare, incendiFocolari } from "./case";
 import { luce, momento, oraDelGiorno, oraDelGiornoNotteVeloce, type Momento } from "./giorno";
 import { CantiereTerra, costoCella, improntaCantiere, NOME_CANTIERE, quotaStrato, quotaTrasportoTerra, restaGiornate, stratiCantiere } from "./cantieri_terra";
@@ -38,6 +38,8 @@ import { codiceBotola, lineCells, MAX_DIGA_CM, OPERA, Paratoia, TipoOpera } from
 
 export type Command =
   | { tick: number; kind: "scava" | "alza"; x: number; y: number; raggio: number; cm: number }
+  /** fodera d'argilla lo scavo che contiene la cella: tiene l'acqua */
+  | { tick: number; kind: "rivesti"; x: number; y: number }
   /** Fossato lungo una linea: fondo in leggera discesa dal primo all'ultimo punto. */
   | { tick: number; kind: "fossato"; punti: [number, number][]; larghezzaCm: number; profonditaCm: number;
       /** quote del fondo scelte dal giocatore (cm); se mancano, il fondo parte a `profonditaCm` sotto l'inizio e scende */
@@ -298,7 +300,7 @@ export class World {
       };
       return { chiave, tipo, nome, litriGiorno, cella, strada: (casa: { x: number; y: number }) => { const c = cella(casa); return c && { m: Math.hypot(c[0] - casa.x, c[1] - casa.y) * m, salitaM: (H[casa.y * S + casa.x] - H[c[1] * S + c[0]] - W[c[1] * S + c[0]] / 10) / 100 }; } };
     };
-    const out: ReturnType<typeof punto>[] = [], polle = new Map<string, { celle: number[]; litri: number; fonte: boolean }>();
+    const out: (ReturnType<typeof punto> & { qualita?: number })[] = [], polle = new Map<string, { celle: number[]; litri: number; fonte: boolean }>();
     for (const s of this.acque.sorgenti) {
       const i = s.y * S + s.x; if (this.opera[i] !== 0 || E?.cella[i]) continue; // chiusa da un'opera o da un edificio
       let q = polle.get(s.nome); if (!q) polle.set(s.nome, q = { celle: [], litri: 0, fonte: !s.mese });
@@ -306,15 +308,90 @@ export class World {
     }
     for (const [nome, q] of polle) out.push(punto(`s:${nome}`, q.fonte ? "fonte" : "ruscello", nome, Math.floor(q.litri), q.celle));
     if (this.rivaTevere.length) out.push(punto("tevere", "tevere", "Tevere", 1e9, this.rivaTevere));
-    const P = this.era.acqua.pioggia, mmAnno = P ? P.mmMese.reduce((a, b) => a + b, 0) : 0;
     for (const b of E?.lista ?? []) {
       const F = E!.dati.edifici[b.tipo]; if (b.cantiere || b.stato <= 0 || E!.inDemolizione(b.id)) continue;
-      const pozzo = F.funzione.acquaLitriGiorno, cist = F.funzione.raccoltaM2 && F.funzione.acquaLitri;
-      if (!pozzo && !cist) continue;
-      out.push(punto(`e${b.id}`, pozzo ? "pozzo" : "cisterna", F.nome, pozzo || Math.floor((mmAnno * F.funzione.raccoltaM2! * D.punti.raccoltaCisterna) / this.era.giorniPerAnno), [b.y * S + b.x]));
+      if (F.funzione.acquaLitriGiorno) {
+        if (!b.pozzo) continue; // finito oggi: la canna si misura all'alba
+        const c = this.cannaPozzo(b), p = punto(`e${b.id}`, "pozzo", F.nome, Math.floor(F.funzione.acquaLitriGiorno * Math.min(1, c.acquaCm / D.pozzo.colonnaPienaCm)), [b.y * S + b.x]);
+        out.push(c.cattiva ? { ...p, qualita: D.pozzo.qualitaPalude } : p);
+      } else if (F.funzione.acquaLitri) out.push(punto(`e${b.id}`, "cisterna", F.nome, Math.floor(Math.max(0, (b.acquaL ?? 0) - D.cisterna.riservaL) / D.cisterna.giorniScorta), [b.y * S + b.x]));
     }
     return out;
   }
+  /** quanto sta sopra o sotto la media la falda oggi (cm): segue la pioggia degli ultimi mesi, funzione di seme e giorno */
+  scartoFaldaCm(): number {
+    const P = this.era.acqua.pioggia, D = this.era.acquaBere?.pozzo; if (!P || !D) return 0;
+    const g = this.giornoAssoluto(); let mm = 0; for (let k = 0; k < D.giorniPioggia; k++) mm += pioggiaDelGiorno(P, this.seed, g - k, this.era.giorniPerAnno);
+    return Math.round(Math.max(D.scartoMinCm, Math.min(D.scartoMaxCm, (mm - D.mmNormali) * D.cmPerMm)));
+  }
+  /** un pozzo finito: profondità, acqua sul fondo oggi, e se la palude vicina la guasta */
+  cannaPozzo(b: Edificio): { profondoM: number; acquaCm: number; cattiva: boolean } {
+    const D = this.era.acquaBere!.pozzo, S = this.size, R = Math.round((D.paludeM * 100) / this.cellCm), p = b.pozzo; let cattiva = false;
+    for (let y = Math.max(0, b.y - R); y <= Math.min(S - 1, b.y + R) && !cattiva; y++) for (let x = Math.max(0, b.x - R); x <= Math.min(S - 1, b.x + R); x++) {
+      const i = y * S + x; if (this.water[i] >= 100 && !this.waterSim.river[i] && SOIL[this.soil[i]] === "fango" && (x - b.x) ** 2 + (y - b.y) ** 2 <= R * R) { cattiva = true; break; }
+    }
+    return p ? { profondoM: Math.max(0, (this.height[b.y * S + b.x] - p.fondoCm) / 100), acquaCm: Math.max(0, p.faldaCm + this.scartoFaldaCm() - p.fondoCm), cattiva } : { profondoM: 0, acquaCm: 0, cattiva };
+  }
+  private cisterne(): Edificio[] { const E = this.edifici; return E ? E.lista.filter((b) => !b.cantiere && b.stato > 0 && !!E.dati.edifici[b.tipo].funzione.acquaLitri && !E.inDemolizione(b.id)) : []; }
+  /** m² che mandano acqua in una cisterna: il cerchio attorno, ma ogni pezzo di terra va solo alla cisterna più vicina */
+  raccoltaM2(b: Edificio, tutte = this.cisterne()): number {
+    const m2 = (this.cellCm / 100) ** 2, S = this.size, r2 = this.edifici!.dati.edifici[b.tipo].funzione.raccoltaM2! / m2 / Math.PI, R = Math.ceil(Math.sqrt(r2)); let n = 0;
+    const altre = tutte.filter((q) => q.id !== b.id && Math.abs(q.x - b.x) <= 2 * R && Math.abs(q.y - b.y) <= 2 * R);
+    for (let y = Math.max(0, b.y - R); y <= Math.min(S - 1, b.y + R); y++) for (let x = Math.max(0, b.x - R); x <= Math.min(S - 1, b.x + R); x++) {
+      const d = (x - b.x) ** 2 + (y - b.y) ** 2; if (d > r2 || this.water[y * S + x] >= 100) continue;
+      if (altre.every((q) => { const e = (x - q.x) ** 2 + (y - q.y) ** 2; return e > d || (e === d && q.id > b.id); })) n++;
+    }
+    return n * m2;
+  }
+  /** Ogni giorno: la pioggia entra nelle cisterne, chi beve le svuota; un pozzo appena finito trova la sua falda. */
+  private avanzaVasche(): void {
+    const E = this.edifici, D = this.era.acquaBere; if (!E || !D) return;
+    this.misuraPozzi();
+    const C = this.cisterne(); if (!C.length) return;
+    const mm = this.pioggiaOggi(), A = this.economia?.acqua;
+    for (const b of C) {
+      const cap = E.dati.edifici[b.tipo].funzione.acquaLitri!, prima = b.acquaL ?? 0;
+      const dentro = mm ? Math.floor(mm * this.raccoltaM2(b, C) * D.punti.raccoltaCisterna) : 0;
+      b.acquaL = Math.max(0, Math.min(cap, prima + dentro) - (A?.presi(`e${b.id}`) ?? 0));
+      const poca = cap * D.cisterna.quotaAvviso; // l'avviso parte quando si scende sotto, non ogni giorno
+      if (prima >= poca && b.acquaL < poca) this.registro.push({ tick: this.tick, testo: `cisterna quasi vuota (n. ${b.id}): restano ${b.acquaL.toLocaleString("it-IT")} litri, chi ci andava torna alle fonti` });
+      if (prima < cap && b.acquaL >= cap) this.registro.push({ tick: this.tick, testo: `cisterna piena (n. ${b.id})` });
+    }
+  }
+  private misuraPozzi(): void {
+    const E = this.edifici, D = this.era.acquaBere?.pozzo; if (!E || !D) return;
+    for (const b of E.lista) {
+      const F = E.dati.edifici[b.tipo]; if (b.pozzo || b.cantiere || b.stato <= 0 || !F.funzione.acquaLitriGiorno) continue;
+      const im = impronta(F, b.x, b.y, b.rot), giu = faldaM(E.dati, im, this); if (!isFinite(giu)) continue;
+      let q = 0, n = 0; for (const i of celleImpronta(im, this.size)) { q += this.height[i]; n++; }
+      const faldaCm = Math.round(q / n - giu * 100); b.pozzo = { faldaCm, fondoCm: faldaCm + this.scartoFaldaCm() - D.sottoFaldaCm };
+    }
+  }
+  /** salvataggi fino alla versione 25: pozzi e cisterne c'erano, ma senza la loro acqua */
+  acquaVecchiSalvataggi(): void { this.misuraPozzi(); for (const b of this.cisterne()) b.acquaL ??= Math.floor(this.edifici!.dati.edifici[b.tipo].funzione.acquaLitri! / 2); }
+
+  /** Fodera d'argilla: tutto lo scavo che contiene la cella toccata. Coi cantieri attivi lo fanno le persone. */
+  private rivesti(x: number, y: number): void {
+    const D = this.era.acquaBere?.rivestimento, S = this.size, H = this.height, B = this.base.height, argilla = SOIL.indexOf("argilla"); if (!D) return;
+    const no = (m: string) => { this.registro.push({ tick: this.tick, testo: `rivestimento rifiutato: ${m}` }); };
+    if (x < 0 || y < 0 || x >= S || y >= S) return;
+    const scavo = (i: number) => H[i] <= B[i] - 30 && !this.waterSim.river[i] && this.opera[i] === 0 && !this.edifici?.cella[i], da = y * S + x;
+    if (!scavo(da)) { no("qui non c'è uno scavo. Prima scava la vasca, poi toccala"); return; }
+    if ([...this.cantieri.values()].some((k) => k.celle.includes(da))) { no("qui c'è già un cantiere: aspetta che finisca"); return; }
+    const viste = new Set([da]), pila = [da];
+    while (pila.length && viste.size <= D.maxCelle) { const i = pila.pop()!, a = i % S; for (const j of [a ? i - 1 : -1, a < S - 1 ? i + 1 : -1, i - S, i + S]) if (j >= 0 && j < S * S && !viste.has(j) && scavo(j)) { viste.add(j); pila.push(j); } }
+    if (viste.size > D.maxCelle) { no(`lo scavo è troppo grande (oltre ${Math.round((D.maxCelle * (this.cellCm / 100) ** 2) / 100) * 100} m²)`); return; }
+    const celle = [...viste].filter((i) => this.soil[i] !== argilla).sort((a, b) => H[a] - H[b] || a - b); // dal fondo ai bordi
+    if (!celle.length) { no("è già foderato d'argilla"); return; }
+    const e = this.economia, L = e?.dati.lavoro.cantieri;
+    if (!this.cantieriAttivi || !e || !L) { for (const i of celle) { this.soil[i] = argilla; this.veg[i] = 0; } this.sporcaCelle(celle); return; }
+    const n = celle.length, prima = Int32Array.from(celle, (i) => H[i]), p = e.creaPosto("cantiere", 0, L.lavoratoriIniziali, undefined, 1), tot = n * D.giornateCella;
+    p.cantiere!.restaGiornate = tot; p.distanzaM = this.distanzaLavoro(celle).distanzaM;
+    this.cantieri.set(p.id, { posto: p.id, tipo: "rivesti", creato: this.tick, celle: Int32Array.from(celle), prima, quota: prima.slice(), veg: new Uint8Array(n), opera: new Uint8Array(n), costo: new Float64Array(n).fill(D.giornateCella),
+      strati: 1, fatte: 0, parziale: 0, canali: [], paratoie: [], traccia: riquadroCelle(celle, S), testo: `vasca foderata d'argilla, ${n * (this.cellCm / 100) ** 2} m²` });
+    this.registro.push({ tick: this.tick, testo: `cantiere ${p.id}: vasca da foderare d'argilla — ${Math.ceil(tot)} giornate di lavoro` });
+  }
+  private sporcaCelle(celle: number[]): void { const r = riquadroCelle(celle, this.size), xs = r.map((p) => p[0]), ys = r.map((p) => p[1]); this.dirty.push({ x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) }); }
   /** Capanne senza orto (salvataggi vecchi): ne ricevono uno se accanto c'è posto. */
   aggiungiOrti(): void {
     const E = this.edifici; if (!E?.dati.quartiere.lotto) return;
@@ -1513,7 +1590,7 @@ export class World {
     }
     this.avanzaCarovana("veio"); this.avanzaCarovana("metalli");
     this.avanzaTrasporti(); this.avanzaRifornimenti();
-    if (this.tick % this.era.tickPerGiorno === 0) { this.avanzaCielo(); this.waterSim.onNewDay(this.calendar().giorno); this.avanzaEconomia(); this.avanzaCantieri(); this.terrazza(); this.avanzaFauna(); this.avanzaGreggi(); this.avanzaColture(); this.edifici?.giorno(this.mondoEdifici(), (Math.floor(this.tick / this.era.tickPerGiorno) + this.era.giornoInizio) % 365);
+    if (this.tick % this.era.tickPerGiorno === 0) { this.avanzaCielo(); this.avanzaVasche(); this.waterSim.onNewDay(this.calendar().giorno); this.avanzaEconomia(); this.avanzaCantieri(); this.terrazza(); this.avanzaFauna(); this.avanzaGreggi(); this.avanzaColture(); this.edifici?.giorno(this.mondoEdifici(), (Math.floor(this.tick / this.era.tickPerGiorno) + this.era.giornoInizio) % 365);
       const G = (Math.floor(this.tick / this.era.tickPerGiorno) + this.era.giornoInizio) % 365, prima = this.ponti?.versione;
       if (this.ponti?.posto.size) this.ponti.giorno(this.mondoPonti(), G);
       const chiatta = !!this.chiatte?.lista.length && this.chiatte.giorno(this.mondoPonti(), G);
@@ -1793,7 +1870,7 @@ export class World {
         const h = k.quota[j] < k.prima[j] ? Math.min(prima, q) : Math.max(prima, q);
         this.height[i] = h;
         if (this.water[i] > 0) this.water[i] = Math.max(0, Math.min(65535, this.water[i] - (h - prima) * 10));
-        if (st === 0) { this.veg[i] = k.veg[j]; this.opera[i] = k.opera[j]; }
+        if (st === 0) { this.veg[i] = k.veg[j]; this.opera[i] = k.opera[j]; if (k.tipo === "rivesti") this.soil[i] = SOIL.indexOf("argilla"); }
         const x = i % S, y = Math.floor(i / S);
         if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
       }
@@ -1815,6 +1892,7 @@ export class World {
     if (c.kind === "opera") { this.applyWork(c); return; }
     if (c.kind === "paratoia") { this.toggleGate(c.x | 0, c.y | 0); return; }
     if (c.kind === "lavoro") { this.applyLavoro(c.op); return; }
+    if (c.kind === "rivesti") { this.rivesti(c.x | 0, c.y | 0); return; }
     if (c.kind === "edificio" || c.kind === "amplia" || c.kind === "demolisci" || c.kind === "fuoco" || c.kind === "quartiere" || c.kind === "ponte" || c.kind === "pianoPonte" || c.kind === "chiatta") return;
     const r = Math.max(1, Math.min(40, c.raggio | 0));
     const amount = Math.max(1, Math.min(500, c.cm | 0)) * (c.kind === "scava" ? -1 : 1);

@@ -31,7 +31,7 @@ export interface CantiereTerra {
 
 export const NOME_CANTIERE: Record<string, string> = {
   scava: "Scavo", alza: "Riporto di terra", fossato: "Fossato", argine: "Argine", palizzata: "Palizzata", muro: "Muro in pietra",
-  paratoia: "Paratoia", diga: "Diga", chiavica: "Bocca con botola",
+  paratoia: "Paratoia", diga: "Diga", chiavica: "Bocca con botola", rivesti: "Fodera d'argilla",
 };
 
 /** parte della giornata che è trasporto (la possono fare gli animali); 0 = niente da portare (scavi: la terra resta a lato) */

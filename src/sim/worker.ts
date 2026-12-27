@@ -198,7 +198,7 @@ function infoCantiere(w: World, p: import("../core/economy").Posto) {
   }
   return { nome: k ? NOME_CANTIERE[k.tipo] ?? k.tipo : "Cantiere", fatto: k ? k.fatte / Math.max(1, k.celle.length * k.strati) : 1, strato: k ? Math.min(k.strati, Math.floor(k.fatte / Math.max(1, k.celle.length)) + 1) : 0, strati: k?.strati ?? 0,
     restaGiornate: Math.ceil(p.cantiere?.restaGiornate ?? 0), traccia: k ? k.traccia.map(([x, y]) => [x, y] as [number, number]) : [],
-    chiusa: !!k && (k.tipo === "scava" || k.tipo === "alza") };
+    chiusa: !!k && (k.tipo === "scava" || k.tipo === "alza" || k.tipo === "rivesti") };
 }
 /** chi guida oggi il cantiere (solo edifici e ponti) e quanto ne sa in media chi ci lavora */
 function guidaCantiere(w: World, p: import("../core/economy").Posto): { guida?: string; esperienza?: number } {
@@ -464,7 +464,7 @@ let registroVisto = 0;
 function sendAvvisi() {
   const R = world?.registro;
   if (!R) return;
-  for (; registroVisto < R.length; registroVisto++) if (/^piano del ponte|^ponte: (il piano|questo|sta passando)|^mercanti in viaggio|rifiutat|nel bosco:|disboscamento finito|barca nuova possibile|zona ridisegnata|se ne va|terra assegnata/.test(R[registroVisto].testo)) post({ t: "avviso", testo: R[registroVisto].testo });
+  for (; registroVisto < R.length; registroVisto++) if (/^piano del ponte|^ponte: (il piano|questo|sta passando)|^mercanti in viaggio|rifiutat|^cisterna |vasca |di sete|nel bosco:|disboscamento finito|barca nuova possibile|zona ridisegnata|se ne va|terra assegnata/.test(R[registroVisto].testo)) post({ t: "avviso", testo: R[registroVisto].testo });
 }
 
 /** falò e fiaccole per il disegno della luce di notte (thread animali): solo quando cambiano */
@@ -620,15 +620,15 @@ function flushDirty() {
     navDirty = true; // la navmesh si ricostruisce alla prossima folla (prova: niente aggiornamento per blocchi)
     navMappaSporca = true; // quella degli abitanti alla prossima giornata di lavoro
     const bw = r.x1 - r.x0 + 1, bh = r.y1 - r.y0 + 1;
-    const height = new Int32Array(bw * bh), water = new Uint16Array(bw * bh), veg = new Uint8Array(bw * bh), opera = new Uint8Array(bw * bh);
+    const height = new Int32Array(bw * bh), water = new Uint16Array(bw * bh), veg = new Uint8Array(bw * bh), opera = new Uint8Array(bw * bh), soil = new Uint8Array(bw * bh);
     for (let y = 0; y < bh; y++) {
       const src = (r.y0 + y) * w.size + r.x0;
       height.set(w.height.subarray(src, src + bw), y * bw);
       water.set(w.water.subarray(src, src + bw), y * bw);
       veg.set(w.veg.subarray(src, src + bw), y * bw);
-      opera.set(w.opera.subarray(src, src + bw), y * bw);
+      opera.set(w.opera.subarray(src, src + bw), y * bw); soil.set(w.soil.subarray(src, src + bw), y * bw);
     }
-    post({ t: "patch", x0: r.x0, y0: r.y0, w: bw, h: bh, height, water, veg, opera }, [height.buffer, water.buffer, veg.buffer, opera.buffer]);
+    post({ t: "patch", x0: r.x0, y0: r.y0, w: bw, h: bh, height, water, veg, opera, soil }, [height.buffer, water.buffer, veg.buffer, opera.buffer, soil.buffer]);
   }
 }
 
@@ -733,7 +733,9 @@ function acquaInfo(w: World): EconomiaInfo["acqua"] {
     q.prese.forEach((p, k) => { const v = per.get(p.chiave) ?? { famiglie: 0, litri: 0 }; v.litri += p.litri; portataL += p.litri; if (!k) v.famiglie++; per.set(p.chiave, v); });
   }
   for (const q of w.greggi?.greggi ?? []) bestieL += (q.adulti + q.giovani * 0.5) * (A.dati.bisogno.bestia[q.specie] ?? 0);
-  return { bisognoL, bestieL: Math.round(bestieL), portataL, ore: deci(ore / e.famiglie.length), lavoro: Math.round((resa / Math.max(1, adulti) - 1) * 100), assetate, giorniSenza,
+  let cisterne = 0, scortaL = 0, scortaCapL = 0, pozziBassi = 0;
+  for (const b of w.edifici?.lista ?? []) { if (b.acquaL !== undefined && !b.cantiere && b.stato > 0) { cisterne++; scortaL += b.acquaL; scortaCapL += w.edifici!.dati.edifici[b.tipo].funzione.acquaLitri ?? 0; } if (b.pozzo && b.stato > 0 && w.cannaPozzo(b).acquaCm < A.dati.pozzo.colonnaPienaCm / 4) pozziBassi++; }
+  return { cisterne, scortaL: Math.round(scortaL / 100) * 100, scortaCapL, scortaGiorni: Math.floor(scortaL / Math.max(1, bisognoL)), pozziBassi, bisognoL, bestieL: Math.round(bestieL), portataL, ore: deci(ore / e.famiglie.length), lavoro: Math.round((resa / Math.max(1, adulti) - 1) * 100), assetate, giorniSenza,
     punti: [...per].sort((a, b) => b[1].litri - a[1].litri).map(([k, v]) => { const p = punti.get(k); return { nome: p?.nome ?? "un punto che non c'è più", tipo: p?.tipo ?? "fonte", famiglie: v.famiglie, litri: v.litri, dal: p && p.litriGiorno < 1e8 ? p.litriGiorno : -1 }; }) };
 }
 /** scheda di pozzi e cisterne: quanta acqua danno e a chi */
@@ -742,7 +744,9 @@ function dettagliAcqua(w: World, lista: import("../core/edifici_mondo").Edificio
   for (const p of w.puntiAcqua()) {
     const ed = p.chiave[0] === "e" ? lista.find((q) => `e${q.id}` === p.chiave) : undefined; if (!ed) continue;
     let presi = 0, famiglie = 0; for (const f of A.famiglie.values()) for (const q of f.prese) if (q.chiave === p.chiave) { presi += q.litri; famiglie++; }
-    ed.acqua = { litriGiorno: p.litriGiorno, presi, famiglie };
+    const b = w.edifici!.lista.find((q) => q.id === ed.id)!, F = w.edifici!.dati.edifici[b.tipo].funzione, c = b.pozzo ? w.cannaPozzo(b) : null;
+    ed.acqua = { litriGiorno: p.litriGiorno, presi, famiglie, ...(F.acquaLitri ? { vasca: { litri: Math.round((b.acquaL ?? 0) / 100) * 100, cap: F.acquaLitri, raccoltaM2: w.raccoltaM2(b), riservaL: A.dati.cisterna.riservaL } } : {}),
+      ...(c ? { canna: { profondoM: deci(c.profondoM), acquaM: deci(c.acquaCm / 100), cattiva: c.cattiva } } : {}) };
   }
 }
 function economiaInfo(w: World): EconomiaInfo | null {
@@ -984,6 +988,11 @@ ctx.onmessage = (e) => {
       case "paratoia":
         if (!world) return;
         world.enqueue({ tick: world.tick + 1, kind: "paratoia", x: m.x | 0, y: m.y | 0 });
+        if (paused) { world.step(); flushDirty(); }
+        break;
+      case "rivesti":
+        if (!world) return;
+        world.enqueue({ tick: world.tick + 1, kind: "rivesti", x: m.x | 0, y: m.y | 0 });
         if (paused) { world.step(); flushDirty(); }
         break;
       case "vista": vista = { x: m.x, y: m.y }; break;
