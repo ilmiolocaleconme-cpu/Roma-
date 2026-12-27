@@ -252,7 +252,7 @@ export interface EsitoPasso {
   giorni: number;
   copertura: number; // 0..1 parte del fabbisogno di cibo coperta (tutta la comunità)
   freddo: boolean; // qualcuno senza legna in un mese freddo
-  nati: number; morti: number; mortiFame: number; mortiFreddo: number; mortiSete: number;
+  nati: number; morti: number; mortiFame: number; mortiFreddo: number; mortiSete: number; mortiAcqua: number;
   lavoro: EsitoLavoro;
   /** kg persi nelle scorte (topi, umidità…) e kg di raccolto buttati perché il granaio era pieno */
   perditeKg: Scorte; fuoriCapienzaKg: number;
@@ -1104,7 +1104,7 @@ export class Economia {
     const mese = meseDi(giorno);
     const frazioneAnno = giorni / 365;
     this.pulisciDiretti();
-    const esito: EsitoPasso = { giorni, copertura: 1, freddo: false, nati: 0, morti: 0, mortiFame: 0, mortiFreddo: 0, mortiSete: 0,
+    const esito: EsitoPasso = { giorni, copertura: 1, freddo: false, nati: 0, morti: 0, mortiFame: 0, mortiFreddo: 0, mortiSete: 0, mortiAcqua: 0,
       lavoro: this.lavora(giorno, giorni), perditeKg: { farro: 0, fave: 0, legna: 0 }, fuoriCapienzaKg: 0 };
     let kcalChieste = 0, kcalAvute = 0;
     const T = this.terra, nonPagato = T?.paga(this);
@@ -1234,7 +1234,7 @@ export class Economia {
   }
 
   private demografia(f: Famiglia, cop: number, senzaLegna: number, fa: number, esito: EsitoPasso) {
-    const T = this.dati.tassiAnnui, F = this.dati.fame, C = this.dati.freddo, S = this.acqua?.dati.sete;
+    const T = this.dati.tassiAnnui, F = this.dati.fame, C = this.dati.freddo, S = this.acqua?.dati.sete, M = this.acqua?.dati.sporca.malattia;
     const fame = 1 - cop;
     // morti normali
     const mortiB = this.quanti(f.bambini, T.morteBambini * (this.mercato?.morteBambini(f.id) ?? 1), fa), mortiA = this.quanti(f.anziani, T.morteAnziani, fa);
@@ -1246,6 +1246,7 @@ export class Economia {
       [fame, F.morteExtraFragili, F.morteExtraAdulti, "mortiFame"],
       [senzaLegna, C.morteExtraFragili, C.morteExtraAdulti, "mortiFreddo"],
       [this.acqua?.muore(f.id) ? 1 : 0, S?.morteExtraFragili ?? 0, S?.morteExtraAdulti ?? 0, "mortiSete"],
+      [this.acqua?.muoreDiAcqua(f.id) ?? 0, M?.morteExtraFragili ?? 0, M?.morteExtraAdulti ?? 0, "mortiAcqua"],
     ] as const) {
       if (peso <= 0) continue;
       const b = this.quanti(f.bambini, fragili * peso, fa), a = this.quanti(f.anziani, fragili * peso, fa);

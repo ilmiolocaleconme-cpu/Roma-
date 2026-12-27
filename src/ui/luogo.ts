@@ -9,7 +9,7 @@ import type { EconomiaInfo, ToWorker } from "../sim/protocol";
 import type { PonteInfo } from "../core/ponti";
 import datiPonti from "../../data/ponti/eta_regia.json";
 import { testoCantierePonte, testoPonte } from "./ponti";
-import { azionePosto, bloccoPosto, esc, kg } from "./persone";
+import { azionePosto, bloccoPosto, bottoneVieta, comeAcqua, esc, kg } from "./persone";
 
 const DATI = datiEdifici as unknown as EdificiDati;
 const NOMI_MAT: Record<string, string> = { legnoDuro: "legno duro", legnoTenero: "legno tenero", paglia: "paglia", argilla: "argilla", pietra: "pietra" };
@@ -187,7 +187,7 @@ export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => v
         const tot = h.uomini + h.donne + h.anziani + h.bambini;
         casa = `<p>Ci abita una famiglia di ${tot} persone: ${h.uomini} uomini, ${h.donne} donne, ${h.anziani} anziani, ${h.bambini} bambini · posti ${h.personeMax}</p>`;
         if (h.dispensa) casa += `<p>In dispensa: farro ${kg(h.dispensa.farro)}, fave ${kg(h.dispensa.fave)}, legna ${kg(h.dispensa.legna)} · il cibo basta ${h.giorniCibo} giorni${(h.giorniCibo ?? 0) < 30 ? " (<b>poco</b>)" : ""}, la legna ${(h.giorniLegna ?? 0) >= 999 ? "per ora non serve" : `${h.giorniLegna} giorni`}${(h.giorniLegna ?? 999) < 15 ? " (<b>poca</b>: d'inverno si muore di freddo)" : ""}</p>`;
-        if (h.acqua) casa += h.acqua.litri ? `<p>Acqua: ${h.acqua.litri} litri al giorno da ${esc(h.acqua.nome)}, ${h.acqua.m.toLocaleString("it-IT")} m di strada · ${h.acqua.ore.toLocaleString("it-IT")} ore al giorno${h.acqua.copertura < 0.999 ? ` · <b>basta per il ${Math.round(h.acqua.copertura * 100)}%</b>` : ""}</p>` : `<p><b>Senz'acqua${h.acqua.giorniSenza ? ` da ${h.acqua.giorniSenza} giorni` : ""}</b>: nessun punto raggiungibile.</p>`;
+        if (h.acqua) casa += h.acqua.litri ? `<p>Acqua: ${h.acqua.litri} litri al giorno da ${esc(h.acqua.nome)}, ${h.acqua.m.toLocaleString("it-IT")} m di strada · ${h.acqua.ore.toLocaleString("it-IT")} ore al giorno${h.acqua.copertura < 0.999 ? ` · <b>basta per il ${Math.round(h.acqua.copertura * 100)}%</b>` : ""}<br>Com'è: ${comeAcqua(h.acqua)}${h.acqua.male >= 1 ? ` · <b>sono malati: lavorano il ${h.acqua.male}% in meno</b>` : ""}</p>` : `<p><b>Senz'acqua${h.acqua.giorniSenza ? ` da ${h.acqua.giorniSenza} giorni` : ""}</b>: nessun punto raggiungibile.</p>`;
         if (h.malcontento !== undefined) casa += `<p>Malcontento ${h.malcontento} su 100${h.causa && h.malcontento >= 20 ? `: ${esc(h.causa)}` : ""} · terra sua ${(h.terraHa ?? 0).toLocaleString("it-IT", { maximumFractionDigits: 2 })} ha · giornate per la comunità quest'anno ${h.giornate}, dovute ${h.dovute}</p>`;
         if (h.orto) casa += h.orto.m2 > 0 ? `<p>Orto recintato di ${h.orto.m2} m²: il prodotto è della famiglia.</p><div class="prow" style="flex-wrap:wrap">${h.orto.prodotti.map((q) => { const si = q.id === h.orto!.prodotto; return `<button data-a="orto" data-f="${h.famiglia}" data-p="${q.id}" aria-pressed="${si}" ${si || q.pieno ? "disabled" : ""}>${si ? "✓ " : ""}${esc(q.nome)}</button>`; }).join("")}</div>${h.orto.prodotti.some((q) => q.pieno) ? `<p class="pnota">Le produzioni spente le fanno solo poche famiglie, e per ora sono al completo.</p>` : ""}` : `<p>Senza orto: accanto non c'è posto.</p>`;
         if (h.tenore !== undefined) casa += `<p>Famiglia <b>${esc(h.livello ?? "")}</b> (tenore di vita ${h.tenore} su 100)${h.beni ? ` · ha da parte ${esc(h.beni)}` : ""}</p><p>Paga dell'ultima giornata fuori casa: ${esc(h.paga || "nessuna")}${h.preso ? ` · all'ultimo mercato ha preso ${esc(h.preso)} dando ${esc(h.dato ?? "")}` : ""}</p>`;
@@ -217,6 +217,7 @@ export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => v
       const a = ed.acqua, l = (n: number) => `${n.toLocaleString("it-IT")} litri`, v = a.vasca, c = a.canna;
       if (v) dentro += `<p>In vasca <b>${l(v.litri)}</b> su ${l(v.cap)} (${Math.round((v.litri / v.cap) * 100)}%). Raccoglie la pioggia di ${Math.round(v.raccoltaM2)} m² attorno.</p>`;
       if (c) dentro += `<p>Canna di ${c.profondoM.toLocaleString("it-IT")} m, <b>${c.acquaM > 0 ? `${c.acquaM.toLocaleString("it-IT")} m d'acqua` : "secca"}</b> sul fondo.${c.cattiva ? " <b>Acqua cattiva</b>: la palude è troppo vicina." : ""}</p>`;
+      dentro += `<p>Acqua ${comeAcqua(a)}${a.vietato ? " · <b>vietato berci</b>" : ""}</p><div class="prow">${bottoneVieta(a)}</div>`;
       dentro += `<p>${v ? "" : `Può dare <b>${l(a.litriGiorno)}</b> al giorno. `}${a.famiglie ? `Ci ${a.famiglie === 1 ? "va una famiglia, prende" : `vanno ${a.famiglie} famiglie, prendono`} ${l(a.presi)} al giorno.` : "Per ora non ci va nessuno."}</p><p class="pnota">${v ? `Gli ultimi ${l(v.riservaL)} non si bevono: restano contro il fuoco. Due cisterne vicine si dividono la stessa pioggia.` : "L'acqua segue la falda: cala d'estate, risale con le piogge d'autunno."}${a.famiglie ? "" : " Chi ha acqua più comoda altrove non ci viene."}</p>`;
     }
     if (ed.acqua?.vasca) {

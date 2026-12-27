@@ -83,7 +83,7 @@ export interface EconomiaInfo {
     /** vino (L) e olio (kg) dalle vigne e dagli oliveti */
     vino: number; olio: number;
   };
-  posti: { id: number; tipo: "campo" | "bosco" | "cantiere" | "pascolo" | "fieno" | "coltura" | "bottega" | "traghetto" | "acqua"; /** solo acquaioli: cisterna, dove prendono l'acqua, quanta ne portano al giorno e con chi */ acqua?: { cisterna: number; fonte: "tevere" | "fonte"; nome: string | null; m: number; litri: number; versati: number; minuti: number; guide: number; aSpalla: number; asini: number; buoi: number; piena: boolean; max: number }; /** oltre il fiume, e oggi non si passa */ isolato?: boolean; /** solo traghetto */ traghetto?: { /** barca che c'è, quelle più grandi, quella in cantiere */ barca: import("../core/chiatte").BarcaScelta; altre: import("../core/chiatte").BarcaScelta[]; nuova: import("../core/chiatte").ChiattaInfo["nuova"]; /** chi tiene la chiatta, chi le dà una mano, valore del pedaggio avuto (kg di farro), focolari accesi di notte */ famiglia: number | null; aiutano: number[]; pedaggio: number; accesi: boolean; presenti: number; ferma: string | null }; /** solo fieno: ettari falciati in questa stagione */ falciatoHa?: number;
+  posti: { id: number; tipo: "campo" | "bosco" | "cantiere" | "pascolo" | "fieno" | "coltura" | "bottega" | "traghetto" | "acqua"; /** solo acquaioli: cisterna, dove prendono l'acqua, quanta ne portano al giorno e con chi */ acqua?: { cisterna: number; fonte: "tevere" | "fonte"; nome: string | null; m: number; litri: number; versati: number; minuti: number; guide: number; aSpalla: number; asini: number; buoi: number; piena: boolean; max: number; /** l'acqua che portano oggi: qualità 0..100 e perché è peggiore */ qualita: number; perche: string[]; sicura: number }; /** oltre il fiume, e oggi non si passa */ isolato?: boolean; /** solo traghetto */ traghetto?: { /** barca che c'è, quelle più grandi, quella in cantiere */ barca: import("../core/chiatte").BarcaScelta; altre: import("../core/chiatte").BarcaScelta[]; nuova: import("../core/chiatte").ChiattaInfo["nuova"]; /** chi tiene la chiatta, chi le dà una mano, valore del pedaggio avuto (kg di farro), focolari accesi di notte */ famiglia: number | null; aiutano: number[]; pedaggio: number; accesi: boolean; presenti: number; ferma: string | null }; /** solo fieno: ettari falciati in questa stagione */ falciatoHa?: number;
     /** solo vigna/oliveto: stato delle piante e del lavoro */
     vigna?: { pianta: "vite" | "olivo"; piante: number; anni: number; fase: string; daPiantare: number; piantaTot: number; cura: number; fruttoAppeso: number; lavoroMese: string | null; giornateMese: number; fatteMese: number; primoFruttoAnni: number; mesiPianta: number[]; mesiRaccolta: number[] }; coltura?: string; ettari: number; voluti: number; priorita: number; pulitoHa: number; aratoHa: number; arato2Ha: number; erpicatoHa: number; seminatoHa: number; sarchiatoHa: number; raccoltoHa: number; covoniKg: number;
     /** metri dal villaggio, zona disegnata sulla mappa (vertici in celle), parte del lavoro che resta dopo il cammino (0..1) */
@@ -141,10 +141,11 @@ export interface EconomiaInfo {
   /** acqua da bere (acqua_bere.ts): bisogno e acqua portata al giorno (litri), ore che ci va in media una famiglia, punti in uso; null = l'era non l'ha */
   acqua: null | { bisognoL: number; bestieL: number; portataL: number; ore: number; /** lavoro perso o guadagnato, % */ lavoro: number; assetate: number; /** giorni di fila senz'acqua, il caso peggiore */ giorniSenza: number;
     /** acqua nelle cisterne: litri, capienza, per quanti giorni basterebbe a tutti; pozzi con poca acqua */ cisterne: number; scortaL: number; scortaCapL: number; scortaGiorni: number; pozziBassi: number;
-    punti: { nome: string; tipo: import("../core/acqua_bere").TipoPunto; famiglie: number; litri: number; /** -1 = quanta se ne vuole */ dal: number }[] };
+    punti: { nome: string; tipo: import("../core/acqua_bere").TipoPunto; famiglie: number; litri: number; /** -1 = quanta se ne vuole */ dal: number; chiave: string; vietato: boolean; /** qualità 0..100, la peggiore fra le case che ci vanno, e perché */ qualita: number; perche: string[] }[];
+    /** famiglie malate per l'acqua cattiva; sotto questa qualità (0..100) l'acqua fa male */ malate: number; sicura: number };
   /** incendi: celle da 10 m che bruciano ora, ettari bruciati fuori dalle zone di debbio dall'inizio */
   fuoco: { accese: number; fuoriZonaHa: number } | null;
-  ultimo: null | { copertura: number; freddo: boolean; nati: number; morti: number; mortiFame: number; mortiFreddo: number; mortiSete: number;
+  ultimo: null | { copertura: number; freddo: boolean; nati: number; morti: number; mortiFame: number; mortiFreddo: number; mortiSete: number; mortiAcqua: number;
     seminatoHa: number; raccoltoKg: number; persoHa: number; legnaKg: number; sementeMancante: boolean;
     aratoHa: number; sarchiatoHa: number; trebbiatoKg: number; persoCovoniKg: number; persoSenzaAiaKg: number; perditeKg: number; fuoriCapienzaKg: number; camminoGiorni: number; boscoVuoto: number };
 }
@@ -193,7 +194,7 @@ export type FromWorker =
   | { t: "patch"; x0: number; y0: number; w: number; h: number; height: Int32Array; water: Uint16Array; veg: Uint8Array; opera: Uint8Array; soil: Uint8Array }
   | { t: "water"; x0: number; y0: number; w: number; h: number; water: Uint16Array }
   | { t: "status"; tick: number; anno: number; giorno: number; stepMs: number; memBytes: number; paused: boolean;
-      acquaMs: number; acquaMax: number; zone: number; tratti: number; tevereCm: number; /** mm di pioggia di oggi */ pioggia: number; speed: number; foro: { ora: number; inizio: number }; acquaPersaM3: number;
+      acquaMs: number; acquaMax: number; zone: number; tratti: number; tevereCm: number; /** mm di pioggia di oggi */ pioggia: number; /** quanto sono torbidi Tevere e ruscelli, 0..1 */ torbida: number; speed: number; foro: { ora: number; inizio: number }; acquaPersaM3: number;
       economia: EconomiaInfo | null }
   /** produzioni a passi (piene quanto dice il nucleo) e viaggi delle merci: officine.ts */
   | { t: "officine"; lista: import("./officine").OfficinaInfo[] }

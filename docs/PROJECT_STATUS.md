@@ -879,6 +879,21 @@ Misura dell'utente con la 93: circa 23 fps in «Medio». A parità di vista la 9
 - **Ombre in movimento**: da 10 a 6 volte al secondo sul telefono. **Oggetti fermi** (terreno, riquadri, alberi): non si ricalcola più la posizione a ogni fotogramma.
 - **Misura sul computer, in «Medio»**: pezzi di terreno rifatti in 120 fotogrammi di movimento da 120 a 23, triangoli da 408 a 322 mila, chiamate alla grafica da 167 a 135.
 
+## Versione 96 (2026-12-27) — acqua sporca e malattie
+
+Passo 3 dell'acqua, prima parte (`docs/PASSAGGIO_ACQUA.md`). DECISO utente: meno lavoro e morti rare; la gente sceglie da sola e il giocatore può vietare un punto.
+
+- **Qualità di ogni punto** (`World.puntiAcqua`, `quantoSporca` in `acqua_bere.ts`, numeri in `data/acqua`, tutti [Ipotesi]): dopo le piogge Tevere e ruscelli sono torbidi; conceria, tintoria, case e recinti entro 120 m (40 per i pozzi) sporcano, e nei corsi d'acqua lo sporco scende a valle per 800 m. Calcolata da seme, giorno ed edifici: niente da salvare.
+- **Si vede e non si vede**: torbida, conceria e tintoria si evitano da soli; case e bestie no, e lì serve il divieto.
+- **Malattia** per famiglia: segue in circa due settimane l'acqua che si beve. Toglie fino a metà del lavoro; si muore solo dopo più di un mese grave, prima bambini e anziani.
+- **Divieto** (comando `vietaAcqua`): dai Magazzini o dalla scheda di pozzo e cisterna. Se qualcuno resterebbe senz'acqua è rifiutato, il secondo tocco vieta comunque. Gli acquaioli vanno comunque dove li manda il giocatore.
+- **Cisterna**: l'acqua portata conserva la sua qualità e si mescola; la pioggia la migliora.
+- **Si vede**: dopo le piogge i fiumi diventano color fango (`uFango` in `terrain.ts`), avviso quando qualcuno si ammala.
+- **Salvataggi**: versione 28; quelli vecchi si aprono sani e senza divieti.
+- **Manca**: discesa sulla riva e bestie da abbeverare (97), siccità (98). Era nata come 94: rinumerata dopo l'unione della 95.
+- Test: `tests/acqua_sporca.test.ts`. Prova: `tools/collaudo.ts --qualita 0.35` (tutte le fonti cattive).
+- **Sopravvivenza**, 4 anni. Partita normale, semi 1-4: persone 950 contro 958 della 88, fame 0, freddo 74 contro 67, acqua cattiva 0. Con tutte le fonti pessime (`--qualita 0.35`, semi 1 e 2): 13 e 24 morti di acqua cattiva in 4 anni, fame 0. Una cisterna con 4 acquaioli dal Tevere (seme 1): nessun malato.
+
 ## Prossimo passo: tutta l'acqua
 
 Pozzi, acqua da bere, cisterne, temporali, incendi e spegnimento, piene del Tevere: piano, misure e domande in `docs/PASSAGGIO_ACQUA.md`.

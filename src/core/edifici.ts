@@ -362,6 +362,8 @@ export interface Edificio {
   campate?: number;
   /** solo cisterne finite: litri d'acqua in vasca */
   acquaL?: number;
+  /** cisterne: qualità dell'acqua in vasca, in millesimi (acqua_bere.ts); assente = pioggia pulita */
+  acquaQ?: number;
   /** solo pozzi finiti: quota della falda (stagione media) e del fondo della canna, cm */
   pozzo?: { faldaCm: number; fondoCm: number };
   campataCantiere?: StatoCantiere | null;

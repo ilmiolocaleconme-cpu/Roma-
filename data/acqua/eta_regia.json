@@ -32,12 +32,22 @@
     "_pozzo": "La canna scende sottoFaldaCm sotto l'acqua che trova il giorno in cui si finisce: scavato d'estate è più fondo e non secca, scavato d'inverno sì. La falda si muove con la pioggia degli ultimi giorniPioggia giorni: cmPerMm per ogni mm in più o in meno di mmNormali, fra scartoMinCm e scartoMaxCm. Con colonnaPienaCm d'acqua dà tutta la sua portata. Entro paludeM dalla palude l'acqua è cattiva.",
     "sottoFaldaCm": 250, "colonnaPienaCm": 200, "giorniPioggia": 120, "mmNormali": 236, "cmPerMm": 1.5, "scartoMinCm": -220, "scartoMaxCm": 80, "paludeM": 60, "qualitaPalude": 0.45
   },
+  "sporca": {
+    "_sporca": "Acqua sporca e malattie (passo 3, versione 96). DECISO utente: meno lavoro e morti rare; la gente evita l'acqua che vede sporca. Tutti i numeri sono [Ipotesi]. qualita del punto = quella dei punti × (1 - torbida) × (1 - sporco di chi sta vicino o a monte). Fino a sicura non fa male a nessuno.",
+    "sicura": 0.6,
+    "torbida": { "_torbida": "Dopo le piogge: portata dei ruscelli in % (pioggia.ts) da cui l'acqua comincia a intorbidarsi e a cui è al massimo; quanto pesa su ogni tipo. Che un fiume si intorbidi con la pioggia lo racconta Frontino per l'Anio Novus [Probabile].", "daGonfio": 110, "pienoGonfio": 220, "peso": { "fonte": 0, "ruscello": 0.35, "tevere": 0.6, "pozzo": 0, "cisterna": 0 } },
+    "fonti": { "_fonti": "Quanto sporca chi sta attaccato all'acqua: bottega che infetta (conceria) o intorbida (tintoria), una casa, un capo nel suo recinto. Cala con la distanza fino a zero a raggioM; conta solo chi sta più in alto dell'acqua (per i pozzi chiunque). Botteghe: si vede e si sente. Case e bestie: non si vede.", "infetta": 0.6, "intorbida": 0.35, "casa": 0.05, "bestia": { "pecora": 0.004, "capra": 0.004, "maiale": 0.008, "bue": 0.015, "asino": 0.01, "cavallo": 0.012 } },
+    "raggioM": { "fonte": 120, "ruscello": 120, "tevere": 120, "pozzo": 40 },
+    "valleM": 800, "_valleM": "Nei ruscelli e nel Tevere lo sporco scende con la corrente e si perde in questi metri.",
+    "diluizioneTevere": 0.15, "massimo": 0.85,
+    "malattia": { "_malattia": "La malattia di una famiglia (0-1) insegue ogni giorno quanto è cattiva l'acqua che beve, in circa giorni giorni; torna indietro allo stesso modo. malusLavoro: lavoro perso a malattia 1. Si muore solo oltre gravi per più di giorniMorte giorni di fila: parti all'anno, moltiplicate per la malattia.", "giorni": 14, "malusLavoro": 0.5, "gravi": 0.15, "giorniMorte": 30, "morteExtraFragili": 0.1, "morteExtraAdulti": 0.012 }
+  },
   "rivestimento": {
     "_rivestimento": "Vasca scavata dal giocatore e foderata d'argilla battuta: giornate per cella di 2×2 m, argilla compresa (si cava e si porta) [Ipotesi]. Beve 1 mm al giorno invece di 4-15. È acqua ferma: non si beve, serve a bestie e incendi.",
     "giornateCella": 0.5, "maxCelle": 2500
   },
   "punti": {
-    "_punti": "riempiMin = minuti per riempire una brocca; coda: con molta gente l'attesa cresce, fino a codaMax volte. qualita 0-1: a parità di strada si sceglie l'acqua migliore (le malattie arrivano col passo 3). La palude e gli scavi non sono punti: acqua ferma, non si beve.",
+    "_punti": "riempiMin = minuti per riempire una brocca; coda: con molta gente l'attesa cresce, fino a codaMax volte. qualita 0-1: a parità di strada si sceglie l'acqua migliore e chi beve male si ammala (qui sotto, sporca). La palude e gli scavi non sono punti: acqua ferma, non si beve.",
     "fonte": { "riempiMin": 1, "qualita": 1 },
     "ruscello": { "riempiMin": 2, "qualita": 0.9 },
     "tevere": { "riempiMin": 1, "qualita": 0.7 },

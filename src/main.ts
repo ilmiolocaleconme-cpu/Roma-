@@ -199,7 +199,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
       }
       disegnaPosti(m.economia);
       if (tevere0 === null) tevere0 = m.tevereCm; riquadri?.livello((m.tevereCm - tevere0) / 100); chiatte?.livello((m.tevereCm - tevere0) / 100); tevereCm = m.tevereCm; // fuori dalla mappa il fiume sale e scende insieme
-      scena.pioggia(m.pioggia); $("cielo").textContent = m.pioggia ? `pioggia, ${m.pioggia} mm oggi` : "asciutto";
+      scena.pioggia(m.pioggia); terrain?.torbida(m.torbida); $("cielo").textContent = (m.pioggia ? `pioggia, ${m.pioggia} mm oggi` : "asciutto") + (m.torbida >= 0.1 ? " · fiumi torbidi" : "");
       $("tevere").textContent = `${(m.tevereCm / 100).toFixed(2).replace(".", ",")} m${m.speed > 1 ? ` · tempo ×${m.speed}` : ""}`;
       break;
     }
