@@ -904,7 +904,7 @@ Passo 3 dell'acqua, seconda parte (`docs/PASSAGGIO_ACQUA.md`). DECISO utente: la
 - **Salvataggi**: versione 29; quelli vecchi si aprono e misurano l'acqua delle greggi al primo mese.
 - **Manca**: siccità sui raccolti (98).
 - Test: `tests/riva_bestie.test.ts`.
-- **Sopravvivenza**: misure in corso.
+- **Sopravvivenza**, 4 anni, semi 1-4: risultati identici alla 96, perché le greggi di partenza hanno tutte acqua entro 600 m. Caso peggiore, tutte le greggi senz'acqua per 3 anni (seme 1): 215 capi contro 271, latte 10.460 contro 18.387 litri, 199 persone contro 211.
 
 ## Prossimo passo: tutta l'acqua
 
