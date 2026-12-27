@@ -1,7 +1,7 @@
 // Territorio intorno al Palatino: il mondo deve essere continuo e le strade percorribili (src/core/territorio.ts).
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
-import { LATO_RIQUADRO, Territorio, type PaccoLargo, type PaccoTerritorio } from "../src/core/territorio";
+import { Percorso, LATO_RIQUADRO, Territorio, type PaccoLargo, type PaccoTerritorio } from "../src/core/territorio";
 
 let T: Territorio;
 beforeAll(async () => { T = await Territorio.leggi(JSON.parse(readFileSync("public/territorio/roma_veio.json", "utf8")) as PaccoTerritorio); });
@@ -61,8 +61,8 @@ describe("territorio largo: mare, lago e miniere", () => {
     const leggi = (f: string) => JSON.parse(readFileSync(`public/territorio/${f}.json`, "utf8"));
     G = await (await Territorio.leggi(leggi("roma_veio") as PaccoTerritorio)).allarga(leggi("tirreno") as PaccoLargo);
   });
-  it("dentro il pacchetto fine non cambia niente", () => {
-    for (let x = -11000; x < 9000; x += 1370) for (let z = -20000; z < 6000; z += 1130) expect(Math.abs(G.quota(x, z) - T.quota(x, z))).toBeLessThan(0.01);
+  it("dentro il pacchetto fine non cambia niente, tranne i monti sopra i 150 m che crescono (versione 85)", () => {
+    for (let x = -11000; x < 9000; x += 1370) for (let z = -20000; z < 6000; z += 1130) if (T.rilievo(x, z) >= 150) expect(G.rilievo(x, z)).toBeGreaterThanOrEqual(T.rilievo(x, z) - 0.01); else expect(Math.abs(G.quota(x, z) - T.quota(x, z))).toBeLessThan(0.01);
   });
   it("passando dal pacchetto fine a quello largo non c'è gradino", () => {
     for (const x of [-13500, -12600, 10500, 9600]) for (let z = -21000; z < 6500; z += 230) expect(Math.abs(G.quota(x - 0.5, z) - G.quota(x + 0.5, z))).toBeLessThan(1);
@@ -86,5 +86,53 @@ describe("territorio largo: mare, lago e miniere", () => {
   });
   it("le strade nuove non finiscono in acqua", () => {
     for (const s of G.strade.slice(3)) for (let d = 0; d < s.lunghezza; d += 40) { const p = s.punto(d); expect(G.profondita(p.x, p.z)).toBeLessThan(1.2); }
+  });
+});
+
+describe("affluenti d'accordo col terreno (versione 84)", () => {
+  const leggiPacco = (n: string) => JSON.parse(readFileSync(new URL(`../public/territorio/${n}.json`, import.meta.url), "utf8"));
+  let G: Territorio, piccoli: Territorio["dati"]["fiumi"] = [];
+  beforeAll(async () => { G = await (await Territorio.leggi(leggiPacco("roma_veio"))).allarga(leggiPacco("tirreno")); piccoli = G.dati.fiumi.filter((f) => f.larghezza <= 20); });
+  it("l'acqua non sta mai sopra le sponde: niente terrapieni", () => {
+    expect(piccoli.length).toBeGreaterThan(5);
+    for (const f of piccoli) {
+      let peggio = 0, dove = "";
+      for (let i = 1; i + 1 < f.y.length; i++) {
+        const x = f.p[i * 2], z = f.p[i * 2 + 1], s = G.riva(x, z); if (s && s.d < 150) continue; // la foce in mare è spiaggia
+        const g = G.dati.fiumi.some((o) => o.larghezza > 20 && o.y.some((_, k) => Math.hypot(o.p[k * 2] - x, o.p[k * 2 + 1] - z) < o.larghezza / 2 + 60)); if (g) continue; // dentro la sponda del fiume grande vale la sua
+        const dx = f.p[i * 2 + 2] - f.p[i * 2 - 2], dz = f.p[i * 2 + 3] - f.p[i * 2 - 1], l = Math.hypot(dx, dz) || 1;
+        for (const m of [25, -25]) { const v = f.y[i] - G.quota(x - (dz / l) * m, z + (dx / l) * m); if (v > peggio) { peggio = v; dove = `${f.nome} ${i}/${f.y.length} (${x | 0},${z | 0})`; } }
+      }
+      expect(peggio, dove).toBeLessThan(1.5);
+    }
+  });
+  it("Cremera e Piordo arrivano davvero nel fiume che li riceve, senza tratti asciutti", () => {
+    for (const nome of ["Cremera", "Fosso Piordo"]) {
+      const f = piccoli.find((q) => q.nome === nome)!, n = f.y.length, x = f.p[n * 2 - 2], z = f.p[n * 2 - 1];
+      expect(G.dati.fiumi.some((o) => o !== f && new Percorso("", o.p).lunghezza > 0 && o.y.some((_, k) => Math.hypot(o.p[k * 2] - x, o.p[k * 2 + 1] - z) < 40))).toBe(true);
+      for (let i = 1; i < n; i++) if (!Territorio.dentro(f.p[i * 2], f.p[i * 2 + 1])) expect(G.profondita(f.p[i * 2], f.p[i * 2 + 1])).toBeGreaterThan(0);
+    }
+  });
+  it("la corrente corre nelle strettoie, rallenta a riva e sta in valori da fiume vero", () => {
+    for (const f of G.dati.fiumi) for (const v of f.v!) { expect(v).toBeGreaterThanOrEqual(0.1); expect(v).toBeLessThanOrEqual(4); }
+    const T0 = G.dati.fiumi.find((f) => f.nome === "Tevere")!, med = [...T0.v!].sort((a, b) => a - b)[T0.v!.length >> 1]; expect(med).toBeGreaterThan(0.4); expect(med).toBeLessThan(2);
+    const c = piccoli.find((f) => f.nome === "Cremera")!; let q = 0, n = 0;
+    for (let i = 60; i + 1 < c.y.length; i++) if (Math.abs(c.y[i - 1] - c.y[i] - (c.y[i] - c.y[i + 1])) < 0.02 && c.q![i] < c.q![i + 1]) { n++; if (c.v![i] >= c.v![i + 1] - 0.25) q++; }
+    expect(q / n).toBeGreaterThan(0.8);
+  });
+  it("lungo i fiumi si trovano rive di ogni tipo: sabbia, ghiaia, terra tagliata ed erba", () => {
+    const n = { sabbia: 0, ghiaia: 0, taglio: 0, erba: 0 };
+    for (const f of G.dati.fiumi) for (let i = 2; i + 2 < f.y.length; i += 3) for (const l of [-1, 1]) {
+      const dx = f.p[i * 2 + 2] - f.p[i * 2 - 2], dz = f.p[i * 2 + 3] - f.p[i * 2 - 1], e = Math.hypot(dx, dz) || 1, m = (f.larghezza / 2) * (f.q ? f.q[i] : 1) + 3, x = f.p[i * 2] - (dz / e) * m * l, z = f.p[i * 2 + 1] + (dx / e) * m * l;
+      if (Territorio.dentro(x, z)) continue; const s = G.sponda(x, z); if (!s) continue;
+      if (s.sabbia > 0.5) n.sabbia++; else if (s.ghiaia > 0.5) n.ghiaia++; else if (s.taglio > 0.5) n.taglio++; else n.erba++;
+    }
+    const tot = n.sabbia + n.ghiaia + n.taglio + n.erba; console.log(JSON.stringify(n)); for (const v of Object.values(n)) expect(v / tot).toBeGreaterThan(0.01);
+  });
+  it("le montagne crescono, ma strade e villaggi restano dov'erano", async () => {
+    let max = 0; for (let x = 0; x < 4000; x += 200) for (let z = -41500; z < -38000; z += 200) max = Math.max(max, G.rilievo(x, z)); expect(max).toBeGreaterThan(850); expect(max).toBeLessThan(1600); // Soratte
+    const o = { x: 0, z: 0, dir: 0 }, I = G as unknown as { liscia(x: number, z: number): number; monte(x: number, z: number, h: number): number }, cresce = (x: number, z: number) => I.monte(x, z, I.liscia(x, z));
+    for (const s of G.strade) for (let d = 0; d < s.lunghezza; d += 40) { s.punto(d, o); expect(cresce(o.x, o.z)).toBeLessThan(3); }
+    for (const c of G.dati.citta) expect(cresce(c.x, c.z)).toBe(0);
   });
 });

@@ -7,6 +7,8 @@
 // Solo aspetto: qui fuori non c'è simulazione.
 import * as THREE from "three";
 import { LATO_RIQUADRO, Territorio, type Terra } from "../core/territorio";
+import { Corsi } from "./corsi";
+import { affiora, tintaRoccia } from "./roccia";
 import { telefono } from "./scena";
 import type { TerrainRenderer } from "./terrain";
 import { seccoVerde, tintaPrato } from "./vegetazione_colore";
@@ -17,12 +19,13 @@ const VICINANZA = telefono ? 1.0 : 1.35; // un pezzo si divide se la telecamera 
 const VISTA = 9000;                  // m: oltre è tutto foschia
 const MS = telefono ? 3 : 5;         // tempo per fotogramma dedicato a preparare pezzi nuovi
 
-interface Pezzo { x0: number; z0: number; lato: number; liv: number; mesh: THREE.Mesh | null; figli: Pezzo[] | null; visto: number; yMin: number; yMax: number }
+interface Pezzo { x0: number; z0: number; lato: number; liv: number; mesh: THREE.Mesh | null; figli: Pezzo[] | null; visto: number; yMin: number; yMax: number; /** tocca un fiume: da vicino si disegna più fitto, sennò la riva è a scalini */ fiume: boolean }
 
 export class Riquadri {
   readonly group = new THREE.Group();
   /** specchi d'acqua dei fiumi: seguono il livello del Tevere della simulazione */
-  readonly fiumi = new THREE.Group();
+  readonly fiumi: THREE.Group;
+  private corsi: Corsi;
   private radici = new Map<string, Pezzo>();
   private indice: THREE.BufferAttribute;
   private lavoro: { p: Pezzo; g: Generator<void> } | null = null;
@@ -38,38 +41,41 @@ export class Riquadri {
     const giro = contorno(g), base = g * g;
     giro.forEach((a, t) => { const u = (t + 1) % giro.length, b = giro[u], sa = base + t, sb = base + u; idx.push(a, sa, b, b, sa, sb, a, b, sa, b, sb, sa); });
     this.indice = new THREE.BufferAttribute(new Uint16Array(idx), 1);
-    this.group.add(this.fiumi);
     // stessa acqua del gioco, ma non dentro la mappa del Palatino: lì c'è già quella vera
     this.acqua = terrain.materialeAcqua.clone();
-    this.acqua.onBeforeCompile = (sh) => {
+    const comeInGioco = terrain.materialeAcqua.onBeforeCompile; // fondale, corrente e schiuma: lo stesso disegno del gioco
+    this.acqua.onBeforeCompile = (sh, r) => {
+      comeInGioco.call(terrain.materialeAcqua, sh, r);
+      sh.fragmentShader = sh.fragmentShader.replace("#include <alphamap_fragment>", "#include <alphamap_fragment>\n#ifdef USE_COLOR_ALPHA\n  diffuseColor.a *= vColor.a;\n#endif\n  diffuseColor.a *= smoothstep(-0.16, -0.01, vFondo); // sopra la terra niente acqua né schiuma"); // il nastro svanisce nella foce
       sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vFuori;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvFuori = abs(position.xz);");
       sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vFuori;").replace("#include <map_fragment>", `if (max(vFuori.x, vFuori.y) < ${(LATO_RIQUADRO / 2).toFixed(1)}) discard;`);
     };
-    for (const f of T.dati.fiumi) this.fiumi.add(this.nastro(f.p, f.y, f.larghezza));
+    this.corsi = new Corsi(T, this.acqua); this.fiumi = this.corsi.group; this.group.add(this.fiumi);
     this.mare(); this.sassi();
   }
 
-  /** mare, stagni e lago: specchi piatti a pezzi di 1,5 km, solo dove c'è acqua. La spiaggia li taglia */
+  /** mare, stagni e lago: specchi piatti a pezzi di 1,5 km; vicino alla costa una maglia da 75 m che conosce il fondale, così la riva sfuma */
   private mare() {
-    const T = this.T, A = T.area, L = 1500, pos: Record<string, { p: number[]; y: number }> = {};
+    const T = this.T, A = T.area, L = 1500, M = 20, pos: Record<string, { p: number[]; y: number }> = {};
     if (!T.lago) return;
     for (let x = A.x0; x < A.x1; x += L) for (let z = A.z0; z < A.z1; z += L) {
-      let y = NaN; for (let a = 0; a <= 4 && Number.isNaN(y); a++) for (let b = 0; b <= 4; b++) { const s = T.riva(x + a * L / 4, z + b * L / 4); if (s && s.d < 40) { y = s.y; break; } }
-      if (!Number.isNaN(y)) { const k = `${Math.floor(x / 12000)},${Math.floor(z / 12000)},${y}`; (pos[k] ??= { p: [], y }).p.push(x, z); } // un oggetto ogni 12 km: gli altri si scartano
+      let y = NaN, costa = 0; for (let a = 0; a <= 5; a++) for (let b = 0; b <= 5; b++) { const s = T.riva(x + a * L / 5, z + b * L / 5); if (s && s.d < 40) { if (Number.isNaN(y)) y = s.y; } if (!s || s.d > -220) costa = 1; }
+      if (!Number.isNaN(y)) { const k = `${Math.floor(x / 12000)},${Math.floor(z / 12000)},${y}`; (pos[k] ??= { p: [], y }).p.push(x, z, costa); } // un oggetto ogni 12 km: gli altri si scartano
     }
     for (const { p, y } of Object.values(pos)) {
-      const P: number[] = [], N: number[] = [], C: number[] = [], U: number[] = [], I: number[] = [];
-      for (let i = 0; i < p.length; i += 2) {
-        const o = P.length / 3;
-        for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
-          const x = p[i] + a * L, z = p[i + 1] + b * L, s = T.riva(x, z), largo = s ? Math.min(1, Math.max(0, -s.d / 900)) : 0;
-          P.push(x, y, z); N.push(0, 1, 0); U.push(x / 24, z / 24); C.push(0.035 - 0.02 * largo, 0.10 - 0.045 * largo, 0.115 - 0.02 * largo);
+      const P: number[] = [], N: number[] = [], C: number[] = [], U: number[] = [], F: number[] = [], I: number[] = [];
+      for (let i = 0; i < p.length; i += 3) {
+        const o = P.length / 3, m = p[i + 2] ? M : 1;
+        for (let b = 0; b <= m; b++) for (let a = 0; a <= m; a++) {
+          const x = p[i] + (a / m) * L, z = p[i + 1] + (b / m) * L, s = T.riva(x, z), d = s ? -s.d : m > 1 ? -200 : 900, largo = Math.min(1, Math.max(0, d / 900)), basso = 1 - Math.min(1, Math.max(0, d / 120));
+          P.push(x, y, z); N.push(0, 1, 0); U.push(x / 24, z / 24); F.push(d > -40 ? Math.max(0.03, 0.1 + d * 0.03) : 0);
+          C.push(0.035 - 0.02 * largo + 0.05 * basso, 0.10 - 0.045 * largo + 0.05 * basso, 0.115 - 0.02 * largo);
+          if (a && b) { const v = o + b * (m + 1) + a; I.push(v - m - 2, v - 1, v - m - 1, v - m - 1, v - 1, v); }
         }
-        I.push(o, o + 2, o + 1, o + 1, o + 2, o + 3);
       }
       const g = new THREE.BufferGeometry();
-      for (const [nome, d, k] of [["position", P, 3], ["normal", N, 3], ["color", C, 3], ["uv", U, 2]] as const) g.setAttribute(nome, new THREE.Float32BufferAttribute(d, k));
-      g.setIndex(I); const m = new THREE.Mesh(g, this.acqua); m.renderOrder = 1; m.receiveShadow = !telefono; m.name = "mare"; this.group.add(m);
+      for (const [nome, d, k] of [["position", P, 3], ["normal", N, 3], ["color", C, 3], ["uv", U, 2], ["aFondo", F, 1]] as const) g.setAttribute(nome, new THREE.Float32BufferAttribute(d, k));
+      g.setIndex(I); const m = new THREE.Mesh(g, this.acqua); m.renderOrder = 0.9; m.receiveShadow = !telefono; m.name = "mare"; this.group.add(m);
     }
   }
 
@@ -97,7 +103,7 @@ export class Riquadri {
   }
 
   update(cam: THREE.Vector3) {
-    this.giro++;
+    this.giro++; this.corsi.update(cam);
     for (const s of this.scavi) s.visible = cam.distanceTo(s.boundingSphere!.center) < 1600;
     const r0 = Math.floor((cam.x - VISTA) / LATO_RIQUADRO + 0.5), r1 = Math.floor((cam.x + VISTA) / LATO_RIQUADRO + 0.5);
     const s0 = Math.floor((cam.z - VISTA) / LATO_RIQUADRO + 0.5), s1 = Math.floor((cam.z + VISTA) / LATO_RIQUADRO + 0.5);
@@ -107,9 +113,9 @@ export class Riquadri {
       p.visto = this.giro;
       const d = this.distanza(cam, p);
       if (!p.mesh) chiedi(p, d);
-      let divide = p.liv < LIVELLI - 1 && d < p.lato * VICINANZA && !!p.mesh;
+      let divide = p.liv < LIVELLI - 1 + (p.fiume ? 1 : 0) && d < p.lato * VICINANZA && !!p.mesh;
       if (divide) {
-        if (!p.figli) { const m = p.lato / 2; p.figli = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([a, b]) => ({ x0: p.x0 + a * m, z0: p.z0 + b * m, lato: m, liv: p.liv + 1, mesh: null, figli: null, visto: 0, yMin: p.yMin, yMax: p.yMax })); }
+        if (!p.figli) { const m = p.lato / 2; p.figli = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([a, b]) => ({ x0: p.x0 + a * m, z0: p.z0 + b * m, lato: m, liv: p.liv + 1, mesh: null, figli: null, visto: 0, yMin: p.yMin, yMax: p.yMax, fiume: this.tocca(p.x0 + a * m, p.z0 + b * m, m) })); }
         for (const f of p.figli) if (!f.mesh) { f.visto = this.giro; chiedi(f, this.distanza(cam, f)); divide = false; }
       }
       if (p.mesh) { p.mesh.visible = !divide; if (!divide) this.pezzi++; }
@@ -119,7 +125,7 @@ export class Riquadri {
     for (let r = r0; r <= r1; r++) for (let s = s0; s <= s1; s++) {
       if (r === 0 && s === 0) continue; // il Palatino lo disegna terrain.ts
       const k = `${r},${s}`; let p = this.radici.get(k);
-      if (!p) { p = { x0: (r - 0.5) * LATO_RIQUADRO, z0: (s - 0.5) * LATO_RIQUADRO, lato: LATO_RIQUADRO, liv: 0, mesh: null, figli: null, visto: 0, yMin: 0, yMax: 200 }; this.radici.set(k, p); }
+      if (!p) { p = { x0: (r - 0.5) * LATO_RIQUADRO, z0: (s - 0.5) * LATO_RIQUADRO, lato: LATO_RIQUADRO, liv: 0, mesh: null, figli: null, visto: 0, yMin: 0, yMax: 200, fiume: true }; this.radici.set(k, p); }
       if (this.distanza(cam, p) > VISTA) { this.nascondi(p); continue; }
       visita(p);
     }
@@ -132,6 +138,7 @@ export class Riquadri {
     } while (performance.now() < fine);
   }
 
+  private tocca(x0: number, z0: number, m: number): boolean { const a = this.T.acqua(x0 + m / 2, z0 + m / 2); return !!a && a.d < m * 0.72 + 14; }
   private distanza(c: THREE.Vector3, p: Pezzo): number {
     const dx = Math.max(p.x0 - c.x, 0, c.x - p.x0 - p.lato), dz = Math.max(p.z0 - c.z, 0, c.z - p.z0 - p.lato), dy = Math.max(0, c.y - p.yMax);
     return Math.hypot(dx, dz, dy);
@@ -148,10 +155,10 @@ export class Riquadri {
   private *costruisci(p: Pezzo): Generator<void> {
     const T = this.T, g = N + 1, passo = p.lato / N, G = g + 2, nc = 4 * N, tot = g * g + nc;
     const alt = new Float32Array(G * G);
-    for (let j = 0; j < G; j++) { for (let i = 0; i < G; i++) alt[j * G + i] = T.quota(p.x0 + (i - 1) * passo, p.z0 + (j - 1) * passo, passo > 8 ? passo : 0); if (j % 4 === 3) yield; }
+    for (let j = 0; j < G; j++) { for (let i = 0; i < G; i++) alt[j * G + i] = T.quota(p.x0 + (i - 1) * passo, p.z0 + (j - 1) * passo, passo); if (j % 4 === 3) yield; }
     const pos = new Float32Array(tot * 3), nor = new Float32Array(tot * 3), col = new Float32Array(tot * 3), uv = new Float32Array(tot * 2);
     const prato = new Float32Array(tot), bosco = new Float32Array(tot), colt = new Float32Array(tot);
-    const t: Terra = { bosco: 0, coltivo: 0, umido: 0 }, tp: [number, number, number] = [1, 1, 1];
+    const t: Terra = { bosco: 0, coltivo: 0, umido: 0 }, tp: [number, number, number] = [1, 1, 1], tr: [number, number, number] = [0, 0, 0];
     let k = 0, mn = 1e9, mx = -1e9;
     for (let j = 0; j < g; j++) {
       for (let i = 0; i < g; i++, k++) {
@@ -169,10 +176,20 @@ export class Riquadri {
         tintaPrato(seccoVerde(x + LATO_RIQUADRO / 2, LATO_RIQUADRO / 2 - z), tp);
         r *= 1 + (tp[0] - 1) * (1 - b); v *= 1 + (tp[1] - 1) * (1 - b); bl *= 1 + (tp[2] - 1) * (1 - b);
         let p1 = 1 - b;
-        if (a && a.d < 2.5) { const s = a.d < 0 ? 0.7 : 1; r = 0.6 * s; v = 0.54 * s; bl = 0.4 * s; p1 = 0; } // greto
+        const ro = affiora(Math.hypot(dx, dz), x, z, y, true) * (1 - t.coltivo); // pietra grigia sui pendii
+        if (ro > 0) { tintaRoccia(x, z, y, true, tr); r += (tr[0] - r) * ro; v += (tr[1] - v) * ro; bl += (tr[2] - bl) * ro; p1 = p1 * (1 - ro) - ro; }
+        const sp = a && a.d < 60 ? T.sponda(x, z) : null;
+        if (sp) { // rive diverse: sabbia dentro la curva, ghiaia dove corre, terra tagliata fuori; sott'acqua il fondale
+          const gr = 0.86 + 0.28 * Math.abs(Math.sin(x * 1.7 + z * 2.3) * Math.sin(x * 0.9 - z * 1.3)), sotto = sp.d < 0 ? 0.72 : sp.d < 1.5 ? 0.8 : 1;
+          const mix = (q: number, R: number, V: number, B: number) => { r += (R * sotto - r) * q; v += (V * sotto - v) * q; bl += (B * sotto - bl) * q; p1 = Math.max(0, p1) * (1 - q); };
+          if (sp.taglio > 0) mix(sp.taglio * 0.85, 0.40, 0.29, 0.19);
+          if (sp.sabbia > 0) mix(sp.sabbia, 0.74, 0.66, 0.48);
+          if (sp.ghiaia > 0) mix(sp.ghiaia, 0.58 * gr, 0.56 * gr, 0.51 * gr);
+          if (sp.d < 1.2 && sp.sabbia + sp.ghiaia < 0.5) mix((1 - Math.max(0, sp.d) / 1.2) * 0.8, 0.40, 0.35, 0.25);
+        }
         const s = T.riva(x, z), mi = T.miniera(x, z);
         if (s && s.d < 70 && y < s.y + 3) { // spiaggia, poi fondale
-          const q = 1 - Math.min(1, Math.max(0, (s.d - 25) / 45)), u = s.d < 2 ? 0.72 : 1; r += (0.74 * u - r) * q; v += (0.66 * u - v) * q; bl += (0.48 * u - bl) * q; p1 *= 1 - q;
+          const q = 1 - Math.min(1, Math.max(0, (s.d - 25) / 45)), u = s.d < 2 ? 0.72 : 1; r += (0.74 * u - r) * q; v += (0.66 * u - v) * q; bl += (0.48 * u - bl) * q; p1 = Math.max(0, p1) * (1 - q);
         }
         if (mi) { // terra battuta e detriti; ocra dove c'è ferro, venature verdi dove c'è rame, più scuro nelle fosse
           const g = T.scavato(mi, x, z), n = Math.abs(Math.sin(x * 0.21 + Math.sin(z * 0.13) * 2.2) * Math.sin(z * 0.17 + 1.3)), q = Math.min(1, Math.abs(g) / 3) * 0.6 + n * 0.3, u = 1 + Math.max(-0.35, Math.min(0.12, g * 0.05));
@@ -181,11 +198,11 @@ export class Riquadri {
         }
         const chiaro = Math.min(1, Math.max(0, (y - 10) / 60)) * 0.12;
         col[k * 3] = lin(r + chiaro); col[k * 3 + 1] = lin(v + chiaro); col[k * 3 + 2] = lin(bl + chiaro * 0.7);
-        prato[k] = p1; bosco[k] = b; colt[k] = t.coltivo;
+        prato[k] = p1; bosco[k] = b * (1 - ro); colt[k] = t.coltivo;
       }
       if (j % 4 === 3) yield;
     }
-    const giu = 5 + passo * 0.6;
+    const giu = 8 + passo * 1.2;
     for (const s of contorno(g)) {
       pos.copyWithin(k * 3, s * 3, s * 3 + 3); pos[k * 3 + 1] -= giu; nor.copyWithin(k * 3, s * 3, s * 3 + 3); col.copyWithin(k * 3, s * 3, s * 3 + 3); uv.copyWithin(k * 2, s * 2, s * 2 + 2);
       prato[k] = prato[s]; bosco[k] = bosco[s]; colt[k] = colt[s]; k++;
@@ -199,24 +216,6 @@ export class Riquadri {
     const m = new THREE.Mesh(geo, this.terrain.materiale);
     m.matrixAutoUpdate = false; m.renderOrder = 0.5; m.receiveShadow = true; m.castShadow = !telefono && p.liv >= 3; m.visible = false;
     p.mesh = m; this.group.add(m);
-  }
-
-  /** l'acqua di un fiume: un nastro lungo il tracciato, appena più largo dell'alveo (la riva lo taglia) */
-  private nastro(p: number[], y: number[], larg: number): THREE.Mesh {
-    const n = y.length, r = larg / 2 + (larg > 50 ? 14 : larg > 20 ? 3 : 0.5), pos: number[] = [], nor: number[] = [], col: number[] = [], uv: number[] = [], idx: number[] = [];
-    for (let i = 0; i < n; i++) {
-      const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), dx = p[b * 2] - p[a * 2], dz = p[b * 2 + 1] - p[a * 2 + 1], l = Math.hypot(dx, dz) || 1;
-      for (const s of [-1, 0, 1]) {
-        const x = p[i * 2] - (dz / l) * r * s, z = p[i * 2 + 1] + (dx / l) * r * s, c = s ? 0.3 : 0;
-        pos.push(x, y[i], z); nor.push(0, 1, 0); uv.push(x / 24, z / 24); col.push(0.03 + 0.04 * c, 0.06 + 0.05 * c, 0.065 + 0.025 * c);
-      }
-      if (i) { const q = i * 3; for (const s of [0, 1]) idx.push(q - 3 + s, q - 2 + s, q + s, q - 2 + s, q + 1 + s, q + s); }
-    }
-    const g = new THREE.BufferGeometry();
-    for (const [nome, d, k] of [["position", pos, 3], ["normal", nor, 3], ["color", col, 3], ["uv", uv, 2]] as const) g.setAttribute(nome, new THREE.Float32BufferAttribute(d, k));
-    g.setIndex(idx);
-    const m = new THREE.Mesh(g, this.acqua); m.renderOrder = 1; m.receiveShadow = !telefono; m.name = "fiume";
-    return m;
   }
 
   /** nuovo bordo del Palatino (scavi vicino al confine): si rifanno i pezzi che lo toccano */

@@ -734,3 +734,63 @@ Richiesta utente 2026-12-25: abitazioni sempre diverse, col terreno annesso, nel
 - Il mercato tra famiglie di ortaggi, frutta e miele c'è già dalla versione 61 (`src/core/mercato.ts`). Manca un mercato comandato dal giocatore.
 - Triangoli da vicino: casa 6-12 mila sul PC e 3-6 mila sul telefono, orto 9-13 mila sul telefono. **Fps sul telefono da misurare.**
 - Forme delle capanne [Probabile], disposizione di aiuole e arnie [Ipotesi]. Niente olivi: nel gioco arrivano dal 650 a.C.
+
+## Versione 83 (2026-12-26) — colli che si vedono, lavoro che cambia il terreno, ruscelli
+
+Richiesta utente: «non si vede nella mappa la collina, la montagna, sembra quasi tutto piatto; ogni lavoro si fa terraforming; poi rivedere insieme l'acqua, come sgorga e si trasforma». **Cambiano terreno e acqua: terreno di partenza `palatino_base_v3`.**
+
+- **Perché era piatto.** `build_base.py` toglie gli edifici moderni con un filtro largo 160 m: dei colli restavano gobbe, il 97% del terreno sotto i 15 gradi. In più il bosco aveva una tinta sola e la vista guardava troppo dall'alto.
+- **Rilievo.** `tools/terrain/rilievo.py` parte da `palatino_base_v2.bin`: scarpate ripide, pianori, vallette scavate da un modello di erosione. Palatino da 47 a circa 70 m: l'altezza è accentuata per scelta di gioco, forme [Ipotesi]. Sotto i 15 m e nell'acqua le quote non cambiano. Oltre 35 gradi roccia nuda, oltre 27 macchia al posto del bosco.
+- **Come si legge.** Tufo a strati dove è ripido, valli scure e crinali chiari (`terrain.ts`); le chiome prendono la luce del pendio (`rilievo_luce.ts`, una lettura per vertice). Lontano e Medio guardano più di taglio (0,42 e 0,36).
+- **Terra lavorata.** `src/core/terrazze.ts`. Campi arati e orti in pendenza diventano terrazzi di 60 cm, terra tolta e messa in pari. Lo spianamento degli edifici avanza ogni giorno e lascia una scarpa attorno, non un gradino. Cave, fossati, argini e dighe cambiavano già il terreno. Niente stato in più nel salvataggio: il terrazzo si ricava da quota di partenza ed ettari arati.
+- **Ruscelli.** `tools/terrain/ruscelli.py` li traccia, `src/core/ruscelli.ts` scava il letto a pozze e soglie: Valle Murcia, Lupercale, Petronia, Gianicolo [Ipotesi]. Sotto i 30 cm, si guadano. Portata per mese: pieni in primavera, quasi in secca ad agosto. Passano ad almeno 50 m dalla palude del Foro, che resta da prosciugare al giocatore.
+- **Corrente.** Le increspature viaggiano a valle; nel Tevere lungo il suo asse; schiuma dove l'acqua salta.
+- **Salvataggi.** Formato invariato. Le partite iniziate prima si riaprono sul terreno vecchio (`palatino_base_v2`, scaricato solo in quel caso), senza colli nuovi né ruscelli.
+- **Costo.** Sul computer di prova il tick medio passa da 0,45 a 0,64 ms (nel worker). Fps sul telefono da misurare.
+- **Manca.** Strade e sentieri non modellano ancora il terreno. La terra scavata non si conserva: chi scava non ottiene terra da riportare altrove. L'acqua non erode e non deposita.
+- Test: `tests/rilievo.test.ts`.
+
+## Versione 84 (2026-12-26) — affluenti d'accordo col terreno, roccia grigia
+
+Dalle foto dell'utente sul telefono (50-60 fps in «Medio»): fiumi che finiscono prima di unirsi, sorgenti su rampe con buchi, nessuna roccia.
+
+- **Causa.** Gli affluenti fuori dalla mappa avevano una quota dell'acqua scritta nel pacchetto; dove stava sopra il suolo (Cremera: 50 m) `quota()` alzava un terrapieno. I tracciati finivano a 124 m (Cremera) e 76 m (Piordo) dal fiume di arrivo.
+- **Regola nuova** (`Territorio.adattaFiumi`, ogni fiume fino a 20 m di larghezza): quota rifatta dal terreno, sotto il punto più basso della sezione, sempre in discesa; ultimo tratto fino al centro del fiume che riceve; alla sorgente un filo d'acqua. Il letto solo scava, non alza mai. Tevere e Aniene invariati: ponti e traghetti contano su quelli.
+- **Buchi.** Spariti con i dirupi; in più i bordi dei pezzi di terreno scendono più in basso.
+- **Roccia grigia** (`src/render/roccia.ts`): dove il pendio è forte affiora pietra a strati, con massi sulle pareti e ai piedi. Stessa regola dentro e fuori Roma; cappellaccio grigio nei colli, calcare più chiaro fuori [Ipotesi]. Solo aspetto: non è una cava e non dà pietra.
+- Test: `tests/territorio.test.ts`, «affluenti d'accordo col terreno».
+
+## Versione 85 (2026-12-27) — fiumi vivi, montagne, colline dolci
+
+Richiesta utente: colline che salgono dolci e montagne più alte; fiumi che da vicino sembrano strisce dritte; parti sabbiose, slarghi, sponde diverse; forza del fiume; foci che sembrano tagli netti di blu.
+
+- **Forma** (`Territorio.adattaFiumi`, `presso`): gli affluenti serpeggiano, hanno strettoie e slarghi e si aprono a imbuto alla foce. Riva irregolare per tutti; entro 260 m dal Palatino si torna al tracciato, per combaciare.
+- **Sponde** (`Territorio.sponda`): sabbia dentro le curve lente, ghiaia dove corre, terra tagliata fuori dalle curve, altrove erba. Dentro Roma spiagge a tratti lungo il Tevere (solo colore, le quote non cambiano).
+- **Forza** (`corre`, `corrente(x, z)`): velocità da pendenza e profondità (Manning), più forte nelle strettoie. Per ora la usa solo il disegno; il numero è nel nucleo, pronto per traghetti, mulini e piene.
+- **Acqua** (`src/render/corsi.ts`): tratti da 900 m a due finezze; fondale vero, corrente e schiuma con lo stesso shader del gioco. Il nastro si spegne dentro il fiume o il mare che lo riceve. Costa a maglia da 75 m.
+- **Montagne** (`Territorio.monte`): sopra i 150 m crescono con crinali e valloni; Soratte da 711 a circa 1.070 m, Tolfa circa 900 [Ipotesi, scelta di gioco]. Zero vicino a strade, villaggi, miniere e lago. `monti_lontani.ts`: profili all'orizzonte (Colli Albani, Lucretili, Soratte...) oltre i 9 km disegnati.
+- **Colline dolci** (`rilievo.py`): scarpate verso il Tevere, dorsali morbide a est (Celio, Esquilino, Quirinale).
+- **Fossati, misura fatta:** una buca isolata con 1 m d'acqua ad aprile: 904 mm dopo 30 giorni, 553 dopo 90, 124 dopo 180, asciutta entro l'anno. Si perde solo per evaporazione: il suolo non assorbe e la pioggia non esiste ancora. Da decidere con l'utente.
+
+## Versione 86 (2026-12-27) — pioggia e suolo che assorbe
+
+Richiesta utente: capire se nei fossati l'acqua si perde o resta. Decisione: pioggia e assorbimento insieme.
+
+- **Pioggia** (`src/core/pioggia.ts`): il tempo di ogni giorno esce da seme della partita e numero del giorno, niente da salvare. Circa 700-720 mm l'anno in 75-80 giorni, novembre piovoso e luglio quasi asciutto [Probabile: clima di oggi]. Piove a gruppi di giorni.
+- **Dove cade** (`WaterSim.cieloESuolo`): sugli specchi d'acqua e negli scavi profondi almeno 50 cm, che ricevono anche lo scolo dei bordi (3,4 volte la pioggia [Ipotesi]). Sul resto non si segue. Niente raccolta su opere, edifici e loro scarpe, cave.
+- **Suolo**, mm al giorno [Ipotesi, valori di gioco]: argilla 1, fango 1, tufo 4, terra di fiume 6, sabbia 15. Non beve dove l'acqua è naturale (palude, ruscelli) né sotto il livello del Tevere.
+- **Ruscelli**: dal 65% al 220% della portata del mese secondo la pioggia degli ultimi quattro giorni.
+- **Palude del Foro, difetto corretto:** senza pioggia si prosciugava da sola (da 15,9 a 0,2 ha nella seconda estate). Ora circa 15 ha d'inverno e 5 a fine estate, e ogni inverno torna.
+- **Misura**: buca di 1,5 m partita vuota: nel tufo fino a 67 cm a febbraio e quasi asciutta d'estate; nella terra di fiume fino a 41 cm, poi vuota. Tick di sola terra e acqua: da 0,72 a 0,97 ms sul computer di prova.
+- **Si vede** (`src/render/piove.ts`, `scena.ts`): gocce, cielo coperto, luce più bassa, foschia più vicina; «piove» o «temporale» accanto alla data. Il fuoco del debbio stenta sotto la pioggia.
+- **Manca.** Rivestire una vasca d'argilla; cisterne che raccolgono davvero; raccolti che sentono pioggia e siccità; Tevere legato alla pioggia (piene).
+- Test: `tests/pioggia.test.ts`.
+
+## Versione 87 (2026-12-27) — vista veloce più leggera
+
+Misura dell'utente sul telefono (versione 86): minimo 29 fps, solo muovendo la telecamera in fretta.
+
+- **Ombre** (`scena.ts`): con la vista in movimento la mappa si ridisegnava a ogni fotogramma; ora al massimo 10 volte al secondo (fino a 25 se il riquadro si sposta di molto). Mappa e matrice restano vecchie insieme: le ombre non scivolano. Misura con orologio simulato a 30 fps: da 149 a circa 40 ridisegni in 150 fotogrammi.
+- **Alberi** (`alberi.ts`): la raccolta attorno alla vista non riparte più da capo prima di essere finita.
+- **Acqua** (`terrain.ts`): i cambi di finezza si fanno uno per fotogramma sul telefono.
+- Tempo di processore per fotogramma invariato nella prova (circa 9-12 ms sul computer): il guadagno atteso è sulla scheda grafica, da confermare sul telefono.

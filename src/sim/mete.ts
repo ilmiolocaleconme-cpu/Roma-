@@ -51,7 +51,8 @@ function celleBottega(w: World, p: Posto): Int32Array | null {
   const S = w.size, T = w.economia!.dati.lavoro.trasporto, cm = w.cellCm / 100;
   const vx = Math.round(S / 2 + (T?.villaggioM[0] ?? 0) / cm), vy = Math.round(S / 2 - (T?.villaggioM[1] ?? 0) / cm);
   let best = -1, bd = Infinity;
-  const asciutto = (i: number) => w.opera[i] === 0 && w.water[i] < 200;
+  // pioggia e sole muovono la palude di qualche centimetro: il canneto resta dov'è, conta l'acqua di sempre finché la differenza è piccola
+  const B = w.base.water, W = w.water, asciutto = (i: number) => w.opera[i] === 0 && (Math.abs(W[i] - B[i]) <= 60 ? B[i] : W[i]) < 200;
   const va = (i: number) => w.veg[i] === veg && asciutto(i);
   // ci si deve arrivare a piedi: scarta le strisce di canne chiuse dall'acqua
   const raggiungibile = (x: number, y: number) => {

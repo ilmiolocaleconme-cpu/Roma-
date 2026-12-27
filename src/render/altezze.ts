@@ -4,8 +4,8 @@
 export type Altezza = "lontanissimo" | "lontano" | "medio" | "vicino";
 export const ALTEZZE: Record<Altezza, { dist: number; pitch: number }> = {
   lontanissimo: { dist: 19000, pitch: 1.15 }, // la distanza vera dipende dalla forma dello schermo: vedi inquadraRegione
-  lontano: { dist: 2300, pitch: 0.5 },
-  medio: { dist: 420, pitch: 0.48 },
+  lontano: { dist: 2300, pitch: 0.42 },
+  medio: { dist: 420, pitch: 0.36 },
   vicino: { dist: 26, pitch: 0.2 },
 };
 export const DIST_MIN = 10, DIST_MAX = 120000;

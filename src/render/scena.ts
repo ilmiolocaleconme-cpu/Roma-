@@ -1,6 +1,7 @@
 // Luce e aria della scena: cielo fisico, luce ambiente presa dal cielo, sole con ombre che segue
 // il punto osservato, nebbia del colore dell'orizzonte, tone mapping. Nessuna regola di gioco qui.
 import * as THREE from "three";
+import { Piove } from "./piove";
 import { FUOCHI_U } from "./fuochi_shader";
 import { Sky } from "three/examples/jsm/objects/Sky.js";
 import { albaTramonto, luce, type GiornoDati } from "../core/giorno";
@@ -29,7 +30,7 @@ function ombreLeggere() {
 /** quanto rischiara la luna (il sole a picco è 2,6) e sotto che luce del giorno prende il posto del sole [scelta di disegno] */
 const LUNA = 1.5, CAMBIO = 0.12;
 /** cielo di notte: blu, più chiaro verso l'orizzonte, con stelle e luna piena col suo alone */
-const CIELO_NOTTE = /* glsl */ `uniform vec3 uFoschia; uniform float uNotte; uniform vec3 uLuna;
+const CIELO_NOTTE = /* glsl */ `uniform vec3 uFoschia, uGrigio; uniform float uNotte, uNubi; uniform vec3 uLuna;
 vec3 cieloNotte( vec3 d ) {
   vec3 c = mix( vec3( 0.0120, 0.0180, 0.0360 ), vec3( 0.0035, 0.0060, 0.0160 ), smoothstep( 0.0, 0.5, d.y ) );
   vec3 g = floor( d * 130.0 ), f = fract( d * 130.0 ) - 0.5;
@@ -61,7 +62,7 @@ export class Scena {
   private coloreSole = new THREE.Color();
 
   private ombraChiave = "";
-  private ombraTempo = 0;
+  private ombraTempo = 0; private ombraDove = new THREE.Vector3();
 
   constructor(private renderer: THREE.WebGLRenderer, private scene: THREE.Scene, private camera: THREE.PerspectiveCamera) {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -72,6 +73,7 @@ export class Scena {
     renderer.shadowMap.autoUpdate = !telefono;
     renderer.shadowMap.type = telefono ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap; // morbide costano troppo sul telefono
 
+    scene.fog = new THREE.Fog(0xb4c3cc, 1100, 8500);
     this.sky = new Sky();
     this.sky.scale.setScalar(4000); // la scatola segue la telecamera e resta dentro il piano lontano (6000 m)
     this.sky.frustumCulled = false;
@@ -83,9 +85,10 @@ export class Scena {
       `float alto = normalize( vWorldPosition - cameraPosition ).y;
       vec3 cielo = min( retColor * vec3( 0.50, 0.56, 0.66 ), vec3( 3.0 ) );
       gl_FragColor = vec4( mix( uFoschia * clamp( dot( cielo, vec3( 0.33 ) ) * 1.9, 0.0, 1.0 ), cielo, smoothstep( 0.0, 0.22, alto ) ), 1.0 );
-      if ( uNotte > 0.0 ) gl_FragColor.rgb += cieloNotte( normalize( vWorldPosition - cameraPosition ) ) * uNotte;`);
-    Object.assign(this.sky.material.uniforms, { uFoschia: { value: this.foschia }, uNotte: this.notte, uLuna: { value: this.lunaDir } });
-    scene.add(this.sky);
+      if ( uNotte > 0.0 ) gl_FragColor.rgb += cieloNotte( normalize( vWorldPosition - cameraPosition ) ) * uNotte;
+      if ( uNubi > 0.0 ) gl_FragColor.rgb = mix( gl_FragColor.rgb, uGrigio * ( 1.0 - 0.18 * smoothstep( 0.0, 0.4, alto ) ), min( 1.0, uNubi * 1.25 ) );`);
+    Object.assign(this.sky.material.uniforms, { uNubi: this.nubiU, uGrigio: { value: (this.scene.fog as THREE.Fog).color }, uFoschia: { value: this.foschia }, uNotte: this.notte, uLuna: { value: this.lunaDir } });
+    scene.add(this.sky, this.piove.mesh);
 
     this.hemi = new THREE.HemisphereLight(0xdfe8f0, 0x4a3c2a, 0.35); // per i materiali che non leggono la luce del cielo
     scene.add(this.hemi);
@@ -97,7 +100,6 @@ export class Scena {
     this.sun.shadow.normalBias = 0.6;
     scene.add(this.sun, this.sun.target);
 
-    scene.fog = new THREE.Fog(0xb4c3cc, 1100, 8500);
     this.pmrem = new THREE.PMREMGenerator(renderer);
     this.setSole(38, 215);
   }
@@ -130,6 +132,9 @@ export class Scena {
    */
   /** luce del giorno 0 (notte fonda) .. 1 (pieno giorno): la usano i fuochi per sapere quanto si vedono */
   luceGiorno = 1;
+  /** quanto è coperto il cielo, 0..1: ci arriva piano verso `copre`, che segue la pioggia del giorno */
+  private nubi = 0; private copre = 0; private nubiU = { value: 0 }; private soleBase = 2.6; private foschiaOra = new THREE.Color(); private piove = new Piove(telefono ? 4500 : 8000);
+  pioggia(mm: number) { this.copre = mm > 0 ? Math.min(1, 0.55 + mm / 40) : 0; }
   /** luce del cielo per i materiali semplici del telefono, che non leggono la mappa del cielo */
   readonly ambiente = { value: new THREE.Color(0.45, 0.58, 0.68) };
   cielo(ora: number, giornoAnno: number, D: GiornoDati) {
@@ -151,7 +156,7 @@ export class Scena {
     if (luna) this.sun.color.setRGB(0.36, 0.58, 1); else this.sun.color.copy(this.coloreSole);
     this.luceDir.copy(luna ? this.lunaDir : this.sunDir);
     // il passaggio fra sole e luna avviene quando tutti e due sono spenti: niente scatto delle ombre
-    this.sun.intensity = luna ? LUNA * (1 - l / CAMBIO) : (2.6 * (l - CAMBIO)) / (1 - CAMBIO);
+    this.soleBase = luna ? LUNA * (1 - l / CAMBIO) : (2.6 * (l - CAMBIO)) / (1 - CAMBIO);
     this.notte.value = n * n;
     // di notte poca luce azzurra dappertutto: si riconoscono case, gente e strade, e i fuochi restano la cosa più chiara
     this.hemi.intensity = 0.35 * l + 0.85 * n;
@@ -160,7 +165,7 @@ export class Scena {
     const g = 0.95 * l * (0.3 + 0.7 * Math.min(1, Math.max(0, elev / 30))); // tarato sul terreno disegnato col cielo intero
     this.ambiente.value.setRGB(0.45 * g + 0.035 * n, 0.58 * g + 0.075 * n, 0.68 * g + 0.21 * n);
     FUOCHI_U.uCielo.value.setRGB(l + 0.09 * n, l + 0.18 * n, l + 0.55 * n); // luce finta del cielo nei materiali semplici del telefono
-    const fo = this.foschia; (this.scene.fog as THREE.Fog).color.setRGB(fo.r * l + 0.045 * n, fo.g * l + 0.062 * n, fo.b * l + 0.105 * n); // foschia blu, senza brillare
+    const fo = this.foschia; this.foschiaOra.setRGB(fo.r * l + 0.045 * n, fo.g * l + 0.062 * n, fo.b * l + 0.105 * n); // foschia blu, senza brillare
   }
 
   get ombre() { return this._ombre; }
@@ -170,10 +175,15 @@ export class Scena {
   }
 
   /** da chiamare a ogni fotogramma: il cielo segue la telecamera, le ombre coprono ciò che si guarda */
-  update(target: THREE.Vector3, dist: number) {
+  update(target: THREE.Vector3, dist: number, tempo = 0, dt = 0) {
+    this.nubi += (this.copre - this.nubi) * Math.min(1, dt * 0.8); const nu = this.nubiU.value = this.nubi < 0.004 ? 0 : this.nubi;
+    this.sun.intensity = this.soleBase * (1 - 0.72 * nu);
+    this.renderer.toneMappingExposure = 0.75 * (1 - 0.24 * nu); // boschi e acqua non leggono tutti il sole: si abbassa la luce di tutto
+    const gr = (this.foschiaOra.r + this.foschiaOra.g + this.foschiaOra.b) * 0.29, fc = (this.scene.fog as THREE.Fog).color; fc.copy(this.foschiaOra); fc.r += (gr * 0.93 - fc.r) * nu; fc.g += (gr * 0.98 - fc.g) * nu; fc.b += (gr * 1.05 - fc.b) * nu;
+    this.piove.update(tempo, nu, this.luceGiorno, dist);
     this.sky.position.copy(this.camera.position);
     // salendo oltre i 3 km la foschia si allontana, sennò coprirebbe la terra sotto (poi subentra carta.ts)
-    const f = this.scene.fog as THREE.Fog, k = Math.max(1, dist / 3000); f.near = 1100 * k; f.far = 8500 * k;
+    const f = this.scene.fog as THREE.Fog, k = Math.max(1, dist / 3000); f.near = 1100 * k * (1 - 0.6 * nu); f.far = 8500 * k * (1 - 0.3 * nu);
     // riquadro delle ombre proporzionato alla distanza: dettaglio fine da vicino, colline intere da lontano
     const half = THREE.MathUtils.clamp(dist * 0.9, 40, 1100);
     const c = this.sun.shadow.camera;
@@ -191,8 +201,11 @@ export class Scena {
     if (!this.renderer.shadowMap.autoUpdate) {
       const chiave = `${tx.toFixed(1)},${tz.toFixed(1)},${half},${this.luceDir.x.toFixed(3)},${this.luceDir.y.toFixed(3)}`;
       const ora = performance.now();
-      if (chiave !== this.ombraChiave || ora - this.ombraTempo > 500) {
-        this.ombraChiave = chiave; this.ombraTempo = ora; this.renderer.shadowMap.needsUpdate = true;
+      // vista in movimento: al massimo 10 volte al secondo. Fra una e l'altra mappa e matrice restano quelle vecchie insieme, quindi le ombre
+      // stanno ferme al loro posto; conta solo che il riquadro copra ancora ciò che si guarda
+      const via = Math.hypot(tx - this.ombraDove.x, tz - this.ombraDove.y) > half * 0.25 || half !== this.ombraDove.z;
+      if ((chiave !== this.ombraChiave && (ora - this.ombraTempo > 100 || (via && ora - this.ombraTempo > 40))) || ora - this.ombraTempo > 500) {
+        this.ombraChiave = chiave; this.ombraDove.set(tx, tz, half); this.ombraTempo = ora; this.renderer.shadowMap.needsUpdate = true;
       }
     }
   }

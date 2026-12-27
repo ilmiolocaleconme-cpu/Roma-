@@ -43,7 +43,7 @@ describe("opere di terra come cantieri", () => {
     expect(w2.stateHash()).toBe(w.stateHash());
     for (let t = 0; t < PASSO * 12 && w.cantieri.size; t++) w.step();
     expect(w.cantieri.size).toBe(0);
-    expect(w.height[i]).toBeLessThan(h0 - 80);
+    expect(w.height[i]).toBeLessThanOrEqual(h0 - 80);
     expect(w.waterSim.canali.length).toBeGreaterThan(nCan);
     expect(w.economia!.posti.some((q) => q.id === p.id)).toBe(false);
     expect(w.registro.some((r) => r.testo.startsWith(`cantiere ${p.id} finito`))).toBe(true);

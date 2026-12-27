@@ -1,5 +1,6 @@
 // Dati dell'era: nessuna regola scritta fissa nel codice.
 import type { EconomiaDati } from "./economy";
+import type { PioggiaDati } from "./pioggia";
 import economiaEtaRegia from "../../data/economia/eta_regia.json";
 import boscoEtaRegia from "../../data/bosco/specie_eta_regia.json";
 import type { DatiBosco } from "./bosco";
@@ -78,6 +79,8 @@ export interface EraData {
     pendenzaMinimaMm: number; // sotto questa differenza di livello (mm) l'acqua resta ferma
     livelloTevereCm: number[]; // livello del Tevere per mese, gennaio..dicembre [Ipotesi]
     evaporazioneMmGiorno: number[]; // per mese, sulle celle bagnate fuori dal fiume [Ipotesi]
+    /** pioggia e suolo che assorbe (pioggia.ts); assente = clima fermo */
+    pioggia?: PioggiaDati;
   };
 }
 
@@ -111,5 +114,6 @@ export const ETA_REGIA: EraData = {
     // piene in inverno e primavera, magra d'estate; valori indicativi, non misurati
     livelloTevereCm: [650, 700, 680, 640, 610, 590, 580, 580, 590, 610, 650, 680],
     evaporazioneMmGiorno: [0, 0, 1, 2, 4, 6, 7, 6, 4, 2, 1, 0], // circa 1 m all'anno, ordine di grandezza del clima di Roma
+    pioggia: { mmMese: [70, 70, 60, 65, 50, 30, 18, 30, 72, 100, 115, 88], giorniMese: [8, 8, 7, 8, 6, 4, 2, 3, 6, 8, 10, 9], scoloDecimi: 24, assorbeMmGiorno: [4, 1, 6, 1, 15] },
   },
 };

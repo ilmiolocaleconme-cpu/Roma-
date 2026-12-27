@@ -4,13 +4,14 @@
 //
 // Materiali [Ipotesi, scelta in attesa dell'utente]: il legno (duro e tenero) esce dalla legna in scorta;
 // paglia, argilla e pietra le raccolgono i costruttori stessi, a giornate in più (lavoro.cantieri.raccoltaKgGiornata).
+import { scarpa, SCARPA_CELLE } from "./terrazze";
 import type { Economia, Posto } from "./economy";
 import {
   improntaCampata, avanza, celleImpronta, Edificio, EdificiDati, EsitoPosa, impronta, MATERIALI, Materiale, MaterialiKg, mestiereFase, nuovoCantiere, type Impronta,
   Preventivo, preventivo, puoPosare, Rotazione, StatoCantiere, ContestoPosa, capienze,
 } from "./edifici";
 import { fnv1a } from "./hash";
-import { conRecinto, contaVietate, trovaLotto, type Lotto } from "./orti";
+import { celleLotto, conRecinto, contaVietate, trovaLotto, type Lotto } from "./orti";
 
 export interface RaccoltaDati { paglia: number; argilla: number; pietra: number }
 const LEGNO: Materiale[] = ["legnoDuro", "legnoTenero"];
@@ -399,6 +400,7 @@ export class EdificiMondo {
       }
      
       const r = avanza(prev, s, g, portati, { giorno: giornoAnno, giorni: 1 });
+      this.spianaPoco(w, ed, prev, s, r.stato, campata);
       c.credito += g - r.giornateUsate;
       if (c.perGiorno > 0) e.pratica(p, (g0 - g + r.giornateUsate) / c.perGiorno);
       if (campata) ed.campataCantiere = r.stato; else ed.cantiere = r.stato;
@@ -415,6 +417,17 @@ export class EdificiMondo {
     }
   }
 
+  /** Mentre si spiana il terreno scende e sale un po' ogni giorno, in proporzione alle giornate fatte. */
+  private spianaPoco(w: MondoPerEdifici, ed: Edificio, prev: Preventivo, da: StatoCantiere, a: StatoCantiere, campata: boolean): void {
+    const f = prev.fasi[a.fase]; if (f?.nome !== "spianamento") return;
+    const q0 = da.fase === a.fase ? Math.min(1, da.giornateFase / f.giornate) : 0, q1 = Math.min(1, a.giornateFase / f.giornate);
+    if (q1 <= q0 || q0 >= 1) return;
+    const d = this.dati.edifici[ed.tipo], im = campata ? improntaCampata(d, ed.x, ed.y, ed.rot, (ed.campate ?? 0) + 1) : impronta(d, ed.x, ed.y, ed.rot);
+    let mosse = 0;
+    for (const i of celleImpronta(im, w.size)) { const dh = Math.trunc(((prev.quotaSpiano - w.height[i]) * (q1 - q0)) / (1 - q0)); if (dh) { w.height[i] += dh; mosse++; } }
+    if (mosse) w.dirty.push({ x0: im.x0, y0: im.y0, x1: im.x0 + im.w - 1, y1: im.y0 + im.h - 1 });
+  }
+
   /** Il taglio e lo spianamento cambiano davvero il terreno. */
   private dopoFase(w: MondoPerEdifici, ed: Edificio, prev: Preventivo, nome: string, campata = false): void {
     const S = w.size, d = this.dati.edifici[ed.tipo];
@@ -425,6 +438,10 @@ export class EdificiMondo {
       if (w.economia) w.economia.granaio.legna += Math.round(kg ?? prev.legnaDalTaglioKg);
     } else if (nome === "spianamento") {
       for (const i of celle) { const h0 = w.height[i]; w.height[i] = prev.quotaSpiano; if (w.water[i] > 0) w.water[i] = Math.max(0, Math.min(65535, w.water[i] - (prev.quotaSpiano - h0) * 10)); }
+      const cas = new Set<number>(); for (const b of this.lista) if (b.lotto) for (const i of celleLotto(b.lotto, S)) cas.add(i); // gli orti recintati restano com'erano
+      for (const [i, q] of scarpa(im, prev.quotaSpiano, w.height, S, (i) => w.opera[i] === 0 && this.cella[i] === 0 && w.water[i] === 0 && !cas.has(i))) w.height[i] = q;
+      const R = SCARPA_CELLE, r = { x0: Math.max(0, im.x0 - R), y0: Math.max(0, im.y0 - R), x1: Math.min(S - 1, im.x0 + im.w - 1 + R), y1: Math.min(S - 1, im.y0 + im.h - 1 + R) };
+      w.dirty.push(r); w.waterSim.wakeRect(r.x0, r.y0, r.x1, r.y1); return;
     } else return;
     const r = { x0: im.x0, y0: im.y0, x1: im.x0 + im.w - 1, y1: im.y0 + im.h - 1 };
     w.dirty.push(r); w.waterSim.wakeRect(r.x0, r.y0, r.x1, r.y1);

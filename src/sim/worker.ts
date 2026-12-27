@@ -4,6 +4,8 @@ import { CantieriPonte, PALI_VIA, viaggiCantieri } from "./cantiere_ponte";
 import { expandBase, Grid, parseBase } from "../core/base";
 import { ETA_REGIA } from "../core/era";
 import { loadWorld, saveWorld } from "../core/save";
+import { scavaRuscelli, type RuscelliDati } from "../core/ruscelli";
+import ruscelliJson from "../../data/terrain/palatino_ruscelli.json";
 import { TILE, type AcqueData } from "../core/water";
 import { CAUSE, CONTRIBUTI, type Causa, type Contributo } from "../core/terra";
 import { CAUSA_TESTO, PARTI_MESE_BOSCO, World } from "../core/world";
@@ -28,8 +30,15 @@ import { distanzaSegmenti, schedaPonte } from "../core/ponti";
 import type { Passaggio, PassoGreggi } from "../core/chiatte";
 import { lineCells } from "../core/works";
 
-export const BASE_ID = "palatino_base_v2";
-const ACQUE = acqueJson as AcqueData;
+export const BASE_ID = "palatino_base_v3", BASE_VECCHIA = "palatino_base_v2";
+let ACQUE = acqueJson as AcqueData, baseId = BASE_ID;
+/** terreno di partenza: quello di adesso ha colli rilevati e ruscelli; quello vecchio serve solo ai salvataggi fino alla versione 82 */
+function preparaBase(id: string, buf: ArrayBuffer): Grid {
+  const g = expandBase(parseBase(buf), FINE_CELL_CM);
+  if (id === BASE_VECCHIA) { ACQUE = acqueJson as AcqueData; baseId = id; return g; }
+  const r = scavaRuscelli(g, acqueJson as AcqueData, ruscelliJson as unknown as RuscelliDati); ACQUE = r.acque; baseId = BASE_ID;
+  return r.grid;
+}
 const FINE_CELL_CM = 200;
 
 const ctx = self as unknown as { postMessage(m: FromWorker, t?: Transferable[]): void; onmessage: ((e: MessageEvent<ToWorker>) => void) | null };
@@ -891,7 +900,7 @@ function loop() {
     if (crowd) sendCrowdInfo();
     sendEdifici(); sendPonti(); sendChiatte();
     post({ t: "status", tick: w.tick, anno: c.anno, giorno: c.giorno, stepMs: stepMsAvg, memBytes: w.memoryBytes() * 2, paused,
-      acquaMs: waterMsAvg, acquaMax: waterMsMax, zone: w.waterSim.lastActive, tratti: w.waterSim.canali.length, tevereCm: w.waterSim.riverLevel, speed, foro: foroHa(), acquaPersaM3: Math.round((w.waterSim.persaMm * (w.cellCm / 100) ** 2) / 1000), economia: economiaInfo(w) });
+      acquaMs: waterMsAvg, acquaMax: waterMsMax, zone: w.waterSim.lastActive, tratti: w.waterSim.canali.length, tevereCm: w.waterSim.riverLevel, pioggia: w.pioggiaOggi(), speed, foro: foroHa(), acquaPersaM3: Math.round((w.waterSim.persaMm * (w.cellCm / 100) ** 2) / 1000), economia: economiaInfo(w) });
     waterMsMax = 0;
   }
 }
@@ -901,7 +910,7 @@ ctx.onmessage = (e) => {
   try {
     switch (m.t) {
       case "init": {
-        grid = expandBase(parseBase(m.base), FINE_CELL_CM);
+        grid = preparaBase(BASE_ID, m.base);
         world = new World(grid, ETA_REGIA, m.seed, ACQUE); registroVisto = world.registro.length;
         world.cantieriAttivi = true; // nel gioco le opere di terra le fanno le persone
         world.waterSim.takeChangedTiles();
@@ -1004,13 +1013,18 @@ ctx.onmessage = (e) => {
       case "pause": paused = m.paused; last = performance.now(); break;
       case "save": {
         if (!world) return;
-        const json = JSON.stringify(saveWorld(world, BASE_ID));
+        const json = JSON.stringify(saveWorld(world, baseId));
         post({ t: "saved", json, bytes: json.length });
         break;
       }
       case "load": {
         if (!grid) return;
-        world = loadWorld(JSON.parse(m.json), grid, ETA_REGIA, BASE_ID, ACQUE); registroVisto = world.registro.length;
+        const id = m.vecchio ? BASE_VECCHIA : BASE_ID, prima = { grid, acque: ACQUE, id: baseId };
+        try {
+          if (m.base) grid = preparaBase(id, m.base);
+          world = loadWorld(JSON.parse(m.json), grid, ETA_REGIA, baseId, ACQUE);
+        } catch (err) { grid = prima.grid; ACQUE = prima.acque; baseId = prima.id; throw err; }
+        foroInizio = -1; registroVisto = world.registro.length;
         world.takeDirty();
         world.waterSim.takeChangedTiles();
         navDirty = true;

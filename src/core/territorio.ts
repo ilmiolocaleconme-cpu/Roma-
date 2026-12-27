@@ -17,13 +17,22 @@ const MEZZO = LATO_RIQUADRO / 2;
 /** oltre questa distanza dal bordo del Palatino le quote sono solo quelle del pacchetto (m) */
 const RACCORDO = 250;
 
+/**
+ * q = larghezza in ogni punto rispetto a quella piena (0,2 alla sorgente, poi strettoie e slarghi, imbuto alla foce); manca = 1 ovunque.
+ * v = velocità della corrente (m/s), curva = quanto e da che parte gira (1/m, positivo = verso +z girando da +x), foce = larghezza di chi lo riceve
+ */
+export interface Fiume { nome: string; larghezza: number; profondita: number; p: number[]; y: number[]; q?: number[]; v?: number[]; curva?: number[]; foce?: number }
+/** com'è la riva in un punto: quote 0..1. ansa > 0 = lato interno della curva (deposita), < 0 = esterno (scava) */
+export interface Sponda { d: number; larg: number; ansa: number; sabbia: number; ghiaia: number; taglio: number }
+/** fino a questa larghezza (m) un fiume è un affluente: il letto si adatta al terreno (adattaFiumi) */
+const AFFLUENTE_M = 20;
 export interface PaccoTerritorio {
   versione: number; x0: number; z0: number; passo: number; nx: number; nz: number;
   /** quote in decimetri: interi a 16 bit, differenze per riga, deflate, base64 */
   quote: string;
   /** 0..255: quanto è bosco, coltivato, umido (8 bit, stessa compressione) */
   copertura: { passo: number; nx: number; nz: number; bosco: string; coltivo: string; umido: string };
-  fiumi: { nome: string; larghezza: number; profondita: number; p: number[]; y: number[] }[];
+  fiumi: Fiume[];
   strade: { nome: string; p: number[] }[];
   guado: [number, number];
   citta: { nome: string; x: number; z: number }[];
@@ -125,12 +134,12 @@ class Linee {
     });
   }
   private chiave(cx: number, cz: number) { return (cx + 5000) * 10000 + cz + 5000; }
-  /** meno(l) = quanto togliere alla distanza per la linea l (mezza larghezza di un fiume) */
-  vicino(x: number, z: number, meno: ((l: number) => number) | null, out: { d: number; l: number; i: number; t: number }): boolean {
+  /** meno(l, i, t) = quanto togliere alla distanza per la linea l nel tratto i (mezza larghezza di un fiume) */
+  vicino(x: number, z: number, meno: ((l: number, i: number, t: number) => number) | null, out: { d: number; l: number; i: number; t: number }): boolean {
     out.d = 1e9; const v = this.caselle.get(this.chiave(Math.floor(x / CASELLA), Math.floor(z / CASELLA))); if (!v) return false;
     for (const k of v) {
       const s = this.t[k], px = x - s.ax, pz = z - s.az, t = Math.min(1, Math.max(0, (px * s.ux + pz * s.uz) / s.q));
-      const d = Math.hypot(px - s.ux * t, pz - s.uz * t) - (meno ? meno(s.l) : 0);
+      const d = Math.hypot(px - s.ux * t, pz - s.uz * t) - (meno ? meno(s.l, s.i, t) : 0);
       if (d < out.d) { out.d = d; out.l = s.l; out.i = s.i; out.t = t; }
     }
     return out.d < 1e8;
@@ -147,7 +156,9 @@ export class Territorio {
   fiumi: Percorso[];
   miniere: Miniera[] = [];
   private largo: Largo | null = null;
-  private lFiumi: Linee; private lStrade: Linee;
+  private lFiumi!: Linee; private lGrandi!: Linee; private lPiccoli!: Linee; private lStrade: Linee;
+  /** numero del fiume (in dati.fiumi) per ogni linea di lGrandi e lPiccoli */
+  private nGrandi: number[] = []; private nPiccoli: number[] = [];
   private tmp = { d: 0, l: 0, i: 0, t: 0 };
   /** quota vera del bordo del Palatino (m), compresi gli scavi: i riquadri ci si attaccano senza gradino */
   bordo: ((x: number, z: number) => number) | null = null;
@@ -155,7 +166,7 @@ export class Territorio {
   constructor(readonly dati: PaccoTerritorio, private H: Int16Array, private B: Uint8Array, private C: Uint8Array, private U: Uint8Array) {
     this.strade = dati.strade.map((s) => new Percorso(s.nome, s.p));
     this.fiumi = dati.fiumi.map((s) => new Percorso(s.nome, s.p));
-    this.lFiumi = new Linee(dati.fiumi.map((f) => f.p), 180); this.lStrade = new Linee(dati.strade.map((f) => f.p), 60);
+    this.indicizza(); this.lStrade = new Linee(dati.strade.map((f) => f.p), 60);
   }
 
   static async leggi(d: PaccoTerritorio): Promise<Territorio> {
@@ -163,7 +174,8 @@ export class Territorio {
     const [q, b, k, u] = await Promise.all([sgonfia(d.quote), sgonfia(c.bosco), sgonfia(c.coltivo), sgonfia(c.umido)]);
     const H = new Int16Array(q.buffer, 0, d.nx * d.nz);
     somma(H, d.nx, d.nz); for (const a of [b, k, u]) somma(a, c.nx, c.nz);
-    return new Territorio(d, H, b, k, u);
+    const T = new Territorio(d, H, b, k, u); T.adattaFiumi(d.fiumi);
+    return T;
   }
 
   /** aggiunge il territorio largo intorno: fiumi, strade, città e capanne si sommano a quelli che c'erano */
@@ -171,11 +183,107 @@ export class Territorio {
     const c = d.copertura, [q, b, k, u, r] = await Promise.all([sgonfia(d.quote), sgonfia(c.bosco), sgonfia(c.coltivo), sgonfia(c.umido), sgonfia(d.riva)]);
     const H = new Int16Array(q.buffer, 0, d.nx * d.nz); somma(H, d.nx, d.nz); for (const a of [b, k, u, r]) somma(a, d.nx, d.nz);
     this.largo = { d, H, B: b, C: k, U: u, R: r }; this.miniere = d.miniere;
-    const D = this.dati; D.fiumi = [...D.fiumi, ...d.fiumi]; D.strade = [...D.strade, ...d.strade]; D.citta = [...D.citta, ...d.citta]; D.case = [...D.case, ...d.case];
-    this.strade = D.strade.map((s) => new Percorso(s.nome, s.p)); this.fiumi = D.fiumi.map((s) => new Percorso(s.nome, s.p));
-    this.lFiumi = new Linee(D.fiumi.map((f) => f.p), 180); this.lStrade = new Linee(D.strade.map((f) => f.p), 60);
+    const D = this.dati; this.originali = [...this.originali, ...d.fiumi]; D.strade = [...D.strade, ...d.strade]; D.citta = [...D.citta, ...d.citta]; D.case = [...D.case, ...d.case];
+    this.strade = D.strade.map((s) => new Percorso(s.nome, s.p)); this.lStrade = new Linee(D.strade.map((f) => f.p), 60);
+    this.preparaMonti();
+    this.adattaFiumi(this.originali); // si rifà dai tracciati di partenza: ora il terreno intorno è un altro
     return this;
   }
+  private originali: Fiume[] = []; private ansaVicina = 0;
+  private indicizza() {
+    const F = this.dati.fiumi; this.nGrandi = []; this.nPiccoli = []; F.forEach((f, i) => (f.larghezza > AFFLUENTE_M ? this.nGrandi : this.nPiccoli).push(i));
+    this.fiumi = F.map((f) => new Percorso(f.nome, f.p));
+    this.lFiumi = new Linee(F.map((f) => f.p), 180); this.lGrandi = new Linee(this.nGrandi.map((i) => F[i].p), 180); this.lPiccoli = new Linee(this.nPiccoli.map((i) => F[i].p), 180);
+  }
+
+  /**
+   * Affluenti d'accordo col terreno (richiesta utente 2026-12-26: «il fiume finisce prima di unirsi, dove iniziano sembrano rampe»).
+   * I tracciati portano una quota dell'acqua calcolata altrove: dove stava sopra il suolo nasceva un terrapieno. Qui la quota si rifà
+   * dal terreno vero: sempre sotto le due sponde, sempre in discesa; l'ultimo tratto arriva al centro del fiume che lo riceve.
+   * Alla sorgente è un filo d'acqua e cresce scendendo. I fiumi larghi non si toccano: ponti e traghetti contano su quelli.
+   */
+  private adattaFiumi(origine: Fiume[]) {
+    this.originali = origine; const fatti = new Map<Fiume, Fiume>(), PASSO = 20;
+    const ordine = [...origine].sort((a, b) => b.larghezza - a.larghezza);
+    for (const f of ordine) {
+      if (f.larghezza > AFFLUENTE_M) {
+        // anche un fiume largo (Aniene) può finire in uno più largo: la foce si disegna sfumata
+        const n = f.p.length, x = f.p[n - 2], z = f.p[n - 1]; let foce = 0;
+        for (const g of fatti.values()) if (g.larghezza > f.larghezza * 1.5) for (let i = 0; i < g.y.length; i++) if (Math.hypot(g.p[i * 2] - x, g.p[i * 2 + 1] - z) < g.larghezza * 0.6) foce = g.larghezza;
+        fatti.set(f, this.corre({ ...f, foce })); continue;
+      }
+      let p = [...f.p], arrivo = -Infinity; const ex = p[p.length - 2], ez = p[p.length - 1];
+      // chi lo riceve: il fiume più grande entro 500 m dalla fine
+      let b = 500, px = 0, pz = 0, riceve = 0;
+      for (const g of fatti.values()) for (let i = 0; i + 1 < g.y.length; i++) {
+        const ax = g.p[i * 2], az = g.p[i * 2 + 1], ux = g.p[i * 2 + 2] - ax, uz = g.p[i * 2 + 3] - az, t = Math.min(1, Math.max(0, ((ex - ax) * ux + (ez - az) * uz) / (ux * ux + uz * uz || 1e-6)));
+        const d = Math.hypot(ax + ux * t - ex, az + uz * t - ez); if (d < b) { b = d; riceve = g.larghezza; px = ax + ux * t; pz = az + uz * t; arrivo = g.y[i] + (g.y[i + 1] - g.y[i]) * t; }
+      }
+      if (arrivo > -Infinity && b > 1) p.push(px, pz);
+      // anse: la valle resta quella, il letto ci serpeggia dentro; dritto solo alla sorgente e alla foce
+      { const L0 = new Percorso("", p), k = Math.max(3, Math.ceil(L0.lunghezza / 14) + 1), t = { x: 0, z: 0, dir: 0 }, passo = L0.lunghezza / (k - 1), A = f.larghezza * 1.5 + 7, onda = f.larghezza * 7 + 45, seme = f.nome.length * 17.3; p = [];
+        for (let i = 0; i < k; i++) {
+          const s = i * passo; L0.punto(s, t);
+          const a = A * 2 * ((rumore(s / onda, seme) - 0.5) * 1.5 + (rumore(s / (onda * 0.42), seme + 5) - 0.5) * 0.5) * liscio(0, 150, s) * liscio(0, 90, L0.lunghezza - s);
+          p.push(t.x + Math.cos(t.dir) * a, t.z - Math.sin(t.dir) * a);
+        }
+        p = smussa(p); }
+      // punti fitti: fra due punti lontani il terreno potrebbe scendere sotto l'acqua
+      const L = new Percorso("", p), n = Math.max(2, Math.ceil(L.lunghezza / PASSO) + 1), o = { x: 0, z: 0, dir: 0 }, s = L.lunghezza / (n - 1); p = [];
+      const y = new Array<number>(n), q = new Array<number>(n); let min = Infinity;
+      for (let i = 0; i < n; i++) {
+        L.punto(i * s, o); p.push(o.x, o.z);
+        const vario = 0.62 + 0.95 * rumore((i * s) / 95, f.nome.length * 7.7), resta = L.lunghezza - i * s; // strettoie e slarghi
+        q[i] = (0.2 + 0.8 * liscio(0, 500, i * s)) * (arrivo > -Infinity ? vario + (2.3 - vario) * (1 - liscio(0, f.larghezza * 5 + 20, resta)) : vario); // alla foce si apre a imbuto
+        // il punto più basso della sezione, fino a 36 m di lato: un ruscello sta in fondo alla valle, non a mezza costa
+        const nx = Math.cos(o.dir), nz = -Math.sin(o.dir), m0 = (f.larghezza / 2) * q[i]; let g = this.suolo(o.x, o.z);
+        for (const m of [5, 14, 24, 36]) g = Math.min(g, this.suolo(o.x + nx * (m0 + m), o.z + nz * (m0 + m)), this.suolo(o.x - nx * (m0 + m), o.z - nz * (m0 + m)));
+        min = Math.min(min, g - 0.15 - 0.5 * q[i]);
+        y[i] = Math.max(min, arrivo, 0.05);
+      }
+      if (arrivo > -Infinity) y[n - 1] = arrivo;
+      for (let i = n - 2; i >= 0; i--) y[i] = Math.min(y[i], y[i + 1] + 0.2 * s); // niente cascate: una valletta al posto del salto
+      fatti.set(f, this.corre({ ...f, p, y, q, foce: arrivo > -Infinity ? riceve : 0 }));
+    }
+    this.dati.fiumi = origine.map((f) => fatti.get(f)!); this.indicizza();
+  }
+  /**
+   * Forza del fiume: velocità dalla pendenza e dalla profondità (formula di Manning, scabrezza 0,035 nei grandi e 0,05 nei fossi [Probabile]),
+   * poi continuità: la stessa acqua corre nelle strettoie e rallenta negli slarghi. E la curvatura, che decide dove scava e dove deposita.
+   */
+  private corre(f: Fiume): Fiume {
+    const n = f.y.length, v = new Array<number>(n), c = new Array<number>(n), P = f.p, L = new Percorso("", P), grande = f.larghezza > AFFLUENTE_M, R = grande ? 6 : 3;
+    for (let i = 0; i < n; i++) {
+      const a = Math.max(0, i - R), b = Math.min(n - 1, i + R), S = Math.max(5e-5, (f.y[a] - f.y[b]) / Math.max(1, L.s[b] - L.s[a])), q = f.q ? f.q[i] : 1;
+      v[i] = Math.min(4, Math.max(0.1, (Math.pow(f.profondita * 0.8, 2 / 3) * Math.sqrt(S)) / (grande ? 0.035 : 0.05) / Math.max(0.5, q)));
+      const ux = P[i * 2] - P[a * 2], uz = P[i * 2 + 1] - P[a * 2 + 1], wx = P[b * 2] - P[i * 2], wz = P[b * 2 + 1] - P[i * 2 + 1], lu = Math.hypot(ux, uz) || 1, lw = Math.hypot(wx, wz) || 1;
+      c[i] = Math.asin(Math.max(-1, Math.min(1, (ux * wz - uz * wx) / (lu * lw)))) / ((lu + lw) / 2);
+    }
+    f.v = v; f.curva = c; return f;
+  }
+  /** velocità (m/s) e verso della corrente nel fiume più vicino; null se non c'è acqua che corre */
+  corrente(x: number, z: number): { v: number; dx: number; dz: number } | null {
+    const a = this.acqua(x, z); if (!a || a.d >= 0) return null;
+    const T = this.tmp, f = this.dati.fiumi[T.l], i = T.i, ux = f.p[i * 2 + 2] - f.p[i * 2], uz = f.p[i * 2 + 3] - f.p[i * 2 + 1], l = Math.hypot(ux, uz) || 1;
+    const riva = Math.min(1, 0.25 + (-a.d / (f.larghezza * 0.3)) * 0.85); // a riva l'attrito la ferma
+    return { v: (f.v ? f.v[i] : 0.8) * riva, dx: ux / l, dz: uz / l };
+  }
+  /** tipo di riva: sabbia dentro le curve lente, ghiaia dove l'acqua corre, terra tagliata fuori dalle curve; altrove erba fino all'acqua */
+  sponda(x: number, z: number): Sponda | null {
+    const a = this.acqua(x, z); if (!a || a.d > 60) return null;
+    const T = this.tmp, f = this.dati.fiumi[T.l], v = f.v ? f.v[T.i] : 0.8, ansa = this.ansa(f, T.i, x, z), m = rumore(x / 47 + 3, z / 47), g = a.larg > AFFLUENTE_M;
+    const B = (g ? 8 + 40 * Math.max(0, ansa) : 2 + 7 * Math.max(0, ansa)) * (0.3 + 1.5 * m) * (ansa < -0.3 ? 0.3 : 1), dep = 1 - liscio(B * 0.55, B + 1, a.d);
+    const lento = 1 - liscio(0.9, 1.9, v);
+    return { d: a.d, larg: a.larg, ansa, sabbia: dep * lento, ghiaia: dep * (1 - lento), taglio: liscio(0.2, 0.6, -ansa) * (1 - liscio(g ? 5 : 2, g ? 12 : 6, a.d)) };
+  }
+  /** -1..1: quanto il punto sta dentro (+) o fuori (-) dalla curva */
+  private ansa(f: Fiume, i: number, x: number, z: number): number {
+    if (!f.curva) return 0;
+    const ax = f.p[i * 2], az = f.p[i * 2 + 1], lato = Math.sign((f.p[i * 2 + 2] - ax) * (z - az) - (f.p[i * 2 + 3] - az) * (x - ax));
+    return Math.max(-1, Math.min(1, lato * f.curva[i] * f.larghezza * (f.larghezza > AFFLUENTE_M ? 7 : 4)));
+  }
+  private cresciuto(f: Fiume, i: number, t: number): number { return f.q ? f.q[i] + (f.q[i + 1] - f.q[i]) * t : 1; }
+
   /** tutto il territorio conosciuto (m di scena) */
   get area() { const d = this.largo?.d ?? this.dati; return { x0: d.x0, z0: d.z0, x1: d.x0 + (d.nx - 1) * d.passo, z1: d.z0 + (d.nz - 1) * d.passo }; }
   get lago() { return this.largo?.d.lago ?? null; }
@@ -191,6 +299,33 @@ export class Territorio {
     const i = Math.floor(fx), j = Math.floor(fz), t = fx - i, u = fz - j, k = j * n + i;
     return (A[k] * (1 - t) + A[k + 1] * t) * (1 - u) + (A[k + n] * (1 - t) + A[k + n + 1] * t) * u;
   }
+  // ---------- montagne: i dati a 100 m per punto le hanno lisce e basse ----------
+  /** 0..1 ogni 300 m: dove il monte può crescere. Zero vicino a strade, villaggi, miniere e laghi: lì il terreno resta quello che la gente percorre */
+  private MM: Float32Array | null = null; private mm = { nx: 0, nz: 0 };
+  private preparaMonti() {
+    const A = this.area, P = 300, nx = Math.ceil((A.x1 - A.x0) / P) + 1, nz = Math.ceil((A.z1 - A.z0) / P) + 1, D = new Float32Array(nx * nz).fill(1e9), o = { x: 0, z: 0, dir: 0 };
+    const segna = (x: number, z: number, r = 0) => { const i = Math.round((x - A.x0) / P), j = Math.round((z - A.z0) / P); if (i >= 0 && j >= 0 && i < nx && j < nz) D[j * nx + i] = Math.min(D[j * nx + i], -r); };
+    for (const s of this.strade) for (let d = 0; d < s.lunghezza; d += 150) { s.punto(d, o); segna(o.x, o.z); }
+    for (const c of [...this.dati.citta, ...this.miniere]) segna(c.x, c.z, 700);
+    for (const [x, z] of this.dati.case) segna(x, z, 100);
+    const g = this.lago; if (g) for (let a = -g.r; a <= g.r; a += P) for (let b = -g.r; b <= g.r; b += P) if (Math.hypot(a, b) < g.r) segna(g.x + a, g.z + b, 300);
+    // distanza approssimata in due passate
+    const q = P * 1.414;
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i; let v = D[k]; if (i) v = Math.min(v, D[k - 1] + P); if (j) { v = Math.min(v, D[k - nx] + P); if (i) v = Math.min(v, D[k - nx - 1] + q); if (i < nx - 1) v = Math.min(v, D[k - nx + 1] + q); } D[k] = v; }
+    for (let j = nz - 1; j >= 0; j--) for (let i = nx - 1; i >= 0; i--) { const k = j * nx + i; let v = D[k]; if (i < nx - 1) v = Math.min(v, D[k + 1] + P); if (j < nz - 1) { v = Math.min(v, D[k + nx] + P); if (i) v = Math.min(v, D[k + nx - 1] + q); if (i < nx - 1) v = Math.min(v, D[k + nx + 1] + q); } D[k] = v; }
+    for (let k = 0; k < D.length; k++) D[k] = liscio(200, 1900, D[k]);
+    this.MM = D; this.mm = { nx, nz };
+  }
+  /** quota in più di un monte (m): sotto i 150 m niente, così le colline salgono dolci; sopra crinali e valloni [Ipotesi] */
+  private monte(x: number, z: number, h: number): number {
+    const D = this.MM; if (!D || h < 150) return 0;
+    const A = this.area, { nx, nz } = this.mm, fx = Math.min(nx - 1.001, Math.max(0, (x - A.x0) / 300)), fz = Math.min(nz - 1.001, Math.max(0, (z - A.z0) / 300)), i = Math.floor(fx), j = Math.floor(fz), t = fx - i, u = fz - j, k = j * nx + i;
+    const m = (D[k] * (1 - t) + D[k + 1] * t) * (1 - u) + (D[k + nx] * (1 - t) + D[k + nx + 1] * t) * u; if (m <= 0) return 0;
+    const s = h - 150, cr = (a: number, o: number) => { const v = 1 - Math.abs(rumore(x / a + o, z / a - o) * 2 - 1); return v * v; }; // crinali: il rumore piegato in due
+    const r = cr(1150, 3) * 0.62 + cr(430, 11) * 0.27 + cr(150, 23) * 0.11;
+    return m * (s * 0.35 + Math.min(330, s * 0.95) * r);
+  }
+
   private rv = { d: 0, y: 0 };
   /** acqua ferma (mare, stagni, lago): d = metri dalla riva, negativi in acqua, precisi fino a circa 1 km; y = pelo. null = lontana */
   riva(x: number, z: number): { d: number; y: number } | null {
@@ -213,7 +348,8 @@ export class Territorio {
   rilievo(x: number, z: number): number { return this.grezza(x, z); }
 
   /** quota dei pacchetti: quella fine dove c'è, quella larga intorno */
-  private grezza(x: number, z: number): number {
+  private grezza(x: number, z: number): number { const h = this.liscia(x, z); return h + this.monte(x, z, h); }
+  private liscia(x: number, z: number): number {
     const w = this.fine(x, z);
     return w >= 1 ? this.cubica(this.dati, this.H, x, z) : w <= 0 ? this.cubica(this.largo!.d, this.largo!.H, x, z) : this.cubica(this.dati, this.H, x, z) * w + this.cubica(this.largo!.d, this.largo!.H, x, z) * (1 - w);
   }
@@ -229,12 +365,28 @@ export class Territorio {
       + riga(j + 1) * (((-1.5 * u + 2) * u + 0.5) * u) + riga(j + 2 < nz ? j + 2 : nz - 1) * ((0.5 * u - 0.5) * u * u)) / 10;
   }
 
-  /** fiume più vicino: d = distanza dalla riva (negativa in acqua), y = pelo dell'acqua, prof = profondità al centro */
-  acqua(x: number, z: number): { d: number; y: number; prof: number; larg: number } | null {
-    const T = this.tmp, F = this.dati.fiumi;
-    if (!this.lFiumi.vicino(x, z, (l) => F[l].larghezza / 2, T)) return null;
-    const f = F[T.l], y = f.y[T.i] + (f.y[T.i + 1] - f.y[T.i]) * T.t;
-    return { d: T.d, y, prof: f.profondita, larg: f.larghezza };
+  /** fiume più vicino: d = distanza dalla riva (negativa in acqua), y = pelo dell'acqua, prof = profondità al centro, larg = larghezza piena */
+  acqua(x: number, z: number): { d: number; y: number; prof: number; larg: number } | null { return this.presso(this.lFiumi, null, x, z); }
+  private presso(L: Linee, nomi: number[] | null, x: number, z: number): { d: number; y: number; prof: number; larg: number } | null {
+    const T = this.tmp, F = this.dati.fiumi, di = (l: number) => F[nomi ? nomi[l] : l];
+    if (!L.vicino(x, z, (l, i, t) => { const f = di(l); return (f.larghezza / 2) * this.cresciuto(f, i, t); }, T)) return null;
+    const f = di(T.l);
+    // riva viva: rientranze, lingue di sabbia dentro la curva, scalzamento fuori. Vicino al Palatino si torna al tracciato, per combaciare
+    const k = liscio(0, 260, Math.max(Math.abs(x), Math.abs(z)) - MEZZO), g = f.larghezza > AFFLUENTE_M;
+    if (k > 0 && T.d < 70) {
+      const an = this.ansa(f, T.i, x, z), am = g ? 15 : f.larghezza * 0.3;
+      T.d += k * (((rumore(x / 61 + 11, z / 61) - 0.5) * am + (rumore(x / 19, z / 19 + 8) - 0.5) * am * 0.4) * (an < -0.2 ? 0.5 : 1) + (an > 0 ? an * f.larghezza * 0.12 : an * f.larghezza * 0.04));
+    }
+    return { d: T.d, y: f.y[T.i] + (f.y[T.i + 1] - f.y[T.i]) * T.t, prof: f.profondita * this.cresciuto(f, T.i, T.t), larg: f.larghezza };
+  }
+  /** suolo com'è senza alvei, miniere e spiagge, ma con la sua rugosità */
+  private suolo(x: number, z: number): number {
+    let h = this.grezza(x, z);
+    const bd = Math.max(Math.abs(x), Math.abs(z)) - MEZZO;
+    if (bd > 40) { const k = liscio(40, 400, bd); h += ((rumore(x / 38, z / 38) - 0.5) * 1.5 + (rumore(x / 11, z / 11) - 0.5) * 0.35) * k; }
+    const w = 1 - this.fine(x, z);
+    if (w > 0) h += ((rumore(x / 210 + 7, z / 210) - 0.5) * 9 + (rumore(x / 85, z / 85 + 3) - 0.5) * 4) * w * liscio(6, 90, h); // i colli a 100 m per punto sarebbero lisci
+    return h;
   }
 
   /**
@@ -242,19 +394,29 @@ export class Territorio {
    * allargano un po', altrimenti fra due punti radi il fiume sparirebbe sotto terra.
    */
   quota(x: number, z: number, passo = 0): number {
-    let h = this.grezza(x, z);
+    let h = this.suolo(x, z);
     const bd = Math.max(Math.abs(x), Math.abs(z)) - MEZZO;
-    if (bd > 40) { const k = liscio(40, 400, bd); h += ((rumore(x / 38, z / 38) - 0.5) * 1.5 + (rumore(x / 11, z / 11) - 0.5) * 0.35) * k; }
-    const w = 1 - this.fine(x, z);
-    if (w > 0) h += ((rumore(x / 210 + 7, z / 210) - 0.5) * 9 + (rumore(x / 85, z / 85 + 3) - 0.5) * 4) * w * liscio(6, 90, h); // i colli a 100 m per punto sarebbero lisci
     for (const m of this.miniere) { const d = Math.hypot(x - m.x, z - m.z); if (d < 170) h += scavo(m, x, z, d); }
     const s = this.riva(x, z);
     if (s && s.d < 130) h = s.d < 0 ? s.y - 0.1 - Math.min(35, -s.d * 0.035) : s.y - 0.1 + s.d * 0.03 + (Math.max(h, s.y + 0.6) - s.y + 0.1 - s.d * 0.03) * liscio(15, 130, s.d);
-    const a = this.acqua(x, z);
-    if (a && a.d < 60 + passo && !(s && s.d < -20)) {
-      const d = a.d - Math.min(40, passo * 0.75), grande = a.larg > 20, R = grande ? 42 : 11;
-      if (d <= 0) h = a.y - a.prof * Math.min(1, -d / (a.larg * 0.28)) + (grande ? 0 : 0.02);
-      else if (d < R) h = a.y + 0.03 + d * (grande ? 0.05 : 0.09) + (Math.max(h, a.y + 0.5) - a.y - 0.03 - d * (grande ? 0.05 : 0.09)) * liscio(0, R, d);
+    // prima il fiume grande, poi l'affluente che ci entra: così la foce resta aperta anche dentro la sponda del grande
+    const a = this.presso(this.lGrandi, this.nGrandi, x, z); this.ansaVicina = a && a.d > 0 && a.d < 42 ? this.ansa(this.dati.fiumi[this.nGrandi[this.tmp.l]], this.tmp.i, x, z) : 0;
+    const mare = !!s && s.d < -20;
+    if (a && a.d < 60 + passo && !mare) {
+      const d = a.d - (passo > 8 ? Math.min(40, passo * 0.75) : 0), R = 42;
+      if (d <= 0) h = a.y - a.prof * Math.min(1, -d / (a.larg * 0.28));
+      else if (d < R) { // dentro la curva una spiaggia lunga e bassa, fuori un gradino di terra tagliata
+        const an = this.ansaVicina, R1 = an < 0 ? R + an * 31 : R, piede = 0.05 - 0.022 * Math.max(0, an);
+        if (d < R1) h = a.y + 0.03 + d * piede + (Math.max(h, a.y + 0.5) - a.y - 0.03 - d * piede) * liscio(0, R1, d); else h = Math.max(h, a.y + 0.5);
+      }
+    }
+    if (!mare && !(a && a.d < 0)) {
+      const c = this.presso(this.lPiccoli, this.nPiccoli, x, z);
+      if (c) {
+        const d = c.d - Math.min(40, passo * 0.85), alto = Math.max(0, h - c.y), R = Math.min(90, 11 + alto * 1.8); // valle tanto più larga quanto più è incassata
+        if (d <= 0) h = Math.min(h, c.y - (c.prof + Math.min(2, passo * 0.08)) * Math.min(1, -d / (c.larg * 0.28)) + 0.02); // maglia larga: letto più largo e fondo, sennò la terra copre l'acqua a tratti
+        else if (d < R) h = Math.min(h, c.y + 0.03 + d * 0.09 + (h - c.y - 0.03 - d * 0.09) * liscio(0, R, d)); // solo scavo, mai terrapieno
+      }
     }
     if (bd < RACCORDO && this.bordo) {
       const px = Math.min(MEZZO - 2, Math.max(-MEZZO, x)), pz = Math.min(MEZZO, Math.max(-MEZZO + 2, z));
@@ -351,6 +513,9 @@ export class Territorio {
       return h1 < 0.34 ? { specie: h2_ < 0.4 ? "pioppo" : h2_ < 0.75 ? "salice" : "ontano", classe: h1 < 0.2 ? 2 : 1, quanti: 1 } : null;
     }
     if (T.coltivo > 0.3) return h1 < 0.012 ? { specie: h2_ < 0.5 ? "fico" : "olmo", classe: 2, quanti: 1 } : null;
+    if (T.bosco > 0.15 && h1 < 0.93) { // sulla pietra nuda resta solo qualche pianta: la parete si deve vedere
+      if (Math.hypot(this.grezza(x + 8, z) - this.grezza(x - 8, z), this.grezza(x, z + 8) - this.grezza(x, z - 8)) / 16 > 0.27) return h1 < 0.1 ? { specie: "corniolo", classe: 1, quanti: 1 } : null;
+    }
     if (T.bosco > 0.5) {
       const s = rumore(x / 160 + 3, z / 160); // il bosco cambia specie a macchie, non albero per albero
       return { specie: h2_ < 0.12 ? "olmo" : s + (h2_ - 0.5) * 0.5 > 0.55 ? "leccio" : "quercia", classe: h1 < 0.13 ? 3 : h1 < 0.8 ? 2 : 1, quanti: h1 > 0.3 ? 2 : 1 };

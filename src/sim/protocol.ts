@@ -7,7 +7,8 @@ export type ToWorker =
   /** punto guardato dalla telecamera, in celle: il worker muove la selvaggina lì intorno */
   | { t: "vista"; x: number; y: number }
   | { t: "save" }
-  | { t: "load"; json: string }
+  /** base = terreno di partenza del salvataggio, se non è quello già in uso; vecchio = quello fino alla versione 82 */
+  | { t: "load"; json: string; base?: ArrayBuffer; vecchio?: boolean }
   | { t: "hash" }
   | { t: "crowd"; count: number }
   | { t: "crowdGo"; x: number; z: number }
@@ -186,7 +187,7 @@ export type FromWorker =
   | { t: "patch"; x0: number; y0: number; w: number; h: number; height: Int32Array; water: Uint16Array; veg: Uint8Array; opera: Uint8Array }
   | { t: "water"; x0: number; y0: number; w: number; h: number; water: Uint16Array }
   | { t: "status"; tick: number; anno: number; giorno: number; stepMs: number; memBytes: number; paused: boolean;
-      acquaMs: number; acquaMax: number; zone: number; tratti: number; tevereCm: number; speed: number; foro: { ora: number; inizio: number }; acquaPersaM3: number;
+      acquaMs: number; acquaMax: number; zone: number; tratti: number; tevereCm: number; /** mm di pioggia di oggi */ pioggia: number; speed: number; foro: { ora: number; inizio: number }; acquaPersaM3: number;
       economia: EconomiaInfo | null }
   /** produzioni a passi (piene quanto dice il nucleo) e viaggi delle merci: officine.ts */
   | { t: "officine"; lista: import("./officine").OfficinaInfo[] }

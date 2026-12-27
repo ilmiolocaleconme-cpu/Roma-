@@ -18,7 +18,7 @@ const PASSO = telefono ? 4 : 3;            // un vertice ogni 4 o 3 punti (240 o
 const ALBERI = telefono ? 7000 : 12000;    // nel pacchetto fine, e altrettanti nel resto
 const RILIEVO = 4;                         // quanto si accentua il rilievo dalla massima altezza
 /** asse del Tevere dentro la mappa del Palatino, da nord a sud (misurato sull'acqua del gioco): unisce i due tratti del territorio */
-const TEVERE_ROMA = [-1352, -660, -1240, -540, -1118, -420, -996, -300, -662, -180, -418, -60, -332, 60, -258, 180, -300, 300, -366, 420, -474, 540, -576, 660, -722, 780, -838, 900, -956, 1020, -1028, 1140, -1060, 1260, -1074, 1380];
+export const TEVERE_ROMA = [-1352, -660, -1240, -540, -1118, -420, -996, -300, -662, -180, -418, -60, -332, 60, -258, 180, -300, 300, -366, 420, -474, 540, -576, 660, -722, 780, -838, 900, -956, 1020, -1028, 1140, -1060, 1260, -1074, 1380];
 const FOSCHIA = [0.70, 0.765, 0.80];       // colore (sRGB) dove finiscono i dati
 const liscio = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 

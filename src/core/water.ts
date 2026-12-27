@@ -4,10 +4,12 @@
 // Unità: quote in cm, acqua in mm (le pendenze dolci di un canale si misurano in millimetri per cella).
 import { EraData } from "./era";
 
-export interface Sorgente { nome: string; x: number; y: number; raggio: number; mmPerPasso: number }
+export interface Sorgente { nome: string; x: number; y: number; raggio: number; mmPerPasso: number; /** portata mese per mese, in % (gonfio d'inverno, un filo d'estate) */ mese?: number[] }
 export interface AcqueData { sorgenti: Sorgente[] }
 
 export const TILE = 50;
+/** da quanto sotto il terreno di partenza (cm) una cella è uno scavo che raccoglie pioggia: più dei terrazzi dei campi */
+const SCAVO_CM = 50;
 
 /**
  * Canale scavato che collega due punti: l'acqua che lungo la griglia impiegherebbe giorni a
@@ -111,11 +113,37 @@ export class WaterSim {
 
   private monthOf(giorno: number) { return Math.min(11, Math.floor(((giorno - 1) * 12) / this.era.giorniPerAnno)); }
 
+  /** mese del calendario (0-11): decide la portata delle sorgenti */
+  private mese = 0;
   setRiverLevelFor(giorno: number) {
+    this.mese = this.monthOf(giorno);
     const lvl = this.era.acqua.livelloTevereCm[this.monthOf(giorno)];
     if (lvl !== this.riverLevel) {
       this.riverLevel = lvl;
       for (const t of this.riverTiles) this.active[t] = 1;
+    }
+  }
+
+  /** portata dei ruscelli di oggi, in % di quella del mese (pioggia.ts) */
+  private gonfio = 100;
+  impostaGonfio(q: number) { this.gonfio = q; }
+
+  /**
+   * Il cielo e il suolo di un giorno (richiesta utente 2026-12-27), prima dell'evaporazione.
+   * Piove sugli specchi d'acqua e negli scavi, che raccolgono anche lo scolo dei bordi; sul resto del terreno l'acqua va al Tevere e non si segue.
+   * Il suolo beve solo dove l'acqua ce l'ha portata qualcuno: palude e ruscelli stanno su terra già piena, e così tutto ciò che è sotto il pelo del Tevere.
+   */
+  cieloESuolo(mm: number, suolo: Uint8Array, base: { height: Int32Array; water: Uint16Array }, asciutte: Uint8Array | null) {
+    const P = this.era.acqua.pioggia; if (!P) return;
+    const W = this.water, H = this.height, S = this.size, B = base.height, BW = base.water, scavo = Math.floor((mm * (10 + P.scoloDecimi)) / 10), falda = this.riverLevel;
+    for (let i = 0; i < W.length; i++) {
+      if (!W[i] && !mm) continue;
+      const scavata = H[i] <= B[i] - SCAVO_CM; if ((!W[i] && !scavata) || this.river[i]) continue;
+      const naturale = BW[i] > 0; if (!W[i] && (naturale || !asciutte || asciutte[i])) continue;
+      const beve = naturale || H[i] <= falda ? 0 : P.assorbeMmGiorno[suolo[i]] ?? 0, w = Math.max(0, Math.min(65535, W[i] + (scavata && !naturale ? scavo : mm) - beve));
+      if (w === W[i]) continue;
+      W[i] = w; const t = this.tileOf(i % S, (i / S) | 0); this.changed[t] = 1;
+      if (scavata && !naturale) this.active[t] = 1; // nei fossati il velo deve correre verso il fondo; gli specchi salgono e scendono insieme e non si svegliano
     }
   }
 
@@ -162,7 +190,7 @@ export class WaterSim {
     if (giro === 0) {
       // le portate dei dati sono per 5 tick: con passi più lunghi la fonte versa di più a ogni passo
       for (const s of this.data.sorgenti) {
-        const add = Math.floor((s.mmPerPasso * tp) / 5);
+        const add = Math.floor((s.mmPerPasso * tp * (s.mese ? Math.floor((s.mese[this.mese] * this.gonfio) / 100) : 100)) / 500);
         for (let y = s.y - s.raggio; y <= s.y + s.raggio; y++)
           for (let x = s.x - s.raggio; x <= s.x + s.raggio; x++) {
             if (x < 0 || y < 0 || x >= S || y >= S) continue;

@@ -9,6 +9,8 @@ import { onde, suolo } from "./texture";
 import type { Territorio } from "../core/territorio";
 import { CIGLIO_M, GLSL_APPEZZAMENTO } from "./particelle";
 import { VIE_LATI, type Vie } from "./vie";
+import { affiora, tintaRoccia } from "./roccia";
+import { TEVERE_ROMA } from "./carta";
 import { seccoVerde, tintaPrato, tintaStagione } from "./vegetazione_colore";
 
 export const CHUNK = 100;
@@ -46,6 +48,17 @@ const stessaForma = (a: THREE.BufferGeometry, b: THREE.BufferGeometry) => a.getA
 /** celle intorno in cui si cerca l'acqua per bagnare la riva */
 const RIVA: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1], [2, 0], [-2, 0], [0, 2], [0, -2], [1, 1], [-1, -1], [1, -1], [-1, 1]];
 
+/** verso della corrente del Tevere (x, z) nel punto dato: quello del tratto d'asse più vicino */
+function correnteTevere(x: number, z: number): [number, number] {
+  const P = TEVERE_ROMA; let best = Infinity, k = 0;
+  for (let i = 0; i + 3 < P.length; i += 2) { const d = (x - (P[i] + P[i + 2]) / 2) ** 2 + (z - (P[i + 1] + P[i + 3]) / 2) ** 2; if (d < best) { best = d; k = i; } }
+  const a = P[k + 2] - P[k], b = P[k + 3] - P[k + 1], l = Math.hypot(a, b) || 1;
+  return [a / l, b / l];
+}
+const tr: [number, number, number] = [0, 0, 0];
+
+const sfumaRiva = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+const rumoreRiva = (x: number, y: number) => { const i = Math.floor(x), j = Math.floor(y), u = sfumaRiva(0, 1, x - i), v = sfumaRiva(0, 1, y - j); return (h2(i, j) * (1 - u) + h2(i + 1, j) * u) * (1 - v) + (h2(i, j + 1) * (1 - u) + h2(i + 1, j + 1) * u) * v; };
 export class TerrainRenderer {
   readonly group = new THREE.Group();
   /** tinta di stagione del prato (vegetazione_colore.ts), aggiornata da giorno() */
@@ -76,7 +89,7 @@ export class TerrainRenderer {
 
   /** ambiente: luce del cielo per il materiale del telefono (scena.ts) */
   constructor(private s: FullState, ambiente: { value: THREE.Color } = { value: new THREE.Color(0.4, 0.44, 0.5) }) {
-    this.cellM = s.cellCm / 100;
+    this.cellM = s.cellCm / 100; this.misuraRiva();
     this.half = (s.size * this.cellM) / 2;
     this.n = Math.ceil(s.size / CHUNK);
     // colori dalla griglia (suolo, vegetazione, opere) moltiplicati per una grana di dettaglio ripetuta ogni 6 m
@@ -127,6 +140,12 @@ if (vPrato > 0.02) {
   float g1 = texture2D(map, mat2(0.6, 0.8, -0.8, 0.6) * vMapUv * 0.083 + vec2(0.31, 0.77)).r, g2 = texture2D(map, mat2(0.92, -0.39, 0.39, 0.92) * vMapUv * 0.023 + vec2(0.83, 0.19)).r;
   float gr = smoothstep(0.50, 0.70, g1 * 0.5 + g2 * 0.5 + (m1 - 0.6) * 0.3); // la grana in luce lineare sta intorno a 0,6
   diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.74, 0.74, 0.62), vec3(1.50, 1.08, 1.0), gr), vPrato);
+}
+if (vRoccia > 0.02) { // pietra: strati in piano, crepe e blocchi (aPrato negativo = quanta roccia)
+  float s1 = texture2D(map, vec2((vCampoXZ.x + vCampoXZ.y) * 0.006, vQuota * 0.11)).r, s2 = texture2D(map, mat2(0.8, 0.6, -0.6, 0.8) * vCampoXZ / 38.0).r;
+  float s3 = lontanoM < 500.0 ? texture2D(map, vec2((vCampoXZ.x - vCampoXZ.y) * 0.05, vQuota * 0.45)).g : 0.6;
+  float pietra = s1 * 0.4 + s2 * 0.3 + s3 * 0.3;
+  diffuseColor.rgb *= mix(1.0, mix(0.42, 1.38, smoothstep(0.46, 0.74, pietra)), min(1.0, vRoccia * 1.6));
 }
 vec3 pratoNudo = diffuseColor.rgb;
 diffuseColor.rgb *= mix(gA.rgb * (0.72 + 0.4 * gB.r), vec3(0.8), gFade);
@@ -220,10 +239,10 @@ if (vColtivo > 0.05) {
 }`).replace("#include <normal_fragment_maps>",
         THREE.ShaderChunk.normal_fragment_maps.replace("mapN.xy *= normalScale;", "mapN.xy *= normalScale * (1.0 - gFade);"));
       sh.vertexShader = sh.vertexShader
-        .replace("#include <common>", "#include <common>\nvarying float vQuota;\nvarying vec2 vCampoXZ;\nattribute float aPrato;\nvarying float vPrato;\nattribute float aBosco;\nvarying float vBosco;\nattribute float aColtivo;\nvarying float vColtivo;")
-        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvQuota = (modelMatrix * vec4(transformed, 1.0)).y;\nvCampoXZ = (modelMatrix * vec4(transformed, 1.0)).xz;\nvPrato = aPrato;\nvBosco = aBosco;\nvColtivo = aColtivo;");
+        .replace("#include <common>", "#include <common>\nvarying float vQuota;\nvarying vec2 vCampoXZ;\nattribute float aPrato;\nvarying float vPrato;\nvarying float vRoccia;\nattribute float aBosco;\nvarying float vBosco;\nattribute float aColtivo;\nvarying float vColtivo;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvQuota = (modelMatrix * vec4(transformed, 1.0)).y;\nvCampoXZ = (modelMatrix * vec4(transformed, 1.0)).xz;\nvPrato = max(aPrato, 0.0);\nvRoccia = max(-aPrato, 0.0);\nvBosco = aBosco;\nvColtivo = aColtivo;");
       sh.fragmentShader = sh.fragmentShader
-        .replace("#include <common>", "#include <common>\nvarying float vQuota;\nvarying float vPrato;\nvarying float vBosco;\nvarying float vColtivo;\nuniform vec3 uAmbiente;\nuniform sampler2D uVieA;\nuniform sampler2D uVieB;\nuniform vec4 uVieC;\nuniform vec3 uChiome;\nuniform vec3 uStagione;\nuniform sampler2D uPrato;\nuniform float uContour;\nvarying vec2 vCampoXZ;\nuniform sampler2D uCampi;\nuniform vec4 uCampiInfo;\nuniform float uCampiOn;\nuniform vec2 uCampiCresce;" + GLSL_APPEZZAMENTO)
+        .replace("#include <common>", "#include <common>\nvarying float vQuota;\nvarying float vPrato;\nvarying float vRoccia;\nvarying float vBosco;\nvarying float vColtivo;\nuniform vec3 uAmbiente;\nuniform sampler2D uVieA;\nuniform sampler2D uVieB;\nuniform vec4 uVieC;\nuniform vec3 uChiome;\nuniform vec3 uStagione;\nuniform sampler2D uPrato;\nuniform float uContour;\nvarying vec2 vCampoXZ;\nuniform sampler2D uCampi;\nuniform vec4 uCampiInfo;\nuniform float uCampiOn;\nuniform vec2 uCampiCresce;" + GLSL_APPEZZAMENTO)
         .replace("#include <dithering_fragment>", `#include <dithering_fragment>
 if (uContour > 0.5) {
   float f = vQuota;
@@ -240,12 +259,17 @@ if (uContour > 0.5) {
     this.waterMat = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.86, depthWrite: false, roughness: 0.08, metalness: 0, normalMap: wn, normalScale: new THREE.Vector2(0.28, 0.28), envMapIntensity: 1.1 });
     // riva: dove l'acqua è bassa si vede il fondo, e sul bordo corre un filo di schiuma che ondeggia
     this.waterMat.onBeforeCompile = (sh) => {
-      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float aFondo;\nvarying float vFondo;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvFondo = aFondo;");
-      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vFondo;").replace("#include <color_fragment>", `#include <color_fragment>
+      sh.uniforms.uOra = this.oraU;
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float aFondo;\nvarying float vFondo;\nattribute vec3 aCorr;\nvarying vec3 vCorr;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvFondo = aFondo;\nvCorr = aCorr;");
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vFondo;\nvarying vec3 vCorr;\nuniform float uOra;").replace("#include <normal_fragment_maps>", THREE.ShaderChunk.normal_fragment_maps.replaceAll("texture2D( normalMap, vNormalMapUv ).xyz", "mix(texture2D(normalMap, corrA).xyz, texture2D(normalMap, corrB).xyz, corrM)")).replace("#include <color_fragment>", `#include <color_fragment>
+  // l'acqua corre a valle: le increspature viaggiano con la corrente, in due tempi sovrapposti per non stirarsi
+  vec2 corr = length(vCorr.xy) > 0.01 ? vCorr.xy : vec2(0.10, 0.06); float corrT = fract(uOra * 0.25), corrU = fract(corrT + 0.5), corrM = abs(1.0 - 2.0 * corrT);
+  vec2 corrA = vNormalMapUv - corr * corrT / 6.0, corrB = vNormalMapUv + 0.41 - corr * corrU / 6.0;
   float onda = texture2D(normalMap, vNormalMapUv * 2.7).r - 0.5, fondo = max(0.0, vFondo);
   diffuseColor.a = mix(0.42, 0.93, smoothstep(0.02, 1.3, fondo));
   float rotta = smoothstep(0.42, 0.60, texture2D(normalMap, vNormalMapUv * 0.9 + 0.37).g); // a tratti, non un nastro continuo
   float schiuma = (1.0 - smoothstep(0.0, 0.075, fondo + onda * 0.16)) * (0.12 + 0.50 * rotta);
+  schiuma = max(schiuma, smoothstep(0.03, 0.14, vCorr.z) * (0.30 + 0.55 * mix(texture2D(normalMap, corrA * 3.0).r, texture2D(normalMap, corrB * 3.0).r, corrM))); // bianca dove salta da una pozza all'altra
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.44, 0.38), schiuma);
   diffuseColor.a = max(diffuseColor.a * smoothstep(-0.02, 0.10, fondo), schiuma);`);
     };
@@ -267,8 +291,26 @@ if (uContour > 0.5) {
       }
   }
 
+  /** distanza dal Tevere in metri (fino a 60), un punto ogni 10 m: per disegnare spiagge e sponde */
+  private dRiva = new Float32Array(0); private nRiva = 0;
+  private misuraRiva() {
+    const S = this.s.size, k = 5, n = Math.floor(S / k), D = new Float32Array(n * n).fill(60), W = this.s.water;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (W[(j * k + 2) * S + i * k + 2] >= 1500) D[j * n + i] = 0;
+    for (let g = 0; g < 2; g++) for (let q = 0; q < n * n; q++) {
+      const c = g ? n * n - 1 - q : q, i = c % n, j = (c / n) | 0, o = g ? 1 : -1; let v = D[c];
+      if (i + o >= 0 && i + o < n) v = Math.min(v, D[c + o] + 10);
+      if (j + o >= 0 && j + o < n) { v = Math.min(v, D[c + o * n] + 10); for (const a of [-1, 1]) if (i + a >= 0 && i + a < n) v = Math.min(v, D[c + o * n + a] + 14); }
+      D[c] = v;
+    }
+    this.dRiva = D; this.nRiva = n;
+  }
+  private rivaA(gx: number, gy: number): number {
+    const n = this.nRiva; if (!n) return 60; const x = Math.min(n - 1.001, Math.max(0, gx / 5 - 0.5)), y = Math.min(n - 1.001, Math.max(0, gy / 5 - 0.5)), i = x | 0, j = y | 0, t = x - i, u = y - j, D = this.dRiva, k = j * n + i;
+    return (D[k] * (1 - t) + D[k + 1] * t) * (1 - u) + (D[k + n] * (1 - t) + D[k + n + 1] * t) * u;
+  }
+
   setState(s: FullState) {
-    this.s = s;
+    this.s = s; this.misuraRiva();
     for (const c of this.chunks) this.invalidate(c);
   }
 
@@ -369,15 +411,17 @@ if (uContour > 0.5) {
     return this.s.height[gy * S + gx] / 100;
   }
 
-  /** muove le increspature dell'acqua (solo aspetto; il livello viene dalla simulazione) */
+  private oraU = { value: 0 };
+  /** fa correre le increspature con la corrente (solo aspetto; il livello viene dalla simulazione) */
   animate(tSec: number) {
-    this.waterMat.normalMap!.offset.set(tSec * 0.012, tSec * 0.007);
+    this.oraU.value = tSec % 4000;
+    this.waterMat.normalMap!.offset.set(tSec * 0.006, tSec * 0.003); // i fiumi fuori dalla mappa leggono solo questo
   }
 
   /** Sceglie il dettaglio di ogni blocco secondo la distanza; costruisce al massimo `budget` geometrie per fotogramma. */
   update(cam: THREE.Vector3, budget = telefono ? 1 : 3) {
     // acqua cambiata: un riquadro per fotogramma, prima i vicini; quelli lontani aspettano di più
-    const ora = performance.now(); let acqua: Chunk | null = null, voto = 0;
+    const ora = performance.now(); let acqua: Chunk | null = null, voto = 0, acque = telefono ? 1 : 4;
     for (const c of this.chunks) if (c.mossa) {
       const [x, z] = this.toScene(c.cx * CHUNK + CHUNK / 2, c.cy * CHUNK + CHUNK / 2), d = Math.hypot(cam.x - x, cam.z - z), attesa = ora - (c.mossaDa ?? 0);
       if (attesa < (c.mossa >= ACQUA_VISTA_MM ? (d < 400 ? 600 : 1500) : 6000)) continue;
@@ -402,10 +446,11 @@ if (uContour > 0.5) {
       }
       if (c.hasWater) {
         const wl = Math.max(use, 1);
-        if (!c.water || c.waterLod !== wl) {
+        if (!c.water || (c.waterLod !== wl && acque > 0)) { // cambi di finezza a pochi per volta: tutti insieme facevano uno scatto
+          acque--;
           const v = c.water, n = this.buildWater(c, LOD_STEPS[wl]); c.waterLod = wl;
           if (v && stessaForma(v, n)) { // stessa griglia: si riscrivono i numeri nella memoria video che c'è già
-            for (const k of ["position", "color", "aFondo"]) { const a = v.getAttribute(k) as THREE.BufferAttribute; (a.array as Float32Array).set(n.getAttribute(k).array as Float32Array); a.needsUpdate = true; }
+            for (const k of ["position", "color", "aFondo", "aCorr"]) { const a = v.getAttribute(k) as THREE.BufferAttribute; (a.array as Float32Array).set(n.getAttribute(k).array as Float32Array); a.needsUpdate = true; }
             v.index!.array.set(n.index!.array); v.index!.needsUpdate = true; v.setDrawRange(0, n.index!.count); v.boundingBox = n.boundingBox; v.boundingSphere = n.boundingSphere; this.geometryBytes -= bytesOf(n);
           } else { if (v) { this.geometryBytes -= bytesOf(v); v.dispose(); } c.water = n; }
           c.waterMesh.geometry = c.water!;
@@ -481,6 +526,22 @@ if (uContour > 0.5) {
         else if (op === 15) { r = 0.33; gg = 0.27; b = 0.2; } // canaletto: fondo scavato, terra bagnata
         else if (op === 13 || op === 14) { r = 0.62; gg = 0.5; b = 0.33; } // uscita della bocca: terra dell'argine
         if (op !== 0) prato[k] = 0;
+        else if (W[idx] < 50) {
+          // fianco ripido: tufo a strati orizzontali al posto dell'erba, così il colle si legge anche da lontano
+          const dr = this.rivaA(gx, gy);
+          if (dr < 50 && y < 10) { // rive del Tevere: spiagge a tratti, altrove terra tagliata e poi erba
+            const px = gx * this.cellM, pz = gy * this.cellM, m = rumoreRiva(px / 165, pz / 165), B = 5 + 46 * Math.max(0, m - 0.42) * 1.7 + (rumoreRiva(px / 23 + 7, pz / 23) - 0.5) * 9, sab = 1 - sfumaRiva(B * 0.6, B + 2, dr), tg = m < 0.4 ? 1 - sfumaRiva(3, 9, dr) : 0;
+            if (sab > 0 && !tg) { r += (0.74 - r) * sab; gg += (0.66 - gg) * sab; b += (0.48 - b) * sab; prato[k] *= 1 - sab; } else if (tg) { r += (0.40 - r) * tg; gg += (0.29 - gg) * tg; b += (0.19 - b) * tg; prato[k] *= 1 - tg; }
+          }
+          const rx = gx * this.cellM - this.half, rz = this.half - gy * this.cellM, ro = affiora(Math.hypot(dx, dzN), rx, rz, y, false);
+          if (ro > 0) {
+            tintaRoccia(rx, rz, y, false, tr);
+            r += (tr[0] - r) * ro; gg += (tr[1] - gg) * ro; b += (tr[2] - b) * ro; prato[k] = prato[k] * (1 - ro) - ro; bosco[k] *= 1 - ro;
+          }
+          // valli più scure e crinali più chiari: dice la forma anche dove il sole batte piatto
+          const conca = (hAt(gx - 9, gy) + hAt(gx + 9, gy) + hAt(gx, gy - 9) + hAt(gx, gy + 9)) / 4 - y, om = 1 - Math.max(-0.14, Math.min(0.26, conca * 0.075));
+          r *= om; gg *= om; b *= om;
+        }
         const t = Math.min(1, Math.max(0, (y - 10) / 60)) * 0.12; // le alture un po' più chiare
         // i colori sono scritti in sRGB: il materiale li vuole lineari
         col[k * 3] = lin(r + t); col[k * 3 + 1] = lin(gg + t); col[k * 3 + 2] = lin(b + t * 0.7);
@@ -577,6 +638,15 @@ if (uContour > 0.5) {
         }
     for (let k = 0; k < g * g; k++) pos[k * 3 + 1] = ring[k] === 0 ? lvl[k] : ring[k] < 3 ? Math.min(lvl[k], gnd[k] - 0.05) : gnd[k] - 0.6;
     const fondo = new Float32Array(g * g); for (let k = 0; k < g * g; k++) fondo[k] = pos[k * 3 + 1] - gnd[k]; // m d'acqua; sotto zero dove è asciutto
+    // corrente: a valle lungo la pendenza del pelo dell'acqua; nel Tevere, che è in piano, lungo il suo asse. z = quanto salta
+    const corr = new Float32Array(g * g * 3), mPasso = step * this.cellM;
+    for (let j = 0, k = 0; j < g; j++) for (let i = 0; i < g; i++, k++) {
+      if (ring[k] > 1) continue;
+      const q = (a: number, b: number) => { const n = Math.min(g - 1, Math.max(0, j + b)) * g + Math.min(g - 1, Math.max(0, i + a)); return ring[n] <= 1 ? lvl[n] : lvl[k]; };
+      const px = (q(-1, 0) - q(1, 0)) / (2 * mPasso), pz = (q(0, 1) - q(0, -1)) / (2 * mPasso), l = Math.hypot(px, pz); // verso nord = -z
+      if (l > 0.0015) { const v = Math.min(1.6, 0.5 + l * 12) / l; corr[k * 3] = px * v; corr[k * 3 + 1] = pz * v; corr[k * 3 + 2] = l; }
+      else if (W[cl(gy0 + j * step) * S + cl(gx0 + i * step)] > 1200) { const [a, b] = correnteTevere(pos[k * 3], pos[k * 3 + 2]); corr[k * 3] = a; corr[k * 3 + 1] = b; }
+    }
     const idx: number[] = [];
     for (let j = 0; j < g - 1; j++)
       for (let i = 0; i < g - 1; i++) {
@@ -588,6 +658,7 @@ if (uContour > 0.5) {
     geo.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
     geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
     geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+    geo.setAttribute("aCorr", new THREE.BufferAttribute(corr, 3));
     geo.setAttribute("aFondo", new THREE.BufferAttribute(fondo, 1));
     geo.setIndex(idx);
     this.setBounds(geo, c);

@@ -1,5 +1,6 @@
 // Interfaccia del banco di prova (fasi 0-1): grafica, telecamera, misure. Nessuna regola di gioco qui:
 // tutto ciò che cambia il mondo passa come comando al nucleo nel Web Worker.
+import { cuociRilievo, soleRilievo } from "./render/rilievo_luce";
 import "./render/gradazione"; // prima di ogni materiale
 import * as THREE from "three";
 import { AgentsRenderer } from "./render/agents";
@@ -13,6 +14,8 @@ import { OfficineRenderer } from "./render/officine";
 import { TIPI_NUOVI } from "./render/officine_geo";
 import { Territorio, type PaccoLargo, type PaccoTerritorio } from "./core/territorio";
 import { Riquadri } from "./render/riquadri";
+import { Massi } from "./render/roccia";
+import { MontiLontani } from "./render/monti_lontani";
 import { Vie } from "./render/vie";
 import { Viaggiatori, type CarovanaVista } from "./render/viaggiatori";
 import type { QualeCarovana } from "./core/carovana";
@@ -133,7 +136,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
   const m = e.data;
   switch (m.t) {
     case "ready": avvio.segna("terreno"); start(m); break;
-    case "loaded": terrain?.setState(m); works?.setState(m); toast("Salvataggio caricato"); break;
+    case "loaded": conVecchio = inArrivo; terrain?.setState(m); if (terrain) cuociRilievo(terrain); massi?.svuota(); works?.setState(m); toast("Salvataggio caricato"); break;
     case "patch": terrain?.patch(m.x0, m.y0, m.w, m.h, m.height, m.water, m.veg, m.opera); works?.patch(m.x0, m.y0, m.w, m.h); break;
     case "bosco": boscoStato = m.stato; alberi?.imposta(m.stato); break;
     case "animaliLavoro": ultimiAlLavoro = m.lista; animali?.impostaLavoroLista(m.lista); break;
@@ -177,7 +180,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
       coreMem = m.memBytes;
       ultimoAnno = m.anno;
       const anno = m.anno < 0 ? `${-m.anno} a.C.` : `${m.anno} d.C.`;
-      $("date").textContent = `${dataDelGiorno(m.giorno)} ${anno}${oraTesto}${m.paused ? " ⏸" : ""}`;
+      $("date").textContent = `${dataDelGiorno(m.giorno)} ${anno}${oraTesto}${m.pioggia >= 20 ? " · temporale" : m.pioggia > 0 ? " · piove" : ""}${m.paused ? " ⏸" : ""}`;
       alberi?.giorno(m.giorno); // stagione delle foglie
       terrain?.giorno(m.giorno); erba?.giorno(m.giorno); orizzonte?.giorno(m.giorno); // prato verde in primavera, paglia d'estate
       ultimoGiorno = m.giorno; campi?.giorno(m.giorno); // crescita delle colture
@@ -196,6 +199,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
       }
       disegnaPosti(m.economia);
       if (tevere0 === null) tevere0 = m.tevereCm; riquadri?.livello((m.tevereCm - tevere0) / 100); chiatte?.livello((m.tevereCm - tevere0) / 100); tevereCm = m.tevereCm; // fuori dalla mappa il fiume sale e scende insieme
+      scena.pioggia(m.pioggia); $("cielo").textContent = m.pioggia ? `pioggia, ${m.pioggia} mm oggi` : "asciutto";
       $("tevere").textContent = `${(m.tevereCm / 100).toFixed(2).replace(".", ",")} m${m.speed > 1 ? ` · tempo ×${m.speed}` : ""}`;
       break;
     }
@@ -264,6 +268,8 @@ worker.onerror = (e) => toast(`Errore nel nucleo: ${e.message}`, 8000);
 
 // ---------- mondo oltre la mappa del Palatino ----------
 let territorio: Territorio | null = null; // quote, fiumi, boschi, strade e villaggi (src/core/territorio.ts)
+let montiLontani: MontiLontani | null = null;
+let massi: Massi | null = null; // pietre grigie sulle pareti (src/render/roccia.ts)
 let riquadri: Riquadri | null = null;     // terreno a riquadri da 3 km che si prepara mentre ci si muove (src/render/riquadri.ts)
 let vie: Vie | null = null;
 let carta: Carta | null = null;           // vista lontanissima, tutto da Roma a Veio (src/render/carta.ts)
@@ -305,6 +311,11 @@ function apriTerritorio() {
   t.oltre = T;
   vie = new Vie(T.strade); t.usaVie(vie);
   riquadri = new Riquadri(t, T); scene.add(riquadri.group);
+  montiLontani = new MontiLontani(); scene.add(montiLontani.mesh);
+  massi = new Massi((x, z) => t.heightAt(x, z), (x, z) => {
+    if (Territorio.dentro(x, z)) { const [gx, gy] = t.toGrid(x, z), i = Math.floor(gy) * t.state.size + Math.floor(gx); return t.state.water[i] < 50 && !t.state.opera[i]; }
+    const a = T.acqua(x, z), s = T.riva(x, z); return T.strada(x, z) > 7 && !(a && a.d < 2) && !(s && s.d < 5);
+  }); scene.add(massi.group);
   if (orizzonte) { scene.remove(orizzonte.mesh); orizzonte.mesh.geometry.dispose(); orizzonte = null; }
   orbit.limiti = T.limiti;
   const modelli = ["capanna_ovale", "capanna_rettangolare", "capanna_grande"];
@@ -328,8 +339,8 @@ function arredaCarta() {
 }
 caricaTerritorio().catch((err) => { avvio.segna("territorio"); avvio.segna("mappa"); toast(`Territorio intorno a Roma non caricato: ${err.message}`, 6000); });
 
-async function loadBase() {
-  const url = new URL("./terrain/palatino_base.b64.txt", document.baseURI).href;
+async function scaricaBase(nome: string): Promise<ArrayBuffer> {
+  const url = new URL(`./terrain/${nome}.b64.txt`, document.baseURI).href;
   const res = await fetch(url);
   if (!res.ok || !res.body) throw new Error(`terreno non trovato (${res.status})`);
   const reader = res.body.getReader();
@@ -345,7 +356,18 @@ async function loadBase() {
   const bin = atob(new TextDecoder().decode(txt).trim());
   const buf = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
-  send({ t: "init", base: buf.buffer, seed: 753 });
+  return buf.buffer;
+}
+async function loadBase() { send({ t: "init", base: await scaricaBase("palatino_base"), seed: 753 }); }
+/** Un salvataggio porta con sé il nome del suo terreno: quelli fino alla versione 82 continuano sul vecchio, più dolce. */
+let conVecchio = false, inArrivo = false;
+async function caricaPartita(json: string) {
+  const vecchio = /"id":"palatino_base_v2"/.test(json.slice(0, 400));
+  try {
+    send({ t: "load", json, vecchio, ...(vecchio !== conVecchio ? { base: await scaricaBase(vecchio ? "palatino_base_v2" : "palatino_base") } : {}) });
+    inArrivo = vecchio; // vale quando il nucleo conferma
+    if (vecchio) toast("Partita iniziata prima dei nuovi colli: il terreno resta quello di allora", 6000);
+  } catch (err) { toast(`Partita non caricata: ${(err as Error).message}`, 6000); }
 }
 loadBase().catch((err) => { avvio.errore(`Impossibile caricare il terreno: ${err.message}`); });
 
@@ -373,6 +395,7 @@ function start(s: FullState) {
   { const c = campi, e = erba; e.altezza = (ix, iy) => (c.pascolo(ix, iy) ? 0.5 : 1); e.escludi = (ix, iy) => c.stato(ix, iy) >= 2; c.onCambio = () => e.rifai(); }
   if (ultimiCampi) campi.imposta(ultimiCampi);
   if (ultimoGiorno >= 0) campi.giorno(ultimoGiorno);
+  cuociRilievo(terrain);
   alberi = new AlberiRenderer(terrain);
   scene.add(alberi.group);
   if (boscoStato) alberi.imposta(boscoStato);
@@ -547,15 +570,15 @@ function frame(now: number) {
   let t0 = performance.now();
   const passo = (nome: string) => { const t = performance.now(); parts[nome] = (parts[nome] ?? 0) + t - t0; t0 = t; };
   scegliCase();
-  soleATerra(scena.versoLuce, scena.luceGiorno);
+  soleATerra(scena.versoLuce, scena.luceGiorno); soleRilievo(scena.versoLuce);
   carta?.update(orbit.dist, camera.fov, scena.luceGiorno, window.innerHeight);
   if (carta?.piena) { // da lontanissimo si disegna solo la carta: il mondo vicino resta fermo dov'era, la partita va avanti
     carta.disegna(renderer, camera); passo("disegno"); updateStats(now); return;
   }
   terrain.update(camera.position); passo("terreno");
-  riquadri?.update(camera.position); vie?.update(orbit.target.x, orbit.target.z); passo("riquadri");
+  riquadri?.update(camera.position); massi?.update(camera.position); if (montiLontani && scene.fog) { montiLontani.mesh.visible = camera.position.y < 2500; montiLontani.update(camera.position, (scene.fog as THREE.Fog).color); } vie?.update(orbit.target.x, orbit.target.z); passo("riquadri");
   terrain.animate(now / 1000); passo("acqua");
-  scena.update(orbit.target, orbit.dist); passo("luce");
+  scena.update(orbit.target, orbit.dist, now / 1000, dtV); passo("luce");
   erba?.update(orbit.target, orbit.dist, now / 1000); passo("erba");
   campi?.update(orbit.target, orbit.dist); passo("campi");
   recinti?.update(camera.position); alberi?.impostori.luce(scena.luceGiorno); alberi?.anello(terrain.chiome.value);
@@ -1434,11 +1457,11 @@ $("load").addEventListener("click", () => $<HTMLInputElement>("file").click());
 $("qload").addEventListener("click", () => {
   let json: string | null = null;
   try { json = localStorage.getItem(QUICK_KEY); } catch { /* memoria del browser non disponibile */ }
-  if (json) send({ t: "load", json }); else toast("Nessun salvataggio rapido su questo dispositivo");
+  if (json) void caricaPartita(json); else toast("Nessun salvataggio rapido su questo dispositivo");
 });
 $<HTMLInputElement>("file").addEventListener("change", async (e) => {
   const f = (e.target as HTMLInputElement).files?.[0];
-  if (f) send({ t: "load", json: await f.text() });
+  if (f) await caricaPartita(await f.text());
   (e.target as HTMLInputElement).value = "";
 });
 
