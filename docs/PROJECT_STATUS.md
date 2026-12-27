@@ -794,3 +794,7 @@ Misura dell'utente sul telefono (versione 86): minimo 29 fps, solo muovendo la t
 - **Alberi** (`alberi.ts`): la raccolta attorno alla vista non riparte più da capo prima di essere finita.
 - **Acqua** (`terrain.ts`): i cambi di finezza si fanno uno per fotogramma sul telefono.
 - Tempo di processore per fotogramma invariato nella prova (circa 9-12 ms sul computer): il guadagno atteso è sulla scheda grafica, da confermare sul telefono.
+
+## Prossimo passo: tutta l'acqua
+
+Pozzi, acqua da bere, cisterne, temporali, incendi e spegnimento, piene del Tevere: piano, misure e domande in `docs/PASSAGGIO_ACQUA.md`.
