@@ -40,6 +40,8 @@ export class OrbitCam {
     this.volo = { t: 0, d0: this.dist, d1: ALTEZZE[a].dist, p0: this.pitch, p1: ALTEZZE[a].pitch, m, x0: this.target.x, z0: this.target.z, y0: this.yaw };
     if (m?.dist) this.volo.d1 = m.dist;
   }
+  /** dove porterà il volo in corso (null se non si vola) */
+  get arrivo(): { x: number; z: number; dist: number } | null { const v = this.volo; return v ? { x: v.m?.x ?? this.target.x, z: v.m?.z ?? this.target.z, dist: v.d1 } : null; }
   /** fa avanzare il volo (dt in secondi) */
   passo(dt: number) {
     const v = this.volo; if (!v) return;

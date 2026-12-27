@@ -573,7 +573,7 @@ function frame(now: number) {
   soleATerra(scena.versoLuce, scena.luceGiorno); soleRilievo(scena.versoLuce);
   carta?.update(orbit.dist, camera.fov, scena.luceGiorno, window.innerHeight);
   if (carta?.piena) { // da lontanissimo si disegna solo la carta: il mondo vicino resta fermo dov'era, la partita va avanti
-    alberi?.anticipa(orbit.target, now / 1000); passo("alberi");
+    { const a = orbit.arrivo, d = a?.dist ?? orbit.dist; if (d < 12000) alberi?.anticipa(a ?? orbit.target, now / 1000); } passo("alberi"); // non mentre si sale: lassù il bosco non serve
     carta.disegna(renderer, camera); passo("disegno"); updateStats(now); return;
   }
   terrain.update(camera.position); passo("terreno");

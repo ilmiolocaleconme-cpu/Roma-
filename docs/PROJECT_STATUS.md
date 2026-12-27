@@ -859,6 +859,26 @@ Segnalazione utente sulla 91: spostandosi bisognava aspettare qualche secondo.
 - **Scheda grafica** (`Posti` in `impostor.ts`): si manda solo il riquadro che cambia, non tutto il bosco 4 volte al secondo.
 - **Misura**, processore rallentato 4 volte, spostamenti di 600, 1.000 e 1.800 m: da 145, 125 e 139 fotogrammi di attesa a 11, 10 e 17. Tempo medio per fotogramma in movimento da 10-17 a 8,5-10,4 ms sul computer. Sul telefono da confermare.
 
+## Versione 93 (2026-12-27) — bosco più leggero
+
+Misura dell'utente sul telefono (versione 92): minimo 19 fps, 9 passando in fretta fra «Lontanissimo» e «Medio». Con la 86 era 29.
+
+- **I 9 fps, difetto della 92**: il tempo largo del primo caricamento (60 ms) scattava a ogni fotogramma quando la vista andava verso Veio. Ora vale una volta sola, e mentre si sale il bosco non si prepara (`anticipa`, `OrbitCam.arrivo`).
+- **Solo quello inquadrato** (`componi` in `alberi.ts`): una sola lista di piante, riquadri inquadrati dal più vicino al più lontano, così la scheda grafica salta le parti coperte.
+- **Fotografie ritagliate** (`ritaglia` in `impostor.ts`): il rettangolo segue la chioma, prima era un quadrato quasi tutto trasparente.
+- **Da lontano gruppi prima** (`vista`): da 800 m in su il livello degli alberi singoli si accorcia da 700 a 300 m.
+- **Misura**, picco della preparazione del bosco con processore rallentato 4 volte: da 453 a 19 ms. Il peso grafico va confermato sul telefono.
+
+## Versione 95 (2026-12-27) — vista «Medio» più leggera
+
+Misura dell'utente con la 93: circa 23 fps in «Medio». A parità di vista la 93 pesa già come la 86: il resto era lì da prima. (La 94 è dell'acqua sporca, PR #85.)
+
+- **Terreno** (`terrain.ts`): la finezza cambia solo passando il confine di un 10%, le versioni grosse restano in memoria, quelle vicine si preparano da fermi. Sul telefono le distanze di dettaglio sono un po' più corte.
+- **Barche lontane**: erano spostate 999 m sottoterra e si disegnavano lo stesso.
+- **Recinti**: oltre 110 m pali e pertiche con meno facce.
+- **Ombre in movimento**: da 10 a 6 volte al secondo sul telefono. **Oggetti fermi** (terreno, riquadri, alberi): non si ricalcola più la posizione a ogni fotogramma.
+- **Misura sul computer, in «Medio»**: pezzi di terreno rifatti in 120 fotogrammi di movimento da 120 a 23, triangoli da 408 a 322 mila, chiamate alla grafica da 167 a 135.
+
 ## Prossimo passo: tutta l'acqua
 
 Pozzi, acqua da bere, cisterne, temporali, incendi e spegnimento, piene del Tevere: piano, misure e domande in `docs/PASSAGGIO_ACQUA.md`.
