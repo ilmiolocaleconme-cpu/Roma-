@@ -872,7 +872,7 @@ Passo 3 dell'acqua, prima parte (`docs/PASSAGGIO_ACQUA.md`). DECISO utente: meno
 - **Salvataggi**: versione 28; quelli vecchi si aprono sani e senza divieti.
 - **Manca**: discesa sulla riva e bestie da abbeverare (95), siccità (96). La 93 è il bosco più leggero, fatto in un'altra chat: qui non c'è ancora.
 - Test: `tests/acqua_sporca.test.ts`. Prova: `tools/collaudo.ts --qualita 0.35` (tutte le fonti cattive).
-- **Sopravvivenza**: misure in corso.
+- **Sopravvivenza**, 4 anni. Partita normale, semi 1-4: persone 950 contro 958 della 88, fame 0, freddo 74 contro 67, acqua cattiva 0. Con tutte le fonti pessime (`--qualita 0.35`, semi 1 e 2): 13 e 24 morti di acqua cattiva in 4 anni, fame 0. Una cisterna con 4 acquaioli dal Tevere (seme 1): nessun malato.
 
 ## Prossimo passo: tutta l'acqua
 
