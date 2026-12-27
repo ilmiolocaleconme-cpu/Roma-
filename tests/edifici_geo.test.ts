@@ -20,7 +20,9 @@ describe("edifici rifatti dal codice (v82)", () => {
           const n = p.p.length / 3; tri += p.i.length / 3;
           expect(p.p.every(Number.isFinite) && p.c.every(Number.isFinite) && p.n.every(Number.isFinite), t).toBe(true);
           expect(p.i.every((i) => i >= 0 && i < n), t).toBe(true);
-          for (let i = 0; i < p.p.length; i += 3) { expect(Math.abs(p.p[i]), `${t} x`).toBeLessThan(lar + 1.1); expect(Math.abs(p.p[i + 2]), `${t} z`).toBeLessThan(pro + 1.1); }
+          for (let i = 0; i < p.p.length; i += 3) { expect(Math.abs(p.p[i]), `${t} x`).toBeLessThan(lar + 1.1); expect(-p.p[i + 2], `${t} dietro`).toBeLessThan(pro + 1.1);
+            // solo la discesa al fiume esce dall'impronta, e solo davanti: gradoni e pontile arrivano all'acqua (a 8-10 m dal centro)
+            expect(p.p[i + 2], `${t} davanti`).toBeLessThan(t === "discesa_fiume" ? 11 : pro + 1.1); }
         }
         expect(tri, t).toBeLessThan(prima); prima = tri;
       }
