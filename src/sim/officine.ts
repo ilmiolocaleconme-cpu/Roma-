@@ -14,7 +14,8 @@ export const PASSI: Record<string, PassoDati[]> = Object.fromEntries(Object.entr
 /** q = quanto è pieno (0..1); attivo = si sta facendo adesso; testo = quantità vera */
 export interface PassoInfo { nome: string; q: number; attivo: boolean; testo: string }
 export interface OfficinaInfo { ed: number; tipo: string; x: number; y: number; rot: number; passi: PassoInfo[]; /** gradini di scavo (cave) */ scavo?: number; /** avviso per la scheda: viaggio in corso */ viaggio?: string }
-export interface TrasportoInfo { posto: number; persona: number; tipo: number; mezzo: MezzoVisto; carico: boolean; merce: string; kg: number; x: number; y: number; dx: number; dy: number }
+export interface TrasportoInfo { posto: number; persona: number; tipo: number; mezzo: MezzoVisto; carico: boolean; merce: string; kg: number; x: number; y: number; dx: number; dy: number;
+  /** quello che fa da fermo (render/pose_chiatta.ts) */ gesto?: number; /** solo l'animale: la persona è una voce a parte */ bestia?: boolean; /** l'animale sta fermo */ fermo?: boolean }
 
 /** ora della giornata simbolica, o null se non si lavora (sera, notte) */
 function oraDiLavoro(w: World): number | null { const m = w.momentoDelGiorno(); return !m ? 12 : m.momento === "giorno" || m.momento === "alba" ? m.ora : null; }

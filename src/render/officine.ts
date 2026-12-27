@@ -106,7 +106,7 @@ export class OfficineRenderer {
     const m = this.terrain.cellMeters;
     this.bestie.impostaLavoroLista(lista.filter((v) => v.mezzo !== "persona").map((v) => {
       const tira = v.mezzo === "carro" || v.mezzo === "bue", av = tira ? 2.6 / m : 0; // il bue sta davanti, attaccato al timone
-      return { specie: tira ? "bue" : "asino", posto: v.posto, stato: tira ? LAVORO.traina : v.carico ? LAVORO.bastoCarico : LAVORO.bastoVuoto, x: v.x + v.dx * av, y: v.y + v.dy * av, dir: Math.atan2(v.dx, -v.dy) };
+      return { specie: tira ? "bue" : "asino", posto: v.posto, stato: v.bestia && tira ? (v.fermo ? LAVORO.riposo : LAVORO.va) : tira ? LAVORO.traina : v.fermo ? (v.carico ? LAVORO.bastoFermoCarico : LAVORO.bastoFermoVuoto) : v.carico ? LAVORO.bastoCarico : LAVORO.bastoVuoto, x: v.x + v.dx * av, y: v.y + v.dy * av, dir: Math.atan2(v.dx, -v.dy) };
     }));
     const vivi = new Set<number>();
     for (const v of lista) {

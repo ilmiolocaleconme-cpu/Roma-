@@ -826,6 +826,20 @@ Passo 2 di `docs/PASSAGGIO_ACQUA.md`. Numeri [Ipotesi] in `data/acqua/eta_regia.
 - Test: `tests/cisterne_pozzi.test.ts`. Prova: `tools/collaudo.ts --cisterne 3`.
 - **Sopravvivenza**, 4 anni, semi 1-4. Senza cisterne identica alla 88 (semi 1 e 2). Con tre cisterne: persone 944 contro 958, fame 0, freddo 78 contro 67, sete 0: differenze nella variabilità fra semi. Le ore risparmiate non si vedono perché già ora lavora circa metà degli adulti: il valore delle cisterne arriva con malattie (passo 3) e incendi (passo 5).
 
+## Versione 90 (2026-12-27) — acquaioli
+
+Richiesta utente: assegnare gente, anche con animali, a prendere l'acqua al fiume e portarla nelle cisterne, e vederlo.
+
+- **Lavoro nuovo** (posto `acqua`, comando `acquaioli`): si apre dalla scheda della cisterna, fino a 12 persone. Si prende l'acqua al Tevere; con un pulsante si passa alla fonte vicina (più corta, ma si lascia alle famiglie quella che bevono).
+- **Quanto portano** (`giroAcqua` in `acqua_bere.ts`, dati in `data/acqua`): a spalla 28 litri a viaggio, asino 56, bue con la slitta 224 [Ipotesi]. Una persona guida tre asini o un bue. Contano strada, salita, carico, esperienza, luce, riposo degli animali.
+- **Misura**: 4 persone, 4 asini e 1 bue dal Tevere (777 m) circa 2.000 litri al giorno, più di metà del bisogno del villaggio.
+- **Conti e disegno separati**: i litri li versa il nucleo ogni giorno (`World.avanzaVasche`); a cisterna piena fanno altro. Quello che si porta si può bere subito, oltre alla trentesima parte della scorta.
+- **Si vede** (`src/sim/acquaioli.ts`): si chinano a riempire, caricano, salgono con gli asini in fila o il bue con la slitta degli orci, versano nella bocca della cisterna, tornano. Della strada si vedono i primi e gli ultimi 28 metri, il mezzo si salta come per le altre merci.
+- **Salvataggi**: versione 27.
+- **Manca**: l'acqua del Tevere vale quanto le altre; sporca e malattie sono il passo 3.
+- Test: `tests/acquaioli.test.ts`. Prova: `tools/collaudo.ts --cisterne 1 --acquaioli 4`.
+- **Sopravvivenza**, 4 anni, semi 1 e 2, una cisterna con 4 acquaioli e 4 asini: persone 464 contro 462 senza, morti di freddo 34 contro 40, di fame e sete 0. Senza acquaioli la partita è identica alla 88 (seme 1). Costo nel worker: da 1,64 a 1,91 ms per tick sul computer di prova.
+
 ## Prossimo passo: tutta l'acqua
 
 Pozzi, acqua da bere, cisterne, temporali, incendi e spegnimento, piene del Tevere: piano, misure e domande in `docs/PASSAGGIO_ACQUA.md`.

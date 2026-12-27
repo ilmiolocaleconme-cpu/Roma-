@@ -8,7 +8,7 @@ import type { MetaPersona } from "./nav";
 import { cellaDelPasso, PASSI, passoAttivo } from "./officine";
 
 /** figura (render/abitanti.ts): 0 nessuna, 1 campo, 2 bosco, 3 pascolo */
-const MESTIERE: Record<Posto["tipo"], number> = { campo: 1, fieno: 1, coltura: 1, bosco: 2, pascolo: 3, cantiere: 0, bottega: 0, traghetto: 0 };
+const MESTIERE: Record<Posto["tipo"], number> = { campo: 1, fieno: 1, coltura: 1, bosco: 2, pascolo: 3, cantiere: 0, bottega: 0, traghetto: 0, acqua: 0 };
 /** gesto (render/abitanti.ts): 0 zappa o scavo, 1 semina, 2 falce, 3 scure */
 const GESTO: Partial<Record<Fase, number>> = { semina: 1, mietitura: 2, fienagione: 2, raccoltaFrutti: 2, taglio: 3 };
 
@@ -16,7 +16,7 @@ const GESTO: Partial<Record<Fase, number>> = { semina: 1, mietitura: 2, fienagio
 const POSTO_MERCATO = 1e9;
 /** posto finto di chi va a prendere l'acqua, e gesto della brocca (render/abitanti.ts) */
 const POSTO_ACQUA = 1e9 + 1;
-export const GESTO_BROCCA = 9;
+export const GESTO_BROCCA = 20;
 /** Il viaggio intero non sta nella giornata visibile: oltre questi metri metà della gente si vede alla fonte che riempie e si avvia,
  *  metà vicino a casa che arriva con la brocca. I tempi veri li ha già contati il nucleo (acqua_bere.ts). */
 const TRATTO_ACQUA_M = 45;
@@ -56,7 +56,7 @@ function chiPrendeAcqua(w: World, tutti: ReturnType<typeof elencaAbitanti>, occu
     if (!orlo) { // sull'orlo della polla, dal lato del villaggio
       const L = Math.hypot(qui[0] - c[0], qui[1] - c[1]), via = (k: number): [number, number] => [Math.round(c[0] + ((qui[0] - c[0]) * k) / Math.max(1, L)), Math.round(c[1] + ((qui[1] - c[1]) * k) / Math.max(1, L))];
       let k = 0; while (k < L - 3 && W[via(k)[1] * S + via(k)[0]] >= ORLO_MM) k++;
-      orli.set(chiave, orlo = p!.tipo === "pozzo" || p!.tipo === "cisterna" ? c : comoda(...via(k)));
+      orli.set(chiave, orlo = p!.tipo === "pozzo" || p!.tipo === "cisterna" ? via(Math.min(2, L)).map(Math.round) as [number, number] : comoda(...via(k)));
     }
     const lontano = Math.hypot(qui[0] - orlo[0], qui[1] - orlo[1]) * cm > TRATTO_ACQUA_M * 1.5;
     const ordine = (a: (typeof tutti)[number]) => [2, 0, 1, 3][a.tipo] ?? 3;

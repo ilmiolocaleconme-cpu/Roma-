@@ -5,15 +5,39 @@
 
 export type TipoPunto = "fonte" | "ruscello" | "tevere" | "pozzo" | "cisterna";
 type SpecieBestia = "pecora" | "capra" | "maiale" | "bue" | "asino" | "cavallo";
+type SpecieSoma = "asino" | "cavallo" | "bue";
 export interface AcquaBereDati {
   bisogno: { persona: number; bestia: Record<SpecieBestia, number> };
   viaggio: { broccaL: number; salitaMh: number; maxM: number };
   casa: { oreDonna: number; oreAnziano: number; oreBambino: number; resaMinima: number; resaMassima: number };
   sete: { malusLavoro: number; mancaTutto: number; giorniMorte: number; morteExtraFragili: number; morteExtraAdulti: number };
   cisterna: { giorniScorta: number; riservaL: number; quotaAvviso: number };
+  acquaioli: { litri: Record<"persona" | SpecieSoma, number>; caricoMin: Record<"persona" | SpecieSoma, number>; posti: number };
   pozzo: { sottoFaldaCm: number; colonnaPienaCm: number; giorniPioggia: number; mmNormali: number; cmPerMm: number; scartoMinCm: number; scartoMaxCm: number; paludeM: number; qualitaPalude: number };
   rivestimento: { giornateCella: number; maxCelle: number };
   punti: Record<TipoPunto, { riempiMin: number; qualita: number }> & { codaMax: number; raccoltaCisterna: number; cambiaSeMeglio: number };
+}
+
+/** Una squadra di acquaioli in un giorno: litri portati, viaggi per squadra, minuti di un giro, chi guida le bestie e chi porta a spalla. */
+export interface GiroAcqua { litri: number; minuti: number; guide: number; aSpalla: number; bestie: Record<SpecieSoma, number> }
+/**
+ * Quanta acqua arriva in cisterna in un giorno. `forza` = giornate-uomo utili fatte da `persone` (esperienza, luce, sete già dentro).
+ * Le persone guidano prima gli asini in fila, poi i buoi con la slitta; chi avanza porta due brocche a spalla.
+ */
+export function giroAcqua(D: AcquaBereDati, persone: number, forza: number, bestie: Record<SpecieSoma, number>, via: { m: number; salitaM: number }, oreLavoro: number,
+  An: { soma: { asino: { velocitaMh: number }; cavallo: { velocitaMh: number }; animaliPerPersona: number }; traino: { velocitaMh: number; personePerBue: number }; fatica: { giorniLavoroMese: number } } | null, velocitaMh: number): GiroAcqua {
+  const Q = D.acquaioli, out: GiroAcqua = { litri: 0, minuti: 0, guide: 0, aSpalla: 0, bestie: { asino: 0, cavallo: 0, bue: 0 } }; if (persone <= 0) return out;
+  const minuti = (vel: number, carico: number) => (120 * via.m) / vel + (60 * Math.max(0, via.salitaM)) / D.viaggio.salitaMh + carico, quota = forza / persone;
+  const alGiorno = (n: number, litri: number, min: number) => { out.litri += n * litri * ((oreLavoro * 60) / min) * quota; out.minuti = Math.max(out.minuti, min); };
+  let restano = persone;
+  if (An) {
+    const riposo = An.fatica.giorniLavoroMese / 30;
+    for (const sp of ["cavallo", "asino"] as const) { const n = Math.min(bestie[sp], restano * An.soma.animaliPerPersona), g = Math.ceil(n / An.soma.animaliPerPersona); if (n) alGiorno(n * riposo, Q.litri[sp], minuti(An.soma[sp].velocitaMh, Q.caricoMin[sp])); out.bestie[sp] = n; out.guide += g; restano -= g; }
+    const b = Math.min(bestie.bue, Math.floor(restano / An.traino.personePerBue)); if (b) alGiorno(b * riposo, Q.litri.bue, minuti(An.traino.velocitaMh, Q.caricoMin.bue)); out.bestie.bue = b; out.guide += b * An.traino.personePerBue; restano -= b * An.traino.personePerBue;
+  }
+  if (restano) alGiorno(restano, Q.litri.persona, minuti(velocitaMh, Q.caricoMin.persona));
+  out.aSpalla = restano; out.litri = Math.floor(out.litri); out.minuti = Math.round(out.minuti);
+  return out;
 }
 
 /** Un posto dove si prende acqua da bere. */
