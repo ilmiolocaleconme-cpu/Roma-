@@ -51,6 +51,8 @@ export interface EdificioInfo {
   contenuto?: { voce: string; qta: number; cap: number; unita: "kg" | "capi" }[];
   /** aggiunto dal worker, solo mercato comune finito: cosa succede oggi e la merce sui banchi (di chi l'ha portata: quante famiglie, e se c'è il tesoro) */
   mercato?: { inUso: boolean; fase: "" | "andata" | "ritorno"; portano: number; giorni: number; ultimo: string; banchi: { merce: string; nome: string; q: number; famiglie: number; tesoro: boolean }[] };
+  /** aggiunto dal worker, solo pozzi e cisterne finiti: litri al giorno che danno, quanti se ne prendono, quante famiglie */
+  acqua?: { litriGiorno: number; presi: number; famiglie: number };
   /** capanne: orto recintato (x0, y0, larghezza, altezza in celle) e se il recinto c'è già */
   lotto?: Lotto; recinto?: boolean;
   /** solo fuochi finiti (falò, fiaccole): brucia adesso, spento dal giocatore, legna a notte, raggio di luce */
@@ -62,6 +64,8 @@ export interface EdificioInfo {
     lavoro?: { nome: string; n: number; m: number }[]; stato?: number; crescita?: "dividersi" | "piena" | "spazio";
     /** terra di famiglia (ha), malcontento 0..100 con la causa, giornate date alla comunità quest'anno e dovute */
     terraHa?: number; malcontento?: number; causa?: string | null; giornate?: number; dovute?: number;
+    /** acqua da bere: da dove, a quanti metri, litri e ore al giorno, parte del bisogno, giorni senza */
+    acqua?: { nome: string; m: number; litri: number; ore: number; copertura: number; giorniSenza: number };
     /** orto, beni di casa, paga dell'ultima giornata, ultimo mercato, tenore di vita */
     orto?: { m2: number; prodotto: string; prodotti: { id: string; nome: string; /** specialità già al completo */ pieno?: boolean }[] }; beni?: string; paga?: string; preso?: string; dato?: string; tenore?: number; livello?: string };
 }

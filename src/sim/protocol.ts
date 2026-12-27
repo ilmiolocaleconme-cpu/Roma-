@@ -136,9 +136,12 @@ export interface EconomiaInfo {
     /** mestieri all'aperto che si possono ancora avviare */
     daAvviare: { id: string; nome: string }[];
   };
+  /** acqua da bere (acqua_bere.ts): bisogno e acqua portata al giorno (litri), ore che ci va in media una famiglia, punti in uso; null = l'era non l'ha */
+  acqua: null | { bisognoL: number; bestieL: number; portataL: number; ore: number; /** lavoro perso o guadagnato, % */ lavoro: number; assetate: number; /** giorni di fila senz'acqua, il caso peggiore */ giorniSenza: number;
+    punti: { nome: string; tipo: import("../core/acqua_bere").TipoPunto; famiglie: number; litri: number; /** -1 = quanta se ne vuole */ dal: number }[] };
   /** incendi: celle da 10 m che bruciano ora, ettari bruciati fuori dalle zone di debbio dall'inizio */
   fuoco: { accese: number; fuoriZonaHa: number } | null;
-  ultimo: null | { copertura: number; freddo: boolean; nati: number; morti: number; mortiFame: number; mortiFreddo: number;
+  ultimo: null | { copertura: number; freddo: boolean; nati: number; morti: number; mortiFame: number; mortiFreddo: number; mortiSete: number;
     seminatoHa: number; raccoltoKg: number; persoHa: number; legnaKg: number; sementeMancante: boolean;
     aratoHa: number; sarchiatoHa: number; trebbiatoKg: number; persoCovoniKg: number; persoSenzaAiaKg: number; perditeKg: number; fuoriCapienzaKg: number; camminoGiorni: number; boscoVuoto: number };
 }

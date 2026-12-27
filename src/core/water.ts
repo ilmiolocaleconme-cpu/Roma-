@@ -60,6 +60,7 @@ export class WaterSim {
     baseWater: Uint16Array,
     private era: EraData,
     private data: AcqueData,
+    private cellCm = 200,
   ) {
     this.tiles = Math.ceil(size / TILE);
     this.active = new Uint8Array(this.tiles * this.tiles);
@@ -123,6 +124,13 @@ export class WaterSim {
       for (const t of this.riverTiles) this.active[t] = 1;
     }
   }
+
+  /** quanto versa una sorgente a ogni passo d'acqua, in mm per cella */
+  private versa(s: Sorgente): number {
+    return Math.floor((s.mmPerPasso * this.era.acqua.tickPerPasso * (s.mese ? Math.floor((s.mese[this.mese] * this.gonfio) / 100) : 100)) / 500);
+  }
+  /** litri versati da una sorgente in un tick, oggi */
+  litriSorgente(s: Sorgente): number { return (this.versa(s) * (2 * s.raggio + 1) ** 2 * (this.cellCm / 100) ** 2) / this.era.acqua.tickPerPasso; }
 
   /** portata dei ruscelli di oggi, in % di quella del mese (pioggia.ts) */
   private gonfio = 100;
@@ -190,7 +198,7 @@ export class WaterSim {
     if (giro === 0) {
       // le portate dei dati sono per 5 tick: con passi più lunghi la fonte versa di più a ogni passo
       for (const s of this.data.sorgenti) {
-        const add = Math.floor((s.mmPerPasso * tp * (s.mese ? Math.floor((s.mese[this.mese] * this.gonfio) / 100) : 100)) / 500);
+        const add = this.versa(s);
         for (let y = s.y - s.raggio; y <= s.y + s.raggio; y++)
           for (let x = s.x - s.raggio; x <= s.x + s.raggio; x++) {
             if (x < 0 || y < 0 || x >= S || y >= S) continue;

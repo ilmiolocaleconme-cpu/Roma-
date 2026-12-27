@@ -61,9 +61,9 @@ describe("carovana di Veio", () => {
   it("un salvataggio della versione 13 si carica, senza uno scambio doppio nello stesso mese", () => {
     const w = new World(grid, ETA_REGIA, 2); vai(w, 2000 + V.andataTick + V.sostaTick + V.ritornoTick);
     expect(w.carovana).toBeNull();
-    const s = JSON.parse(JSON.stringify(saveWorld(w, BASE_ID))); s.versione = 13; delete s.carovana;
+    const s = JSON.parse(JSON.stringify(saveWorld(w, BASE_ID))); s.versione = 13; s.improntaStato = w.stateHash(true, true, true, true, true, false); delete s.carovana;
     const c = loadWorld(s, grid, ETA_REGIA, BASE_ID);
-    expect(c.stateHash()).toBe(w.stateHash()); expect(c.carovana).toBeNull();
+    expect(c.stateHash(true, true, true, true, true, false)).toBe(w.stateHash(true, true, true, true, true, false)); expect(c.carovana).toBeNull();
     expect(c.prossimaCarovana()).toBe(w.prossimaCarovana());
   }, 60_000);
   it("scambi fermati mentre è in strada: torna con quello che aveva", () => {

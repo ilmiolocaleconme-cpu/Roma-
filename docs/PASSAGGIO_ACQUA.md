@@ -52,11 +52,11 @@ Richiesta dell'utente, 2026-12-27: «voglio finire tutto che riguarda acqua, poz
 
 Ogni passo è una versione a sé, con test, prova di sopravvivenza prima e dopo, foto e misura dei tempi. I numeri sono tutti [Ipotesi] finché non c'è una fonte.
 
-**1. Acqua da bere.** Tutto il resto si appoggia qui.
-- [ ] Bisogno per persona e per bestia al giorno, nei dati. Le famiglie prendono l'acqua al punto migliore: distanza a piedi, salita, qualità, quanto ne resta.
-- [ ] Punti: fonte, ruscello, Tevere, pozzo, cisterna. Litri al giorno veri; la palude non è potabile.
-- [ ] Il viaggio costa ore di lavoro: più lontana è l'acqua, meno braccia restano. Con pozzo o cisterna vicini si guadagnano.
-- [ ] Si vede: chi va con le brocche, la coda al pozzo, nel pannello «acqua per N giorni». L'animazione legge soltanto.
+**1. Acqua da bere.** Fatto, versione 88. «Acqua per N giorni» arriva col passo 2: finché le cisterne non tengono una scorta non c'è niente da contare.
+- [x] Bisogno per persona e per bestia al giorno, nei dati. Le famiglie prendono l'acqua al punto migliore: distanza a piedi, salita, qualità, quanto ne resta.
+- [x] Punti: fonte, ruscello, Tevere, pozzo, cisterna. Litri al giorno veri; la palude non è potabile.
+- [x] Il viaggio costa ore di lavoro: più lontana è l'acqua, meno braccia restano. Con pozzo o cisterna vicini si guadagnano.
+- [x] Si vede: chi va con le brocche, la coda al pozzo, nel pannello «acqua per N giorni». L'animazione legge soltanto.
 
 **2. Cisterne e pozzi veri.**
 - [ ] La cisterna si riempie con la pioggia che cade sulla sua superficie e si svuota bevendo; d'estate può finire. Livello salvato, visibile, avviso prima che finisca.
@@ -93,9 +93,7 @@ Ogni passo è una versione a sé, con test, prova di sopravvivenza prima e dopo,
 - [ ] Fps sul telefono: pioggia, incendio, piena.
 - [ ] Aggiornare `PROJECT_STATUS.md` e chiudere questo documento.
 
-## Domande per l'utente, col mio consiglio
-
-Farle all'inizio, tutte insieme; se non risponde vale il consiglio.
+## Domande per l'utente: risposte il 2026-12-27, vale il consiglio per tutte e tre (DECISO)
 
 1. **La sete può uccidere?** Consiglio: no all'inizio. Toglie ore di lavoro e porta malattie; uccide solo se l'acqua manca del tutto per giorni.
 2. **La gente spegne il fuoco da sola?** Consiglio: sì, sempre; il giocatore può solo cambiare l'ordine.
@@ -106,7 +104,8 @@ Farle all'inizio, tutte insieme; se non risponde vale il consiglio.
 - Unione a `main` solo col suo sì, un passo alla volta.
 - Produzione e conti nel nucleo, l'animazione legge (DECISO).
 - Partita ricaricata identica: ciò che dipende dal tempo esce da seme e giorno; ciò che si accumula si salva. **Nessuna memoria non salvata può influire sullo stato.**
-- Se cambia lo stato salvato: `VERSIONE` in `src/core/save.ts` (ora 24), migrazione e test. Le partite vecchie devono aprirsi con scorte d'acqua sensate, non assetate.
+- Se cambia lo stato salvato: `VERSIONE` in `src/core/save.ts` (ora 25), migrazione e test. Le partite vecchie devono aprirsi con scorte d'acqua sensate, non assetate.
+- Paragone per i passi dopo, sul terreno vero (versione 88, somma dei semi 1-4): persone 958, fame 0, freddo 67, sete 0. La tabella delle misure qui sopra è sul mondo senza ruscelli.
 - Vietato peggiorare la sopravvivenza: `tools/collaudo.ts --anni 4 --botteghe 1 --seme N`, semi 1-4, prima e dopo. Si lancia con `bun` e dura meno di due minuti per quattro partite. Punto di partenza sotto.
 - La pioggia muove l'acqua di pochi centimetri: chi sceglie un luogo guardando `water` può cambiare idea di continuo (è successo col canneto, `src/sim/mete.ts`).
 - L'evaporazione e l'assorbimento non devono svegliare i riquadri d'acqua fermi (c'è un test).

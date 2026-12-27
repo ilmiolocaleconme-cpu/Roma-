@@ -5,6 +5,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { expandBase, parseBase } from "../src/core/base";
 import { ETA_REGIA } from "../src/core/era";
+import { scavaRuscelli } from "../src/core/ruscelli";
 import { loadWorld, saveWorld } from "../src/core/save";
 import { World } from "../src/core/world";
 import { poligonoInCelle, type Poligono } from "../src/core/poligono";
@@ -12,10 +13,12 @@ import { poligonoInCelle, type Poligono } from "../src/core/poligono";
 const arg = (k: string, d: string) => { const i = process.argv.indexOf(`--${k}`); return i >= 0 ? process.argv[i + 1] : d; };
 const anni = Number(arg("anni", "3")), seme = Number(arg("seme", "1")), md = arg("md", "");
 const raw = readFileSync(new URL("../data/terrain/palatino_base.bin", import.meta.url));
-const grid = expandBase(parseBase(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength)), 200);
+const J = (n: string) => JSON.parse(readFileSync(new URL(`../data/terrain/${n}`, import.meta.url), "utf8"));
+// lo stesso mondo del gioco, coi ruscelli e la fonte: senza, la prova misurava un villaggio che non esiste
+const { grid, acque } = scavaRuscelli(expandBase(parseBase(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength)), 200), J("palatino_acque.json"), J("palatino_ruscelli.json"));
 const DAY = ETA_REGIA.tickPerGiorno, BASE_ID = "palatino_base_v1";
 
-const w = new World(grid, ETA_REGIA, seme);
+const w = new World(grid, ETA_REGIA, seme, acque);
 w.cantieriAttivi = true;
 const e = w.economia!, E = w.edifici!, G = w.greggi!, S = w.size;
 const rotti: string[] = [], azioni: string[] = [];
@@ -131,7 +134,7 @@ for (let a = 0; a < anni; a++) {
   reg = w.registro.length;
   // salva e ricarica a ogni fine anno: l'impronta deve restare uguale
   try {
-    const w2 = loadWorld(JSON.parse(JSON.stringify(saveWorld(w, BASE_ID))), grid, ETA_REGIA, BASE_ID);
+    const w2 = loadWorld(JSON.parse(JSON.stringify(saveWorld(w, BASE_ID))), grid, ETA_REGIA, BASE_ID, acque);
     if (w2.stateHash() !== w.stateHash()) rotti.push(`anno ${a + 1}: impronta diversa dopo salva/carica`);
   } catch (err) { rotti.push(`anno ${a + 1}: salva/carica fallito: ${(err as Error).message}`); }
   if (rotti.length) break;

@@ -3,7 +3,7 @@
 # Uso: tools/prova/pagina.sh CARTELLA_THREE CARTELLA_PERCORSI CARTELLA_USCITA "Titolo"
 #   CARTELLA_THREE    copia di github.com/mrdoob/three.js, etichetta della versione in package.json (r170), con build, src, examples/jsm
 #   CARTELLA_PERCORSI nav.js, recast-navigation.wasm-compat-C2U0Fs_l.js, worker-….js presi da una pagina già
-#                     pubblicata. Valgono finché src/sim/nav.ts non cambia (ultimo controllo: versione 87)
+#                     pubblicata. Valgono finché src/sim/nav.ts non cambia (ultimo controllo: versione 88)
 set -e
 QUI=$(cd "$(dirname "$0")/../.." && pwd); THREE=$(realpath "$1"); PERC=$(realpath "$2"); mkdir -p "$3"; P=$(realpath "$3"); TITOLO=$4
 ES=${ESBUILD:-/opt/npm-tools/node_modules/.bin/esbuild}; cd "$QUI"

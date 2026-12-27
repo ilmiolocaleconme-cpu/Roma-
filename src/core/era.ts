@@ -1,6 +1,8 @@
 // Dati dell'era: nessuna regola scritta fissa nel codice.
 import type { EconomiaDati } from "./economy";
 import type { PioggiaDati } from "./pioggia";
+import acquaBereEtaRegia from "../../data/acqua/eta_regia.json";
+import type { AcquaBereDati } from "./acqua_bere";
 import economiaEtaRegia from "../../data/economia/eta_regia.json";
 import boscoEtaRegia from "../../data/bosco/specie_eta_regia.json";
 import type { DatiBosco } from "./bosco";
@@ -73,6 +75,8 @@ export interface EraData {
   fuoco?: DatiFuoco & { combustibile: { kgPieno: number; sottobosco: number; prato: number; macchia: number; canneto: number };
     /** falò e fiaccole accesi: moltiplicatore dei capi presi dai lupi vicino a un fuoco acceso */
     fuochiAccesi?: { lupiVicinoAlFuoco: number } };
+  /** acqua da bere: bisogno, viaggi, sete (acqua_bere.ts); assente = nessuno ha sete */
+  acquaBere?: AcquaBereDati;
   acqua: {
     tickPerPasso: number; // durata di un passo di scorrimento in tick: un giro per tick (lavoro spalmato)
     sottopassi: number; // giri di livellamento per passo: più giri, acqua più veloce, più calcolo
@@ -107,6 +111,7 @@ export const ETA_REGIA: EraData = {
   mercato: mercatoEtaRegia as unknown as MercatoDati,
   ponti: { ...pontiEtaRegia, tipi: tipiPonte, cantiere: cantierePonte } as unknown as PontiDati,
   chiatte: chiatteEtaRegia as unknown as ChiatteDati,
+  acquaBere: acquaBereEtaRegia as unknown as AcquaBereDati,
   acqua: {
     tickPerPasso: 10,
     sottopassi: 8,

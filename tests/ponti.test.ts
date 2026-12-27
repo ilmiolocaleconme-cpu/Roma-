@@ -191,7 +191,7 @@ describe("mestieri nelle fasi del ponte", () => {
     // versione 15: nessun mestiere scritto nel cantiere
     const c = nuovo(); c.ponti!.dati = { ...c.ponti!.dati, cantiere: undefined }; posa(c); legna(c, 1e6); giorni(c, 3); // cantiere di una volta
     expect(cant(c).mestiere).toBeUndefined();
-    const v = JSON.parse(JSON.stringify(saveWorld(c, ID))); v.versione = 15;
+    const v = JSON.parse(JSON.stringify(saveWorld(c, ID))); v.versione = 15; v.improntaStato = c.stateHash(true, true, true, true, true, false);
     const d = loadWorld(v, grid, ETA_REGIA, ID); giorni(d, 20);
     expect(d.ponti!.lista[0].cantiere!.fase).toBeGreaterThan(1);
   }, 120000);
@@ -229,7 +229,7 @@ describe("le travi sono un prodotto", () => {
   });
   it("un ponte già in cantiere prima delle travi si finisce col legno che chiedeva", () => {
     const a = nuovo(); posa(a);
-    const s = JSON.parse(JSON.stringify(saveWorld(a, ID))); s.versione = 15;
+    const s = JSON.parse(JSON.stringify(saveWorld(a, ID))); s.versione = 15; s.improntaStato = a.stateHash(true, true, true, true, true, false);
     for (const f of s.ponti.lista[0].prev.fasi) if (f.materiali.travi) f.materiali = { legnoDuro: f.materiali.travi };
     const b = loadWorld(s, grid, ETA_REGIA, ID);
     expect(b.ponti!.traviMancanti()).toBe(0); costruisci(b);
@@ -259,7 +259,7 @@ describe("BB-09: salvataggio", () => {
     const a = nuovo(); a.step();
     const s = JSON.parse(JSON.stringify(saveWorld(a, ID)));
     expect(s.ponti).toBeUndefined();
-    s.versione = 13;
+    s.versione = 13; s.improntaStato = a.stateHash(true, true, true, true, true, false);
     const b = loadWorld(s, grid, ETA_REGIA, ID);
     expect(b.ponti!.lista).toHaveLength(0);
     expect(b.stateHash()).toBe(a.stateHash());

@@ -422,6 +422,7 @@ function sendEdifici(forza = false) {
   dettagliCase(world, lista);
   dettagliMagazzini(world, lista);
   dettagliMercato(world, lista);
+  dettagliAcqua(world, lista);
   const f = JSON.stringify(lista);
   if (!forza && f === firmaEdifici) return;
   firmaEdifici = f;
@@ -486,7 +487,7 @@ function elencoMerci(w: World, o: Record<string, number>): string {
 function dettagliCase(w: World, lista: import("../core/edifici_mondo").EdificioInfo[]) {
   const e = w.economia, D = w.era.case, E = w.edifici;
   if (!e || !D || !E) return;
-  const mese = w.meseAnno(), legnaGiorno = e.dati.legnaKgFamigliaGiorno[mese] ?? 0;
+  const punti = new Map(w.puntiAcqua().map((p) => [p.chiave, p])), mese = w.meseAnno(), legnaGiorno = e.dati.legnaKgFamigliaGiorno[mese] ?? 0;
   for (const ed of lista) {
     const h = ed.casa;
     if (!h) continue;
@@ -495,6 +496,9 @@ function dettagliCase(w: World, lista: import("../core/edifici_mondo").EdificioI
     const kcal = e.kcalFamiglia(f), cibo = f.scorte.farro * e.dati.kcalKg.farro + f.scorte.fave * e.dati.kcalKg.fave;
     h.dispensa = { farro: Math.round(f.scorte.farro), fave: Math.round(f.scorte.fave), legna: Math.round(f.scorte.legna) };
     h.giorniCibo = kcal > 0 ? Math.floor(cibo / kcal) : 0;
+    const acq = e.acqua?.famiglie.get(f.id), casa = e.case.get(f.id);
+    if (acq && casa) { const p = acq.prese[0] && punti.get(acq.prese[0].chiave), V = e.dati.lavoro.trasporto;
+      h.acqua = { nome: p?.nome ?? "", m: Math.round((p?.strada(casa)?.m ?? 0) * (V?.fattorePercorso ?? 1)), litri: acq.prese.reduce((t, q) => t + q.litri, 0), ore: deci(acq.ore), copertura: acq.copertura, giorniSenza: acq.giorniSenza }; }
     const T = e.terra, conto = T?.conti.get(f.id);
     if (T) { h.terraHa = Math.round(T.terraDi(f.id) / 100) / 100; h.malcontento = Math.round(conto?.malcontento ?? 0); h.giornate = Math.round(conto?.giornate ?? 0); h.dovute = T.giornateDovute(f);
       const k = conto && T.causaPrincipale(conto); h.causa = k ? CAUSA_TESTO[k] : null; }
@@ -718,6 +722,29 @@ function terraInfo(w: World): EconomiaInfo["terra"] {
     famiglieHa: deci(fam / 10000), comuneHa: deci(e.posti.reduce((s, p) => s + t.comuneM2(p), 0) / 10000), misuraHa: D.campoFamigliaHa, poveraDiTerra: poche,
     malcontento: Math.round(mal / Math.max(1, e.famiglie.length)), scontente, soglia: D.partenze.soglia, causa: causa && causa[1] > 0 ? CAUSA_TESTO[causa[0]] : null, giornateDovute: D.giornateDovuteAdultoAnno, resaFamiglia: D.resaFamiglia };
 }
+/** acqua da bere del villaggio: i conti li ha già fatti il nucleo, qui si sommano */
+function acquaInfo(w: World): EconomiaInfo["acqua"] {
+  const e = w.economia, A = e?.acqua; if (!e || !A || !e.famiglie.length) return null;
+  const punti = new Map(w.puntiAcqua().map((p) => [p.chiave, p])), per = new Map<string, { famiglie: number; litri: number }>(), g = e.dati.lavoro.giorniLavoroPerAdulto;
+  let bisognoL = 0, portataL = 0, ore = 0, resa = 0, adulti = 0, assetate = 0, giorniSenza = 0, bestieL = 0;
+  for (const f of e.famiglie) {
+    const q = A.famiglie.get(f.id), n = f.uomini + f.donne; bisognoL += A.bisogno(f); adulti += n; resa += A.resa(f, g) * n; if (!q) continue;
+    ore += q.ore; if (q.copertura < 0.999) assetate++; giorniSenza = Math.max(giorniSenza, q.giorniSenza);
+    q.prese.forEach((p, k) => { const v = per.get(p.chiave) ?? { famiglie: 0, litri: 0 }; v.litri += p.litri; portataL += p.litri; if (!k) v.famiglie++; per.set(p.chiave, v); });
+  }
+  for (const q of w.greggi?.greggi ?? []) bestieL += (q.adulti + q.giovani * 0.5) * (A.dati.bisogno.bestia[q.specie] ?? 0);
+  return { bisognoL, bestieL: Math.round(bestieL), portataL, ore: deci(ore / e.famiglie.length), lavoro: Math.round((resa / Math.max(1, adulti) - 1) * 100), assetate, giorniSenza,
+    punti: [...per].sort((a, b) => b[1].litri - a[1].litri).map(([k, v]) => { const p = punti.get(k); return { nome: p?.nome ?? "un punto che non c'è più", tipo: p?.tipo ?? "fonte", famiglie: v.famiglie, litri: v.litri, dal: p && p.litriGiorno < 1e8 ? p.litriGiorno : -1 }; }) };
+}
+/** scheda di pozzi e cisterne: quanta acqua danno e a chi */
+function dettagliAcqua(w: World, lista: import("../core/edifici_mondo").EdificioInfo[]) {
+  const A = w.economia?.acqua; if (!A) return;
+  for (const p of w.puntiAcqua()) {
+    const ed = p.chiave[0] === "e" ? lista.find((q) => `e${q.id}` === p.chiave) : undefined; if (!ed) continue;
+    let presi = 0, famiglie = 0; for (const f of A.famiglie.values()) for (const q of f.prese) if (q.chiave === p.chiave) { presi += q.litri; famiglie++; }
+    ed.acqua = { litriGiorno: p.litriGiorno, presi, famiglie };
+  }
+}
 function economiaInfo(w: World): EconomiaInfo | null {
   const e = w.economia;
   if (!e) return null;
@@ -746,6 +773,7 @@ function economiaInfo(w: World): EconomiaInfo | null {
         livelli: MK.dati.tenore.livelli.map((l) => ({ nome: l.nome, n: t.filter((x) => MK.livello(x) === l.nome).length })), valoreGiornata: MK.dati.paga.valoreGiornata };
     })() : null,
     terra,
+    acqua: acquaInfo(w),
     fuoco: w.fuoco && w.bosco ? { accese: w.fuoco.inCorso(), fuoriZonaHa: (w.ultimoIncendio.fuoriZona * w.bosco.dati.cellaM ** 2) / 10000 } : null,
     popolazione: uomini + donne + anziani + bambini, famiglie: e.famiglie.length, adulti: uomini + donne, occupati: e.occupatiOra(),
     uomini, donne, anziani, bambini, scorte: s, granaio: { ...e.granaio },
@@ -792,7 +820,7 @@ function economiaInfo(w: World): EconomiaInfo | null {
       ...(p.tipo !== "pascolo" && e.isolato?.(p) ? { isolato: true } : {}),
       ...(p.tipo === "traghetto" && w.chiatte?.delPosto(p.id) ? { traghetto: { ...(() => { const c = w.chiatte!.delPosto(p.id)!, L = w.chiatte!.scelte(e, c); return { barca: L.find((b) => b.id === c.tipo)!, altre: L.slice(L.findIndex((b) => b.id === c.tipo) + 1), nuova: w.chiatte!.info(e, w.waterSim.riverLevel).find((q) => q.id === c.id)!.nuova }; })(), famiglia: p.famiglia ?? null, aiutano: [...new Set(e.assegnati.filter((a) => a.posto === p.id && a.famiglia !== p.famiglia).map((a) => a.famiglia))], pedaggio: Math.round(p.pedaggio ?? 0), accesi: !!w.chiatte.delPosto(p.id)!.accesi, presenti: p.traghettatori ?? 0, ferma: w.chiatte.ferma(w.chiatte.delPosto(p.id)!, e, w.waterSim.riverLevel) } } : {}),
       ...(p.cantiere ? { cantiere: { ...infoCantiere(w, p), ...guidaCantiere(w, p) } } : {}) })),
-    ultimo: u ? { copertura: u.copertura, freddo: u.freddo, nati: u.nati, morti: u.morti, mortiFame: u.mortiFame, mortiFreddo: u.mortiFreddo,
+    ultimo: u ? { copertura: u.copertura, freddo: u.freddo, nati: u.nati, morti: u.morti, mortiFame: u.mortiFame, mortiFreddo: u.mortiFreddo, mortiSete: u.mortiSete,
       seminatoHa: u.lavoro.seminatoHa, raccoltoKg: u.lavoro.raccoltoKg, persoHa: u.lavoro.persoHa, legnaKg: u.lavoro.legnaKg, sementeMancante: u.lavoro.sementeMancante,
       aratoHa: u.lavoro.aratoHa, sarchiatoHa: u.lavoro.sarchiatoHa, trebbiatoKg: u.lavoro.trebbiatoKg, persoCovoniKg: u.lavoro.persoCovoniKg, persoSenzaAiaKg: u.lavoro.persoSenzaAiaKg,
       perditeKg: u.perditeKg.farro + u.perditeKg.fave, fuoriCapienzaKg: u.fuoriCapienzaKg, camminoGiorni: Math.round(u.lavoro.camminoGiorni), boscoVuoto: u.lavoro.boscoVuoto } : null,
