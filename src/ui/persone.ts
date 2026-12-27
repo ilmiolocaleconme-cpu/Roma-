@@ -74,11 +74,23 @@ function rigaBarche(p: EconomiaInfo["posti"][number]): string {
   return `<p>Porta ${portata(t.barca)}.${t.nuova ? ` In cantiere: ${esc(t.nuova.nome)}, fatta al ${Math.round(t.nuova.fatto * 100)}%; intanto questa continua.` : ""}</p>${t.altre.length ? `<p class="pnota">Barche più grandi (esperienza della famiglia che traghetta e dei carpentieri migliori). I carpentieri imparano nella loro bottega, anche riparando questa barca, e nei cantieri in legno:</p>${t.altre.map(riga).join("")}` : ""}`;
 }
 
+/** com'è l'acqua, in parole: buona, torbida, cattiva; e il motivo */
+const MOTIVO: Record<string, string> = { pioggia: "torbida per la pioggia", case: "case troppo vicine", bestie: "bestie troppo vicine", palude: "palude vicina", "acqua versata": "ci è stata versata acqua sporca" };
+export function comeAcqua(a: { qualita: number; sicura: number; perche: string[] }): string {
+  const perche = a.perche.map((p) => MOTIVO[p] ?? `sporcata dalla ${p}`).join(", ");
+  return `${a.qualita < a.sicura ? "<b>⚠ cattiva</b>" : a.qualita < 85 ? "discreta" : "buona"}${perche ? ` (${esc(perche)})` : ""}`;
+}
+/** divieti chiesti e rifiutati perché qualcuno resterebbe senz'acqua: il secondo tocco vieta comunque */
+const chiesti = new Set<string>();
+export function bottoneVieta(a: { chiave: string; vietato: boolean }): string {
+  if (a.vietato) chiesti.delete(a.chiave);
+  return `<button data-a="vietaAcqua" data-k="${esc(a.chiave)}" data-v="${a.vietato ? 0 : 1}">${a.vietato ? "Permetti" : chiesti.has(a.chiave) ? "Vieta comunque" : "Vieta"}</button>`;
+}
 /** acquaioli: dove vanno, quanta acqua portano, e la scelta fra Tevere e fonte */
 function rigaAcquaioli(p: EconomiaInfo["posti"][number]): string {
   const a = p.acqua; if (!a) return "<b>Acquaioli</b>"; const n = (x: number) => x.toLocaleString("it-IT"), v = (f: "tevere" | "fonte", nome: string) => `<button data-a="fonteAcqua" data-c="${a.cisterna}" data-f="${f}" aria-pressed="${a.fonte === f}" ${a.fonte === f ? "disabled" : ""}>${a.fonte === f ? "✓ " : ""}${nome}</button>`;
   const chi = [a.guide ? `${a.guide} con ${[a.asini ? `${a.asini} ${a.asini === 1 ? "asino" : "asini"}` : "", a.buoi ? `${a.buoi} ${a.buoi === 1 ? "bue" : "buoi"}` : ""].filter(Boolean).join(" e ")}` : "", a.aSpalla ? `${a.aSpalla} a spalla` : ""].filter(Boolean).join(", ");
-  return `<b>Acquaioli</b> · ${!a.nome ? "<b>nessuna acqua raggiungibile</b>" : a.piena ? `cisterna piena: fanno altro` : chi ? `${chi}: portano <b>${n(a.litri)} litri</b> al giorno da ${esc(a.nome)}, ${n(a.m)} m, un giro in ${a.minuti} minuti` : `nessuno al lavoro; l'acqua sta a ${n(a.m)} m, ${esc(a.nome)}`} · priorità ${p.priorita}<div class="prow">${v("tevere", "Dal Tevere")}${v("fonte", "Dalla fonte vicina")}</div>`;
+  return `<b>Acquaioli</b> · ${!a.nome ? "<b>nessuna acqua raggiungibile</b>" : a.piena ? `cisterna piena: fanno altro` : chi ? `${chi}: portano <b>${n(a.litri)} litri</b> al giorno da ${esc(a.nome)}, ${n(a.m)} m, un giro in ${a.minuti} minuti` : `nessuno al lavoro; l'acqua sta a ${n(a.m)} m, ${esc(a.nome)}`} · priorità ${p.priorita}${a.nome ? `<br>Acqua che portano: ${comeAcqua(a)}` : ""}<div class="prow">${v("tevere", "Dal Tevere")}${v("fonte", "Dalla fonte vicina")}</div>`;
 }
 
 export function bloccoPosto(p: EconomiaInfo["posti"][number], e: EconomiaInfo): string {
@@ -100,6 +112,7 @@ export function azionePosto(b: HTMLButtonElement, e: EconomiaInfo, send: (m: ToW
     case "ricetta": if (p) send({ t: "lavoro", op: { op: "ricetta", id, ricetta: b.dataset.r || null } }); return true;
     case "acquaioli": send({ t: "lavoro", op: { op: "acquaioli", edificio: Number(b.dataset.c), lavoratori: 2 } }); b.disabled = true; return true;
     case "fonteAcqua": send({ t: "lavoro", op: { op: "acquaioli", edificio: Number(b.dataset.c), fonte: b.dataset.f as "tevere" | "fonte" } }); b.disabled = true; return true;
+    case "vietaAcqua": { const k = b.dataset.k!, vieta = b.dataset.v === "1"; send({ t: "lavoro", op: { op: "vietaAcqua", chiave: k, vieta, comunque: chiesti.has(k) } }); if (vieta) chiesti.add(k); else chiesti.delete(k); b.disabled = true; return true; }
     case "macella": send({ t: "lavoro", op: { op: "macella", gregge: Number(b.dataset.g), n: Number(b.dataset.n) } }); b.disabled = true; return true;
     case "mestiere": send({ t: "lavoro", op: { op: "mestiere", mestiere: b.dataset.m!, lavoratori: 3 } }); b.disabled = true; return true;
     case "contributo": send({ t: "lavoro", op: { op: "contributo", livello: b.dataset.v as Contributo } }); b.disabled = true; return true;
@@ -160,9 +173,9 @@ function bloccoAcqua(e: EconomiaInfo): string {
   const l = (n: number) => `${Math.round(n).toLocaleString("it-IT")} litri`, ore = (n: number) => `${n.toLocaleString("it-IT", { maximumFractionDigits: 1 })} ore`;
   return `<h3>Acqua da bere</h3>
       <p>Servono <b>${l(a.bisognoL)}</b> al giorno, ne arrivano a casa <b>${l(a.portataL)}</b>. Ogni famiglia ci mette in media ${ore(a.ore)} al giorno${a.lavoro ? `: il lavoro ${a.lavoro < 0 ? `perde il ${-a.lavoro}%` : `guadagna il ${a.lavoro}%`}` : ""}.</p>
-      ${a.punti.length ? `<table class="mtab"><tr><th></th><th>famiglie</th><th>presi al giorno</th><th>ne dà</th></tr>${a.punti.map((p) => `<tr><td>${esc(p.nome)}</td><td>${p.famiglie}</td><td>${l(p.litri)}</td><td>${p.dal < 0 ? "quanta se ne vuole" : l(p.dal)}</td></tr>`).join("")}</table>` : "<p><b>Nessun punto d'acqua raggiungibile.</b></p>"}
+      ${a.punti.length ? `<table class="mtab"><tr><th></th><th>famiglie</th><th>presi al giorno</th><th>ne dà</th></tr>${a.punti.map((p) => `<tr><td>${esc(p.nome)}${p.vietato ? " <b>· vietato</b>" : ""}<br><small>${comeAcqua({ ...p, sicura: a.sicura })}</small><br>${bottoneVieta(p)}</td><td>${p.famiglie}</td><td>${l(p.litri)}</td><td>${p.dal < 0 ? "quanta se ne vuole" : l(p.dal)}</td></tr>`).join("")}</table>` : "<p><b>Nessun punto d'acqua raggiungibile.</b></p>"}
       ${a.cisterne ? `<p>Nelle cisterne <b>${l(a.scortaL)}</b> su ${l(a.scortaCapL)}: da sole basterebbero a tutti per <b>${a.scortaGiorni} giorni</b>.</p>` : "<p>Nessuna cisterna: niente scorta se le fonti mancano.</p>"}
-      <p class="pnota">Più l'acqua è vicina, più braccia restano per i campi. Sul colle la falda è troppo profonda per un pozzo: lì serve una cisterna nel tufo; il pozzo si scava in basso, lontano dalla palude, e d'estate cala: scavato d'estate viene più fondo. Palude e fossi non si bevono. Le bestie (${l(a.bestieL)} al giorno) per ora bevono al pascolo.</p>`;
+      <p class="pnota">Chi beve acqua cattiva si ammala e lavora meno; oltre un mese qualcuno può morire. Fiumi e ruscelli si intorbidano dopo le piogge, e la gente li evita. Di case e recinti troppo vicini all'acqua invece non si accorge: lì serve il tuo divieto. Sul colle la falda è profonda: cisterna nel tufo; in basso, lontano dalla palude, pozzo. Le bestie (${l(a.bestieL)} al giorno) per ora bevono al pascolo.</p>`;
 }
 /** merci, attrezzi, beni in uso e scambi con Veio */
 function bloccoFiliera(e: EconomiaInfo): string {
@@ -216,6 +229,7 @@ export function creaPannelloPersone(send: (m: ToWorker) => void, mostra: (id: nu
     if (e.giorniDiCibo < 60) avvisi.push(`⚠ Cibo per ${e.giorniDiCibo} giorni`);
     if (u && u.copertura < 0.999) avvisi.push(`⚠ Fame: mangiato il ${Math.round(u.copertura * 100)}% del necessario`);
     if (e.acqua?.assetate) avvisi.push(e.acqua.giorniSenza ? `⚠ Sete: c'è chi è senz'acqua da ${e.acqua.giorniSenza} giorni e rischia di morire` : `⚠ Poca acqua: ${e.acqua.assetate === 1 ? "una famiglia non ne porta" : `${e.acqua.assetate} famiglie non ne portano`} a casa abbastanza`);
+    if (e.acqua?.malate) avvisi.push(`⚠ Acqua cattiva: ${e.acqua.malate === 1 ? "una famiglia è malata e lavora" : `${e.acqua.malate} famiglie sono malate e lavorano`} meno`);
     if (e.acqua?.cisterne && e.acqua.scortaL < e.acqua.scortaCapL * 0.25) avvisi.push(`⚠ Cisterne basse: ${Math.round((e.acqua.scortaL / Math.max(1, e.acqua.scortaCapL)) * 100)}% della capienza`);
     if (e.acqua?.pozziBassi) avvisi.push(`⚠ ${e.acqua.pozziBassi === 1 ? "Un pozzo è quasi secco" : `${e.acqua.pozziBassi} pozzi sono quasi secchi`}: la falda è bassa`);
     if (u?.freddo) avvisi.push("⚠ Famiglie al freddo senza legna");
@@ -255,7 +269,7 @@ export function creaPannelloPersone(send: (m: ToWorker) => void, mostra: (id: nu
         ${M.covoniSulleAie || M.pula ? `<tr><td>Sulle aie: covoni, grano, pula</td><td>${kg(M.covoniSulleAie)} · ${kg(e.granoSulleAie)} · ${kg(M.pula)}</td><td>—</td></tr>` : ""}
       </table>
       <p class="pnota">Cibo per <b>${e.giorniDiCibo}</b> giorni. Oltre la capienza il cibo delle case va al granaio e oltre il granaio si butta; la legna oltre legnaie e catasta si rovina tre volte più in fretta [Ipotesi]. Per avere più posto costruisci granai e legnaie o allungali a campate.</p>
-      ${u ? `<p class="pu">Ultima giornata (${e.giorniPasso} giorni): nati ${u.nati}, morti ${u.morti}${u.mortiFame ? ` (di fame ${u.mortiFame})` : ""}${u.mortiFreddo ? ` (di freddo ${u.mortiFreddo})` : ""}${u.mortiSete ? ` (di sete ${u.mortiSete})` : ""}${u.aratoHa > 0.05 ? ` · arati ${ha(u.aratoHa)}` : ""}${u.seminatoHa > 0.05 ? ` · seminati ${ha(u.seminatoHa)}` : ""}${u.sarchiatoHa > 0.05 ? ` · sarchiati ${ha(u.sarchiatoHa)}` : ""}${u.raccoltoKg ? ` · mietuti ${kg(u.raccoltoKg)}` : ""}${u.trebbiatoKg ? ` · trebbiati ${kg(u.trebbiatoKg)}` : ""}${u.perditeKg ? ` · rovinati in magazzino ${kg(u.perditeKg)}` : ""}${u.legnaKg ? ` · legna ${kg(u.legnaKg)}` : ""}${u.camminoGiorni ? ` · ${u.camminoGiorni} giornate-uomo in cammino e trasporto` : ""}</p>` : "<p class=\"pu\">La prima giornata non è ancora finita.</p>"}
+      ${u ? `<p class="pu">Ultima giornata (${e.giorniPasso} giorni): nati ${u.nati}, morti ${u.morti}${u.mortiFame ? ` (di fame ${u.mortiFame})` : ""}${u.mortiFreddo ? ` (di freddo ${u.mortiFreddo})` : ""}${u.mortiSete ? ` (di sete ${u.mortiSete})` : ""}${u.mortiAcqua ? ` (di acqua cattiva ${u.mortiAcqua})` : ""}${u.aratoHa > 0.05 ? ` · arati ${ha(u.aratoHa)}` : ""}${u.seminatoHa > 0.05 ? ` · seminati ${ha(u.seminatoHa)}` : ""}${u.sarchiatoHa > 0.05 ? ` · sarchiati ${ha(u.sarchiatoHa)}` : ""}${u.raccoltoKg ? ` · mietuti ${kg(u.raccoltoKg)}` : ""}${u.trebbiatoKg ? ` · trebbiati ${kg(u.trebbiatoKg)}` : ""}${u.perditeKg ? ` · rovinati in magazzino ${kg(u.perditeKg)}` : ""}${u.legnaKg ? ` · legna ${kg(u.legnaKg)}` : ""}${u.camminoGiorni ? ` · ${u.camminoGiorni} giornate-uomo in cammino e trasporto` : ""}</p>` : "<p class=\"pu\">La prima giornata non è ancora finita.</p>"}
       ${bloccoAcqua(e)}${bloccoTerra(e)}${bloccoMercato(e)}
       ${bloccoFiliera(e)}
       <h3>Posti di lavoro</h3>

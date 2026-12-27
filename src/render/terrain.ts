@@ -259,9 +259,9 @@ if (uContour > 0.5) {
     this.waterMat = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.86, depthWrite: false, roughness: 0.08, metalness: 0, normalMap: wn, normalScale: new THREE.Vector2(0.28, 0.28), envMapIntensity: 1.1 });
     // riva: dove l'acqua è bassa si vede il fondo, e sul bordo corre un filo di schiuma che ondeggia
     this.waterMat.onBeforeCompile = (sh) => {
-      sh.uniforms.uOra = this.oraU;
+      sh.uniforms.uOra = this.oraU; sh.uniforms.uFango = this.fangoU;
       sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float aFondo;\nvarying float vFondo;\nattribute vec3 aCorr;\nvarying vec3 vCorr;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvFondo = aFondo;\nvCorr = aCorr;");
-      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vFondo;\nvarying vec3 vCorr;\nuniform float uOra;").replace("#include <normal_fragment_maps>", THREE.ShaderChunk.normal_fragment_maps.replaceAll("texture2D( normalMap, vNormalMapUv ).xyz", "mix(texture2D(normalMap, corrA).xyz, texture2D(normalMap, corrB).xyz, corrM)")).replace("#include <color_fragment>", `#include <color_fragment>
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vFondo;\nvarying vec3 vCorr;\nuniform float uOra;\nuniform float uFango;").replace("#include <normal_fragment_maps>", THREE.ShaderChunk.normal_fragment_maps.replaceAll("texture2D( normalMap, vNormalMapUv ).xyz", "mix(texture2D(normalMap, corrA).xyz, texture2D(normalMap, corrB).xyz, corrM)")).replace("#include <color_fragment>", `#include <color_fragment>
   // l'acqua corre a valle: le increspature viaggiano con la corrente, in due tempi sovrapposti per non stirarsi
   vec2 corr = length(vCorr.xy) > 0.01 ? vCorr.xy : vec2(0.10, 0.06); float corrT = fract(uOra * 0.25), corrU = fract(corrT + 0.5), corrM = abs(1.0 - 2.0 * corrT);
   vec2 corrA = vNormalMapUv - corr * corrT / 6.0, corrB = vNormalMapUv + 0.41 - corr * corrU / 6.0;
@@ -270,6 +270,7 @@ if (uContour > 0.5) {
   float rotta = smoothstep(0.42, 0.60, texture2D(normalMap, vNormalMapUv * 0.9 + 0.37).g); // a tratti, non un nastro continuo
   float schiuma = (1.0 - smoothstep(0.0, 0.075, fondo + onda * 0.16)) * (0.12 + 0.50 * rotta);
   schiuma = max(schiuma, smoothstep(0.03, 0.14, vCorr.z) * (0.30 + 0.55 * mix(texture2D(normalMap, corrA * 3.0).r, texture2D(normalMap, corrB * 3.0).r, corrM))); // bianca dove salta da una pozza all'altra
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.40, 0.225, 0.045), uFango * 0.9); // limo dopo le piogge
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.44, 0.38), schiuma);
   diffuseColor.a = max(diffuseColor.a * smoothstep(-0.02, 0.10, fondo), schiuma);`);
     };
@@ -399,6 +400,9 @@ if (uContour > 0.5) {
     const [x, z] = this.toScene(gx, gy); return this.oltre.vegetazione(x, z);
   }
   get materiale(): THREE.Material { return this.mat; }
+  private fango = 0; private fangoVisto = 0; private fangoU = { value: 0 };
+  /** quanto è torbida l'acqua che scorre, 0..1 (World.torbida) */
+  torbida(t: number) { this.fango = t; }
   get materialeAcqua(): THREE.Material { return this.waterMat; }
   /** strade da disegnare sul terreno (src/render/vie.ts); va dato prima del primo disegno */
   usaVie(v: Vie) { for (const k of ["uVieA", "uVieB", "uVieC"] as const) this.vieU[k].value = v.uniforms[k].value as never; }
@@ -415,6 +419,10 @@ if (uContour > 0.5) {
   /** fa correre le increspature con la corrente (solo aspetto; il livello viene dalla simulazione) */
   animate(tSec: number) {
     this.oraU.value = tSec % 4000;
+    if (this.fango !== this.fangoVisto) { // dopo le piogge l'acqua diventa bruna, poi schiarisce: cambia piano
+      this.fangoVisto = Math.abs(this.fango - this.fangoVisto) < 0.004 ? this.fango : this.fangoVisto + (this.fango - this.fangoVisto) * 0.02;
+      const f = (this.fangoU.value = this.fangoVisto); this.waterMat.roughness = 0.08 + 0.34 * f; // il limo spegne il riflesso del cielo
+    }
     this.waterMat.normalMap!.offset.set(tSec * 0.006, tSec * 0.003); // i fiumi fuori dalla mappa leggono solo questo
   }
 

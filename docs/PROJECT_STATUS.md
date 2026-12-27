@@ -859,6 +859,21 @@ Segnalazione utente sulla 91: spostandosi bisognava aspettare qualche secondo.
 - **Scheda grafica** (`Posti` in `impostor.ts`): si manda solo il riquadro che cambia, non tutto il bosco 4 volte al secondo.
 - **Misura**, processore rallentato 4 volte, spostamenti di 600, 1.000 e 1.800 m: da 145, 125 e 139 fotogrammi di attesa a 11, 10 e 17. Tempo medio per fotogramma in movimento da 10-17 a 8,5-10,4 ms sul computer. Sul telefono da confermare.
 
+## Versione 93 (2026-12-27) — acqua sporca e malattie
+
+Passo 3 dell'acqua, prima parte (`docs/PASSAGGIO_ACQUA.md`). DECISO utente: meno lavoro e morti rare; la gente sceglie da sola e il giocatore può vietare un punto.
+
+- **Qualità di ogni punto** (`World.puntiAcqua`, `quantoSporca` in `acqua_bere.ts`, numeri in `data/acqua`, tutti [Ipotesi]): dopo le piogge Tevere e ruscelli sono torbidi; conceria, tintoria, case e recinti entro 120 m (40 per i pozzi) sporcano, e nei corsi d'acqua lo sporco scende a valle per 800 m. Calcolata da seme, giorno ed edifici: niente da salvare.
+- **Si vede e non si vede**: torbida, conceria e tintoria si evitano da soli; case e bestie no, e lì serve il divieto.
+- **Malattia** per famiglia: segue in circa due settimane l'acqua che si beve. Toglie fino a metà del lavoro; si muore solo dopo più di un mese grave, prima bambini e anziani.
+- **Divieto** (comando `vietaAcqua`): dai Magazzini o dalla scheda di pozzo e cisterna. Se qualcuno resterebbe senz'acqua è rifiutato, il secondo tocco vieta comunque. Gli acquaioli vanno comunque dove li manda il giocatore.
+- **Cisterna**: l'acqua portata conserva la sua qualità e si mescola; la pioggia la migliora.
+- **Si vede**: dopo le piogge i fiumi diventano color fango (`uFango` in `terrain.ts`), avviso quando qualcuno si ammala.
+- **Salvataggi**: versione 28; quelli vecchi si aprono sani e senza divieti.
+- **Manca**: discesa sulla riva e bestie da abbeverare (94), siccità (95).
+- Test: `tests/acqua_sporca.test.ts`. Prova: `tools/collaudo.ts --qualita 0.35` (tutte le fonti cattive).
+- **Sopravvivenza**: misure in corso.
+
 ## Prossimo passo: tutta l'acqua
 
 Pozzi, acqua da bere, cisterne, temporali, incendi e spegnimento, piene del Tevere: piano, misure e domande in `docs/PASSAGGIO_ACQUA.md`.

@@ -466,7 +466,7 @@ let registroVisto = 0;
 function sendAvvisi() {
   const R = world?.registro;
   if (!R) return;
-  for (; registroVisto < R.length; registroVisto++) if (/^piano del ponte|^ponte: (il piano|questo|sta passando)|^mercanti in viaggio|rifiutat|^cisterna |vasca |di sete|nel bosco:|disboscamento finito|barca nuova possibile|zona ridisegnata|se ne va|terra assegnata/.test(R[registroVisto].testo)) post({ t: "avviso", testo: R[registroVisto].testo });
+  for (; registroVisto < R.length; registroVisto++) if (/^piano del ponte|^ponte: (il piano|questo|sta passando)|^mercanti in viaggio|rifiutat|^cisterna |vasca |di sete|^acqua cattiva|vietato berci|si può bere|nel bosco:|disboscamento finito|barca nuova possibile|zona ridisegnata|se ne va|terra assegnata/.test(R[registroVisto].testo)) post({ t: "avviso", testo: R[registroVisto].testo });
 }
 
 /** falò e fiaccole per il disegno della luce di notte (thread animali): solo quando cambiano */
@@ -500,7 +500,7 @@ function dettagliCase(w: World, lista: import("../core/edifici_mondo").EdificioI
     h.giorniCibo = kcal > 0 ? Math.floor(cibo / kcal) : 0;
     const acq = e.acqua?.famiglie.get(f.id), casa = e.case.get(f.id);
     if (acq && casa) { const p = acq.prese[0] && punti.get(acq.prese[0].chiave), V = e.dati.lavoro.trasporto;
-      h.acqua = { nome: p?.nome ?? "", m: Math.round((p?.strada(casa)?.m ?? 0) * (V?.fattorePercorso ?? 1)), litri: acq.prese.reduce((t, q) => t + q.litri, 0), ore: deci(acq.ore), copertura: acq.copertura, giorniSenza: acq.giorniSenza }; }
+      h.acqua = { nome: p?.nome ?? "", m: Math.round((p?.strada(casa)?.m ?? 0) * (V?.fattorePercorso ?? 1)), litri: acq.prese.reduce((t, q) => t + q.litri, 0), ore: deci(acq.ore), copertura: acq.copertura, giorniSenza: acq.giorniSenza, ...bonta(w, p, casa), male: Math.round((acq.male ?? 0) * w.era.acquaBere!.sporca.malattia.malusLavoro * 100), chiave: p?.chiave ?? "" }; }
     const T = e.terra, conto = T?.conti.get(f.id);
     if (T) { h.terraHa = Math.round(T.terraDi(f.id) / 100) / 100; h.malcontento = Math.round(conto?.malcontento ?? 0); h.giornate = Math.round(conto?.giornate ?? 0); h.dovute = T.giornateDovute(f);
       const k = conto && T.causaPrincipale(conto); h.causa = k ? CAUSA_TESTO[k] : null; }
@@ -725,20 +725,25 @@ function terraInfo(w: World): EconomiaInfo["terra"] {
     malcontento: Math.round(mal / Math.max(1, e.famiglie.length)), scontente, soglia: D.partenze.soglia, causa: causa && causa[1] > 0 ? CAUSA_TESTO[causa[0]] : null, giornateDovute: D.giornateDovuteAdultoAnno, resaFamiglia: D.resaFamiglia };
 }
 /** acqua da bere del villaggio: i conti li ha già fatti il nucleo, qui si sommano */
+/** qualità dell'acqua di un punto per chi la prende da `casa`, in parole del pannello */
+function bonta(w: World, p: ReturnType<World["puntiAcqua"]>[number] | undefined, casa: { x: number; y: number }): { qualita: number; sicura: number; perche: string[] } {
+  const b = p?.bonta(casa); return { qualita: Math.round((b?.qualita ?? 1) * 100), sicura: Math.round(w.era.acquaBere!.sporca.sicura * 100), perche: b?.perche ?? [] };
+}
 function acquaInfo(w: World): EconomiaInfo["acqua"] {
   const e = w.economia, A = e?.acqua; if (!e || !A || !e.famiglie.length) return null;
-  const punti = new Map(w.puntiAcqua().map((p) => [p.chiave, p])), per = new Map<string, { famiglie: number; litri: number }>(), g = e.dati.lavoro.giorniLavoroPerAdulto;
-  let bisognoL = 0, portataL = 0, ore = 0, resa = 0, adulti = 0, assetate = 0, giorniSenza = 0, bestieL = 0;
+  const punti = new Map(w.puntiAcqua().map((p) => [p.chiave, p])), per = new Map<string, { famiglie: number; litri: number; qualita: number; perche: string[] }>(), g = e.dati.lavoro.giorniLavoroPerAdulto;
+  let bisognoL = 0, portataL = 0, ore = 0, resa = 0, adulti = 0, assetate = 0, giorniSenza = 0, bestieL = 0, malate = 0; const centro = w.centroVillaggio();
   for (const f of e.famiglie) {
-    const q = A.famiglie.get(f.id), n = f.uomini + f.donne; bisognoL += A.bisogno(f); adulti += n; resa += A.resa(f, g) * n; if (!q) continue;
+    const q = A.famiglie.get(f.id), n = f.uomini + f.donne; bisognoL += A.bisogno(f); adulti += n; resa += A.resa(f, g) * n; if (!q) continue; if ((q.male ?? 0) >= 0.05) malate++;
     ore += q.ore; if (q.copertura < 0.999) assetate++; giorniSenza = Math.max(giorniSenza, q.giorniSenza);
-    q.prese.forEach((p, k) => { const v = per.get(p.chiave) ?? { famiglie: 0, litri: 0 }; v.litri += p.litri; portataL += p.litri; if (!k) v.famiglie++; per.set(p.chiave, v); });
+    q.prese.forEach((p, k) => { const v = per.get(p.chiave) ?? { famiglie: 0, litri: 0, qualita: 100, perche: [] }; v.litri += p.litri; const c = bonta(w, punti.get(p.chiave), e.case.get(f.id) ?? centro); if (c.qualita < v.qualita) { v.qualita = c.qualita; v.perche = c.perche; } portataL += p.litri; if (!k) v.famiglie++; per.set(p.chiave, v); });
   }
+  for (const k of A.vietati) if (!per.has(k) && punti.has(k)) per.set(k, { famiglie: 0, litri: 0, ...bonta(w, punti.get(k), centro) });
   for (const q of w.greggi?.greggi ?? []) bestieL += (q.adulti + q.giovani * 0.5) * (A.dati.bisogno.bestia[q.specie] ?? 0);
   let cisterne = 0, scortaL = 0, scortaCapL = 0, pozziBassi = 0;
   for (const b of w.edifici?.lista ?? []) { if (b.acquaL !== undefined && !b.cantiere && b.stato > 0) { cisterne++; scortaL += b.acquaL; scortaCapL += w.edifici!.dati.edifici[b.tipo].funzione.acquaLitri ?? 0; } if (b.pozzo && b.stato > 0 && w.cannaPozzo(b).acquaCm < A.dati.pozzo.colonnaPienaCm / 4) pozziBassi++; }
-  return { cisterne, scortaL: Math.round(scortaL / 100) * 100, scortaCapL, scortaGiorni: Math.floor(scortaL / Math.max(1, bisognoL)), pozziBassi, bisognoL, bestieL: Math.round(bestieL), portataL, ore: deci(ore / e.famiglie.length), lavoro: Math.round((resa / Math.max(1, adulti) - 1) * 100), assetate, giorniSenza,
-    punti: [...per].sort((a, b) => b[1].litri - a[1].litri).map(([k, v]) => { const p = punti.get(k); return { nome: p?.nome ?? "un punto che non c'è più", tipo: p?.tipo ?? "fonte", famiglie: v.famiglie, litri: v.litri, dal: p && p.litriGiorno < 1e8 ? p.litriGiorno : -1 }; }) };
+  return { cisterne, scortaL: Math.round(scortaL / 100) * 100, scortaCapL, scortaGiorni: Math.floor(scortaL / Math.max(1, bisognoL)), pozziBassi, bisognoL, bestieL: Math.round(bestieL), portataL, ore: deci(ore / e.famiglie.length), lavoro: Math.round((resa / Math.max(1, adulti) - 1) * 100), assetate, giorniSenza, malate, sicura: Math.round(A.dati.sporca.sicura * 100),
+    punti: [...per].sort((a, b) => b[1].litri - a[1].litri).map(([k, v]) => { const p = punti.get(k); return { nome: p?.nome ?? "un punto che non c'è più", tipo: p?.tipo ?? "fonte", famiglie: v.famiglie, litri: v.litri, dal: p && p.litriGiorno < 1e8 ? p.litriGiorno : -1, chiave: k, vietato: A.vietati.has(k), qualita: v.qualita, perche: v.perche }; }) };
 }
 /** scheda di pozzi e cisterne: quanta acqua danno e a chi */
 function dettagliAcqua(w: World, lista: import("../core/edifici_mondo").EdificioInfo[]) {
@@ -747,7 +752,7 @@ function dettagliAcqua(w: World, lista: import("../core/edifici_mondo").Edificio
     const ed = p.chiave[0] === "e" ? lista.find((q) => `e${q.id}` === p.chiave) : undefined; if (!ed) continue;
     let presi = 0, famiglie = 0; for (const f of A.famiglie.values()) for (const q of f.prese) if (q.chiave === p.chiave) { presi += q.litri; famiglie++; }
     const b = w.edifici!.lista.find((q) => q.id === ed.id)!, F = w.edifici!.dati.edifici[b.tipo].funzione, c = b.pozzo ? w.cannaPozzo(b) : null;
-    ed.acqua = { litriGiorno: p.litriGiorno, presi, famiglie, ...(F.acquaLitri ? { vasca: { litri: Math.round((b.acquaL ?? 0) / 100) * 100, cap: F.acquaLitri, raccoltaM2: w.raccoltaM2(b), riservaL: A.dati.cisterna.riservaL } } : {}),
+    ed.acqua = { litriGiorno: p.litriGiorno, presi, famiglie, ...bonta(w, p, b), vietato: A.vietati.has(p.chiave), chiave: p.chiave, ...(F.acquaLitri ? { vasca: { litri: Math.round((b.acquaL ?? 0) / 100) * 100, cap: F.acquaLitri, raccoltaM2: w.raccoltaM2(b), riservaL: A.dati.cisterna.riservaL } } : {}),
       ...(c ? { canna: { profondoM: deci(c.profondoM), acquaM: deci(c.acquaCm / 100), cattiva: c.cattiva } } : {}) };
   }
 }
@@ -823,11 +828,11 @@ function economiaInfo(w: World): EconomiaInfo | null {
       portaTerra: p.tipo === "cantiere" && !!w.cantieri.get(p.id) && quotaTrasportoTerra(e.dati, w.cantieri.get(p.id)!.tipo) > 0,
       ...(p.tipo === "campo" && e.terra && terra ? { terra: { famiglieHa: deci(p.ettari - e.terra.comuneM2(p) / 10000), comuneHa: deci(e.terra.comuneM2(p) / 10000), famiglie: e.terra.quote.get(p.id)?.size ?? 0, daDare: terra.poveraDiTerra } } : {}),
       ...(p.tipo === "bottega" ? bottegaInfo(e, p) : {}),
-      ...(p.tipo === "acqua" ? { acqua: (() => { const g = w.giroAcquaioli(p), b = w.edifici?.lista.find((q) => q.id === p.edificio); return { cisterna: p.edificio!, fonte: p.fonte ?? "tevere", nome: g?.nome ?? null, m: g?.m ?? 0, litri: g?.litri ?? 0, versati: p.litri ?? 0, minuti: g?.minuti ?? 0, guide: g?.guide ?? 0, aSpalla: g?.aSpalla ?? 0, asini: g?.bestie.asino ?? 0, buoi: g?.bestie.bue ?? 0, piena: !!b && (b.acquaL ?? 0) >= (w.edifici!.dati.edifici[b.tipo].funzione.acquaLitri ?? 0), max: p.postiMax ?? 0 }; })() } : {}),
+      ...(p.tipo === "acqua" ? { acqua: (() => { const g = w.giroAcquaioli(p), b = w.edifici?.lista.find((q) => q.id === p.edificio); return { cisterna: p.edificio!, fonte: p.fonte ?? "tevere", nome: g?.nome ?? null, m: g?.m ?? 0, litri: g?.litri ?? 0, versati: p.litri ?? 0, minuti: g?.minuti ?? 0, guide: g?.guide ?? 0, aSpalla: g?.aSpalla ?? 0, asini: g?.bestie.asino ?? 0, buoi: g?.bestie.bue ?? 0, piena: !!b && (b.acquaL ?? 0) >= (w.edifici!.dati.edifici[b.tipo].funzione.acquaLitri ?? 0), max: p.postiMax ?? 0, ...bonta(w, w.fonteAcquaioli(p)?.punto, b ?? { x: 0, y: 0 }) }; })() } : {}),
       ...(p.tipo !== "pascolo" && e.isolato?.(p) ? { isolato: true } : {}),
       ...(p.tipo === "traghetto" && w.chiatte?.delPosto(p.id) ? { traghetto: { ...(() => { const c = w.chiatte!.delPosto(p.id)!, L = w.chiatte!.scelte(e, c); return { barca: L.find((b) => b.id === c.tipo)!, altre: L.slice(L.findIndex((b) => b.id === c.tipo) + 1), nuova: w.chiatte!.info(e, w.waterSim.riverLevel).find((q) => q.id === c.id)!.nuova }; })(), famiglia: p.famiglia ?? null, aiutano: [...new Set(e.assegnati.filter((a) => a.posto === p.id && a.famiglia !== p.famiglia).map((a) => a.famiglia))], pedaggio: Math.round(p.pedaggio ?? 0), accesi: !!w.chiatte.delPosto(p.id)!.accesi, presenti: p.traghettatori ?? 0, ferma: w.chiatte.ferma(w.chiatte.delPosto(p.id)!, e, w.waterSim.riverLevel) } } : {}),
       ...(p.cantiere ? { cantiere: { ...infoCantiere(w, p), ...guidaCantiere(w, p) } } : {}) })),
-    ultimo: u ? { copertura: u.copertura, freddo: u.freddo, nati: u.nati, morti: u.morti, mortiFame: u.mortiFame, mortiFreddo: u.mortiFreddo, mortiSete: u.mortiSete,
+    ultimo: u ? { copertura: u.copertura, freddo: u.freddo, nati: u.nati, morti: u.morti, mortiFame: u.mortiFame, mortiFreddo: u.mortiFreddo, mortiSete: u.mortiSete, mortiAcqua: u.mortiAcqua,
       seminatoHa: u.lavoro.seminatoHa, raccoltoKg: u.lavoro.raccoltoKg, persoHa: u.lavoro.persoHa, legnaKg: u.lavoro.legnaKg, sementeMancante: u.lavoro.sementeMancante,
       aratoHa: u.lavoro.aratoHa, sarchiatoHa: u.lavoro.sarchiatoHa, trebbiatoKg: u.lavoro.trebbiatoKg, persoCovoniKg: u.lavoro.persoCovoniKg, persoSenzaAiaKg: u.lavoro.persoSenzaAiaKg,
       perditeKg: u.perditeKg.farro + u.perditeKg.fave, fuoriCapienzaKg: u.fuoriCapienzaKg, camminoGiorni: Math.round(u.lavoro.camminoGiorni), boscoVuoto: u.lavoro.boscoVuoto } : null,
@@ -935,7 +940,7 @@ function loop() {
     if (crowd) sendCrowdInfo();
     sendEdifici(); sendPonti(); sendChiatte();
     post({ t: "status", tick: w.tick, anno: c.anno, giorno: c.giorno, stepMs: stepMsAvg, memBytes: w.memoryBytes() * 2, paused,
-      acquaMs: waterMsAvg, acquaMax: waterMsMax, zone: w.waterSim.lastActive, tratti: w.waterSim.canali.length, tevereCm: w.waterSim.riverLevel, pioggia: w.pioggiaOggi(), speed, foro: foroHa(), acquaPersaM3: Math.round((w.waterSim.persaMm * (w.cellCm / 100) ** 2) / 1000), economia: economiaInfo(w) });
+      acquaMs: waterMsAvg, acquaMax: waterMsMax, zone: w.waterSim.lastActive, tratti: w.waterSim.canali.length, tevereCm: w.waterSim.riverLevel, pioggia: w.pioggiaOggi(), torbida: Math.round(w.torbida() * 100) / 100, speed, foro: foroHa(), acquaPersaM3: Math.round((w.waterSim.persaMm * (w.cellCm / 100) ** 2) / 1000), economia: economiaInfo(w) });
     waterMsMax = 0;
   }
 }

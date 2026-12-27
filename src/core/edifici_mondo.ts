@@ -52,7 +52,7 @@ export interface EdificioInfo {
   /** aggiunto dal worker, solo mercato comune finito: cosa succede oggi e la merce sui banchi (di chi l'ha portata: quante famiglie, e se c'è il tesoro) */
   mercato?: { inUso: boolean; fase: "" | "andata" | "ritorno"; portano: number; giorni: number; ultimo: string; banchi: { merce: string; nome: string; q: number; famiglie: number; tesoro: boolean }[] };
   /** aggiunto dal worker, solo pozzi e cisterne finiti: litri al giorno che danno, quanti se ne prendono, quante famiglie */
-  acqua?: { litriGiorno: number; presi: number; famiglie: number;
+  acqua?: { litriGiorno: number; presi: number; famiglie: number; /** qualità 0..100, quella sicura, perché è peggiore, se è vietato berci */ qualita: number; sicura: number; perche: string[]; vietato: boolean; chiave: string;
     /** cisterna: litri in vasca, capienza, m² di raccolta veri, litri tenuti per il fuoco */ vasca?: { litri: number; cap: number; raccoltaM2: number; riservaL: number };
     /** pozzo: metri di canna, metri d'acqua sul fondo oggi, vicino alla palude */ canna?: { profondoM: number; acquaM: number; cattiva: boolean } };
   /** capanne: orto recintato (x0, y0, larghezza, altezza in celle) e se il recinto c'è già */
@@ -67,16 +67,16 @@ export interface EdificioInfo {
     /** terra di famiglia (ha), malcontento 0..100 con la causa, giornate date alla comunità quest'anno e dovute */
     terraHa?: number; malcontento?: number; causa?: string | null; giornate?: number; dovute?: number;
     /** acqua da bere: da dove, a quanti metri, litri e ore al giorno, parte del bisogno, giorni senza */
-    acqua?: { nome: string; m: number; litri: number; ore: number; copertura: number; giorniSenza: number };
+    acqua?: { nome: string; m: number; litri: number; ore: number; copertura: number; giorniSenza: number; /** qualità 0..100 di quello che bevono, perché, e quanto lavoro perdono perché malati (%) */ qualita: number; sicura: number; perche: string[]; male: number; chiave: string };
     /** orto, beni di casa, paga dell'ultima giornata, ultimo mercato, tenore di vita */
     orto?: { m2: number; prodotto: string; prodotti: { id: string; nome: string; /** specialità già al completo */ pieno?: boolean }[] }; beni?: string; paga?: string; preso?: string; dato?: string; tenore?: number; livello?: string };
 }
 
 /** acqua di una cisterna o di un pozzo letta da un salvataggio */
-function acquaValida(r: { acquaL?: unknown; pozzo?: { faldaCm?: unknown; fondoCm?: unknown } }): Pick<Edificio, "acquaL" | "pozzo"> {
+function acquaValida(r: { acquaL?: unknown; acquaQ?: unknown; pozzo?: { faldaCm?: unknown; fondoCm?: unknown } }): Pick<Edificio, "acquaL" | "acquaQ" | "pozzo"> {
   const ok = (x: unknown): x is number => Number.isInteger(x);
-  if ((r.acquaL !== undefined && (!ok(r.acquaL) || r.acquaL < 0)) || (r.pozzo && (!ok(r.pozzo.faldaCm) || !ok(r.pozzo.fondoCm)))) throw new Error("Salvataggio danneggiato: acqua di un edificio non valida");
-  return { ...(r.acquaL !== undefined ? { acquaL: r.acquaL as number } : {}), ...(r.pozzo ? { pozzo: { faldaCm: r.pozzo.faldaCm as number, fondoCm: r.pozzo.fondoCm as number } } : {}) };
+  if ((r.acquaL !== undefined && (!ok(r.acquaL) || r.acquaL < 0)) || (r.acquaQ !== undefined && (!ok(r.acquaQ) || r.acquaQ < 0 || r.acquaQ > 1000)) || (r.pozzo && (!ok(r.pozzo.faldaCm) || !ok(r.pozzo.fondoCm)))) throw new Error("Salvataggio danneggiato: acqua di un edificio non valida");
+  return { ...(r.acquaL !== undefined ? { acquaL: r.acquaL as number } : {}), ...(r.acquaQ !== undefined ? { acquaQ: r.acquaQ as number } : {}), ...(r.pozzo ? { pozzo: { faldaCm: r.pozzo.faldaCm as number, fondoCm: r.pozzo.fondoCm as number } } : {}) };
 }
 
 export class EdificiMondo {
@@ -520,7 +520,7 @@ export class EdificiMondo {
     // lotti delle capanne: solo se ce ne sono (salvataggi vecchi: impronta uguale)
     for (const ed of this.lista) if (ed.lotto) v.push(-18, ed.id, ...ed.lotto);
     // acqua di pozzi e cisterne: solo se c'è (salvataggi vecchi: impronta uguale)
-    for (const ed of this.lista) { if (ed.acquaL !== undefined) v.push(-19, ed.id, ed.acquaL); if (ed.pozzo) v.push(-20, ed.id, ed.pozzo.faldaCm, ed.pozzo.fondoCm); }
+    for (const ed of this.lista) { if (ed.acquaL !== undefined) v.push(-19, ed.id, ed.acquaL); if (ed.acquaQ !== undefined) v.push(-21, ed.id, ed.acquaQ); if (ed.pozzo) v.push(-20, ed.id, ed.pozzo.faldaCm, ed.pozzo.fondoCm); }
     // fuochi: solo se ce ne sono (salvataggi vecchi: impronta uguale)
     if (this.accesi.size || this.spenti.size) v.push(-16, ...[...this.accesi].sort((a, b) => a - b), -17, ...[...this.spenti].sort((a, b) => a - b));
     return v;

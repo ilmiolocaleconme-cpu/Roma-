@@ -31,7 +31,7 @@ import { cellaAdatta, distanzaCelle, ettariCelle, MAX_LATO_AREA, MIN_CELLE_ZONA,
 import { preparaCelleCampo, statiCelle, type CelleCampo } from "./campo_celle";
 import { quotaTerrazzo, SCARPA_CELLE } from "./terrazze";
 import { gonfioRuscelli, pioggiaDelGiorno } from "./pioggia";
-import { AcquaBere, giroAcqua, type GiroAcqua, type PuntoAcqua } from "./acqua_bere";
+import { AcquaBere, giroAcqua, quantoSporca, type Bonta, type GiroAcqua, type PuntoAcqua, type Sporco } from "./acqua_bere";
 import { celleSiToccano, controllaPoligono, inMetri, Poligono, poligonoInCelle } from "./poligono";
 import { CONTRIBUTI, REGOLE_GRANAIO, Terra, type Causa, type Contributo, type RegolaGranaio } from "./terra";
 import { codiceBotola, lineCells, MAX_DIGA_CM, OPERA, Paratoia, TipoOpera } from "./works";
@@ -91,6 +91,8 @@ export type ComandoLavoro =
   | { op: "barcaNuova"; id: number; barca: string }
   | { op: "chiudi"; id: number }
   /** gente che riempie una cisterna: apre il posto (o cambia dove si prende l'acqua) */
+  /** vieta (o permette di nuovo) di bere da un punto d'acqua; senza `comunque` è rifiutato se qualcuno resta senza */
+  | { op: "vietaAcqua"; chiave: string; vieta: boolean; comunque?: boolean }
   | { op: "acquaioli"; edificio: number; lavoratori?: number; fonte?: "tevere" | "fonte" }
   /** posto all'aperto di un mestiere senza edificio (raccoglitori, carbonai); le botteghe nascono da sole con l'edificio finito */
   | { op: "mestiere"; mestiere: string; lavoratori: number }
@@ -277,7 +279,28 @@ export class World {
   }
   private aggiornaAcqua(giorni: number): void {
     const e = this.economia, A = e?.acqua; if (!e || !A) return;
-    const v = this.centroVillaggio(); A.passo(e.famiglie, (id) => e.case.get(id) ?? v, this.puntiAcqua(), giorni);
+    const v = this.centroVillaggio(); const M = this.era.acquaBere!.sporca.malattia, gravi = () => { let n = 0; for (const f of A.famiglie.values()) if ((f.male ?? 0) >= M.gravi) n++; return n; }, prima = gravi();
+    A.passo(e.famiglie, (id) => e.case.get(id) ?? v, this.puntiAcqua(Math.max(1, giorni)), giorni);
+    const ora = gravi(); if (!prima && ora) this.registro.push({ tick: this.tick, testo: `acqua cattiva: ${ora === 1 ? "una famiglia si è ammalata" : `${ora} famiglie si sono ammalate`} per quello che beve. Lavora meno, e se dura qualcuno può morire` });
+  }
+  /** quanto è torbida l'acqua che scorre, 0..1: media degli ultimi `giorni` (oggi compreso). Funzione di seme e giorno. */
+  torbida(giorni = 1): number {
+    const P = this.era.acqua.pioggia, T = this.era.acquaBere?.sporca.torbida; if (!P || !T) return 0; const g = this.giornoAssoluto(); let t = 0;
+    for (let k = 0; k < giorni; k++) t += Math.max(0, Math.min(1, (gonfioRuscelli(P, this.seed, g - k, this.era.giorniPerAnno) - T.daGonfio) / (T.pienoGonfio - T.daGonfio)));
+    return t / giorni;
+  }
+  /** chi sporca l'acqua oggi: botteghe che inquinano, case abitate, recinti delle bestie */
+  private sporchi(): Sporco[] {
+    const F = this.era.acquaBere!.sporca.fonti, S = this.size, H = this.height, E = this.edifici, out: Sporco[] = [], M = this.era.mestieri?.mestieri;
+    const metti = (x: number, y: number, forza: number, siVede: boolean, nome: string) => { x = Math.max(0, Math.min(S - 1, Math.round(x))); y = Math.max(0, Math.min(S - 1, Math.round(y))); if (forza > 0) out.push({ x, y, quota: H[y * S + x], forza, siVede, nome }); };
+    for (const b of E?.lista ?? []) {
+      if (b.cantiere || b.stato <= 0) continue;
+      const m = this.mestiereDiEdificio(b.tipo), sp = m && M?.[m].inquinaAcqua;
+      if (sp) metti(b.x, b.y, sp === "infetta" ? F.infetta : F.intorbida, true, E!.dati.edifici[b.tipo].nome.toLowerCase());
+      else if (b.famiglia !== undefined) metti(b.x, b.y, F.casa, false, "case");
+    }
+    for (const g of this.greggi?.greggi ?? []) metti(g.recinto[0], g.recinto[1], (g.adulti + g.giovani * 0.5) * (F.bestia[g.specie] ?? 0), false, "bestie");
+    return out;
   }
   /** celle della riva del Tevere: non cambiano mai */
   private _riva: number[] | null = null;
@@ -291,18 +314,35 @@ export class World {
    * Dove si può prendere acqua da bere: fonti e ruscelli (acqua che scorre), Tevere, pozzi e cisterne finiti. Palude e fossi no: acqua ferma.
    * Funzione dello stato di adesso, senza memoria: una partita ricaricata trova gli stessi punti.
    */
-  puntiAcqua(): (PuntoAcqua & { cella(casa: { x: number; y: number }): [number, number] | null })[] {
+  puntiAcqua(giorni = 1): (PuntoAcqua & { bonta(casa: { x: number; y: number }): Bonta } & { cella(casa: { x: number; y: number }): [number, number] | null })[] {
     const D = this.era.acquaBere; if (!D) return [];
     const S = this.size, m = this.cellCm / 100, H = this.height, W = this.water, E = this.edifici, sponde = this.sponde;
-    const punto = (chiave: string, tipo: PuntoAcqua["tipo"], nome: string, litriGiorno: number, celle: readonly number[]) => {
+    const N = D.sporca, sporchi = this.sporchi(), torbida = this.torbida(giorni), dove = (i: number) => ({ x: i % S, y: Math.floor(i / S), quota: H[i] });
+    const punto = (chiave: string, tipo: PuntoAcqua["tipo"], nome: string, litriGiorno: number, celle: readonly number[], base = D.punti[tipo].qualita, difetto = "") => {
+      // chi arriva vicino a questo corso d'acqua: pochi, si trovano una volta sola. Il Tevere scende verso y minori (la mappa ha il nord in alto)
+      let via: { x: number; y: number; quota: number }[] | null = null, vicini: Sporco[] | null = null; const gia = new Map<number, Bonta>();
+      const bonta = (casa: { x: number; y: number }): Bonta => {
+        const c = cella(casa); if (!c || tipo === "cisterna") return { qualita: base, vista: base, perche: difetto ? [difetto] : [] };
+        const i = c[1] * S + c[0], pronta = gia.get(i); if (pronta) return pronta;
+        if (!vicini) {
+          if (tipo === "ruscello") via = celle.map(dove);
+          const R = N.raggioM[tipo] / m; vicini = sporchi.filter((s) => celle.some((j) => (j % S - s.x) ** 2 + (Math.floor(j / S) - s.y) ** 2 < R * R));
+          if (tipo === "tevere" && vicini.length) via = celle.map(dove).sort((a, b) => b.y - a.y || a.x - b.x);
+        }
+        const perche = new Set<string>(); let visto = 0, nascosto = 0;
+        for (const s of vicini) { const q = quantoSporca(N, s, tipo, dove(i), via, m); if (q <= 0) continue; if (s.siVede) visto += q; else nascosto += q; if (q >= 0.02) perche.add(s.nome); }
+        const t = torbida * N.torbida.peso[tipo], pulita = base * (1 - t) * (1 - Math.min(N.massimo, visto));
+        const out: Bonta = { qualita: pulita * (1 - Math.min(N.massimo, nascosto)), vista: pulita, perche: [...(difetto ? [difetto] : []), ...(t >= 0.05 ? ["pioggia"] : []), ...[...perche].sort()] };
+        gia.set(i, out); return out;
+      };
       const cella = (casa: { x: number; y: number }): [number, number] | null => {
         const riva = sponde.di([casa.x, casa.y]); let b = -1, bd = Infinity;
         for (const i of celle) { const d = (i % S - casa.x) ** 2 + (Math.floor(i / S) - casa.y) ** 2; if (d < bd && (tipo === "tevere" || sponde.diCella(i) === riva)) { bd = d; b = i; } }
         return b < 0 ? null : [b % S, Math.floor(b / S)];
       };
-      return { chiave, tipo, nome, litriGiorno, cella, strada: (casa: { x: number; y: number }) => { const c = cella(casa); return c && { m: Math.hypot(c[0] - casa.x, c[1] - casa.y) * m, salitaM: (H[casa.y * S + casa.x] - H[c[1] * S + c[0]] - W[c[1] * S + c[0]] / 10) / 100 }; } };
+      return { chiave, tipo, nome, litriGiorno, cella, qualita: base, bonta, strada: (casa: { x: number; y: number }) => { const c = cella(casa); return c && { m: Math.hypot(c[0] - casa.x, c[1] - casa.y) * m, salitaM: (H[casa.y * S + casa.x] - H[c[1] * S + c[0]] - W[c[1] * S + c[0]] / 10) / 100 }; } };
     };
-    const out: (ReturnType<typeof punto> & { qualita?: number })[] = [], polle = new Map<string, { celle: number[]; litri: number; fonte: boolean }>();
+    const out: ReturnType<typeof punto>[] = [], polle = new Map<string, { celle: number[]; litri: number; fonte: boolean }>();
     for (const s of this.acque.sorgenti) {
       const i = s.y * S + s.x; if (this.opera[i] !== 0 || E?.cella[i]) continue; // chiusa da un'opera o da un edificio
       let q = polle.get(s.nome); if (!q) polle.set(s.nome, q = { celle: [], litri: 0, fonte: !s.mese });
@@ -314,9 +354,8 @@ export class World {
       const F = E!.dati.edifici[b.tipo]; if (b.cantiere || b.stato <= 0 || E!.inDemolizione(b.id)) continue;
       if (F.funzione.acquaLitriGiorno) {
         if (!b.pozzo) continue; // finito oggi: la canna si misura all'alba
-        const c = this.cannaPozzo(b), p = punto(`e${b.id}`, "pozzo", F.nome, Math.floor(F.funzione.acquaLitriGiorno * Math.min(1, c.acquaCm / D.pozzo.colonnaPienaCm)), [b.y * S + b.x]);
-        out.push(c.cattiva ? { ...p, qualita: D.pozzo.qualitaPalude } : p);
-      } else if (F.funzione.acquaLitri) out.push(punto(`e${b.id}`, "cisterna", F.nome, Math.floor(Math.max(0, (b.acquaL ?? 0) - D.cisterna.riservaL) / D.cisterna.giorniScorta) + Math.min(this.acquaioliDi(b.id)?.litri ?? 0, Math.max(0, (b.acquaL ?? 0) - D.cisterna.riservaL)), [b.y * S + b.x]));
+        const c = this.cannaPozzo(b); out.push(punto(`e${b.id}`, "pozzo", F.nome, Math.floor(F.funzione.acquaLitriGiorno * Math.min(1, c.acquaCm / D.pozzo.colonnaPienaCm)), [b.y * S + b.x], c.cattiva ? D.pozzo.qualitaPalude : undefined, c.cattiva ? "palude" : ""));
+      } else if (F.funzione.acquaLitri) out.push(punto(`e${b.id}`, "cisterna", F.nome, Math.floor(Math.max(0, (b.acquaL ?? 0) - D.cisterna.riservaL) / D.cisterna.giorniScorta) + Math.min(this.acquaioliDi(b.id)?.litri ?? 0, Math.max(0, (b.acquaL ?? 0) - D.cisterna.riservaL)), [b.y * S + b.x], (b.acquaQ ?? D.punti.cisterna.qualita * 1000) / 1000, (b.acquaQ ?? 1000) < N.sicura * 1000 ? "acqua versata" : ""));
     }
     return out;
   }
@@ -358,6 +397,9 @@ export class World {
       const p = this.acquaioliDi(b.id), beve = A?.presi(`e${b.id}`) ?? 0, piove = Math.min(cap, prima + dentro);
       // gli acquaioli versano quello che ci sta, contando quello che intanto si beve
       const versati = p ? Math.max(0, Math.min(this.giroAcquaioli(p)?.litri ?? 0, cap - piove + beve)) : 0; if (p) p.litri = versati;
+      // la qualità si mescola: la pioggia è pulita, quella portata vale quanto il punto dove l'hanno presa oggi
+      const pioggiaQ = D.punti.cisterna.qualita * 1000, entra = piove - prima, f = versati ? this.fonteAcquaioli(p!) : null, tot = prima + entra + versati;
+      if (tot > 0 && (versati || b.acquaQ !== undefined)) b.acquaQ = Math.max(0, Math.min(1000, Math.round((prima * (b.acquaQ ?? pioggiaQ) + entra * pioggiaQ + versati * (f?.punto.bonta(b).qualita ?? 1) * 1000) / tot)));
       b.acquaL = Math.max(0, Math.min(cap, piove + versati - beve));
       const poca = cap * D.cisterna.quotaAvviso; // l'avviso parte quando si scende sotto, non ogni giorno
       if (prima >= poca && b.acquaL < poca) this.registro.push({ tick: this.tick, testo: `cisterna quasi vuota (n. ${b.id}): restano ${b.acquaL.toLocaleString("it-IT")} litri, chi ci andava torna alle fonti` });
@@ -829,7 +871,7 @@ export class World {
   /** il mercato comune in uso: il primo finito, in piedi e non in demolizione */
   mercatoComune() { return this.edifici?.lista.find((b) => !!this.edifici!.dati.edifici[b.tipo]?.funzione.banchi && !b.cantiere && b.stato > 0 && !this.edifici!.inDemolizione(b.id)) ?? null; }
   /** centro del villaggio in celle */
-  private centroVillaggio(): { x: number; y: number } {
+  centroVillaggio(): { x: number; y: number } {
     const V = this.economia?.dati.lavoro.trasporto?.villaggioM ?? [0, 0], m = this.cellCm / 100;
     return { x: Math.round(this.size / 2 + V[0] / m), y: Math.round(this.size / 2 - V[1] / m) };
   }
@@ -1343,6 +1385,7 @@ export class World {
       this.aggiornaAcqua(e.giorniPasso().giorni);
       this.ultimoEsito = e.step();
       if (this.ultimoEsito.mortiSete) this.registro.push({ tick: this.tick, testo: `${this.ultimoEsito.mortiSete === 1 ? "Una persona è morta" : `${this.ultimoEsito.mortiSete} persone sono morte`} di sete: l'acqua manca da troppi giorni` });
+      if (this.ultimoEsito.mortiAcqua) this.registro.push({ tick: this.tick, testo: `acqua cattiva: ${this.ultimoEsito.mortiAcqua === 1 ? "una persona è morta" : `${this.ultimoEsito.mortiAcqua} persone sono morte`} per aver bevuto male a lungo` });
       if (e.filiera?.mercantiAttesi) { e.filiera.mercantiAttesi = false; this.partonoMercanti(); }
       if (e.filiera && this.passoMetalli(e.passo - 1) && e.filiera.commercioAttivo && e.filiera.haFabbro(e)) this.partonoMetalli();
       for (const v of this.ultimoEsito.partenze ?? []) this.registro.push({ tick: this.tick, testo: `una famiglia se ne va (${v.persone} persone): ${CAUSA_TESTO[v.causa]}` });
@@ -2274,6 +2317,16 @@ export class World {
           if (e.posti.some((q) => q.tipo === "bottega" && q.mestiere === o.mestiere)) throw new Error(`${M.nome}: ci sono già, cambia quante persone`);
           e.creaPosto("bottega", 0, Math.max(0, Math.min(500, o.lavoratori | 0))).mestiere = o.mestiere;
           this.registro.push({ tick: this.tick, testo: `${M.nome}: ${o.lavoratori | 0} persone` });
+          break;
+        }
+        case "vietaAcqua": {
+          const A = e.acqua, k = String(o.chiave), punti = this.puntiAcqua(), p = punti.find((q) => q.chiave === k), v = this.centroVillaggio(); if (!A || (!p && !A.vietati.has(k))) throw new Error("questo punto d'acqua non c'è");
+          if (o.vieta && !A.vietati.has(k)) {
+            const n = o.comunque ? 0 : A.senzaDi(k, e.famiglie, (id) => e.case.get(id) ?? v, punti);
+            if (n) throw new Error(`senza ${p!.nome} ${n === 1 ? "una famiglia resta" : `${n} famiglie restano`} senza abbastanza acqua. Dai prima un altro punto, o vieta comunque`);
+            A.vietati.add(k);
+          } else if (!o.vieta) A.vietati.delete(k);
+          this.aggiornaAcqua(0); this.registro.push({ tick: this.tick, testo: `${p?.nome ?? "punto d'acqua"}: ${o.vieta ? "vietato berci" : "si può bere di nuovo"}` });
           break;
         }
         case "acquaioli": {

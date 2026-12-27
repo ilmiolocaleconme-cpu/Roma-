@@ -18,6 +18,9 @@ const J = (n: string) => JSON.parse(readFileSync(new URL(`../data/terrain/${n}`,
 const { grid, acque } = scavaRuscelli(expandBase(parseBase(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength)), 200), J("palatino_acque.json"), J("palatino_ruscelli.json"));
 const DAY = ETA_REGIA.tickPerGiorno, BASE_ID = "palatino_base_v1";
 
+// --qualita 0.35: fonti, ruscelli e Tevere tutti sporchi così (caso peggiore dell'acqua cattiva)
+if (arg("qualita", "")) for (const k of ["fonte", "ruscello", "tevere"] as const) ETA_REGIA.acquaBere!.punti[k].qualita = Number(arg("qualita", ""));
+let mortiAcqua = 0, malate = 0, passiAcqua = 0;
 const w = new World(grid, ETA_REGIA, seme, acque);
 w.cantieriAttivi = true;
 const e = w.economia!, E = w.edifici!, G = w.greggi!, S = w.size;
@@ -112,7 +115,7 @@ for (let a = 0; a < anni; a++) {
     if (e.passo !== ultimoPasso) {
       ultimoPasso = e.passo;
       const u = w.ultimoEsito!;
-      y.nati += u.nati; y.morti += u.morti; y.fame += u.mortiFame; y.freddo += u.mortiFreddo; y.passi++;
+      y.nati += u.nati; y.morti += u.morti; y.fame += u.mortiFame; y.freddo += u.mortiFreddo; mortiAcqua += u.mortiAcqua; passiAcqua++; for (const f of e.acqua?.famiglie.values() ?? []) if ((f.male ?? 0) >= 0.05) malate++; y.passi++;
       y.mietuto += u.lavoro.raccoltoKg; y.trebbiato += u.lavoro.trebbiatoKg; y.persoSenzaAia += u.lavoro.persoSenzaAiaKg; y.legna += u.lavoro.legnaKg;
       y.occupati += u.lavoro.occupati; y.adulti += u.lavoro.adulti;
       if (w.animali && w.animali.assegnati.size) conta("passi con animali al lavoro");
@@ -201,6 +204,7 @@ const righe = [
     `Attrezzi: ${Object.entries(FI.parco).map(([k, p]) => `${k} ${Math.round(p.n)} (stato ${Math.round(p.stato * 100)}%)`).join(", ")}. In uso: ${FI.voci().map(([k, u]) => `${u.nome} ${Math.round(FI.copertura(k, e) * 100)}%`).join(", ")}.`, ""] : []),
   `Merci: ${FI ? Object.entries(FI.merci).map(([k, v]) => `${k} ${Math.round(v * 10) / 10}`).join(", ") : ""}.`, "",
   `Mercanti (Veio e Tolfa): ${scambi.n} scambi; presi ${elenco(scambi.presi)}; dati ${elenco(scambi.dati)}.`, "",
+  `Acqua cattiva: morti ${mortiAcqua}, famiglie malate in media ${(malate / Math.max(1, passiAcqua)).toFixed(1)}.`, "",
   "## Si rompe",
   ...(rotti.length ? rotti.map((r) => `- ${r}`) : ["- niente: nessun errore, salva/carica identico a ogni fine anno"]),
   "",
