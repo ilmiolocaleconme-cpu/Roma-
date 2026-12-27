@@ -36,6 +36,18 @@ Richiesta dell'utente, 2026-12-27: «voglio finire tutto che riguarda acqua, poz
 - **Sul Palatino un pozzo oggi si rifiuta**: falda a 35-38 m sotto le case, limite di scavo 20 m. Si può nel 66% dei punti asciutti, fino a quota 59 m. Sul colle serve la cisterna: è la scelta di gioco da far capire.
 - Acqua più vicina alle case: 111-278 m in linea d'aria, in fondo alla salita. Persone: 226.
 
+- **Sopravvivenza, 4 anni, semi 1-4** (il paragone da rifare dopo ogni passo):
+
+  | | Versione 82 | Versione 87 |
+  | --- | --- | --- |
+  | Morti di fame | 0 | 0 |
+  | Morti di freddo, somma delle 4 partite | 67 | 77 |
+  | Persone alla fine, somma | 941 | 937 |
+  | Capanne bruciate, somma | 15 | 15 |
+  | Bestie morte di fame, somma | 1.011 | 1.023 |
+
+  Freddo e bestie c'erano già prima dell'acqua: la legna finisce dal secondo anno (la prova non aggiunge taglialegna) e il fieno non basta. Da guardare a parte.
+
 ## Passi, in ordine
 
 Ogni passo è una versione a sé, con test, prova di sopravvivenza prima e dopo, foto e misura dei tempi. I numeri sono tutti [Ipotesi] finché non c'è una fonte.
@@ -95,7 +107,7 @@ Farle all'inizio, tutte insieme; se non risponde vale il consiglio.
 - Produzione e conti nel nucleo, l'animazione legge (DECISO).
 - Partita ricaricata identica: ciò che dipende dal tempo esce da seme e giorno; ciò che si accumula si salva. **Nessuna memoria non salvata può influire sullo stato.**
 - Se cambia lo stato salvato: `VERSIONE` in `src/core/save.ts` (ora 24), migrazione e test. Le partite vecchie devono aprirsi con scorte d'acqua sensate, non assetate.
-- Vietato peggiorare la sopravvivenza: `tools/collaudo.ts --anni 4 --botteghe 1 --seme N`, semi 1-4, prima e dopo. Oggi i morti di fame sono 0: rimisurarli prima di cominciare, perché dopo la versione 86 quella prova non è stata rifatta.
+- Vietato peggiorare la sopravvivenza: `tools/collaudo.ts --anni 4 --botteghe 1 --seme N`, semi 1-4, prima e dopo. Si lancia con `bun` e dura meno di due minuti per quattro partite. Punto di partenza sotto.
 - La pioggia muove l'acqua di pochi centimetri: chi sceglie un luogo guardando `water` può cambiare idea di continuo (è successo col canneto, `src/sim/mete.ts`).
 - L'evaporazione e l'assorbimento non devono svegliare i riquadri d'acqua fermi (c'è un test).
 - Numeri segnati [Ipotesi], [Probabile], [Certo], DECISO.
