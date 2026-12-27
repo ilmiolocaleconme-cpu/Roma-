@@ -150,7 +150,7 @@ if (vRoccia > 0.02) { // pietra: strati in piano, crepe e blocchi (aPrato negati
 vec3 pratoNudo = diffuseColor.rgb;
 diffuseColor.rgb *= mix(gA.rgb * (0.72 + 0.4 * gB.r), vec3(0.8), gFade);
 {
-  float oltre = smoothstep(uChiome.z - 70.0, uChiome.z, distance(vCampoXZ, uChiome.xy)) * smoothstep(0.35, 0.65, vBosco);
+  float oltre = smoothstep(uChiome.z * 0.25, max(uChiome.z, 1.0), distance(vCampoXZ, uChiome.xy)) * smoothstep(0.35, 0.65, vBosco);
   if (oltre > 0.0) {
     float c1 = texture2D(map, mat2(0.92, -0.39, 0.39, 0.92) * vCampoXZ / 210.0).r, c2 = texture2D(map, vCampoXZ / 47.0).r;
     diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.130, 0.190, 0.045), vec3(0.420, 0.480, 0.115), smoothstep(0.48, 0.70, c1 * 0.4 + c2 * 0.6)) * mix(vec3(1.0), uStagione, 0.5), oltre);
