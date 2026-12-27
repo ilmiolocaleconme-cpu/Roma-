@@ -194,7 +194,7 @@ export type FromWorker =
   | { t: "patch"; x0: number; y0: number; w: number; h: number; height: Int32Array; water: Uint16Array; veg: Uint8Array; opera: Uint8Array; soil: Uint8Array }
   | { t: "water"; x0: number; y0: number; w: number; h: number; water: Uint16Array }
   | { t: "status"; tick: number; anno: number; giorno: number; stepMs: number; memBytes: number; paused: boolean;
-      acquaMs: number; acquaMax: number; zone: number; tratti: number; tevereCm: number; /** mm di pioggia di oggi */ pioggia: number; /** quanto sono torbidi Tevere e ruscelli, 0..1 */ torbida: number; speed: number; foro: { ora: number; inizio: number }; acquaPersaM3: number;
+      acquaMs: number; acquaMax: number; zone: number; tratti: number; tevereCm: number; /** mm di pioggia di oggi */ pioggia: number; /** cielo coperto 0..1 e temporale */ nuvole: number; temporale: boolean; /** quanto sono torbidi Tevere e ruscelli, 0..1 */ torbida: number; speed: number; foro: { ora: number; inizio: number }; acquaPersaM3: number;
       economia: EconomiaInfo | null }
   /** produzioni a passi (piene quanto dice il nucleo) e viaggi delle merci: officine.ts */
   | { t: "officine"; lista: import("./officine").OfficinaInfo[] }
@@ -227,7 +227,8 @@ export type FromWorker =
   /** risposta alla prova della zona per abitazioni: capanne che ci stanno e quante ne servono adesso */
   | { t: "quartiereEsito"; ok: boolean; entrano: number; servono: number; motivo?: string }
   /** giorno e notte: ora della giornata simbolica (0..24), giorno dell'anno, cosa fa la gente; ogni ~10 tick */
-  | { t: "giorno"; ora: number; giornoAnno: number; momento: string }
+  | { t: "giorno"; ora: number; giornoAnno: number; momento: string; /** fase della luna 0..1 (0,5 piena) */ luna: number }
+  /** cade un fulmine (celle) */ | { t: "fulmine"; x: number; y: number }
   | { t: "saved"; json: string; bytes: number }
   | { t: "hash"; hash: string; tick: number }
   | { t: "error"; msg: string }

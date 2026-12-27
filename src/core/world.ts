@@ -30,7 +30,7 @@ import { CantiereTerra, costoCella, improntaCantiere, NOME_CANTIERE, quotaStrato
 import { cellaAdatta, distanzaCelle, ettariCelle, MAX_LATO_AREA, MIN_CELLE_ZONA, SCAVO_MAX_CAMPO_CM } from "./area";
 import { preparaCelleCampo, statiCelle, type CelleCampo } from "./campo_celle";
 import { quotaTerrazzo, SCARPA_CELLE } from "./terrazze";
-import { gonfioRuscelli, pioggiaDelGiorno } from "./pioggia";
+import { gonfioRuscelli, pioggiaDelGiorno, faseLuna, fulminiDelGiorno, nuvoleDelGiorno, TEMPORALE_MM, type Fulmine } from "./pioggia";
 import { AcquaBere, giroAcqua, quantoSporca, type Bonta, type GiroAcqua, type PuntoAcqua, type Sporco } from "./acqua_bere";
 import { celleSiToccano, controllaPoligono, inMetri, Poligono, poligonoInCelle } from "./poligono";
 import { CONTRIBUTI, REGOLE_GRANAIO, Terra, type Causa, type Contributo, type RegolaGranaio } from "./terra";
@@ -1698,6 +1698,11 @@ export class World {
   private giornoAssoluto(): number { return Math.floor(this.tick / this.era.tickPerGiorno) + this.era.giornoInizio; }
   /** mm di pioggia di oggi (0 = asciutto) */
   pioggiaOggi(): number { const P = this.era.acqua.pioggia; return P ? pioggiaDelGiorno(P, this.seed, this.giornoAssoluto(), this.era.giorniPerAnno) : 0; }
+  /** cielo di oggi, solo da vedere: quanto è coperto (0..1), se c'è il temporale, i fulmini del giorno, la luna */
+  cieloOggi(): { nuvole: number; temporale: boolean; fulmini: Fulmine[]; luna: number } {
+    const P = this.era.acqua.pioggia, g = this.giornoAssoluto(), a = this.era.giorniPerAnno, T = this.era.tickPerGiorno, luna = faseLuna(g + (this.tick % T) / T);
+    return P ? { nuvole: nuvoleDelGiorno(P, this.seed, g, a) / 100, temporale: pioggiaDelGiorno(P, this.seed, g, a) >= TEMPORALE_MM, fulmini: fulminiDelGiorno(P, this.seed, g, a, T), luna } : { nuvole: 0, temporale: false, fulmini: [], luna };
+  }
   private aggiornaGonfio(): void { const P = this.era.acqua.pioggia; if (P) this.waterSim.impostaGonfio(gonfioRuscelli(P, this.seed, this.giornoAssoluto(), this.era.giorniPerAnno)); }
   private avanzaCielo(): void {
     if (!this.era.acqua.pioggia) return;

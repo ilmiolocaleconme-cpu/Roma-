@@ -180,7 +180,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
       coreMem = m.memBytes;
       ultimoAnno = m.anno;
       const anno = m.anno < 0 ? `${-m.anno} a.C.` : `${m.anno} d.C.`;
-      $("date").textContent = `${dataDelGiorno(m.giorno)} ${anno}${oraTesto}${m.pioggia >= 20 ? " · temporale" : m.pioggia > 0 ? " · piove" : ""}${m.paused ? " ⏸" : ""}`;
+      $("date").textContent = `${dataDelGiorno(m.giorno)} ${anno}${oraTesto}${m.temporale ? " · temporale" : m.pioggia > 0 ? " · piove" : ""}${m.paused ? " ⏸" : ""}`;
       alberi?.giorno(m.giorno); // stagione delle foglie
       terrain?.giorno(m.giorno); erba?.giorno(m.giorno); orizzonte?.giorno(m.giorno); // prato verde in primavera, paglia d'estate
       ultimoGiorno = m.giorno; campi?.giorno(m.giorno); // crescita delle colture
@@ -199,7 +199,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
       }
       disegnaPosti(m.economia);
       if (tevere0 === null) tevere0 = m.tevereCm; riquadri?.livello((m.tevereCm - tevere0) / 100); chiatte?.livello((m.tevereCm - tevere0) / 100); tevereCm = m.tevereCm; // fuori dalla mappa il fiume sale e scende insieme
-      scena.pioggia(m.pioggia); terrain?.torbida(m.torbida); $("cielo").textContent = (m.pioggia ? `pioggia, ${m.pioggia} mm oggi` : "asciutto") + (m.torbida >= 0.1 ? " · fiumi torbidi" : "");
+      scena.pioggia(m.pioggia, m.nuvole, m.temporale); terrain?.torbida(m.torbida); $("cielo").textContent = (m.pioggia ? `pioggia, ${m.pioggia} mm oggi` : "asciutto") + (m.torbida >= 0.1 ? " · fiumi torbidi" : "");
       $("tevere").textContent = `${(m.tevereCm / 100).toFixed(2).replace(".", ",")} m${m.speed > 1 ? ` · tempo ×${m.speed}` : ""}`;
       break;
     }
@@ -246,7 +246,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
     case "giorno": {
       // giorno e notte (thread casa): cielo e luce seguono l'ora della giornata simbolica
       const G = ETA_REGIA.case?.giorno;
-      if (G) scena.cielo(m.ora, m.giornoAnno, G);
+      if (G) scena.cielo(m.ora, m.giornoAnno, G, m.luna);
       if (avvio.attivo && !fermoPerAvvio) { fermoPerAvvio = true; send({ t: "pause", paused: true }); } // luce fatta: il tempo riparte quando si vede
       luci?.momento(m.momento);
       chiatte?.giornata(m.momento, tevereCm >= datiChiatte.livelloPienaCm);
@@ -254,6 +254,7 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
       oraTesto = ` · ${String(h).padStart(2, "0")}:${String(mi).padStart(2, "0")} ${MOMENTO[m.momento] ?? ""}`;
       break;
     }
+    case "fulmine": if (terrain && !carta?.piena) { const [x, z] = terrain.toScene(m.x, m.y); scena.fulmine(x, terrain.heightAt(x, z), z); } break;
     case "agents":
       if (!agents) { agents = new AgentsRenderer(500); scene.add(agents.group); }
       agents.setSnapshot(m.data, m.count, performance.now());
@@ -1286,6 +1287,11 @@ function vaiA(a: Altezza) {
   }
 }
 for (const b of bAlt) b.addEventListener("click", () => vaiA(b.dataset.a as Altezza));
+$("cielobtn").addEventListener("click", () => {
+  if (!orbit) return; if (altezzaDi(orbit.dist) === "lontanissimo") { vaiA("vicino"); return; }
+  segui.lascia(); if (orbit.guardaCielo() && !dettoCielo) { dettoCielo = true; toast("Gira la vista con due dita per cercare la luna. Tocca ancora Cielo per tornare giù", 4500); }
+});
+let dettoCielo = false;
 let altezzaOra = "";
 function segnaAltezza() {
   const a = altezzaDi(orbit!.dist); if (a === altezzaOra) return;

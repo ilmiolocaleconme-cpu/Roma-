@@ -1,6 +1,7 @@
 // Grafica del terreno: blocchi da 100x100 celle (200 m) con livelli di dettaglio,
 // bordi abbassati per nascondere le fessure tra livelli diversi, acqua statica a parte.
 // Legge una copia della griglia; non contiene regole di simulazione.
+import { GLSL_OMBRA_NUBI, NUVOLE_U } from "./cielo";
 import * as THREE from "three";
 import { conFuochi } from "./fuochi_shader";
 import { telefono } from "./scena";
@@ -109,7 +110,7 @@ export class TerrainRenderer {
       sh.uniforms.uStagione = this.stagioneU;
       sh.uniforms.uPrato = this.pratoU;
       sh.uniforms.uChiome = this.chiome;
-      Object.assign(sh.uniforms, this.campiU, this.vieU);
+      Object.assign(sh.uniforms, this.campiU, this.vieU, { uNubiT: NUVOLE_U.uNubiT, uNubiO: NUVOLE_U.uNubiO });
       // la grana si legge a due scale (6 m e ~35 m) per non far vedere la ripetizione
       // e svanisce con la distanza (oltre ~200 m conta solo il colore della griglia)
       sh.fragmentShader = sh.fragmentShader.replace("#include <map_fragment>", `
@@ -236,13 +237,14 @@ if (vColtivo > 0.05) {
     float bordoV = smoothstep(0.32, 0.62, v + (gA.r - 0.6) * 0.9 + (gB.r - 0.6) * 0.7);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.50, 0.385, 0.255) * (0.78 + 0.4 * gA.g) * mix(0.84, 1.06, smoothstep(0.55, 0.95, v)), bordoV * 0.92);
   }
-}`).replace("#include <normal_fragment_maps>",
+}
+diffuseColor.rgb *= vNubi; // ombra delle nuvole`).replace("#include <normal_fragment_maps>",
         THREE.ShaderChunk.normal_fragment_maps.replace("mapN.xy *= normalScale;", "mapN.xy *= normalScale * (1.0 - gFade);"));
       sh.vertexShader = sh.vertexShader
-        .replace("#include <common>", "#include <common>\nvarying float vQuota;\nvarying vec2 vCampoXZ;\nattribute float aPrato;\nvarying float vPrato;\nvarying float vRoccia;\nattribute float aBosco;\nvarying float vBosco;\nattribute float aColtivo;\nvarying float vColtivo;")
-        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvQuota = (modelMatrix * vec4(transformed, 1.0)).y;\nvCampoXZ = (modelMatrix * vec4(transformed, 1.0)).xz;\nvPrato = max(aPrato, 0.0);\nvRoccia = max(-aPrato, 0.0);\nvBosco = aBosco;\nvColtivo = aColtivo;");
+        .replace("#include <common>", GLSL_OMBRA_NUBI + "\nvarying float vNubi;\n#include <common>\nvarying float vQuota;\nvarying vec2 vCampoXZ;\nattribute float aPrato;\nvarying float vPrato;\nvarying float vRoccia;\nattribute float aBosco;\nvarying float vBosco;\nattribute float aColtivo;\nvarying float vColtivo;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvQuota = (modelMatrix * vec4(transformed, 1.0)).y;\nvCampoXZ = (modelMatrix * vec4(transformed, 1.0)).xz;\nvNubi = ombraNubi(vCampoXZ);\nvPrato = max(aPrato, 0.0);\nvRoccia = max(-aPrato, 0.0);\nvBosco = aBosco;\nvColtivo = aColtivo;");
       sh.fragmentShader = sh.fragmentShader
-        .replace("#include <common>", "#include <common>\nvarying float vQuota;\nvarying float vPrato;\nvarying float vRoccia;\nvarying float vBosco;\nvarying float vColtivo;\nuniform vec3 uAmbiente;\nuniform sampler2D uVieA;\nuniform sampler2D uVieB;\nuniform vec4 uVieC;\nuniform vec3 uChiome;\nuniform vec3 uStagione;\nuniform sampler2D uPrato;\nuniform float uContour;\nvarying vec2 vCampoXZ;\nuniform sampler2D uCampi;\nuniform vec4 uCampiInfo;\nuniform float uCampiOn;\nuniform vec2 uCampiCresce;" + GLSL_APPEZZAMENTO)
+        .replace("#include <common>", "#include <common>\nvarying float vNubi;\nvarying float vQuota;\nvarying float vPrato;\nvarying float vRoccia;\nvarying float vBosco;\nvarying float vColtivo;\nuniform vec3 uAmbiente;\nuniform sampler2D uVieA;\nuniform sampler2D uVieB;\nuniform vec4 uVieC;\nuniform vec3 uChiome;\nuniform vec3 uStagione;\nuniform sampler2D uPrato;\nuniform float uContour;\nvarying vec2 vCampoXZ;\nuniform sampler2D uCampi;\nuniform vec4 uCampiInfo;\nuniform float uCampiOn;\nuniform vec2 uCampiCresce;" + GLSL_APPEZZAMENTO)
         .replace("#include <dithering_fragment>", `#include <dithering_fragment>
 if (uContour > 0.5) {
   float f = vQuota;

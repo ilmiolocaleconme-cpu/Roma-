@@ -41,10 +41,10 @@ b,strong{font-weight:600}
 #altezze{top:calc(max(8px,env(safe-area-inset-top)) + 158px);right:max(8px,env(safe-area-inset-right));display:grid;width:96px;overflow:hidden}
 #altezze button{height:42px;padding:0 10px 0 0;text-align:right;font-size:13px;background:none;border:0;border-radius:0;box-shadow:none;position:relative}
 #altezze button+button{border-top:1px solid var(--linea)}
-#altezze button:not(#seguibtn)::before{content:"";position:absolute;left:0;top:50%;height:2px;margin-top:-1px;background:var(--tufo);width:var(--tacca,6px)}
+#altezze button[data-a]::before{content:"";position:absolute;left:0;top:50%;height:2px;margin-top:-1px;background:var(--tufo);width:var(--tacca,6px)}
 #altezze [data-a=lontanissimo]{--tacca:3px;letter-spacing:-.02em}#altezze [data-a=lontano]{--tacca:9px}#altezze [data-a=medio]{--tacca:16px}#altezze [data-a=vicino]{--tacca:24px}
 #altezze button[aria-pressed=true]{background:var(--ocra)}#altezze button[aria-pressed=true]::before{background:var(--gesso)}
-@media (max-height:420px){#altezze{top:max(8px,env(safe-area-inset-top));right:calc(max(8px,env(safe-area-inset-right)) + 104px);width:auto;grid-auto-flow:column}#altezze button{padding:0 10px}#altezze button+button{border-top:0;border-left:1px solid var(--linea)}#altezze button:not(#seguibtn)::before{display:none}}
+@media (max-height:420px){#altezze{top:max(8px,env(safe-area-inset-top));right:calc(max(8px,env(safe-area-inset-right)) + 104px);width:auto;grid-auto-flow:column}#altezze button{padding:0 10px}#altezze button+button{border-top:0;border-left:1px solid var(--linea)}#altezze button[data-a]::before{display:none}}
 #modes{bottom:max(8px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);padding:6px;display:flex;gap:6px}
 button{min-width:44px;height:44px;border-radius:5px;border:0;background:var(--argilla-chiara);box-shadow:inset 0 1px 0 rgba(242,232,217,.16),0 0 0 1px var(--incisa);color:var(--ink);font:inherit;font-size:14px;font-weight:500;padding:0 10px;cursor:pointer;-webkit-tap-highlight-color:transparent}
 button:active{transform:translateY(1px);box-shadow:inset 0 2px 4px rgba(10,6,4,.6),0 0 0 1px var(--incisa)}button:disabled{opacity:.45}
@@ -202,7 +202,7 @@ body:has(#edifici:not([hidden])) #foro,body:has(#edifici:not([hidden])) #credit{
 <canvas id="scene"></canvas>
 <div id="stats" class="panel" aria-live="off" title="Tocca per aprire o chiudere le misure">
   <div class="row"><span id="date">–</span></div>
-  <div class="row sempre"><span>fps, versione 97</span><b id="fps">–</b></div>
+  <div class="row sempre"><span>fps, versione 98</span><b id="fps">–</b></div>
   <div class="row"><span>peggiore 5 s</span><span id="fpsmin">–</span></div>
   <div class="row"><span>fotogramma</span><span id="ms">–</span></div>
   <div class="row"><span>triangoli</span><span id="tris">–</span></div>
@@ -227,6 +227,7 @@ body:has(#edifici:not([hidden])) #foro,body:has(#edifici:not([hidden])) #credit{
   <button data-a="lontano" aria-pressed="false">Lontano</button>
   <button data-a="medio" aria-pressed="false">Medio</button>
   <button data-a="vicino" aria-pressed="false">Vicino</button>
+  <button id="cielobtn">Cielo</button>
   <button id="seguibtn" aria-expanded="false" hidden>Segui</button>
 </div>
 <div id="segui" class="panel" role="group" aria-label="Cosa seguire" hidden></div>
