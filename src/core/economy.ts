@@ -132,9 +132,9 @@ export const FASI_PREPARAZIONE: FasePreparazione[] = ["pulizia", "aratura", "ara
 /** contatore in ettari di ogni lavoro di preparazione */
 export const ETTARI_FASE = { pulizia: "pulitoHa", aratura: "aratoHa", aratura2: "arato2Ha", erpicatura: "erpicatoHa" } as const;
 
-export type Fase = "pulizia" | "aratura2" | "erpicatura" | "aratura" | "semina" | "sarchiatura" | "mietitura" | "trebbiatura" | "taglio" | "cantiere" | "pascolo" | "fienagione" | "piantagione" | "cura" | "raccoltaFrutti" | "bottega" | "traghetto";
+export type Fase = "pulizia" | "aratura2" | "erpicatura" | "aratura" | "semina" | "sarchiatura" | "mietitura" | "trebbiatura" | "taglio" | "cantiere" | "pascolo" | "fienagione" | "piantagione" | "cura" | "raccoltaFrutti" | "bottega" | "traghetto" | "acqua";
 
-export type TipoPosto = "campo" | "bosco" | "cantiere" | "pascolo" | "fieno" | "coltura" | "bottega" | "traghetto";
+export type TipoPosto = "campo" | "bosco" | "cantiere" | "pascolo" | "fieno" | "coltura" | "bottega" | "traghetto" | "acqua";
 /** Cantiere di un'opera di terra (scavo, riporto, fossato, argine, muro…): il lavoro che manca lo tiene il mondo. */
 export interface StatoCantiere {
   /** giornate-uomo che mancano per finire */
@@ -202,6 +202,9 @@ export interface Posto {
   ricetta?: string;
   edificio?: number;
   postiMax?: number;
+  /** solo acqua (edificio = la cisterna da riempire): dove si va a prenderla, e litri versati ieri */
+  fonte?: "tevere" | "fonte";
+  litri?: number;
 }
 
 /** Vigne e oliveti: le tiene il mondo (colture.ts). L'economia chiede il lavoro del mese e manda le persone. */
@@ -306,6 +309,8 @@ export class Economia {
   chiestoDaiCantieri: ((merce: string) => number) | null = null;
   /** posto oltre un fiume che oggi non si passa (piena, chiatta senza traghettatori): nessuno ci lavora. Messo dal mondo, non è stato */
   isolato: ((p: Posto) => boolean) | null = null;
+  /** la cisterna di questi acquaioli è piena: oggi fanno altro. Messo dal mondo, non è stato */
+  cisternaPiena: ((p: Posto) => boolean) | null = null;
   /** il Tevere è in piena: i traghettatori tornano a casa e fanno altro. Messo dal mondo, non è stato */
   piena: (() => boolean) | null = null;
   /** cantieri con fasi guidate da un mestiere (edifici, ponti): l'esperienza la dà il mondo giorno per giorno con `pratica`,
@@ -476,6 +481,15 @@ export class Economia {
     for (const [fam, n] of this.riparatori) togli(fam, n);
     return liberi;
   }
+  /** chi lavora in un posto adesso (anche i mandati dal giocatore) e le giornate utili che fa in un giorno: esperienza, luce, riposo e acqua compresi */
+  forzaPosto(p: Posto): { persone: number; giornate: number } {
+    const L = this.dati.lavoro, m = this.mestiereDi(p), { giorno, giorni } = this.giorniPasso(), luce = this.caseDati?.giorno ? fattoreLuce(giorno, giorni, this.caseDati.giorno) : 1; let persone = 0, giornate = 0;
+    if (!this.fasi.some((f) => f.posto === p.id)) return { persone, giornate };
+    const conta = (fam: number, n: number) => { const f = this.famiglie.find((q) => q.id === fam); if (!f) return; persone += n; giornate += n * L.giorniLavoroPerAdulto * this.efficienza(f, m) * luce * this.inForze(f); };
+    for (const a of this.assegnati) if (a.posto === p.id) conta(a.famiglia, a.n);
+    for (const [pid, posto] of this.diretti) if (posto === p.id) conta(famigliaDiPersona(pid), 1);
+    return { persone, giornate };
+  }
   /** persone al lavoro adesso (cambia anche dentro la giornata, quando un lavoro finisce o comincia) */
   occupatiOra(): number {
     const attivi = new Set(this.fasi.map((f) => f.posto));
@@ -644,6 +658,7 @@ export class Economia {
     if (p.tipo === "bottega") return p.mestiere!;
     if (p.tipo === "cantiere") return p.mestiere ?? this.mestiereCantieri();
     if (p.tipo === "traghetto") return "traghettatore";
+    if (p.tipo === "acqua") return "acquaiolo";
     if (p.tipo === "pascolo") return "pastore";
     if (p.tipo === "fieno" || p.tipo === "coltura") return this.dati.lavoro.colture.farro.mestiere; // falciare, potare, vendemmiare: contadini
     return p.tipo === "bosco" ? this.dati.lavoro.bosco.mestiere : this.dati.lavoro.colture[p.coltura!].mestiere;
@@ -791,6 +806,7 @@ export class Economia {
   private daFare(p: Posto, giorno: number, giorni: number): { fase: Fase | null; utili: number; resta: number } {
     if (p.tipo === "cantiere") { const r = Math.max(0, (p.cantiere?.restaGiornate ?? 0) - (p.cantiere?.credito ?? 0)); return r > 1e-9 ? { fase: "cantiere", utili: giorni, resta: r } : { fase: null, utili: 0, resta: 0 }; }
     if (p.tipo === "traghetto") return this.piena?.() ? { fase: null, utili: 0, resta: 0 } : { fase: "traghetto", utili: giorni, resta: Infinity };
+    if (p.tipo === "acqua") return this.cisternaPiena?.(p) ? { fase: null, utili: 0, resta: 0 } : { fase: "acqua", utili: giorni, resta: Infinity };
     // pastori: tutto l'anno, quanti ne chiede il giocatore (il gregge senza custodi perde capi: greggi.ts)
     if (p.tipo === "pascolo") return p.gregge !== undefined ? { fase: "pascolo", utili: giorni, resta: Infinity } : { fase: null, utili: 0, resta: 0 };
     if (p.tipo === "fieno") {
@@ -910,10 +926,11 @@ export class Economia {
       if (presi > 0) this.fasi.push({ posto: p.id, fase });
       es.occupati += presi; es.mancanti += servono - auto;
       // quello che non è nei campi è lavoro per la comunità; se manca poco da fare si contano solo le giornate che servivano
-      const quotaVera = fase === "pascolo" || fase === "bottega" || fase === "traghetto" ? 1 : Math.min(1, resta / Math.max(1e-9, lavoro));
+      const quotaVera = fase === "pascolo" || fase === "bottega" || fase === "traghetto" || fase === "acqua" ? 1 : Math.min(1, resta / Math.max(1e-9, lavoro));
       if (this.terra) for (const [fam, g] of giornate) if (p.tipo === "campo") this.terra.segnaCampo(p.id, fam, g * quotaVera); else { this.terra.segnaComune(fam, g * quotaVera); this.mercato?.segna(fam, Mercato.lavoroDi(p, fase), g * quotaVera); }
       if (fase === "pascolo") { p.pastori = presi; continue; }
       if (fase === "traghetto") { p.traghettatori = presi; continue; }
+      if (fase === "acqua") continue; // i litri li versa il mondo, giorno per giorno
       if (fase === "bottega") { FI!.lavoraBottega(this, p, lavoro, esperti / Math.max(1, presi), presi); continue; }
       // aratura coi buoi: i primi (una persona per coppia) arano come un bifolco, gli altri zappano
       if (ARANO(fase) && presi > 0) {
@@ -1284,7 +1301,7 @@ export class Economia {
     }
     v.push(this.nextPosto);
     for (const p of this.posti) {
-      v.push(p.id, p.tipo === "campo" ? 1 : p.tipo === "bosco" ? 2 : p.tipo === "cantiere" ? 3 : p.tipo === "fieno" ? 5 : p.tipo === "coltura" ? 6 : p.tipo === "bottega" ? 7 : p.tipo === "traghetto" ? 8 : 4, p.coltura ? ALIMENTI.indexOf(p.coltura) : -1, Math.round(p.ettari * 1e4), p.lavoratoriVoluti,
+      v.push(p.id, p.tipo === "campo" ? 1 : p.tipo === "bosco" ? 2 : p.tipo === "cantiere" ? 3 : p.tipo === "fieno" ? 5 : p.tipo === "coltura" ? 6 : p.tipo === "bottega" ? 7 : p.tipo === "traghetto" ? 8 : p.tipo === "acqua" ? 9 : 4, p.coltura ? ALIMENTI.indexOf(p.coltura) : -1, Math.round(p.ettari * 1e4), p.lavoratoriVoluti,
         p.priorita, Math.round(p.aratoHa * 1e6), Math.round(p.seminatoHa * 1e6), Math.round(p.sarchiatoHa * 1e6), Math.round(p.raccoltoHa * 1e6), p.covoniKg, p.fissate.length, ...p.fissate);
       if (p.zona) { v.push(-7, Math.round(p.distanzaM * 100), p.zona.length); for (const [x, y] of p.zona) v.push(x, y); }
       if (p.extraPonteM) v.push(-19, Math.round(p.extraPonteM * 100));
@@ -1296,6 +1313,7 @@ export class Economia {
         v.push(-12, Math.round(p.pulitoHa * 1e6), Math.round(p.arato2Ha * 1e6), Math.round(p.erpicatoHa * 1e6));
       if (p.tipo === "pascolo") v.push(-16, p.gregge ?? -1, p.pastori ?? 0);
       if (p.tipo === "traghetto") v.push(-23, p.traghettatori ?? 0, p.postiMax ?? -1, p.famiglia ?? -1, Math.round((p.pedaggio ?? 0) * 1e3));
+      if (p.tipo === "acqua") v.push(-24, p.edificio ?? -1, p.postiMax ?? -1, p.fonte === "fonte" ? 1 : 0, p.litri ?? 0);
       if (p.tipo === "fieno") v.push(-17, Math.round((p.falciatoHa ?? 0) * 1e6));
       if (p.tipo === "coltura") v.push(-19, p.pianta === "olivo" ? 1 : 0, p.colturaId ?? -1, Math.round((p.fattoMese ?? 0) * 1e6));
       if (p.tipo === "bottega") { v.push(-21, p.edificio ?? -1, p.postiMax ?? -1); for (const c of `${p.mestiere}.${p.ricetta ?? ""}`) v.push(c.charCodeAt(0)); }
@@ -1352,7 +1370,7 @@ export class Economia {
     const num = (x: unknown) => { if (typeof x !== "number" || !Number.isFinite(x) || x < 0) throw new Error("Salvataggio economia non valido"); return x; };
     e.nextPosto = s.nextPosto === undefined ? 1 : intero(s.nextPosto);
     e.posti = (s.posti ?? []).map((p) => {
-      if ((p.tipo !== "campo" && p.tipo !== "bosco" && p.tipo !== "cantiere" && p.tipo !== "pascolo" && p.tipo !== "fieno" && p.tipo !== "coltura" && p.tipo !== "bottega" && p.tipo !== "traghetto") || (p.tipo === "campo" && !ALIMENTI.includes(p.coltura!))) throw new Error("Salvataggio economia non valido");
+      if ((p.tipo !== "campo" && p.tipo !== "bosco" && p.tipo !== "cantiere" && p.tipo !== "pascolo" && p.tipo !== "fieno" && p.tipo !== "coltura" && p.tipo !== "bottega" && p.tipo !== "traghetto" && p.tipo !== "acqua") || (p.tipo === "campo" && !ALIMENTI.includes(p.coltura!))) throw new Error("Salvataggio economia non valido");
       return { id: intero(p.id), tipo: p.tipo, coltura: p.tipo === "campo" ? p.coltura : undefined, ettari: num(p.ettari),
         lavoratoriVoluti: intero(p.lavoratoriVoluti), priorita: Number.isFinite(p.priorita) ? p.priorita : 0,
         fissate: (p.fissate ?? []).map(intero),
@@ -1373,6 +1391,7 @@ export class Economia {
         ...(p.tipo === "cantiere" ? { cantiere: { restaGiornate: num(p.cantiere?.restaGiornate), credito: num(p.cantiere?.credito), perGiorno: num(p.cantiere?.perGiorno) }, ...(p.mestiere ? { mestiere: String(p.mestiere) } : {}) } : {}),
         ...(p.tipo === "pascolo" ? { pastori: intero(p.pastori ?? 0), gregge: intero(p.gregge) } : {}),
         ...(p.tipo === "traghetto" ? { traghettatori: intero(p.traghettatori ?? 0), postiMax: intero(p.postiMax), ...(p.famiglia !== undefined ? { famiglia: intero(p.famiglia) } : {}), ...(p.pedaggio ? { pedaggio: Math.max(0, Number(p.pedaggio) || 0) } : {}) } : {}),
+        ...(p.tipo === "acqua" ? { edificio: intero(p.edificio), postiMax: intero(p.postiMax), fonte: p.fonte === "fonte" ? "fonte" as const : "tevere" as const, litri: intero(p.litri ?? 0) } : {}),
         ...(p.tipo === "fieno" ? { falciatoHa: num(p.falciatoHa ?? 0) } : {}),
         ...(p.tipo === "coltura" ? { pianta: p.pianta === "olivo" ? "olivo" as const : "vite" as const, colturaId: intero(p.colturaId), fattoMese: num(p.fattoMese ?? 0) } : {}),
         ...(p.tipo === "bottega" ? { mestiere: String(p.mestiere), ...(p.ricetta ? { ricetta: String(p.ricetta) } : {}), ...(p.edificio !== undefined ? { edificio: intero(p.edificio), postiMax: intero(p.postiMax) } : {}) } : {}) };

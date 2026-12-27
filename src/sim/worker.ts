@@ -1,5 +1,6 @@
 // Web Worker che ospita il nucleo: passo fisso di 10 tick al secondo, indipendente dagli fps.
 import { officine, trasporti } from "./officine";
+import { acquaioli } from "./acquaioli";
 import { CantieriPonte, PALI_VIA, viaggiCantieri } from "./cantiere_ponte";
 import { expandBase, Grid, parseBase } from "../core/base";
 import { ETA_REGIA } from "../core/era";
@@ -166,7 +167,7 @@ function sincronizzaPopolo(forza = false) {
   popolo.sincronizza(meteAbitanti(w));
 }
 
-const NOME_FASE: Record<string, string> = { pulizia: "pulisce il campo", aratura2: "ara di traverso", erpicatura: "rompe le zolle", aratura: "ara", semina: "semina", sarchiatura: "sarchia", mietitura: "miete", trebbiatura: "trebbia", taglio: "taglia legna", fienagione: "falcia il fieno", pascolo: "bada al gregge", piantagione: "pianta", cura: "pota e zappa", raccoltaFrutti: "raccoglie", bottega: "lavora in bottega", traghetto: "traghetta" };
+const NOME_FASE: Record<string, string> = { pulizia: "pulisce il campo", aratura2: "ara di traverso", erpicatura: "rompe le zolle", aratura: "ara", semina: "semina", sarchiatura: "sarchia", mietitura: "miete", trebbiatura: "trebbia", taglio: "taglia legna", fienagione: "falcia il fieno", pascolo: "bada al gregge", piantagione: "pianta", cura: "pota e zappa", raccoltaFrutti: "raccoglie", bottega: "lavora in bottega", traghetto: "traghetta", acqua: "porta l'acqua alla cisterna" };
 function infoCantiere(w: World, p: import("../core/economy").Posto) {
   const k = w.cantieri.get(p.id), ed = k ? undefined : w.edifici?.edificioDelPosto(p.id);
   const dm = ed && w.edifici ? w.edifici.infoDemol(ed, w.economia) : null;
@@ -209,6 +210,7 @@ function nomePosto(p: import("../core/economy").Posto): string {
   if (p.tipo === "cantiere") return `Cantiere: ${infoCantiere(world!, p).nome} (n. ${p.id})`;
   if (p.tipo === "bottega") return `${world!.era.mestieri?.mestieri[p.mestiere!]?.nome ?? "Bottega"} (n. ${p.id})`;
   if (p.tipo === "traghetto") return `Traghetto (n. ${p.id})`;
+  if (p.tipo === "acqua") return `Acquaioli della cisterna ${p.edificio} (n. ${p.id})`;
   const n = p.tipo === "campo" ? `Campo di ${p.coltura}` : p.tipo === "pascolo" ? "Pascolo" : p.tipo === "fieno" ? "Prato da fieno" : p.tipo === "coltura" ? (p.pianta === "olivo" ? "Oliveto" : "Vigna") : p.disbosca ? (p.debbio ? "Debbio" : "Disboscamento") : "Taglio del bosco";
   return `${n} (n. ${p.id})`;
 }
@@ -320,7 +322,7 @@ function aggiornaLavoro(forza = false) {
         : { posto: id, lavoro: null, riquadro: [im.x0 - 4, im.y0 - 4, im.x0 + im.w + 4, im.y0 + im.h + 4], squadra: { ...squadra } });
       continue;
     }
-    const p = e.posti.find((q) => q.id === id); if (!p) continue;
+    const p = e.posti.find((q) => q.id === id); if (!p || p.tipo === "acqua") continue; // gli animali dell'acqua li muove acquaioli.ts
     const fase = e.fasi.find((f) => f.posto === id)?.fase ?? null;
     let riquadro: [number, number, number, number] = [vx + 10, vy + 10, vx + 20, vy + 20];
     if (p.zona?.length) riquadro = box(p.zona);
@@ -577,17 +579,17 @@ function sendOfficine(now: number, forza = false) {
 }
 let zattereViste = false, paloVisto = "", viaggiOra: ReturnType<typeof trasporti> = [];
 /** merci in viaggio, comprese quelle per i piazzali dei ponti */
-function inViaggio(w: World) { const V = trasporti(w); V.push(...viaggiCantieri(w, new Set(V.map((v) => v.persona)))); return V; }
+function inViaggio(w: World) { const V = trasporti(w); V.push(...viaggiCantieri(w, new Set(V.map((v) => v.persona)))); V.push(...acquaioli(w)); return V; }
 /** chi porta le merci esce dalla folla: cammina sulla strada del suo viaggio */
 function conPortatori(w: World, s: ReturnType<Nav.Popolo["istantanea"]>) {
-  const V = inViaggio(w); viaggiOra = V;
+  viaggiOra = inViaggio(w); const V = viaggiOra.filter((v) => !v.bestia);
   if (!V.length) return s;
   const via = new Set(V.map((v) => v.persona)), m = w.cellCm / 100, half = (w.size * m) / 2, tieni: number[] = [];
   for (let i = 0; i < s.n; i++) if (!via.has(s.id[i])) tieni.push(i);
   const n = tieni.length + V.length, o = { n, id: new Uint32Array(n), xz: new Float32Array(n * 2), y: new Float32Array(n), stato: new Uint8Array(n), tipo: new Uint8Array(n), dir: new Float32Array(n), mestiere: new Uint8Array(n), lavoro: new Uint8Array(n) };
   tieni.forEach((i, k) => { o.id[k] = s.id[i]; o.xz[k * 2] = s.xz[i * 2]; o.xz[k * 2 + 1] = s.xz[i * 2 + 1]; o.y[k] = s.y[i]; o.stato[k] = s.stato[i]; o.tipo[k] = s.tipo[i]; o.dir[k] = s.dir[i]; o.mestiere[k] = s.mestiere[i]; o.lavoro[k] = s.lavoro[i]; });
   V.forEach((v, j) => { const k = tieni.length + j, lato = v.mezzo === "persona" ? 0 : 1.3; // con le bestie cammina di fianco
-    o.id[k] = v.persona; o.xz[k * 2] = (v.x + 0.5) * m - half - v.dy * lato; o.xz[k * 2 + 1] = half - (v.y + 0.5) * m - v.dx * lato; o.stato[k] = 1; o.tipo[k] = v.tipo; o.dir[k] = Math.atan2(v.dx, -v.dy); });
+    o.id[k] = v.persona; o.xz[k * 2] = (v.x + 0.5) * m - half - v.dy * lato; o.xz[k * 2 + 1] = half - (v.y + 0.5) * m - v.dx * lato; o.stato[k] = v.gesto ? 2 : 1; o.lavoro[k] = v.gesto ?? 0; o.tipo[k] = v.tipo; o.dir[k] = Math.atan2(v.dx, -v.dy); });
   return o;
 }
 function sendAbitanti() {
@@ -821,6 +823,7 @@ function economiaInfo(w: World): EconomiaInfo | null {
       portaTerra: p.tipo === "cantiere" && !!w.cantieri.get(p.id) && quotaTrasportoTerra(e.dati, w.cantieri.get(p.id)!.tipo) > 0,
       ...(p.tipo === "campo" && e.terra && terra ? { terra: { famiglieHa: deci(p.ettari - e.terra.comuneM2(p) / 10000), comuneHa: deci(e.terra.comuneM2(p) / 10000), famiglie: e.terra.quote.get(p.id)?.size ?? 0, daDare: terra.poveraDiTerra } } : {}),
       ...(p.tipo === "bottega" ? bottegaInfo(e, p) : {}),
+      ...(p.tipo === "acqua" ? { acqua: (() => { const g = w.giroAcquaioli(p), b = w.edifici?.lista.find((q) => q.id === p.edificio); return { cisterna: p.edificio!, fonte: p.fonte ?? "tevere", nome: g?.nome ?? null, m: g?.m ?? 0, litri: g?.litri ?? 0, versati: p.litri ?? 0, minuti: g?.minuti ?? 0, guide: g?.guide ?? 0, aSpalla: g?.aSpalla ?? 0, asini: g?.bestie.asino ?? 0, buoi: g?.bestie.bue ?? 0, piena: !!b && (b.acquaL ?? 0) >= (w.edifici!.dati.edifici[b.tipo].funzione.acquaLitri ?? 0), max: p.postiMax ?? 0 }; })() } : {}),
       ...(p.tipo !== "pascolo" && e.isolato?.(p) ? { isolato: true } : {}),
       ...(p.tipo === "traghetto" && w.chiatte?.delPosto(p.id) ? { traghetto: { ...(() => { const c = w.chiatte!.delPosto(p.id)!, L = w.chiatte!.scelte(e, c); return { barca: L.find((b) => b.id === c.tipo)!, altre: L.slice(L.findIndex((b) => b.id === c.tipo) + 1), nuova: w.chiatte!.info(e, w.waterSim.riverLevel).find((q) => q.id === c.id)!.nuova }; })(), famiglia: p.famiglia ?? null, aiutano: [...new Set(e.assegnati.filter((a) => a.posto === p.id && a.famiglia !== p.famiglia).map((a) => a.famiglia))], pedaggio: Math.round(p.pedaggio ?? 0), accesi: !!w.chiatte.delPosto(p.id)!.accesi, presenti: p.traghettatori ?? 0, ferma: w.chiatte.ferma(w.chiatte.delPosto(p.id)!, e, w.waterSim.riverLevel) } } : {}),
       ...(p.cantiere ? { cantiere: { ...infoCantiere(w, p), ...guidaCantiere(w, p) } } : {}) })),

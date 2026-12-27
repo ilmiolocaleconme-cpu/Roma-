@@ -23,8 +23,8 @@ export const FAUNA_DISEGNO = ["capriolo", "cinghiale", "cervo", "lepre", "volpe"
 /** 0 fermo, 1 passo, 2 pascolo, 4 trotto (stessi numeri di AZIONE del movimento greggi), 3 tiro (giogo, strascico, basto carico) */
 const CLIP = ["fermo", "passo", "pascolo", "tiro", "trotto"] as const;
 /** stato degli animali da lavoro (messaggio {t:"animaliLavoro"} del worker) → clip */
-export const LAVORO = { va: 0, ara: 1, traina: 2, bastoCarico: 3, bastoVuoto: 4, riposo: 5 } as const;
-const CLIP_LAVORO = [1, 3, 3, 3, 1, 0];
+export const LAVORO = { va: 0, ara: 1, traina: 2, bastoCarico: 3, bastoVuoto: 4, riposo: 5, /** col basto ma fermo: si carica o si scarica */ bastoFermoCarico: 6, bastoFermoVuoto: 7 } as const;
+const CLIP_LAVORO = [1, 3, 3, 3, 1, 0, 0, 0];
 
 /** animali al lavoro: posizioni in celle come le greggi, più posto (id dell'economia) e stato (LAVORO) */
 export interface StatoAnimaliLavoro {
@@ -348,7 +348,7 @@ vec3 vatMix(int k) {
       const clip = CLIP_LAVORO[st] ?? 0;
       this.disegna(camera, sp, gx, gy, rot, clip, i + 7919, 1);
       if (st === LAVORO.traina && sp === bue) this.attrezzi.tronco(this.terrain, gx, gy, rot);
-      if ((st === LAVORO.bastoCarico || st === LAVORO.bastoVuoto) && sp === asino) this.attrezzi.basto(this.terrain, this.suolo, gx, gy, rot, st === LAVORO.bastoCarico);
+      if ((st === LAVORO.bastoCarico || st === LAVORO.bastoVuoto || st >= LAVORO.bastoFermoCarico) && sp === asino) this.attrezzi.basto(this.terrain, this.suolo, gx, gy, rot, st === LAVORO.bastoCarico || st === LAVORO.bastoFermoCarico);
     }
     this.attrezzi.finisci(); this.ombre.fine();
     for (const s of this.specie) if (s) for (const lod of s.lod) {

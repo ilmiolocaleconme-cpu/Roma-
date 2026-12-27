@@ -93,6 +93,7 @@ if (arg("cave", "0") === "1") {
 
 // 7 acqua (--cisterne N): cisterne attorno alle case
 for (let k = 0; k < Number(arg("cisterne", "0")); k++) posaVicino("cisterna");
+let daMandare = Number(arg("acquaioli", "0")); // --acquaioli N: gente e 4 asini alla prima cisterna, appena finita
 
 // ---------- la partita ----------
 type Anno = { pop: number; famiglie: number; nati: number; morti: number; fame: number; freddo: number; mietuto: number; trebbiato: number; persoSenzaAia: number;
@@ -106,6 +107,7 @@ const finiti0 = E.lista.filter((b) => !b.cantiere).length;
 for (let a = 0; a < anni; a++) {
   const y: Anno = { pop: 0, famiglie: 0, nati: 0, morti: 0, fame: 0, freddo: 0, mietuto: 0, trebbiato: 0, persoSenzaAia: 0, legna: 0, fienoMax: 0, fienoUsato: 0, lupi: 0, mortiFameGreggi: 0, occupati: 0, adulti: 0, passi: 0, giorniCibo: 0 };
   for (let t = 0; t < DAY * 365; t++) {
+    if (daMandare && w.tick % 257 === 5) { const c = E.lista.find((b) => b.tipo === "cisterna" && !b.cantiere); if (c) { w.enqueue({ tick: w.tick + 1, kind: "lavoro", op: { op: "acquaioli", edificio: c.id, lavoratori: daMandare } }); w.step(); w.enqueue({ tick: w.tick + 1, kind: "lavoro", op: { op: "animali", id: w.acquaioliDi(c.id)!.id, specie: "asino", n: 4 } }); w.step(); t += 2; daMandare = 0; } }
     try { w.step(); } catch (err) { rotti.push(`anno ${a + 1}, tick ${w.tick}: ${(err as Error).message}`); break; }
     if (e.passo !== ultimoPasso) {
       ultimoPasso = e.passo;

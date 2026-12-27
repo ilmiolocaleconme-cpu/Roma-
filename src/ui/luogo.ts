@@ -219,6 +219,10 @@ export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => v
       if (c) dentro += `<p>Canna di ${c.profondoM.toLocaleString("it-IT")} m, <b>${c.acquaM > 0 ? `${c.acquaM.toLocaleString("it-IT")} m d'acqua` : "secca"}</b> sul fondo.${c.cattiva ? " <b>Acqua cattiva</b>: la palude è troppo vicina." : ""}</p>`;
       dentro += `<p>${v ? "" : `Può dare <b>${l(a.litriGiorno)}</b> al giorno. `}${a.famiglie ? `Ci ${a.famiglie === 1 ? "va una famiglia, prende" : `vanno ${a.famiglie} famiglie, prendono`} ${l(a.presi)} al giorno.` : "Per ora non ci va nessuno."}</p><p class="pnota">${v ? `Gli ultimi ${l(v.riservaL)} non si bevono: restano contro il fuoco. Due cisterne vicine si dividono la stessa pioggia.` : "L'acqua segue la falda: cala d'estate, risale con le piogge d'autunno."}${a.famiglie ? "" : " Chi ha acqua più comoda altrove non ci viene."}</p>`;
     }
+    if (ed.acqua?.vasca) {
+      const pa = e.posti.find((q) => q.acqua?.cisterna === ed.id);
+      dentro += pa ? bloccoPosto(pa, e) : `<div class="prow"><button data-a="acquaioli" data-c="${ed.id}">Manda 2 persone a riempirla</button></div><p class="pnota">Prendono l'acqua al Tevere (o alla fonte, lo scegli dopo) e la versano qui. Con asini o buoi ne portano molta di più.</p>`;
+    }
     const pb = e.posti.find((q) => q.bottega?.edificio === ed.id), bottega = pb ? bloccoPosto(pb, e) : "";
     body.innerHTML = `${bloccoPassi(ed.id)}${bottega}${casa}${mercato}${fuoco}${dentro}${righe.length ? `<p>Capienza: ${righe.join(" · ")}</p>` : ""}${aia}${bloccoCampate(ed, e)}${!righe.length && !aia && !bottega && !casa && !mercato && !fuoco && !dentro && !d?.campata && !officine.some((o) => o.ed === ed.id) ? "<p>Finito.</p>" : ""}${demol}`;
   }

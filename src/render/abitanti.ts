@@ -14,6 +14,7 @@ import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { telefono } from "./scena";
 import { AMBIENTE_LAMBERT } from "./alberi";
 import { OmbreTerra } from "./ombre_terra";
+import { brocca } from "./brocca";
 
 /** messaggio del Worker (formato concordato col nucleo) */
 export type MsgAbitanti = {
@@ -278,6 +279,7 @@ export class AbitantiRenderer {
         this.ab.set(id, a);
       } else {
         a.vel = Math.hypot(x - a.cx, z - a.cz) / PERIODO;
+        if (Math.hypot(x - a.x, z - a.z) > 25) { a.x = x; a.z = z; a.vel = 0; } // salto di un viaggio lungo: compare di là, non attraversa la mappa scivolando
         a.px = a.x; a.pz = a.z; a.yp = a.yaw;
       }
       a.cx = x; a.cz = z;
@@ -324,8 +326,8 @@ export class AbitantiRenderer {
       const nome = this.nomeModello(a);
       this.q.setFromAxisAngle(this.su, a.yaw + FRONTE);
       this.ombre.metti(a.x, a.y, a.z, 0.30 * mp.scala, 0.30 * mp.scala, 0, 1.6 * mp.scala);
-      const brocca = a.lavoro === GESTO_BROCCA && (a.stato === 1 || a.stato === 4);
-      if (brocca && this.nBrocche < MAX_BROCCHE) {
+      const inTesta = a.lavoro === GESTO_BROCCA && (a.stato === 1 || a.stato === 4);
+      if (inTesta && this.nBrocche < MAX_BROCCHE) {
         this.s.setScalar(a.tipo === 3 ? 0.75 : 1); this.v.set(a.x, a.y + (ALTEZZA_TESTA[a.tipo] ?? 1.6) * mp.scala, a.z);
         this.m.compose(this.v, this.q, this.s); this.brocche.setMatrixAt(this.nBrocche++, this.m);
       }
@@ -334,8 +336,8 @@ export class AbitantiRenderer {
         o.position.set(a.x, a.y, a.z); o.quaternion.copy(this.q); o.scale.setScalar(mp.scala);
         const d = Math.hypot(a.x - cam.x, a.z - cam.z);
         f.lod[0].visible = d < DIST_LOD0; if (f.lod[1]) f.lod[1].visible = d >= DIST_LOD0;
-        const chiatta = a.stato === 2 && a.lavoro >= 4, carico = a.stato === 4 && !brocca; // col fascio in braccio l'attrezzo non si vede
-        for (const w of f.armi) w.visible = mp.attrezzo && !carico && !brocca && !chiatta;
+        const chiatta = a.stato === 2 && a.lavoro >= 4, carico = a.stato === 4 && !inTesta; // col fascio in braccio l'attrezzo non si vede
+        for (const w of f.armi) w.visible = mp.attrezzo && !carico && !inTesta && !chiatta;
         for (const w of f.carichi) w.visible = carico;
         this.clip(f, a);
         // le figure lontane si aggiornano a fotogrammi alterni: metà del lavoro, differenza invisibile
@@ -486,17 +488,11 @@ export class AbitantiRenderer {
 }
 
 /** vedi src/sim/mete.ts */
-const GESTO_BROCCA = 9, MAX_BROCCHE = 160;
+const GESTO_BROCCA = 20, MAX_BROCCHE = 160;
 /** cima della testa per tipo (uomo, donna, anziano, bambino), m: data/persone */
 const ALTEZZA_TESTA = [1.64, 1.52, 1.53, 1.19];
-/** brocca d'impasto bruno, col collo stretto e il cercine di stoffa sotto [Probabile: forme laziali dell'età del ferro] */
 function creaBrocche(): THREE.InstancedMesh {
-  const p = [[0.0, 0.0], [0.085, 0.0], [0.09, 0.03], [0.07, 0.04], [0.13, 0.13], [0.145, 0.2], [0.11, 0.28], [0.055, 0.32], [0.055, 0.35], [0.08, 0.375], [0.05, 0.37]].map(([x, y]) => new THREE.Vector2(x, y));
-  const g = new THREE.LatheGeometry(p, 9), n = g.getAttribute("position").count, col = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) { const c = g.getAttribute("position").getY(i) < 0.035 ? [0.55, 0.47, 0.34] : [0.36, 0.2, 0.12]; col.set(c, i * 3); }
-  g.setAttribute("color", new THREE.BufferAttribute(col, 3));
-  const m = new THREE.MeshLambertMaterial({ vertexColors: true }); illumina(m);
-  const im = new THREE.InstancedMesh(g, m, MAX_BROCCHE); im.count = 0; im.frustumCulled = false; im.receiveShadow = true;
+  const { geometria, materiale } = brocca(), im = new THREE.InstancedMesh(geometria, materiale, MAX_BROCCHE); im.count = 0; im.frustumCulled = false; im.receiveShadow = true;
   return im;
 }
 

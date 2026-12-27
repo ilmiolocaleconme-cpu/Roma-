@@ -217,6 +217,13 @@ export function trasportoModello(mezzo: "persona" | "carro" | "bue", merce: stri
   const K = new Costruttore(5, dett); K.terra = () => 0;
   // tronchi per i ponti: a spalla in due, trascinati dal bue, o legati sul carro
   const tronco = (x0: number, y0: number, x1: number, y1: number, z: number, r: number) => K.tronco([x0, y0, z], [x1, y1, z], r, { segs: 7 });
+  if (merce === "acqua") { // due brocche col bilanciere, oppure gli orci sulla slitta del bue
+    if (mezzo === "persona") { K.tubo([[0.3, 0.47, -0.78], [0.3, 0.44, 0.78]], 0.022, { segs: 5 }); for (const z of [-0.72, 0.72]) { K.tubo([[0.3, 0.45, z], [0.3, 0.02, z]], 0.009, { segs: 3 }); orcio(K, 0.3, z, 0.52, CRETA, -0.36); } return K.mat; }
+    for (const z of [-0.42, 0.42]) { K.tronco([1.5, 0.3, z], [0.9, 0.09, z], 0.05, { segs: 5 }); K.tronco([0.95, 0.09, z], [-1.3, 0.09, z], 0.05, { segs: 5 }); K.tubo([[3.5, 1.02, z * 1.08], [1.45, 0.3, z]], 0.03, { segs: 4 }); }
+    cassa(K, -0.2, 0.13, 0, 2.1, 0.05, 1, [0.46, 0.33, 0.21]);
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) orcio(K, -1 + i * 0.52, (j - 1) * 0.33, 0.62, CRETA, 0.17);
+    K.tubo([[-1.2, 0.5, 0.5], [0.8, 0.5, 0.5], [0.8, 0.5, -0.5], [-1.2, 0.5, -0.5], [-1.2, 0.5, 0.5]], 0.014, { segs: 3 }); return K.mat;
+  }
   if (mezzo === "bue") { K.tubo([[2.9, 0.95, 0], [1.2, 0.45, 0]], 0.03, { segs: 4 }); if (merce) for (const z of [-0.3, 0, 0.3]) tronco(1.3 - Math.abs(z), 0.34, -4, 0.14, z * 1.05, 0.15); else tronco(1.2, 0.3, 0.6, 0.1, 0, 0.05); return K.mat; }
   if (merce === "tronco") { tronco(-1.7, 0.42, 1.7, 0.42, 0.16, 0.1); return K.mat; }
   if (merce === "palo") { tronco(-1.2, 0.42, 1.2, 0.42, 0.16, 0.05); return K.mat; }
