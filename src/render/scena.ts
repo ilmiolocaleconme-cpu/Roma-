@@ -62,7 +62,7 @@ export class Scena {
   private coloreSole = new THREE.Color();
 
   private ombraChiave = "";
-  private ombraTempo = 0;
+  private ombraTempo = 0; private ombraDove = new THREE.Vector3();
 
   constructor(private renderer: THREE.WebGLRenderer, private scene: THREE.Scene, private camera: THREE.PerspectiveCamera) {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -201,8 +201,11 @@ export class Scena {
     if (!this.renderer.shadowMap.autoUpdate) {
       const chiave = `${tx.toFixed(1)},${tz.toFixed(1)},${half},${this.luceDir.x.toFixed(3)},${this.luceDir.y.toFixed(3)}`;
       const ora = performance.now();
-      if (chiave !== this.ombraChiave || ora - this.ombraTempo > 500) {
-        this.ombraChiave = chiave; this.ombraTempo = ora; this.renderer.shadowMap.needsUpdate = true;
+      // vista in movimento: al massimo 10 volte al secondo. Fra una e l'altra mappa e matrice restano quelle vecchie insieme, quindi le ombre
+      // stanno ferme al loro posto; conta solo che il riquadro copra ancora ciò che si guarda
+      const via = Math.hypot(tx - this.ombraDove.x, tz - this.ombraDove.y) > half * 0.25 || half !== this.ombraDove.z;
+      if ((chiave !== this.ombraChiave && (ora - this.ombraTempo > 100 || (via && ora - this.ombraTempo > 40))) || ora - this.ombraTempo > 500) {
+        this.ombraChiave = chiave; this.ombraDove.set(tx, tz, half); this.ombraTempo = ora; this.renderer.shadowMap.needsUpdate = true;
       }
     }
   }

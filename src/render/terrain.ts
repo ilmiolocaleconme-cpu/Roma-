@@ -421,7 +421,7 @@ if (uContour > 0.5) {
   /** Sceglie il dettaglio di ogni blocco secondo la distanza; costruisce al massimo `budget` geometrie per fotogramma. */
   update(cam: THREE.Vector3, budget = telefono ? 1 : 3) {
     // acqua cambiata: un riquadro per fotogramma, prima i vicini; quelli lontani aspettano di più
-    const ora = performance.now(); let acqua: Chunk | null = null, voto = 0;
+    const ora = performance.now(); let acqua: Chunk | null = null, voto = 0, acque = telefono ? 1 : 4;
     for (const c of this.chunks) if (c.mossa) {
       const [x, z] = this.toScene(c.cx * CHUNK + CHUNK / 2, c.cy * CHUNK + CHUNK / 2), d = Math.hypot(cam.x - x, cam.z - z), attesa = ora - (c.mossaDa ?? 0);
       if (attesa < (c.mossa >= ACQUA_VISTA_MM ? (d < 400 ? 600 : 1500) : 6000)) continue;
@@ -446,7 +446,8 @@ if (uContour > 0.5) {
       }
       if (c.hasWater) {
         const wl = Math.max(use, 1);
-        if (!c.water || c.waterLod !== wl) {
+        if (!c.water || (c.waterLod !== wl && acque > 0)) { // cambi di finezza a pochi per volta: tutti insieme facevano uno scatto
+          acque--;
           const v = c.water, n = this.buildWater(c, LOD_STEPS[wl]); c.waterLod = wl;
           if (v && stessaForma(v, n)) { // stessa griglia: si riscrivono i numeri nella memoria video che c'è già
             for (const k of ["position", "color", "aFondo", "aCorr"]) { const a = v.getAttribute(k) as THREE.BufferAttribute; (a.array as Float32Array).set(n.getAttribute(k).array as Float32Array); a.needsUpdate = true; }

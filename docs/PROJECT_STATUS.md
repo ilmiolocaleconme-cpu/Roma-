@@ -785,3 +785,12 @@ Richiesta utente: capire se nei fossati l'acqua si perde o resta. Decisione: pio
 - **Si vede** (`src/render/piove.ts`, `scena.ts`): gocce, cielo coperto, luce più bassa, foschia più vicina; «piove» o «temporale» accanto alla data. Il fuoco del debbio stenta sotto la pioggia.
 - **Manca.** Rivestire una vasca d'argilla; cisterne che raccolgono davvero; raccolti che sentono pioggia e siccità; Tevere legato alla pioggia (piene).
 - Test: `tests/pioggia.test.ts`.
+
+## Versione 87 (2026-12-27) — vista veloce più leggera
+
+Misura dell'utente sul telefono (versione 86): minimo 29 fps, solo muovendo la telecamera in fretta.
+
+- **Ombre** (`scena.ts`): con la vista in movimento la mappa si ridisegnava a ogni fotogramma; ora al massimo 10 volte al secondo (fino a 25 se il riquadro si sposta di molto). Mappa e matrice restano vecchie insieme: le ombre non scivolano. Misura con orologio simulato a 30 fps: da 149 a circa 40 ridisegni in 150 fotogrammi.
+- **Alberi** (`alberi.ts`): la raccolta attorno alla vista non riparte più da capo prima di essere finita.
+- **Acqua** (`terrain.ts`): i cambi di finezza si fanno uno per fotogramma sul telefono.
+- Tempo di processore per fotogramma invariato nella prova (circa 9-12 ms sul computer): il guadagno atteso è sulla scheda grafica, da confermare sul telefono.

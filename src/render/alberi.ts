@@ -203,12 +203,13 @@ export class AlberiRenderer {
     const mosso = Math.hypot(target.x - this.centro.x, target.z - this.centro.y) > 40;
     if (this.sporco) this.lontaniSporchi = true;
     // raccolta a pezzi (pochi ms per fotogramma): spostando la vista non si blocca tutto per decine di millisecondi
-    if (this.sporco || mosso) {
+    // una raccolta cominciata si finisce: ripartendo a ogni spostamento, con la vista veloce non finiva mai e costava sempre
+    if (this.sporco || (mosso && !this.lavoroVicino)) {
       this.centro.set(target.x, target.z); this.sporco = false;
       this.lavoroVicino = this.raccogliPassi();
       if (!this.candidati.length) { this.raccogli(); this.lavoroVicino = null; } // la prima volta tutto subito
     }
-    if (this.renderer && (this.lontaniSporchi || Math.hypot(target.x - this.centroLontano.x, target.z - this.centroLontano.y) > 150)) {
+    if (this.renderer && (this.lontaniSporchi || (!this.lavoroLontano && Math.hypot(target.x - this.centroLontano.x, target.z - this.centroLontano.y) > 150))) {
       this.centroLontano.set(target.x, target.z); this.lontaniSporchi = false;
       this.lavoroLontano = this.lontaniPassi();
     }
