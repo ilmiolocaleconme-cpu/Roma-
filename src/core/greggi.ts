@@ -59,6 +59,8 @@ export interface Gregge {
   cani: number;              // cani da pastore del gregge (adulti); 0 = nessuno
   stazzoCapi: number;        // capi che lo stazzo contiene; gli altri dormono fuori (lupi). -1 = regola spenta (salvataggi vecchi)
   alPascolo: boolean;        // per il disegno: dove stanno i capi questo mese
+  /** metri dall'acqua (-1 = non ce n'è) e quanto rendono latte e nascite (World.abbevera); assenti = non ancora misurata */
+  acquaM?: number; quotaAcqua?: number;
   quotaCibo: number;         // 0..1 del fabbisogno coperto nell'ultimo mese (per avvisi e pannelli)
 }
 
@@ -209,11 +211,11 @@ export class Greggi {
       // nascite nei mesi giusti, ridotte dalla fame
       // servono almeno un maschio e una femmina adulti: con un solo capo non nasce nessuno (conto per sessi non tenuto [semplificazione])
       if (s.nascite.mesi.includes(mese) && g.adulti >= 2) {
-        const nati = this.intero((g.adulti * s.nascite.perAdultoAnno / s.nascite.mesi.length) * quota);
+        const nati = this.intero((g.adulti * s.nascite.perAdultoAnno / s.nascite.mesi.length) * quota * (g.quotaAcqua ?? 1));
         g.giovani += nati; e.nati += nati;
       }
       // prodotti
-      if (s.latte && s.latte.mesi.includes(mese)) e.prodotti.latte += Math.round(g.adulti * s.latte.litriGiorno * 30 * quota);
+      if (s.latte && s.latte.mesi.includes(mese)) e.prodotti.latte += Math.round(g.adulti * s.latte.litriGiorno * 30 * quota * (g.quotaAcqua ?? 1));
       if (s.lana && s.lana.mese === mese) e.prodotti.lana += Math.round(g.adulti * s.lana.kgCapo);
       e.prodotti.letame += Math.round((g.adulti + g.giovani * 0.5) * s.letameKgGiorno * 30);
     }
@@ -278,6 +280,7 @@ export class Greggi {
     for (const g of this.greggi) {
       v.push(g.id, SPECIE_GREGGE.indexOf(g.specie), g.adulti, g.giovani, g.recinto[0], g.recinto[1], g.alPascolo ? 1 : 0, Math.round(g.quotaCibo * 1000));
       if (g.stazzoCapi >= 0) v.push(0x57a2, g.stazzoCapi);
+      if (g.acquaM !== undefined) v.push(0xacc, g.acquaM, Math.round((g.quotaAcqua ?? 1) * 1000)); // dalla versione 29
       if (g.cani > 0) v.push(0xca1, g.cani); // assente nei salvataggi vecchi: impronta invariata
       if (g.zona) for (const p of g.zona) v.push(p[0], p[1]); else v.push(-1);
     }

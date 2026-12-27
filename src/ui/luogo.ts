@@ -9,7 +9,7 @@ import type { EconomiaInfo, ToWorker } from "../sim/protocol";
 import type { PonteInfo } from "../core/ponti";
 import datiPonti from "../../data/ponti/eta_regia.json";
 import { testoCantierePonte, testoPonte } from "./ponti";
-import { azionePosto, bloccoPosto, bottoneVieta, comeAcqua, esc, kg } from "./persone";
+import { azionePosto, bloccoPosto, bottoneVieta, comeAcqua, doveBevono, esc, kg } from "./persone";
 
 const DATI = datiEdifici as unknown as EdificiDati;
 const NOMI_MAT: Record<string, string> = { legnoDuro: "legno duro", legnoTenero: "legno tenero", paglia: "paglia", argilla: "argilla", pietra: "pietra" };
@@ -115,7 +115,7 @@ export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => v
       const g = e.greggi?.find((q) => q.id === cosa!.id);
       titolo.textContent = "Pascolo";
       body.innerHTML = g ? `<p>${g.adulti} ${NOMI_SPECIE[g.specie] ?? g.specie} adulti e ${g.giovani} giovani${g.cani ? ` · ${g.cani} cani` : ""}${g.stazzoCapi >= 0 ? ` · lo stazzo ne tiene ${g.stazzoCapi}` : ""}</p>
-        <p>${g.alPascolo ? "Ora sono al pascolo" : "Ora sono allo stazzo"} · cibo dell'ultimo mese: ${Math.round(g.quotaCibo * 100)}% del bisogno</p>
+        <p>${g.alPascolo ? "Ora sono al pascolo" : "Ora sono allo stazzo"} · cibo dell'ultimo mese: ${Math.round(g.quotaCibo * 100)}% del bisogno${doveBevono(g)}</p>
         <p class="pnota">Pastori e fienagione qui arrivano col prossimo passo.</p>` : "<p>Questo gregge non c'è più.</p>";
       return;
     }
@@ -218,7 +218,8 @@ export function creaSchedaLuogo(send: (m: ToWorker) => void, alChiudere: () => v
       if (v) dentro += `<p>In vasca <b>${l(v.litri)}</b> su ${l(v.cap)} (${Math.round((v.litri / v.cap) * 100)}%). Raccoglie la pioggia di ${Math.round(v.raccoltaM2)} m² attorno.</p>`;
       if (c) dentro += `<p>Canna di ${c.profondoM.toLocaleString("it-IT")} m, <b>${c.acquaM > 0 ? `${c.acquaM.toLocaleString("it-IT")} m d'acqua` : "secca"}</b> sul fondo.${c.cattiva ? " <b>Acqua cattiva</b>: la palude è troppo vicina." : ""}</p>`;
       dentro += `<p>Acqua ${comeAcqua(a)}${a.vietato ? " · <b>vietato berci</b>" : ""}</p><div class="prow">${bottoneVieta(a)}</div>`;
-      dentro += `<p>${v ? "" : `Può dare <b>${l(a.litriGiorno)}</b> al giorno. `}${a.famiglie ? `Ci ${a.famiglie === 1 ? "va una famiglia, prende" : `vanno ${a.famiglie} famiglie, prendono`} ${l(a.presi)} al giorno.` : "Per ora non ci va nessuno."}</p><p class="pnota">${v ? `Gli ultimi ${l(v.riservaL)} non si bevono: restano contro il fuoco. Due cisterne vicine si dividono la stessa pioggia.` : "L'acqua segue la falda: cala d'estate, risale con le piogge d'autunno."}${a.famiglie ? "" : " Chi ha acqua più comoda altrove non ci viene."}</p>`;
+      if (a.litriGiorno >= 1e8) dentro += `<p>${a.famiglie ? `Ci ${a.famiglie === 1 ? "va una famiglia, prende" : `vanno ${a.famiglie} famiglie, prendono`} ${l(a.presi)} al giorno.` : "Per ora nessuna famiglia ci va a bere."}</p><p class="pnota">Qui la brocca si riempie più in fretta che sulla riva nuda, e gli acquaioli mandati al Tevere caricano in metà tempo. Il divieto sul Tevere vale anche qui.</p>`;
+      else dentro += `<p>${v ? "" : `Può dare <b>${l(a.litriGiorno)}</b> al giorno. `}${a.famiglie ? `Ci ${a.famiglie === 1 ? "va una famiglia, prende" : `vanno ${a.famiglie} famiglie, prendono`} ${l(a.presi)} al giorno.` : "Per ora non ci va nessuno."}</p><p class="pnota">${v ? `Gli ultimi ${l(v.riservaL)} non si bevono: restano contro il fuoco. Due cisterne vicine si dividono la stessa pioggia.` : "L'acqua segue la falda: cala d'estate, risale con le piogge d'autunno."}${a.famiglie ? "" : " Chi ha acqua più comoda altrove non ci viene."}</p>`;
     }
     if (ed.acqua?.vasca) {
       const pa = e.posti.find((q) => q.acqua?.cisterna === ed.id);

@@ -890,9 +890,21 @@ Passo 3 dell'acqua, prima parte (`docs/PASSAGGIO_ACQUA.md`). DECISO utente: meno
 - **Cisterna**: l'acqua portata conserva la sua qualità e si mescola; la pioggia la migliora.
 - **Si vede**: dopo le piogge i fiumi diventano color fango (`uFango` in `terrain.ts`), avviso quando qualcuno si ammala.
 - **Salvataggi**: versione 28; quelli vecchi si aprono sani e senza divieti.
-- **Manca**: discesa sulla riva e bestie da abbeverare (97), siccità (98). Era nata come 94: rinumerata dopo l'unione della 95.
+- **Manca**: discesa sulla riva e bestie da abbeverare (97, qui sotto), siccità (98). Era nata come 94: rinumerata dopo l'unione della 95.
 - Test: `tests/acqua_sporca.test.ts`. Prova: `tools/collaudo.ts --qualita 0.35` (tutte le fonti cattive).
 - **Sopravvivenza**, 4 anni. Partita normale, semi 1-4: persone 950 contro 958 della 88, fame 0, freddo 74 contro 67, acqua cattiva 0. Con tutte le fonti pessime (`--qualita 0.35`, semi 1 e 2): 13 e 24 morti di acqua cattiva in 4 anni, fame 0. Una cisterna con 4 acquaioli dal Tevere (seme 1): nessun malato.
+
+## Versione 97 (2026-12-27) — discesa al fiume e bestie che bevono
+
+Passo 3 dell'acqua, seconda parte (`docs/PASSAGGIO_ACQUA.md`). DECISO utente: la discesa aiuta ma non è obbligatoria; le bestie senz'acqua rendono meno.
+
+- **Discesa al fiume** (`discesa_fiume` in `data/edifici`, 14 giornate): toccando entro 60 m dal Tevere si aggancia da sola alla riva, girata verso l'acqua (`World.aggancia`). È un punto d'acqua in più: brocca in mezzo minuto invece di uno, e gli acquaioli mandati al Tevere caricano in metà tempo. Il divieto sul Tevere vale anche lì.
+- **Greggi** (`World.acquaGregge`, `abbevera`, ogni mese): bevono all'acqua più vicina al centro del pascolo, anche nelle vasche d'argilla, se ce n'è per 5 giorni. Fino a 600 m non cambia niente; a 1.500 m, o senz'acqua, latte e nascite al 60%. Nessuno muore di sete. L'acqua bevuta non si toglie dalle pozze [semplificazione]. Buoi e asini al lavoro: ancora no.
+- **Si vede**: a turno col pascolo i pastori portano il gregge all'acqua, se sta entro 260 m. Avviso e distanza nei pannelli.
+- **Salvataggi**: versione 29; quelli vecchi si aprono e misurano l'acqua delle greggi al primo mese.
+- **Manca**: siccità sui raccolti (98).
+- Test: `tests/riva_bestie.test.ts`.
+- **Sopravvivenza**: misure in corso.
 
 ## Prossimo passo: tutta l'acqua
 

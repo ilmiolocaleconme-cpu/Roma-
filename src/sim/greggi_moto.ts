@@ -24,6 +24,7 @@ export interface GreggeDaMuovere {
   recinto: [number, number];           // cella
   alPascolo: boolean;
   cani?: number;                       // cani da pastore del gregge
+  /** cella d'acqua dove il gregge va a bere (World.acquaGregge) */ acqua?: [number, number];
   /** tick prima del rientro della gente in cui si parte per il riparo (chi deve passare il fiume parte prima) */ anticipo?: number;
 }
 export interface DatiMoto { velocitaMs: number; raggioM: number }
@@ -50,10 +51,12 @@ export function postiGregge(n: number, m: { lunga: number; larga: number }): [nu
   const L = Math.max(1, m.lunga - 3), W = Math.max(0.3, m.larga - 1), file = Math.max(1, Math.min(n, Math.ceil(Math.sqrt((n * W) / L)))), righe = Math.ceil(n / file);
   return Array.from({ length: n }, (_, i) => [righe > 1 ? L / 2 - (Math.floor(i / file) * L) / (righe - 1) : 0, file > 1 ? -W / 2 + ((i % file) * W) / (file - 1) : 0]);
 }
-interface GreggeMoto { g: GreggeDaMuovere; capi: Capo[]; cani: Capo[]; cx: number; cy: number; prossimoCentro: number; dentro: boolean; spinta: number }
+interface GreggeMoto { g: GreggeDaMuovere; capi: Capo[]; cani: Capo[]; cx: number; cy: number; prossimoCentro: number; dentro: boolean; spinta: number; /** sta bevendo, o ci sta andando */ beve?: boolean }
 /** tick (0,1 s) in cui il pastore porta il gregge dal pascolo al recinto o viceversa: la giornata simbolica dura ~3 min,
  *  quindi il trasferimento va compresso come il resto del tempo [semplificazione: corrono più del vero se il recinto è lontano] */
 const TICK_TRASFERIMENTO = 120;
+/** oltre questa distanza dal pascolo la bevuta non si disegna: correrebbero troppo [semplificazione] */
+const BEVE_M = 260, TICK_BEVE = 220, RAGGIO_BEVE_M = 7;
 
 export class MotoGreggi {
   private greggi = new Map<number, GreggeMoto>();
@@ -178,7 +181,7 @@ export class MotoGreggi {
       const pascolo = alPascolo && !notte;
       // cambio tra pascolo e recinto: tutti i capi partono insieme, alla velocità che serve per arrivare in tempo
       if (alPascolo && notte !== m.dentro) {
-        m.dentro = notte;
+        m.dentro = notte; m.beve = false;
         if (notte) { m.cx = m.g.recinto[0]; m.cy = m.g.recinto[1]; } else { const c = m.g.celleZona![this.rng.int(m.g.celleZona!.length)]; m.cx = c % this.size; m.cy = Math.floor(c / this.size); }
         m.prossimoCentro = this.t + 600 + this.rng.int(600);
         let lontano = 0; for (const a of m.capi) lontano = Math.max(lontano, Math.hypot(a.x - m.cx, a.y - m.cy));
@@ -193,11 +196,16 @@ export class MotoGreggi {
       const passoCelle = Math.max((d.velocitaMs * SECONDI_TICK) / this.cellaM, m.spinta);
       // il centro del gregge: al pascolo si sposta su una cella della zona ogni ~1-2 minuti; altrimenti è il recinto
       if (this.t >= m.prossimoCentro) {
-        if (pascolo) { const c = m.g.celleZona![this.rng.int(m.g.celleZona!.length)]; m.cx = c % this.size; m.cy = Math.floor(c / this.size); }
+        const A = m.g.acqua, va = pascolo && !m.beve && !!A && Math.hypot(A[0] - m.cx, A[1] - m.cy) * this.cellaM <= BEVE_M && mancano > 900;
+        if (va || m.beve) { // una volta sì e una no il pastore porta il gregge all'acqua, tutti insieme, e poi lo riporta
+          m.beve = !!va; const c = va ? null : m.g.celleZona![this.rng.int(m.g.celleZona!.length)]; const q: [number, number] = va ? this.orlo(A!, [m.cx, m.cy]) : [c! % this.size, Math.floor(c! / this.size)];
+          m.cx = q[0]; m.cy = q[1]; let lontano = 0; for (const a of m.capi) lontano = Math.max(lontano, Math.hypot(a.x - m.cx, a.y - m.cy)); m.spinta = lontano / TICK_BEVE;
+          for (const a of [...m.capi, ...m.cani]) { if (a.via) continue; const t = this.casuale() * 6.283, l = (va ? RAGGIO_BEVE_M / this.cellaM + Math.sqrt(m.capi.length) * 0.25 : raggio) * Math.sqrt(this.casuale()); this.gira(m, a, m.cx + Math.cos(t) * l, m.cy + Math.sin(t) * l, m.cani.includes(a) ? AZIONE.trotto : AZIONE.passo); }
+        } else if (pascolo) { const c = m.g.celleZona![this.rng.int(m.g.celleZona!.length)]; m.cx = c % this.size; m.cy = Math.floor(c / this.size); }
         else { m.cx = m.g.recinto[0]; m.cy = m.g.recinto[1]; }
         m.prossimoCentro = this.t + 600 + this.rng.int(600);
       }
-      const r = pascolo ? raggio : Math.min(raggio, this.raggioRecinto(m));
+      const r = m.beve ? RAGGIO_BEVE_M / this.cellaM + Math.sqrt(m.capi.length) * 0.25 : pascolo ? raggio : Math.min(raggio, this.raggioRecinto(m));
       for (const a of m.capi) {
         if (a.via?.fase === "coda" || a.via?.fase === "bordo") continue;
         if (a.azione === AZIONE.passo) {
@@ -228,6 +236,8 @@ export class MotoGreggi {
     }
   }
 
+  /** due celle prima dell'acqua, dal lato da cui arriva il gregge */
+  private orlo(a: [number, number], da: [number, number]): [number, number] { const L = Math.hypot(da[0] - a[0], da[1] - a[1]) || 1, k = Math.min(2, L); return [a[0] + ((da[0] - a[0]) / L) * k, a[1] + ((da[1] - a[1]) / L) * k]; }
   /** passo piccolo intorno al centro del gregge: mai nel fiume, e sull'altra riva solo se il centro è là */
   private gira(m: GreggeMoto, a: Capo, x: number, y: number, azione: number) {
     x = Math.max(0, Math.min(this.size - 1, x)); y = Math.max(0, Math.min(this.size - 1, y));

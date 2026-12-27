@@ -68,8 +68,8 @@ Ogni passo è una versione a sé, con test, prova di sopravvivenza prima e dopo,
 Decisioni utente (2026-12-27): malattie con meno lavoro e morti rare; la gente sceglie da sola dove bere e il giocatore può vietare un punto; discesa sul fiume utile ma non obbligatoria; siccità con annate magre e fame rara. In tre versioni: 96 acqua sporca, 97 riva e bestie, 98 siccità.
 - [x] Qualità: conceria, bestie e case a monte sporcano il ruscello a valle (`aValleDelleCase` esiste già come vincolo). Chi beve male si ammala: meno lavoro, poi morti rare.
 - Fatto, versione 96. L'acqua portata in cisterna conserva la sua qualità; dopo le piogge Tevere e ruscelli sono torbidi, e si vede.
-- [ ] Discesa sulla riva del Tevere (legno e pietre): riempire e caricare più in fretta, non obbligatoria.
-- [ ] Bestie da abbeverare.
+- [x] Discesa sulla riva del Tevere (legno e pietre): riempire e caricare più in fretta, non obbligatoria.
+- [x] Bestie da abbeverare (versione 97: greggi; i buoi e gli asini al lavoro no).
 - [ ] Raccolti che sentono pioggia e siccità; un canale o un pozzo vicino aiuta. **Tocca la fame: ultimo pezzo del passo e con la prova di sopravvivenza.**
 
 **4. Temporali.**

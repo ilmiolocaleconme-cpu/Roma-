@@ -275,7 +275,7 @@ function aggiornaGreggi(forza = false) {
   const alLavoro = new Map<number, number>();
   if (w.animali) for (const sp of SPECIE_LAVORO) { const g = G.greggi.find((q) => q.specie === sp); if (g) alLavoro.set(g.id, w.animali.alLavoro(sp)); }
   const passi = w.passiGreggi(); moto.impostaPassi(passi);
-  const firma = JSON.stringify([passi.map((p) => [p.chiave, p.capi, p.grandi]), G.greggi.map((g) => [g.id, g.adulti + g.giovani - (alLavoro.get(g.id) ?? 0), g.alPascolo, g.zona, g.recinto])]);
+  const firma = JSON.stringify([passi.map((p) => [p.chiave, p.capi, p.grandi]), G.greggi.map((g) => [g.id, g.adulti + g.giovani - (alLavoro.get(g.id) ?? 0), g.alPascolo, g.zona, g.recinto, g.acquaM])]);
   aggiornaLavoro(forza);
   if (firma !== firmaGreggi) {
     firmaGreggi = firma;
@@ -287,7 +287,7 @@ function aggiornaGreggi(forza = false) {
       // chi pasce oltre il fiume e dorme di qua parte prima: le barche devono finire prima del buio
       const p = celle?.length ? passoGregge(w, passi, g.specie, [celle[celle.length >> 1] % w.size, Math.floor(celle[celle.length >> 1] / w.size)], g.recinto) : null;
       const anticipo = p && !p.ponte ? Math.min(600, tickTraghetto(capi, p.aCorsa, p.tick)) : 0;
-      return { id: g.id, specie: g.specie, anticipo, capi, celleZona: celle, recinto: g.recinto, alPascolo: g.alPascolo };
+      return { id: g.id, specie: g.specie, anticipo, capi, celleZona: celle, recinto: g.recinto, alPascolo: g.alPascolo, acqua: g.alPascolo ? w.acquaGregge(g)?.cella : undefined };
     });
     const prima = !moto.stato().n;
     moto.imposta(lista);
@@ -776,7 +776,7 @@ function economiaInfo(w: World): EconomiaInfo | null {
       for (const g of w.greggi!.greggi) if (g.specie === "bue" || g.specie === "asino" || g.specie === "cavallo") adulti[g.specie] += g.adulti;
       return { adulti, alLavoro: { bue: A.alLavoro("bue"), asino: A.alLavoro("asino"), cavallo: A.alLavoro("cavallo") }, cavalliDaSoma: A.cavalliDaSoma };
     })() : null,
-    greggi: (w.greggi?.greggi ?? []).map((g) => ({ id: g.id, specie: g.specie, adulti: g.adulti, giovani: g.giovani, cani: g.cani, stazzoCapi: g.stazzoCapi, quotaCibo: g.quotaCibo, alPascolo: g.alPascolo })),
+    greggi: (w.greggi?.greggi ?? []).map((g) => ({ id: g.id, specie: g.specie, adulti: g.adulti, giovani: g.giovani, cani: g.cani, stazzoCapi: g.stazzoCapi, quotaCibo: g.quotaCibo, alPascolo: g.alPascolo, acquaM: g.acquaM, quotaAcqua: g.quotaAcqua })),
     filiera: filieraInfo(w),
     mercato: e.mercato ? (() => {
       const MK = e.mercato!, t = e.famiglie.map((f) => MK.casa(f.id).tenore);
@@ -823,7 +823,7 @@ function economiaInfo(w: World): EconomiaInfo | null {
       ...(p.tipo === "cantiere" && w.edifici?.inDemolizione(w.edifici.edificioDelPosto(p.id)?.id ?? 0) ? { demolizione: true } : {}),
       ...(p.tipo === "pascolo" && w.greggi ? (() => {
         const g = w.greggi!.greggi.find((q) => q.id === p.gregge);
-        return g ? { pascolo: { gregge: g.id, specie: g.specie, adulti: g.adulti, giovani: g.giovani, cani: g.cani, consigliati: w.greggi!.pastoriVoluti(g), pastori: p.pastori ?? 0, quotaCibo: g.quotaCibo, stazzoCapi: g.stazzoCapi, ...riparoGregge(w, g), allevamento: allevamentoGregge(w, g) } } : {};
+        return g ? { pascolo: { gregge: g.id, specie: g.specie, adulti: g.adulti, giovani: g.giovani, cani: g.cani, consigliati: w.greggi!.pastoriVoluti(g), pastori: p.pastori ?? 0, quotaCibo: g.quotaCibo, acquaM: g.acquaM, quotaAcqua: g.quotaAcqua, stazzoCapi: g.stazzoCapi, ...riparoGregge(w, g), allevamento: allevamentoGregge(w, g) } } : {};
       })() : {}),
       portaTerra: p.tipo === "cantiere" && !!w.cantieri.get(p.id) && quotaTrasportoTerra(e.dati, w.cantieri.get(p.id)!.tipo) > 0,
       ...(p.tipo === "campo" && e.terra && terra ? { terra: { famiglieHa: deci(p.ettari - e.terra.comuneM2(p) / 10000), comuneHa: deci(e.terra.comuneM2(p) / 10000), famiglie: e.terra.quote.get(p.id)?.size ?? 0, daDare: terra.poveraDiTerra } } : {}),
@@ -1093,8 +1093,8 @@ ctx.onmessage = (e) => {
       case "edificioProva": {
         if (!world?.edifici) { post({ t: "edificioEsito", prova: m.t === "edificioProva", tipo: String(m.tipo), x: m.x | 0, y: m.y | 0, rot: m.rot & 3, ok: false, motivo: "edifici non disponibili" }); return; }
         const tipo = String(m.tipo), x = m.x | 0, y = m.y | 0, rot = (m.rot | 0) & 3;
-        const es = world.edifici.prova(world.mondoEdifici(), tipo, x, y, rot as 0 | 1 | 2 | 3);
-        post({ t: "edificioEsito", prova: m.t === "edificioProva", tipo, x, y, rot, ok: es.ok, ...(es.ok ? {} : { motivo: es.motivo }) });
+        const q = world.aggancia(tipo, x, y, rot as 0 | 1 | 2 | 3), es = world.edifici.prova(world.mondoEdifici(), tipo, q.x, q.y, q.rot);
+        post({ t: "edificioEsito", prova: m.t === "edificioProva", tipo, x, y, rot, qui: q, ok: es.ok, ...(es.ok ? {} : { motivo: es.motivo }) });
         if (m.t === "edificio" && es.ok) {
           world.enqueue({ tick: world.tick + 1, kind: "edificio", tipo, x, y, rot });
           if (paused) { world.step(); flushDirty(); }
