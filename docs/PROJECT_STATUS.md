@@ -840,6 +840,25 @@ Richiesta utente: assegnare gente, anche con animali, a prendere l'acqua al fium
 - Test: `tests/acquaioli.test.ts`. Prova: `tools/collaudo.ts --cisterne 1 --acquaioli 4`.
 - **Sopravvivenza**, 4 anni, semi 1 e 2, una cisterna con 4 acquaioli e 4 asini: persone 464 contro 462 senza, morti di freddo 34 contro 40, di fame e sete 0. Senza acquaioli la partita è identica alla 88 (seme 1). Costo nel worker: da 1,64 a 1,91 ms per tick sul computer di prova.
 
+## Versione 91 (2026-12-27) — il bosco arriva all'orizzonte
+
+Richiesta utente: gli alberi spuntavano dentro un cerchio e verso l'orizzonte non c'era vegetazione.
+
+- **Causa**: sul telefono gli alberi si disegnavano solo entro 900 m dal punto guardato, con taglio netto. Oltre c'era solo colore sul terreno.
+- **Livelli** (`ANELLI` e `BANDE` in `src/render/impostor.ts`), sul telefono: alberi veri fino a 175 m, una fotografia per cella da 10 m fino a 700, gruppi di 9 alberi fino a 2.200, gruppi di 49 fino a 6.500, dove comincia a coprire la foschia.
+- **Niente cerchio né scatti**: ogni pianta ha la sua distanza di passaggio e si dissolve a puntini. Il passaggio segue la vista fotogramma per fotogramma.
+- **Gruppi** (`gruppi` in `alberi.ts`): stessi dati del bosco, tagli compresi. Tronchi solo d'inverno. Il colore si pareggia da solo con quello degli alberi vicini a ogni stagione.
+- **Da misurare**: fps sul telefono. Per alleggerire si abbassano i numeri di `ANELLI`.
+
+## Versione 92 (2026-12-27) — il bosco è pronto prima di arrivarci
+
+Segnalazione utente sulla 91: spostandosi bisognava aspettare qualche secondo.
+
+- **Causa**: a ogni spostamento si rifaceva da capo tutta la raccolta, anche dove gli alberi c'erano già, e i gruppi lontani per ultimi.
+- **Riquadri fermi nel mondo** (`LIVELLI` in `alberi.ts`): si calcolano solo quelli nuovi, prima quelli visibili, poi quelli dalla parte verso cui ci si muove, poi una fascia di anticipo nei momenti liberi. Quelli già visti restano in memoria. Dalla vista lontanissima si prepara già il punto dove si scenderà (`anticipa`).
+- **Scheda grafica** (`Posti` in `impostor.ts`): si manda solo il riquadro che cambia, non tutto il bosco 4 volte al secondo.
+- **Misura**, processore rallentato 4 volte, spostamenti di 600, 1.000 e 1.800 m: da 145, 125 e 139 fotogrammi di attesa a 11, 10 e 17. Tempo medio per fotogramma in movimento da 10-17 a 8,5-10,4 ms sul computer. Sul telefono da confermare.
+
 ## Prossimo passo: tutta l'acqua
 
 Pozzi, acqua da bere, cisterne, temporali, incendi e spegnimento, piene del Tevere: piano, misure e domande in `docs/PASSAGGIO_ACQUA.md`.
