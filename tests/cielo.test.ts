@@ -11,7 +11,7 @@ describe("cielo e temporali", () => {
     const t = giorni.filter((g) => pioggiaDelGiorno(P, 1, g, A) >= TEMPORALE_MM); expect(t.length / 10).toBeGreaterThan(8); expect(t.length / 10).toBeLessThan(30);
     for (const g of giorni) {
       const f = fulminiDelGiorno(P, 1, g, A, T); if (pioggiaDelGiorno(P, 1, g, A) < TEMPORALE_MM) { expect(f.length).toBe(0); continue; }
-      expect(f.length).toBeGreaterThanOrEqual(3); f.forEach((x, k) => { expect(x.t).toBeLessThan(T); if (k) expect(x.t - f[k - 1].t).toBeGreaterThanOrEqual(16); }); expect(fulminiDelGiorno(P, 1, g, A, T)).toEqual(f);
+      expect(f.length).toBeGreaterThanOrEqual(5); f.forEach((x, k) => { expect(x.t).toBeLessThan(T); if (k) expect(x.t - f[k - 1].t).toBeGreaterThanOrEqual(16); }); expect(fulminiDelGiorno(P, 1, g, A, T)).toEqual(f);
     }
   });
   it("nuvole: coperto quando piove, quasi sereno lontano dalla pioggia", () => {

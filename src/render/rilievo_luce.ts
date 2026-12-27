@@ -2,7 +2,7 @@
 // Un'immagine piccola (un punto ogni 10 m) dice a ogni albero come è girato il pendio sotto e se sta in una valle o su un crinale;
 // chi guarda il sole è più chiaro, chi gli dà le spalle più scuro, chi sta in alto prende più luce. Una lettura per vertice, nessuna per pixel.
 import * as THREE from "three";
-import { GLSL_OMBRA_NUBI, NUVOLE_U } from "./cielo";
+import { NUVOLE_U } from "./cielo";
 import type { TerrainRenderer } from "./terrain";
 
 const N = 300;
@@ -14,14 +14,15 @@ export const RILIEVO_U = {
   uRilievoSole: { value: new THREE.Vector2() },
 };
 /** da mettere nel vertex shader: luce del pendio nel punto (metri di scena), circa 0,45..1,45 */
-export const GLSL_RILIEVO = GLSL_OMBRA_NUBI + /* glsl */ `
-uniform float uRaffica;
+/** alberi veri, tutti vicini: l'ombra delle nuvole è un valore solo (uOmbraQui), non una lettura per vertice */
+export const GLSL_RILIEVO = /* glsl */ `
+uniform float uRaffica, uOmbraQui;
 uniform sampler2D uRilievo; uniform float uRilievoLato; uniform vec2 uRilievoSole;
 float luceRilievo(vec3 p) {
   vec2 u = p.xz / uRilievoLato + 0.5; vec4 r = texture2D(uRilievo, clamp(u, 0.0, 1.0));
   float dentro = step(max(abs(u.x - 0.5), abs(u.y - 0.5)), 0.5);
   float l = 1.0 + dot(r.xy * 2.0 - 1.0, uRilievoSole) * 1.5 + (r.z - 0.5) * 1.1;
-  return mix(1.0, clamp(l * mix(0.80, 1.10, smoothstep(10.0, 72.0, p.y)), 0.42, 1.45), dentro) * ombraNubi(p.xz);
+  return mix(1.0, clamp(l * mix(0.80, 1.10, smoothstep(10.0, 72.0, p.y)), 0.42, 1.45), dentro);
 }`;
 
 /** rifà l'immagine dalle quote (all'avvio e dopo un caricamento) */

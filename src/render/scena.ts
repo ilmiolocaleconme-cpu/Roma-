@@ -2,7 +2,7 @@
 // il punto osservato, nebbia del colore dell'orizzonte, tone mapping. Nessuna regola di gioco qui.
 import * as THREE from "three";
 import { Piove } from "./piove";
-import { Fulmini, GLSL_CIELO, NUVOLE_U } from "./cielo";
+import { Fulmini, GLSL_CIELO, NUVOLE_U, ombraQui } from "./cielo";
 import { FUOCHI_U } from "./fuochi_shader";
 import { Sky } from "three/examples/jsm/objects/Sky.js";
 import { albaTramonto, luce, type GiornoDati } from "../core/giorno";
@@ -73,9 +73,17 @@ export class Scena {
     const u = this.sky.material.uniforms;
     u.turbidity.value = 3; u.rayleigh.value = 2; u.mieCoefficient.value = 0.004; u.mieDirectionalG.value = 0.8;
     // cielo che si vede: meno abbagliante e velato all'orizzonte, dello stesso colore della foschia. La luce ambiente usa il cielo intero.
-    this.sky.material.fragmentShader = GLSL_CIELO + this.sky.material.fragmentShader.replace("gl_FragColor = vec4( retColor, 1.0 );",
+    this.sky.material.fragmentShader = GLSL_CIELO + this.sky.material.fragmentShader.replace("void main() {", `void main() {
+      vec3 verso = normalize( vWorldPosition - cameraPosition );
+      if ( uNubi >= 0.8 || uNotte >= 0.995 ) { // coperto o notte piena: il cielo sereno dietro non si vede, non si calcola
+        vec3 c = uNubi >= 0.8 ? vec3( 0.0 ) : cieloNotte( verso ); c = mix( c, uGrigio * ( 1.0 - 0.18 * smoothstep( 0.0, 0.4, verso.y ) ), min( 1.0, uNubi * 1.25 ) );
+        gl_FragColor = vec4( conNuvole( c, verso ), 1.0 );
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        return;
+      }`).replace("gl_FragColor = vec4( retColor, 1.0 );",
       `float alto = normalize( vWorldPosition - cameraPosition ).y;
-      vec3 cielo = min( retColor * vec3( 0.50, 0.56, 0.66 ), vec3( 3.0 ) ) * ( 1.0 - 0.9 * uNotte );
+      vec3 cielo = min( retColor * vec3( 0.50, 0.56, 0.66 ), vec3( 3.0 ) ) * ( 1.0 - uNotte );
       gl_FragColor = vec4( mix( uFoschia * clamp( dot( cielo, vec3( 0.33 ) ) * 1.9, 0.0, 1.0 ), cielo, smoothstep( 0.0, 0.22, alto ) ), 1.0 );
       if ( uNotte > 0.0 ) gl_FragColor.rgb += cieloNotte( normalize( vWorldPosition - cameraPosition ) ) * uNotte;
       if ( uNubi > 0.0 ) gl_FragColor.rgb = mix( gl_FragColor.rgb, uGrigio * ( 1.0 - 0.18 * smoothstep( 0.0, 0.4, alto ) ), min( 1.0, uNubi * 1.25 ) );
@@ -188,6 +196,7 @@ export class Scena {
     // nuvole: corrono di più col temporale; l'ombra a terra c'è solo col sole e il cielo a pezzi
     const O = NUVOLE_U.uNubiO.value, v = dt * (0.0016 + 0.0030 * bu), mezzo = this.veloOra < 0.6 ? 1 : Math.max(0, 1 - (this.veloOra - 0.6) * 4);
     O.x = (O.x + v) % 1; O.y = (O.y + v * 0.35) % 1; O.z = this.veloOra < 0.03 ? 1 : 0.86 - 0.62 * this.veloOra; O.w = 0.34 * lg * mezzo * Math.min(1, this.veloOra * 8);
+    const qui = ombraQui(target.x, target.z); NUVOLE_U.uOmbraQui.value += (qui - NUVOLE_U.uOmbraQui.value) * Math.min(1, dt * 2);
     const lu = 0.10 + 0.90 * lg, bs = Math.max(0, 1 - Math.abs(this.sunDir.y - 0.12) * 5) * lg; // al tramonto si tingono
     this.nuvLuce.setRGB((1.55 + 0.35 * bs) * lu, (1.55 - 0.45 * bs) * lu, (1.60 - 0.85 * bs) * lu).multiplyScalar(lg < 0.15 ? 0.16 : 1).multiplyScalar(1 - 0.62 * nu - 0.2 * bu); this.nuvBuio.setRGB(0.46 * lu, 0.50 * lu, 0.60 * lu).multiplyScalar(lg < 0.15 ? 0.25 : 1).multiplyScalar(1 - 0.35 * nu - 0.3 * bu);
     this.sun.intensity = this.soleBase * (1 - 0.72 * nu);

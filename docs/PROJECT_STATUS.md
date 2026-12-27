@@ -906,6 +906,19 @@ Passo 3 dell'acqua, seconda parte (`docs/PASSAGGIO_ACQUA.md`). DECISO utente: la
 - Test: `tests/riva_bestie.test.ts`.
 - **Sopravvivenza**, 4 anni, semi 1-4: risultati identici alla 96, perché le greggi di partenza hanno tutte acqua entro 600 m. Caso peggiore, tutte le greggi senz'acqua per 3 anni (seme 1): 215 capi contro 271, latte 10.460 contro 18.387 litri, 199 persone contro 211.
 
+## Versione 98 (2026-12-28) — nuvole, temporali, stelle e luna
+
+Richiesta utente: «temporali, nuvole, fulmini, cielo con stelle, luna». Solo da vedere: nessuna regola del gioco li usa, salvataggi invariati (versione 29). La siccità sui raccolti slitta alla 99.
+
+- **Sguardo al cielo** (`camera.ts`, `GIU` e `SU`): prima si vedevano solo i primi 18 gradi di cielo, e la luna stava sempre più su. Ora si può alzare lo sguardo con due dita o col pulsante «Cielo».
+- **Nuvole** (`src/render/cielo.ts`): quante ce ne sono esce da seme e giorno (`nuvoleDelGiorno`), già di più il giorno prima della pioggia. Ombra a terra per vertice, un valore solo per gli alberi vicini.
+- **Temporale**: da 14 mm al giorno (prima la scritta usciva a 20), circa 15 giorni l'anno; 5-12 fulmini, alberi più mossi, pioggia obliqua. Il fulmine illumina alzando l'esposizione: niente luci né ombre nuove.
+- **Lampeggio**: due bagliori per fulmine e almeno 1,4 secondi fra due fulmini, quindi sempre meno di tre al secondo; con «riduci movimento» del telefono un solo bagliore debole e lento.
+- **Notte**: più stelle, con colore e tremolio, che girano attorno al polo; Via Lattea; luna con le fasi, che sorge e tramonta secondo la fase. Senza luna la notte è un po' più scura ma si vede.
+- **Peso**, stessa vista, disegno senza scheda video, gioco in pausa: «Medio» 233 ms la 97 e 227 la 98; col temporale 222 e 219. Per restare alla pari, col cielo coperto e di notte non si calcola più il cielo sereno. Sul telefono da misurare.
+- **Manca**: tuono, fulmini che accendono il fuoco (passo 5).
+- Test: `tests/cielo.test.ts`.
+
 ## Prossimo passo: tutta l'acqua
 
 Pozzi, acqua da bere, cisterne, temporali, incendi e spegnimento, piene del Tevere: piano, misure e domande in `docs/PASSAGGIO_ACQUA.md`.

@@ -48,7 +48,7 @@ export interface Fulmine { /** tick dentro il giorno */ t: number; /** dove cade
 /** i fulmini di un giorno di temporale, in ordine di tempo; mai due a meno di 16 tick (1,6 secondi: niente lampeggio fitto) */
 export function fulminiDelGiorno(D: PioggiaDati, seme: number, giorno: number, perAnno: number, tick: number): Fulmine[] {
   const mm = pioggiaDelGiorno(D, seme, giorno, perAnno); if (mm < TEMPORALE_MM) return [];
-  const n = Math.min(10, 3 + Math.floor((mm - TEMPORALE_MM) / 2)), passo = Math.floor(tick / n);
+  const n = Math.min(12, 5 + (mm - TEMPORALE_MM)), passo = Math.floor(tick / n);
   return Array.from({ length: n }, (_, k) => ({ t: k * passo + Math.floor((caso(seme, giorno, 20 + k * 3) * Math.max(1, passo - 16)) / 1000), x: caso(seme, giorno, 21 + k * 3), y: caso(seme, giorno, 22 + k * 3) }));
 }
 /** fase della luna, 0..1: 0 nuova, 0,5 piena. Mese di 29,53 giorni; quale notte è piena nel 753 a.C. è una scelta [Ipotesi] */

@@ -22,7 +22,14 @@ export const NUVOLE_U = {
   uNubiO: { value: new THREE.Vector4(0, 0, 0.8, 0) },
   /** quanto il vento piega gli alberi: 1 calmo, di più col temporale */
   uRaffica: { value: 1 },
+  /** ombra delle nuvole nel punto guardato, per gli alberi vicini */
+  uOmbraQui: { value: 1 },
 };
+/** la stessa ombra di GLSL_OMBRA_NUBI, calcolata qui una volta per fotogramma */
+export function ombraQui(x: number, z: number): number {
+  const O = NUVOLE_U.uNubiO.value; if (O.w <= 0) return 1; const d = (NUVOLE_U.uNubiT.value.image as { data: Uint8Array }).data, r = (v: number) => Math.floor((v - Math.floor(v)) * N) % N;
+  return 1 - O.w * THREE.MathUtils.smoothstep(d[(r(z / 2600 + O.y) * N + r(x / 2600 + O.x)) * 4] / 255, O.z - 0.06, O.z + 0.16);
+}
 /** ombra delle nuvole in un punto (metri di scena), 1 = sole pieno. Solo nei vertex shader */
 export const GLSL_OMBRA_NUBI = /* glsl */ `
 uniform sampler2D uNubiT; uniform vec4 uNubiO;
@@ -91,7 +98,7 @@ export class Fulmini {
     const largo = Math.min(26, 0.8 + d * 0.012), ramo = (px: number, py: number, fino: number, w: number, dev: number, n: number, figli: boolean) => {
       let u = px, v = py; const base = P.length / 3, passo = (fino - py) / n;
       for (let i = 0; i <= n; i++) {
-        const k = w * (figli ? 1 : 1 - i / (n + 1)), pu = i === n - 1 && figli ? -u : (Math.random() - 0.5) * 52 + dev, q = Math.hypot(pu, passo), nx = -passo / q, ny = pu / q; for (const s of [-1, 0, 1]) { P.push(x + rx * (u + s * k * nx), y + v + s * k * ny, z + rz * (u + s * k * nx)); L.push(s); }
+        const k = w * (figli ? 1 : 1 - i / (n + 0.2)), pu = i === n - 1 && figli ? -u : (Math.random() - 0.5) * 52 + dev, q = Math.hypot(pu, passo), nx = -passo / q, ny = pu / q; for (const s of [-1, 0, 1]) { P.push(x + rx * (u + s * k * nx), y + v + s * k * ny, z + rz * (u + s * k * nx)); L.push(s); }
         if (i) { const a = base + (i - 1) * 3; for (const s of [0, 1]) I.push(a + s, a + s + 1, a + s + 3, a + s + 1, a + s + 4, a + s + 3); }
         if (figli && i > 3 && i < n - 3 && Math.random() < 0.28) ramo(u, v, v + passo * (3 + Math.random() * 5), w * 0.5, (Math.random() < 0.5 ? -1 : 1) * 22, 5, false);
         u += pu; v += passo;

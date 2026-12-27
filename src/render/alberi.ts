@@ -189,7 +189,7 @@ export class AlberiRenderer {
       sh.uniforms.uVento = vento; Object.assign(sh.uniforms, RILIEVO_U);
       sh.vertexShader = "uniform float uVento;\nvarying float vRilievo;\n" + GLSL_RILIEVO + "\n" + sh.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
         vec4 wp = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-        vRilievo = luceRilievo(wp.xyz);
+        vRilievo = luceRilievo(wp.xyz) * uOmbraQui;
         float k = 0.025 * uRaffica * max(position.y, 0.0);
         transformed.x += sin(uVento * 1.7 + wp.x * 0.35 + wp.z * 0.2) * k + sin(uVento * 4.3 + wp.z) * k * 0.3;
         transformed.z += cos(uVento * 1.3 + wp.z * 0.3) * k * 0.6;`);
