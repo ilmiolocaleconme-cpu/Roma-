@@ -169,7 +169,7 @@ describe("nel mondo", () => {
     expect(b.stateHash()).toBe(w.stateHash());
     giorni(w, 40); giorni(b, 40);
     expect(b.stateHash()).toBe(w.stateHash());
-    const v = JSON.parse(JSON.stringify(saveWorld(w, "t"))); v.versione = 10; delete v.economia.terra; delete v.economia.mercato; v.improntaStato = w.stateHash(true, true, true, false, false);
+    const v = JSON.parse(JSON.stringify(saveWorld(w, "t"))); v.versione = 10; delete v.economia.terra; delete v.economia.mercato; v.improntaStato = w.stateHash(true, true, true, false, false, false);
     const o = loadWorld(v, grid, ETA_REGIA, "t");
     expect(famiglieM2(o.economia!)).toBeGreaterThan(0); expect(famiglieM2(o.economia!) + comuneM2(o.economia!)).toBe(campiM2(o.economia!));
   }, 60000);

@@ -144,6 +144,15 @@ function rigaTerra(p: EconomiaInfo["posti"][number], e: EconomiaInfo): string {
   return `<p>Di chi è: ${t.famiglie ? `${ha(t.famiglieHa)} di ${t.famiglie} famiglie, ` : ""}${ha(t.comuneHa)} della comunità. Il raccolto delle strisce di famiglia va ai padroni, quello comune a chi ha lavorato il campo, meno il contributo.</p>${t.daDare && t.comuneHa > 0 ? `<div class="prow"><button data-a="assegnaTerra" data-id="${p.id}">Dai terra a chi ne ha poca</button></div><p class="pnota">${t.daDare} famiglie hanno meno di ${ha2(e.terra.misuraHa)}: ricevono da questo campo quello che manca, finché basta la terra comune.</p>` : ""}`;
 }
 
+/** acqua da bere: quanta ne serve, da dove viene, quanto lavoro costa */
+function bloccoAcqua(e: EconomiaInfo): string {
+  const a = e.acqua; if (!a) return "";
+  const l = (n: number) => `${Math.round(n).toLocaleString("it-IT")} litri`, ore = (n: number) => `${n.toLocaleString("it-IT", { maximumFractionDigits: 1 })} ore`;
+  return `<h3>Acqua da bere</h3>
+      <p>Servono <b>${l(a.bisognoL)}</b> al giorno, ne arrivano a casa <b>${l(a.portataL)}</b>. Ogni famiglia ci mette in media ${ore(a.ore)} al giorno${a.lavoro ? `: il lavoro ${a.lavoro < 0 ? `perde il ${-a.lavoro}%` : `guadagna il ${a.lavoro}%`}` : ""}.</p>
+      ${a.punti.length ? `<table class="mtab"><tr><th></th><th>famiglie</th><th>presi al giorno</th><th>ne dà</th></tr>${a.punti.map((p) => `<tr><td>${esc(p.nome)}</td><td>${p.famiglie}</td><td>${l(p.litri)}</td><td>${p.dal < 0 ? "quanta se ne vuole" : l(p.dal)}</td></tr>`).join("")}</table>` : "<p><b>Nessun punto d'acqua raggiungibile.</b></p>"}
+      <p class="pnota">Più l'acqua è vicina, più braccia restano per i campi. Sul colle la falda è troppo profonda per un pozzo: lì serve una cisterna nel tufo; il pozzo si scava in basso. Palude e fossi non si bevono. Le bestie (${l(a.bestieL)} al giorno) per ora bevono al pascolo.</p>`;
+}
 /** merci, attrezzi, beni in uso e scambi con Veio */
 function bloccoFiliera(e: EconomiaInfo): string {
   const f = e.filiera;
@@ -195,6 +204,7 @@ export function creaPannelloPersone(send: (m: ToWorker) => void, mostra: (id: nu
     const avvisi: string[] = [];
     if (e.giorniDiCibo < 60) avvisi.push(`⚠ Cibo per ${e.giorniDiCibo} giorni`);
     if (u && u.copertura < 0.999) avvisi.push(`⚠ Fame: mangiato il ${Math.round(u.copertura * 100)}% del necessario`);
+    if (e.acqua?.assetate) avvisi.push(e.acqua.giorniSenza ? `⚠ Sete: c'è chi è senz'acqua da ${e.acqua.giorniSenza} giorni e rischia di morire` : `⚠ Poca acqua: ${e.acqua.assetate === 1 ? "una famiglia non ne porta" : `${e.acqua.assetate} famiglie non ne portano`} a casa abbastanza`);
     if (u?.freddo) avvisi.push("⚠ Famiglie al freddo senza legna");
     if (u && u.persoHa > 0.05) avvisi.push(`⚠ Raccolto perso nei campi: ${ha(u.persoHa)}`);
     if (u?.sementeMancante) avvisi.push("⚠ Manca la semente nel granaio");
@@ -232,8 +242,8 @@ export function creaPannelloPersone(send: (m: ToWorker) => void, mostra: (id: nu
         ${M.covoniSulleAie || M.pula ? `<tr><td>Sulle aie: covoni, grano, pula</td><td>${kg(M.covoniSulleAie)} · ${kg(e.granoSulleAie)} · ${kg(M.pula)}</td><td>—</td></tr>` : ""}
       </table>
       <p class="pnota">Cibo per <b>${e.giorniDiCibo}</b> giorni. Oltre la capienza il cibo delle case va al granaio e oltre il granaio si butta; la legna oltre legnaie e catasta si rovina tre volte più in fretta [Ipotesi]. Per avere più posto costruisci granai e legnaie o allungali a campate.</p>
-      ${u ? `<p class="pu">Ultima giornata (${e.giorniPasso} giorni): nati ${u.nati}, morti ${u.morti}${u.mortiFame ? ` (di fame ${u.mortiFame})` : ""}${u.mortiFreddo ? ` (di freddo ${u.mortiFreddo})` : ""}${u.aratoHa > 0.05 ? ` · arati ${ha(u.aratoHa)}` : ""}${u.seminatoHa > 0.05 ? ` · seminati ${ha(u.seminatoHa)}` : ""}${u.sarchiatoHa > 0.05 ? ` · sarchiati ${ha(u.sarchiatoHa)}` : ""}${u.raccoltoKg ? ` · mietuti ${kg(u.raccoltoKg)}` : ""}${u.trebbiatoKg ? ` · trebbiati ${kg(u.trebbiatoKg)}` : ""}${u.perditeKg ? ` · rovinati in magazzino ${kg(u.perditeKg)}` : ""}${u.legnaKg ? ` · legna ${kg(u.legnaKg)}` : ""}${u.camminoGiorni ? ` · ${u.camminoGiorni} giornate-uomo in cammino e trasporto` : ""}</p>` : "<p class=\"pu\">La prima giornata non è ancora finita.</p>"}
-      ${bloccoTerra(e)}${bloccoMercato(e)}
+      ${u ? `<p class="pu">Ultima giornata (${e.giorniPasso} giorni): nati ${u.nati}, morti ${u.morti}${u.mortiFame ? ` (di fame ${u.mortiFame})` : ""}${u.mortiFreddo ? ` (di freddo ${u.mortiFreddo})` : ""}${u.mortiSete ? ` (di sete ${u.mortiSete})` : ""}${u.aratoHa > 0.05 ? ` · arati ${ha(u.aratoHa)}` : ""}${u.seminatoHa > 0.05 ? ` · seminati ${ha(u.seminatoHa)}` : ""}${u.sarchiatoHa > 0.05 ? ` · sarchiati ${ha(u.sarchiatoHa)}` : ""}${u.raccoltoKg ? ` · mietuti ${kg(u.raccoltoKg)}` : ""}${u.trebbiatoKg ? ` · trebbiati ${kg(u.trebbiatoKg)}` : ""}${u.perditeKg ? ` · rovinati in magazzino ${kg(u.perditeKg)}` : ""}${u.legnaKg ? ` · legna ${kg(u.legnaKg)}` : ""}${u.camminoGiorni ? ` · ${u.camminoGiorni} giornate-uomo in cammino e trasporto` : ""}</p>` : "<p class=\"pu\">La prima giornata non è ancora finita.</p>"}
+      ${bloccoAcqua(e)}${bloccoTerra(e)}${bloccoMercato(e)}
       ${bloccoFiliera(e)}
       <h3>Posti di lavoro</h3>
       ${e.posti.length ? "" : "<p>Nessuno: tutti gli adulti restano a casa. Disegnane uno da Costruisci → Lavoro.</p>"}

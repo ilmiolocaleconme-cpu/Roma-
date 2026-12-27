@@ -14,6 +14,60 @@ const GESTO: Partial<Record<Fase, number>> = { semina: 1, mietitura: 2, fienagio
 
 /** posto finto di chi oggi è al mercato: non è un posto di lavoro dell'economia */
 const POSTO_MERCATO = 1e9;
+/** posto finto di chi va a prendere l'acqua, e gesto della brocca (render/abitanti.ts) */
+const POSTO_ACQUA = 1e9 + 1;
+export const GESTO_BROCCA = 9;
+/** Il viaggio intero non sta nella giornata visibile: oltre questi metri metà della gente si vede alla fonte che riempie e si avvia,
+ *  metà vicino a casa che arriva con la brocca. I tempi veri li ha già contati il nucleo (acqua_bere.ts). */
+const TRATTO_ACQUA_M = 45;
+/** acqua (mm) oltre cui non si sta in piedi asciutti: ci si ferma sull'orlo */
+const ORLO_MM = 100;
+/** pendenza oltre cui la folla non passa (nav.ts: 40 gradi, con un po' di margine) */
+const RIPIDO = 0.68;
+
+type Trasporto = { da: { x: number; z: number }; a: { x: number; z: number } };
+/** Chi va per acqua oggi: per ogni famiglia le persone libere, prima donne e anziani, poi i bambini. */
+function chiPrendeAcqua(w: World, tutti: ReturnType<typeof elencaAbitanti>, occupati: Set<number>, scena: (c: [number, number]) => { x: number; z: number }): Map<number, { merce: Trasporto; celle: Int32Array; luogo: number }> {
+  const e = w.economia!, A = e.acqua, out = new Map<number, { merce: Trasporto; celle: Int32Array; luogo: number }>(); if (!A) return out;
+  const S = w.size, cm = w.cellCm / 100, punti = new Map(w.puntiAcqua().map((p) => [p.chiave, p])), perFam = new Map<number, typeof tutti>();
+  for (const a of tutti) { const l = perFam.get(a.famiglia); if (l) l.push(a); else perFam.set(a.famiglia, [a]); }
+  // terra comoda: asciutta e non troppo ripida (la folla non sale le scarpate)
+  const H = w.height, W = w.water, P = 4, dolce = (x: number, y: number) => {
+    if (x < P || y < P || x >= S - P || y >= S - P) return false; const i = y * S + x, lim = RIPIDO * P * w.cellCm;
+    return W[i] < ORLO_MM && [P, -P, P * S, -P * S].every((d) => Math.abs(H[i + d] - H[i]) <= lim && W[i + d] < 300);
+  };
+  const intorno = (x: number, y: number) => { const o: number[] = []; for (let b = y - 2; b <= y + 2; b++) for (let a = x - 2; a <= x + 2; a++) if (a >= 0 && b >= 0 && a < S && b < S && W[b * S + a] < ORLO_MM) o.push(b * S + a); return Int32Array.from(o); };
+  /** la cella comoda più vicina a un punto */
+  const comoda = (x: number, y: number): [number, number] => { for (let r = 0; r <= 40; r += 2) for (let k = 0; k < Math.max(1, r * 2); k++) { const t = (k / Math.max(1, r * 2)) * Math.PI * 2, a = Math.round(x + r * Math.cos(t)), b = Math.round(y + r * Math.sin(t)); if (dolce(a, b)) return [a, b]; } return [x, y]; };
+  /** il pezzo di strada che si vede: da un punto, il più possibile verso la meta, girando dove è ripido */
+  const pezzo = (da: [number, number], verso: [number, number]): [number, number] => {
+    const t0 = Math.atan2(verso[1] - da[1], verso[0] - da[0]);
+    for (const L of [TRATTO_ACQUA_M, TRATTO_ACQUA_M * 0.6, TRATTO_ACQUA_M * 0.35]) for (let k = 0; k < 12; k++) {
+      const t = t0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 8), n = Math.round(L / cm); let ok = true;
+      for (let d = 2; d <= n && ok; d += 2) ok = dolce(Math.round(da[0] + d * Math.cos(t)), Math.round(da[1] + d * Math.sin(t)));
+      if (ok) return [Math.round(da[0] + n * Math.cos(t)), Math.round(da[1] + n * Math.sin(t))];
+    }
+    return da;
+  };
+  const orli = new Map<string, [number, number]>();
+  for (const [fam, q] of A.famiglie) {
+    const casa = e.case.get(fam), p = q.prese[0] && punti.get(q.prese[0].chiave), c = casa && p?.cella(casa); if (!casa || !c) continue;
+    const qui: [number, number] = [casa.x, casa.y], chiave = `${c[0]},${c[1]}`; let orlo = orli.get(chiave);
+    if (!orlo) { // sull'orlo della polla, dal lato del villaggio
+      const L = Math.hypot(qui[0] - c[0], qui[1] - c[1]), via = (k: number): [number, number] => [Math.round(c[0] + ((qui[0] - c[0]) * k) / Math.max(1, L)), Math.round(c[1] + ((qui[1] - c[1]) * k) / Math.max(1, L))];
+      let k = 0; while (k < L - 3 && W[via(k)[1] * S + via(k)[0]] >= ORLO_MM) k++;
+      orli.set(chiave, orlo = p!.tipo === "pozzo" || p!.tipo === "cisterna" ? c : comoda(...via(k)));
+    }
+    const lontano = Math.hypot(qui[0] - orlo[0], qui[1] - orlo[1]) * cm > TRATTO_ACQUA_M * 1.5;
+    const ordine = (a: (typeof tutti)[number]) => [2, 0, 1, 3][a.tipo] ?? 3;
+    const liberi = (perFam.get(fam) ?? []).filter((a) => a.posto <= 0 && !a.diretto && !a.ripara && !occupati.has(a.id)).sort((a, b) => ordine(a) - ordine(b) || a.id - b.id);
+    liberi.slice(0, q.ore > 1.5 && liberi.length > 2 ? 2 : 1).forEach((a, k) => {
+      const allaFonte = lontano && (fam + k) % 2 === 0, da = lontano && !allaFonte ? pezzo(qui, orlo!) : orlo!, ad = allaFonte ? pezzo(orlo!, qui) : qui, sosta = allaFonte ? orlo! : qui, celle = intorno(sosta[0], sosta[1]);
+      if (celle.length) out.set(a.id, { merce: { da: scena(da), a: scena(ad) }, celle, luogo: allaFonte ? 1 : 2 });
+    });
+  }
+  return out;
+}
 
 /** cambia quando la folla va aggiornata: assegnazioni, case, o il fronte di un cantiere di terra che avanza */
 export function firmaMete(w: World): string {
@@ -108,6 +162,7 @@ export function meteAbitanti(w: World): MetaPersona[] {
     const suoi = tutti.filter((a) => a.famiglia === fam && a.tipo < 3).sort((a, b) => voto(a) - voto(b) || a.id - b.id);
     suoi.filter((a, k) => k === 0 || (k === 1 && a.posto <= 0)).forEach((a) => portano.add(a.id));
   }
+  const acqua = chiPrendeAcqua(w, tutti, portano, scena);
   const tipoDi = (p: Posto) => (p.tipo === "bottega" && p.edificio !== undefined ? w.edifici?.lista.find((b) => b.id === p.edificio)?.tipo ?? "" : "");
   const passo = (p: Posto) => (tipoDi(p) ? passoAttivo(w, tipoDi(p)) : -2);
   const gestoBottega = (p: Posto) => PASSI[tipoDi(p)]?.[passo(p)]?.gesto;
@@ -117,6 +172,8 @@ export function meteAbitanti(w: World): MetaPersona[] {
       const c = piazza[(a.famiglia * 37) % piazza.length], banco = scena([c % w.size, Math.floor(c / w.size)]), andata = MK!.fase === "andata";
       return { id: a.id, tipo: a.tipo, posto: POSTO_MERCATO, luogo: andata ? 1 : 2, lavora: false, celle: piazza, casa, merce: andata ? { da: casa, a: banco } : { da: banco, a: casa } };
     }
+    const q = acqua.get(a.id);
+    if (q && casa) return { id: a.id, tipo: a.tipo, posto: POSTO_ACQUA, luogo: q.luogo, lavora: false, celle: q.celle, casa, merce: q.merce, gesto: GESTO_BROCCA };
     if (!p || !(p.zona || (p.tipo === "bottega" && celleDi(p, a.fase).campo))) return { id: a.id, tipo: a.tipo, posto: 0, lavora: !!a.ripara && !!casa, ripara: !!a.ripara && !!casa, celle: null, casa };
     const c = celleDi(p, a.fase);
     // trebbiatura con l'aia: finché ci sono covoni nel campo metà li porta, gli altri battono sull'aia

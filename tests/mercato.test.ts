@@ -90,7 +90,7 @@ describe("paga e mercato", () => {
     const b = loadWorld(JSON.parse(JSON.stringify(saveWorld(w, ID))), grid, ETA_REGIA, ID);
     expect(b.stateHash()).toBe(w.stateHash()); fino(w, 24); fino(b, 24); expect(b.stateHash()).toBe(w.stateHash());
     for (const ed of w.edifici!.lista) delete ed.lotto;
-    const v = JSON.parse(JSON.stringify(saveWorld(w, ID))); v.versione = 12; delete v.economia.mercato; v.improntaStato = w.stateHash(true, true, true, true, false);
+    const v = JSON.parse(JSON.stringify(saveWorld(w, ID))); v.versione = 12; delete v.economia.mercato; v.improntaStato = w.stateHash(true, true, true, true, false, false);
     const o = loadWorld(v, grid, ETA_REGIA, ID);
     expect(o.economia!.mercato).not.toBeNull(); expect(o.edifici!.lista.filter((q) => q.lotto).length).toBeGreaterThan(10);
   }, 120_000);

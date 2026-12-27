@@ -795,6 +795,22 @@ Misura dell'utente sul telefono (versione 86): minimo 29 fps, solo muovendo la t
 - **Acqua** (`terrain.ts`): i cambi di finezza si fanno uno per fotogramma sul telefono.
 - Tempo di processore per fotogramma invariato nella prova (circa 9-12 ms sul computer): il guadagno atteso è sulla scheda grafica, da confermare sul telefono.
 
+## Versione 88 (2026-12-27) — acqua da bere
+
+Passo 1 di `docs/PASSAGGIO_ACQUA.md`. DECISO utente: la sete uccide solo se l'acqua manca del tutto per giorni; la gente spegne il fuoco da sola; una piena grande ogni 8-10 anni.
+
+- **Bisogno** (`data/acqua/eta_regia.json`): 15 litri a persona al giorno; bestie nei dati, per ora solo contate nel pannello [Ipotesi].
+- **Punti** (`World.puntiAcqua`): fonti e ruscelli con la loro portata vera, Tevere, pozzi e cisterne finiti. Palude e fossi no. Solo dalla riva di casa.
+- **Scelta** (`src/core/acqua_bere.ts`, una volta per giornata visibile, salvata): ogni famiglia va al punto più comodo per strada, salita, attesa e qualità; se è finito passa al successivo; non cambia per differenze sotto il 15%.
+- **Costo**: le ore oltre quelle già comprese nel lavoro di casa tolgono resa al lavoro, quelle risparmiate ne rendono (fino a +10%). Tarato perché il villaggio di partenza lavori come prima: 35 famiglie su 40 vanno alla fonte di Giuturna, 5 al Lupercale, circa 2 ore al giorno.
+- **Pozzo e cisterna ora servono.** La cisterna dà la media dell'anno, circa 190 litri al giorno: basta a due famiglie. Riempirsi e svuotarsi è il passo 2.
+- **Si vede**: chi è libero va con la brocca sulla testa, metà alla fonte e metà vicino a casa (`src/sim/mete.ts`). Blocco «Acqua da bere» in Magazzini, riga nella scheda della capanna, del pozzo e della cisterna, avvisi.
+- **Difetto corretto** (`src/sim/nav.ts`): dalla versione 83 il villaggio era un'isola per la folla, nessuno poteva scendere dal colle a piedi se non c'era un ponte. Ora il limite è la pendenza vera, 40 gradi.
+- **Salvataggi**: versione 25. Quelli vecchi si aprono con un punto d'acqua per ogni famiglia.
+- **Prova di sopravvivenza**: `tools/collaudo.ts` girava su un mondo senza ruscelli né fonte; ora usa quello del gioco. 4 anni, semi 1-4, somma, stesso terreno: persone 953 prima e 958 dopo, morti di fame 0 e 0, di freddo 80 e 67, di sete 0. La differenza sta nella variabilità fra semi.
+- **Manca**: la strada è in linea d'aria × 1,3 e attraversa la palude, il giro vero non si calcola. Fps sul telefono da misurare.
+- Test: `tests/acqua_bere.test.ts`.
+
 ## Prossimo passo: tutta l'acqua
 
 Pozzi, acqua da bere, cisterne, temporali, incendi e spegnimento, piene del Tevere: piano, misure e domande in `docs/PASSAGGIO_ACQUA.md`.

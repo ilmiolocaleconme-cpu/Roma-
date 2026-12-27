@@ -81,7 +81,8 @@ export function buildNavMesh(
     walkableHeight: Math.ceil(1.8 / ch),
     // Con caselle da 2 m questo limite è di fatto una pendenza: 0,4-0,6 m scambia per gradini anche salite dolci e la riva
     // in fondo al ponte resta staccata. Con un ponte si usa 1,8 m; senza ponti resta il valore di sempre (0,4 per arrotondamento).
-    walkableClimb: ponti.length ? Math.round(1.8 / ch) : Math.floor(0.6 / ch),
+    // Con i colli veri (versione 83) anche il villaggio senza ponti restava un'isola: a caselle da 2 m il limite vero è la pendenza qui sopra.
+    walkableClimb: ponti.length || cs >= 2 ? Math.round(1.8 / ch) : Math.floor(0.6 / ch),
     walkableRadius: Math.max(1, Math.ceil(0.4 / cs)),
     maxEdgeLen: 12, maxSimplificationError: 1.3,
     minRegionArea: 8, mergeRegionArea: 20,

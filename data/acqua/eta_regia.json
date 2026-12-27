@@ -1,0 +1,34 @@
+{
+  "_nota": "Acqua da bere, età regia (richiesta utente 2026-12-27, passo 1 di docs/PASSAGGIO_ACQUA.md). Tutti i numeri sono [Ipotesi] salvo dove scritto. DECISO utente: la sete uccide solo se l'acqua manca del tutto per giorni.",
+  "bisogno": {
+    "_bisogno": "Litri al giorno. Persona: bere, cucinare e lavarsi poco [Probabile: l'OMS dà 7,5-15 litri come minimo di sopravvivenza e base]. Bestie: capo adulto, stagione media [Ipotesi]. Le bestie per ora bevono dove pascolano: il numero serve al pannello, il conto vero arriva col passo 3.",
+    "persona": 15,
+    "bestia": { "pecora": 5, "capra": 5, "maiale": 10, "bue": 40, "asino": 20, "cavallo": 35 }
+  },
+  "viaggio": {
+    "_viaggio": "Brocca da 14 litri portata sulla testa o sull'anca [Ipotesi]. Passo e percorso sono quelli dei dati di trasporto dell'economia; salitaMh = metri di dislivello all'ora con la brocca piena, in più del cammino in piano [Probabile: regola di Naismith, 600 m l'ora].",
+    "broccaL": 14, "salitaMh": 600, "maxM": 3000
+  },
+  "casa": {
+    "_casa": "Ore al giorno che ognuno dà all'acqua senza togliere niente ai campi: sono già dentro il lavoro di casa. Tarate perché il villaggio di partenza, che va alla fonte del Foro, lavori come prima. Oltre queste ore l'acqua toglie lavoro; sotto ne rende un poco.",
+    "oreDonna": 0.75, "oreAnziano": 0.7, "oreBambino": 0.21,
+    "resaMinima": 0.5, "resaMassima": 1.1
+  },
+  "sete": {
+    "_sete": "copertura = parte del bisogno portata a casa. malusLavoro: lavoro perso senza acqua (in proporzione a quanta ne manca). mancaTutto: sotto questa copertura il giorno conta come senza acqua; oltre giorniMorte giorni di fila comincia a morire qualcuno (parte all'anno, come fame e freddo: prima bambini e anziani).",
+    "malusLavoro": 0.5, "mancaTutto": 0.15, "giorniMorte": 7, "morteExtraFragili": 13, "morteExtraAdulti": 5
+  },
+  "punti": {
+    "_punti": "riempiMin = minuti per riempire una brocca; coda: con molta gente l'attesa cresce, fino a codaMax volte. qualita 0-1: a parità di strada si sceglie l'acqua migliore (le malattie arrivano col passo 3). La palude e gli scavi non sono punti: acqua ferma, non si beve.",
+    "fonte": { "riempiMin": 1, "qualita": 1 },
+    "ruscello": { "riempiMin": 2, "qualita": 0.9 },
+    "tevere": { "riempiMin": 1, "qualita": 0.7 },
+    "pozzo": { "riempiMin": 3, "qualita": 1 },
+    "cisterna": { "riempiMin": 1.5, "qualita": 0.95 },
+    "codaMax": 4,
+    "raccoltaCisterna": 0.8,
+    "_raccoltaCisterna": "Parte della pioggia che arriva davvero in vasca. Per ora la cisterna dà ogni giorno la media dell'anno; riempirsi con la pioggia e svuotarsi bevendo è il passo 2.",
+    "cambiaSeMeglio": 0.15,
+    "_cambiaSeMeglio": "Una famiglia lascia il suo punto solo per uno più comodo di almeno questa parte: così non cambia idea ogni settimana."
+  }
+}

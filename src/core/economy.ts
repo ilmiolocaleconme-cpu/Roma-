@@ -10,6 +10,7 @@ import type { Poligono } from "./poligono";
 import type { Filiera, FilieraSalvata } from "./filiera";
 import type { Partenza, Terra, TerraSalvata } from "./terra";
 import { Mercato, type MercatoSalvato } from "./mercato";
+import type { AcquaBere, AcquaSalvata } from "./acqua_bere";
 
 export type Alimento = "farro" | "fave";
 export const ALIMENTI: Alimento[] = ["farro", "fave"];
@@ -248,7 +249,7 @@ export interface EsitoPasso {
   giorni: number;
   copertura: number; // 0..1 parte del fabbisogno di cibo coperta (tutta la comunità)
   freddo: boolean; // qualcuno senza legna in un mese freddo
-  nati: number; morti: number; mortiFame: number; mortiFreddo: number;
+  nati: number; morti: number; mortiFame: number; mortiFreddo: number; mortiSete: number;
   lavoro: EsitoLavoro;
   /** kg persi nelle scorte (topi, umidità…) e kg di raccolto buttati perché il granaio era pieno */
   perditeKg: Scorte; fuoriCapienzaKg: number;
@@ -316,6 +317,10 @@ export class Economia {
   terra: Terra | null = null;
   /** orti, paga in merci e mercato tra famiglie (stato); null = economia senza mercato */
   mercato: Mercato | null = null;
+  /** acqua da bere (stato): la sistema il mondo prima di ogni passo; null = nessuno ha sete (simulatore, vecchi test) */
+  acqua: AcquaBere | null = null;
+  /** quanto rende il lavoro di una famiglia dopo la notte e dopo i viaggi dell'acqua */
+  private inForze(f: Famiglia): number { return (this.caseDati ? fattoreRiposo(this.riparoDi(f.id), this.caseDati) : 1) * (this.acqua?.resa(f, this.dati.lavoro.giorniLavoroPerAdulto) ?? 1); }
   /** giornate che restano per il lavoro di casa nell'ultimo passo (le usa la filiera) */
   private giornateCasa = 0;
   /** aie finite (stato): le aggiunge il mondo quando un'aia è costruita */
@@ -519,7 +524,7 @@ export class Economia {
         if (!this.fasi.some((x) => x.posto === p.id)) this.fasi.push({ posto: p.id, fase });
         if (cantiere) { const g = n * giorniLavoro * L.giorniLavoroPerAdulto; this.terra?.segnaComune(f.id, g); this.mercato?.segna(f.id, "cantiere", g); }
         giornate += n * giorniLavoro * L.giorniLavoroPerAdulto * this.efficienza(f, mestiere) * rende
-          * (this.caseDati ? fattoreRiposo(this.riparoDi(f.id), this.caseDati) : 1) * (this.case.size ? this.fattoreCammino(p, f.id) : cammino);
+          * this.inForze(f) * (this.case.size ? this.fattoreCammino(p, f.id) : cammino);
       }
       if (cantiere && giornate > 0) {
         const c = p.cantiere!;
@@ -883,7 +888,7 @@ export class Economia {
       const soloUomini = this.soloUomini(p);
       const giornate = new Map<number, number>(); // famiglia → giornate in questo posto (per il raccolto e il lavoro dovuto)
       const lavora1 = (f: Famiglia, n: number) => {
-        const g = n * utili * L.giorniLavoroPerAdulto * (p.tipo === "bottega" ? 1 : this.efficienza(f, mestiere)) * luce * calzari * (this.caseDati ? fattoreRiposo(this.riparoDi(f.id), this.caseDati) : 1);
+        const g = n * utili * L.giorniLavoroPerAdulto * (p.tipo === "bottega" ? 1 : this.efficienza(f, mestiere)) * luce * calzari * this.inForze(f);
         // con le case il cammino si conta dalla capanna di ogni famiglia
         const cf = fase === "taglio" || fase === "pascolo" || !this.case.size ? cammino : this.fattoreCammino(p, f.id);
         lavoro += g * cf; es.camminoGiorni += g * (1 - cf); esperti += n * this.esperienzaDi(f, mestiere);
@@ -1082,7 +1087,7 @@ export class Economia {
     const mese = meseDi(giorno);
     const frazioneAnno = giorni / 365;
     this.pulisciDiretti();
-    const esito: EsitoPasso = { giorni, copertura: 1, freddo: false, nati: 0, morti: 0, mortiFame: 0, mortiFreddo: 0,
+    const esito: EsitoPasso = { giorni, copertura: 1, freddo: false, nati: 0, morti: 0, mortiFame: 0, mortiFreddo: 0, mortiSete: 0,
       lavoro: this.lavora(giorno, giorni), perditeKg: { farro: 0, fave: 0, legna: 0 }, fuoriCapienzaKg: 0 };
     let kcalChieste = 0, kcalAvute = 0;
     const T = this.terra, nonPagato = T?.paga(this);
@@ -1212,7 +1217,7 @@ export class Economia {
   }
 
   private demografia(f: Famiglia, cop: number, senzaLegna: number, fa: number, esito: EsitoPasso) {
-    const T = this.dati.tassiAnnui, F = this.dati.fame, C = this.dati.freddo;
+    const T = this.dati.tassiAnnui, F = this.dati.fame, C = this.dati.freddo, S = this.acqua?.dati.sete;
     const fame = 1 - cop;
     // morti normali
     const mortiB = this.quanti(f.bambini, T.morteBambini * (this.mercato?.morteBambini(f.id) ?? 1), fa), mortiA = this.quanti(f.anziani, T.morteAnziani, fa);
@@ -1223,6 +1228,7 @@ export class Economia {
     for (const [peso, fragili, adulti, chiave] of [
       [fame, F.morteExtraFragili, F.morteExtraAdulti, "mortiFame"],
       [senzaLegna, C.morteExtraFragili, C.morteExtraAdulti, "mortiFreddo"],
+      [this.acqua?.muore(f.id) ? 1 : 0, S?.morteExtraFragili ?? 0, S?.morteExtraAdulti ?? 0, "mortiSete"],
     ] as const) {
       if (peso <= 0) continue;
       const b = this.quanti(f.bambini, fragili * peso, fa), a = this.quanti(f.anziani, fragili * peso, fa);
@@ -1270,7 +1276,7 @@ export class Economia {
 
   // ---------- impronta e salvataggio ----------
   /** conFiliera = false: impronta dei salvataggi fino alla versione 9; conTerra = false: fino alla 10 */
-  stateHash(conFiliera = true, conTerra = true, conMercato = true): number {
+  stateHash(conFiliera = true, conTerra = true, conMercato = true, conAcqua = true): number {
     const v: number[] = [this.passo, this.rng.state, this.nextId, ...RISORSE.map((r) => this.granaio[r]), this.semente.farro, this.semente.fave];
     for (const f of this.famiglie) {
       v.push(f.id, f.uomini, f.donne, f.anziani, f.bambini, ...RISORSE.map((r) => f.scorte[r]));
@@ -1309,6 +1315,7 @@ export class Economia {
     if (this.filiera && conFiliera) for (const x of this.filiera.impronta()) v.push(x);
     if (this.terra && conTerra) for (const x of this.terra.impronta()) v.push(x);
     if (this.mercato && conMercato) for (const x of this.mercato.impronta()) v.push(x);
+    if (this.acqua && conAcqua) for (const x of this.acqua.impronta()) v.push(x);
     return fnv1a([new Float64Array(v)]);
   }
 
@@ -1326,6 +1333,7 @@ export class Economia {
       ...(this.filiera ? { filiera: this.filiera.toJSON() } : {}),
       ...(this.terra ? { terra: this.terra.toJSON() } : {}),
       ...(this.mercato ? { mercato: this.mercato.toJSON() } : {}),
+      ...(this.acqua ? { acqua: this.acqua.toJSON() } : {}),
       assegnati: this.assegnati.map((a) => ({ ...a })), fasi: this.fasi.map((a) => ({ ...a })) };
   }
 
@@ -1412,6 +1420,6 @@ export const partiPersona = (id: number) => ({ tipo: Math.floor((id % 256) / 64)
 export interface EconomiaSalvata {
   passo: number; rng: number; nextId: number; granaio: Scorte; semente?: Record<Alimento, number>; famiglie: Famiglia[];
   nextPosto?: number; posti?: Posto[];
-  aie?: Aia[]; pagliaKg?: number; fienoKg?: number; vinoL?: number; olioKg?: number; filiera?: FilieraSalvata; terra?: TerraSalvata; mercato?: MercatoSalvato;
+  aie?: Aia[]; pagliaKg?: number; fienoKg?: number; vinoL?: number; olioKg?: number; filiera?: FilieraSalvata; terra?: TerraSalvata; mercato?: MercatoSalvato; acqua?: AcquaSalvata;
   diretti?: [number, number][]; riparatori?: [number, number][]; assegnati?: { posto: number; famiglia: number; n: number }[]; fasi?: { posto: number; fase: Fase }[];
 }
