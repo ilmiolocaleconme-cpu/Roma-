@@ -289,6 +289,7 @@ if (uContour > 0.5) {
         this.chunks.push(c);
         this.group.add(mesh, waterMesh);
       }
+    this.group.updateMatrixWorld = () => {}; // centinaia di pezzi che non si muovono mai
   }
 
   /** distanza dal Tevere in metri (fino a 60), un punto ogni 10 m: per disegnare spiagge e sponde */
@@ -419,6 +420,13 @@ if (uContour > 0.5) {
   }
 
   /** Sceglie il dettaglio di ogni blocco secondo la distanza; costruisce al massimo `budget` geometrie per fotogramma. */
+  private camPrima = new THREE.Vector3(); private daPreparare = 0; private attesa = 0;
+  /** finezza secondo la distanza. Cambia solo passando il confine di un 10%: avanti e indietro sulla stessa riga il pezzo non si rifà di continuo */
+  private finezza(d: number, ora: number): number {
+    const F = telefono ? [180, 480, 1000, 1900] : [250, 600, 1200, 2200], L = (x: number) => { const i = F.findIndex((v) => x < v); return i < 0 ? 4 : i; };
+    const w = L(d); if (ora < 0 || w === ora) return w;
+    return w > ora ? Math.max(ora, L(d / 1.1)) : Math.min(ora, L(d * 1.1));
+  }
   update(cam: THREE.Vector3, budget = telefono ? 1 : 3) {
     // acqua cambiata: un riquadro per fotogramma, prima i vicini; quelli lontani aspettano di più
     const ora = performance.now(); let acqua: Chunk | null = null, voto = 0, acque = telefono ? 1 : 4;
@@ -433,7 +441,7 @@ if (uContour > 0.5) {
       const dy = Math.max(0, cam.y - c.maxY);
       const d = Math.hypot(cam.x - x, cam.z - z, dy) - (CHUNK * this.cellM) / 2;
       if (this.oltre && d > 9000) { c.mesh.visible = c.waterMesh.visible = false; c.lod = -1; continue; } // lontano, seguendo una strada: è tutto foschia
-      const want = d < 250 ? 0 : d < 600 ? 1 : d < 1200 ? 2 : d < 2200 ? 3 : 4;
+      const want = this.finezza(d, c.lod);
       let use = want;
       if (!c.geos[want]) {
         if (budget > 0) { c.geos[want] = this.build(c, LOD_STEPS[want]); budget--; }
@@ -457,11 +465,20 @@ if (uContour > 0.5) {
         }
         c.waterMesh.visible = true;
       } else c.waterMesh.visible = false;
-      // libera i livelli lontani dall'attuale per contenere la memoria
+      // libera i livelli molto più fini dell'attuale per contenere la memoria; quelli più grossi pesano poco e restano pronti
       for (let i = 0; i < c.geos.length; i++) {
         const g = c.geos[i];
-        if (g && Math.abs(i - use) > 1) { this.geometryBytes -= bytesOf(g); g.dispose(); c.geos[i] = null; }
+        if (g && i < use - (i ? 2 : 1)) { this.geometryBytes -= bytesOf(g); g.dispose(); c.geos[i] = null; }
       }
+    }
+    // vista ferma e niente da rifare: si preparano le finezze vicine, un pezzo ogni tanto. Muovendosi sono già pronte
+    const ferma = cam.distanceToSquared(this.camPrima) < 0.25; this.camPrima.copy(cam);
+    if (!ferma || budget <= 0 || ++this.attesa < (telefono ? 4 : 1)) return;
+    this.attesa = 0;
+    for (let k = 0; k < this.chunks.length; k++) {
+      const c = this.chunks[this.daPreparare = (this.daPreparare + 1) % this.chunks.length]; if (c.lod < 1) continue;
+      const i = !c.geos[2] ? 2 : !c.geos[3] ? 3 : !c.geos[4] ? 4 : !c.geos[1] && c.lod <= 2 ? 1 : -1;
+      if (i > 0) { c.geos[i] = this.build(c, LOD_STEPS[i]); return; }
     }
   }
 

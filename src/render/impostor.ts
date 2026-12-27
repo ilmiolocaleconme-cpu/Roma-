@@ -3,7 +3,6 @@
 // che mostra la foto presa dal lato più vicino a quello da cui lo si guarda. 2 triangoli invece di 30-130, e
 // l'aspetto è quello dell'albero vero (non una sagoma semplificata). Solo aspetto: nessuna regola qui.
 import { GLSL_RILIEVO, RILIEVO_U } from "./rilievo_luce";
-import { usati } from "./istanze";
 import * as THREE from "three";
 import { comeDiGiorno } from "./fuochi_shader";
 import { telefono } from "./scena";
@@ -23,54 +22,29 @@ export interface PartiImpostor { geo: THREE.BufferGeometry; mat: THREE.Material;
  */
 export const ANELLI = telefono ? [175, 700, 2200, 6500] : [390, 1300, 3400, 7600];
 export const BANDE = telefono ? [45, 260, 700, 1800] : [80, 400, 900, 1800];
-type Istanze = { mesh: THREE.InstancedMesh; aRiga: THREE.InstancedBufferAttribute; aDim: THREE.InstancedBufferAttribute; aLiv: THREE.InstancedBufferAttribute };
-
-const BLOCCO = 24;
-export class Posti {
-  readonly mesh: THREE.InstancedMesh;
-  private liberi: number[] = []; private presi: Uint8Array; private disordine = false;
-  constructor(livello: number, private I: Istanze, private dim: (riga: number) => { lato: number; cy: number }) {
-    this.mesh = I.mesh; this.mesh.visible = false; (I.aLiv.array as Float32Array).fill(livello); (this.mesh.instanceMatrix.array as Float32Array).fill(0);
-    const n = I.aLiv.count / BLOCCO; this.presi = new Uint8Array(n);
-    for (let i = n - 1; i >= 0; i--) this.liberi.push(i);
-  }
-  /** mette le piante di un riquadro; restituisce i blocchi occupati, o null se non c'è posto */
-  metti(n: number, mat: Float32Array, righe: Int16Array): number[] | null {
-    const q = Math.ceil(n / BLOCCO); if (q > this.liberi.length) return null;
-    if (this.disordine) { this.liberi.sort((a, b) => b - a); this.disordine = false; } // prima i blocchi bassi: così le istanze disegnate restano poche
-    const { mesh, aRiga, aDim } = this.I, M = mesh.instanceMatrix, blocchi: number[] = [];
-    for (let k = 0; k < q; k++) {
-      const b = this.liberi.pop()!, o = b * BLOCCO, da = k * BLOCCO, m = Math.min(BLOCCO, n - da); blocchi.push(b); this.presi[b] = 1;
-      const A = M.array as Float32Array; A.fill(0, o * 16, (o + BLOCCO) * 16); A.set(mat.subarray(da * 16, (da + m) * 16), o * 16);
-      for (let i = 0; i < m; i++) { const r = righe[da + i], d = this.dim(r); aRiga.array[o + i] = r; aDim.array[(o + i) * 2] = d.lato; aDim.array[(o + i) * 2 + 1] = d.cy; }
-      for (const a of [M, aRiga, aDim]) { a.addUpdateRange(o * a.itemSize, BLOCCO * a.itemSize); a.needsUpdate = true; }
-    }
-    this.conta(); return blocchi;
-  }
-  togli(blocchi: number[]) {
-    const M = this.mesh.instanceMatrix;
-    for (const b of blocchi) { this.presi[b] = 0; this.liberi.push(b); (M.array as Float32Array).fill(0, b * BLOCCO * 16, (b + 1) * BLOCCO * 16); M.addUpdateRange(b * BLOCCO * 16, BLOCCO * 16); }
-    if (blocchi.length) { M.needsUpdate = true; this.disordine = true; this.conta(); }
-  }
-  private conta() { const i = this.presi.lastIndexOf(1); this.mesh.count = (i + 1) * BLOCCO; this.mesh.visible = i >= 0; }
-}
+/** numeri per pianta: x, y, z, scala, rotazione, riga dell'atlante, livello, libero */
+export const PASSO = 8;
+const RIGHE_MAX = 64;
 
 export class Impostori {
-  readonly mesh: THREE.InstancedMesh;
+  readonly mesh: THREE.Mesh;
+  private geo = new THREE.InstancedBufferGeometry();
+  private buf: THREE.InstancedInterleavedBuffer;
+  private misure = Array.from({ length: RIGHE_MAX }, () => new THREE.Vector3()); // lato, quota del centro e mezza larghezza (0..0,5) di ogni riga
+  private tagli = Array.from({ length: RIGHE_MAX }, () => new THREE.Vector4(0, 1, 0, 1)); // da dove a dove è piena la fotografia in verticale, per le due altezze
+  /** piante disegnate adesso */
+  n = 0;
   private righe = new Map<string, number>();
   private dim: { lato: number; cy: number }[] = [];
   private rt: THREE.WebGLRenderTarget | null = null;
-  private aRiga: THREE.InstancedBufferAttribute;
-  private aDim: THREE.InstancedBufferAttribute;
   private mat: THREE.ShaderMaterial;
-  private aLiv: THREE.InstancedBufferAttribute;
   /** punto guardato (x, z): attorno a questo finiscono gli alberi veri */
   readonly mira = new THREE.Vector2();
   /** centro degli altri livelli: fra il punto guardato e la telecamera, così il primo piano resta dettagliato. Si muove senza scatti */
   readonly centro = new THREE.Vector2();
   /** colore dei gruppi riportato a quello degli alberi soli: rimpicciolite, le foglie si mescolano al nero e verrebbero scure */
   private guadagno = [0, 1, 2, 3].map(() => new THREE.Vector3(1, 1, 1));
-  private cap = telefono ? 16000 : 40000; // solo gli alberi vicini: gli altri livelli hanno i loro posti
+  private cap = telefono ? 32000 : 90000; // solo quelle inquadrate
 
   constructor() {
     this.mat = new THREE.ShaderMaterial({
@@ -79,9 +53,10 @@ export class Impostori {
       vertexShader: /* glsl */ `
         #include <common>
         #include <fog_pars_vertex>
-        attribute float aRiga;
-        attribute vec2 aDim; // lato del riquadro e quota del centro (m, a scala 1)
-        attribute float aLiv;
+        attribute vec4 aPosto; // x, y, z, scala
+        attribute vec4 aDati;  // rotazione, riga, livello
+        uniform vec3 uMisure[${RIGHE_MAX}]; // lato del riquadro, quota del centro (m, a scala 1), mezza larghezza piena
+        uniform vec4 uTagli[${RIGHE_MAX}];
         uniform float uPrimoGruppo;
         uniform vec3 uGuadagno[4];
         varying vec3 vGuadagno;
@@ -97,26 +72,30 @@ export class Impostori {
         float passato(float d, float r, float b, float h) { return clamp((d - r + b * (0.25 + 0.75 * h)) / (0.25 * b), 0.0, 1.0); }
         ${GLSL_RILIEVO}
         void main() {
-          float dc = distance(instanceMatrix[3].xz, uCentro), dm = distance(instanceMatrix[3].xz, uMira), h = fract(sin(dot(instanceMatrix[3].xz, vec2(0.317, 0.553))) * 917.3);
-          int liv = int(aLiv + 0.5);
+          float aRiga = aDati.y; vec3 aDim = uMisure[int(aRiga + 0.5)];
+          float dc = distance(aPosto.xz, uCentro), dm = distance(aPosto.xz, uMira), h = fract(sin(dot(aPosto.xz, vec2(0.317, 0.553))) * 917.3);
+          int liv = int(aDati.z + 0.5);
           vVede = 1.0 - passato(liv == 0 ? dm : dc, uAnelli[liv], uBande[liv], h);
           // il livello nuovo arriva un po' prima che il vecchio se ne vada: meglio due alberi che un buco
           if (liv > 0) vVede *= passato((liv == 1 ? dm : dc) + 0.3 * uBande[liv - 1], uAnelli[liv - 1], uBande[liv - 1], h);
           if (vVede <= 0.0) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
           vGuadagno = aRiga > uPrimoGruppo - 0.5 ? uGuadagno[int(aRiga - uPrimoGruppo + 0.5)] : vec3(1.0);
-          vRilievo = luceRilievo(instanceMatrix[3].xyz);
-          float s = length(instanceMatrix[0].xyz);
-          float rot = atan(-instanceMatrix[0].z, instanceMatrix[0].x);
-          vAlto = uv.y;
-          vTinta = fract(sin(dot(instanceMatrix[3].xz, vec2(0.129, 0.782))) * 437.5);
-          vec3 c = (instanceMatrix * vec4(0.0, aDim.y, 0.0, 1.0)).xyz;
+          vRilievo = luceRilievo(aPosto.xyz);
+          float s = aPosto.w;
+          float rot = aDati.x;
+          vTinta = fract(sin(dot(aPosto.xz, vec2(0.129, 0.782))) * 437.5);
+          vec3 c = aPosto.xyz + vec3(0.0, aDim.y * s, 0.0);
           vec3 v = cameraPosition - c;
           float lato = mod(floor((atan(v.x, v.z) - rot) / (2.0 * PI / ${LATI}.0) + 0.5), ${LATI}.0);
           float alto = asin(clamp(normalize(v).y, -1.0, 1.0)) > (liv > 1 ? ${((ALTEZZE_GRUPPO[0] + ALTEZZE_GRUPPO[1]) / 2).toFixed(3)} : ${((ALTEZZE[0] + ALTEZZE[1]) / 2).toFixed(3)}) ? 1.0 : 0.0;
           vec3 destra = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
           vec3 su = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
-          vec3 p = c + (destra * position.x + su * position.y) * aDim.x * s;
-          vUv = vec2((alto * ${LATI}.0 + lato + uv.x) / ${LATI * ALTEZZE.length}.0, (aRiga + uv.y) / uRighe);
+          // solo la parte piena della fotografia: i pixel trasparenti si pagano come gli altri
+          vec4 tg = uTagli[int(aRiga + 0.5)];
+          vec2 w = vec2(0.5 + (uv.x - 0.5) * 2.0 * aDim.z, alto > 0.5 ? mix(tg.z, tg.w, uv.y) : mix(tg.x, tg.y, uv.y));
+          vAlto = w.y;
+          vec3 p = c + (destra * (w.x - 0.5) + su * (w.y - 0.5)) * aDim.x * s;
+          vUv = vec2((alto * ${LATI}.0 + lato + w.x) / ${LATI * ALTEZZE.length}.0, (aRiga + w.y) / uRighe);
           vec4 mvPosition = viewMatrix * vec4(p, 1.0);
           gl_Position = projectionMatrix * mvPosition;
           if (liv > 1) { // un gruppo è largo: la metà bassa del riquadro finirebbe sotto il terreno. Conta come se fosse un po' più vicino
@@ -154,21 +133,31 @@ export class Impostori {
     Object.assign(this.mat.uniforms, RILIEVO_U); // dopo il merge, che copierebbe i valori
     this.mat.uniforms.uCentro = { value: this.centro }; this.mat.uniforms.uMira = { value: this.mira };
     this.mat.uniforms.uGuadagno = { value: this.guadagno };
-    const I = this.crea(this.cap);
-    this.mesh = I.mesh; this.aRiga = I.aRiga; this.aDim = I.aDim; this.aLiv = I.aLiv;
+    this.mat.uniforms.uMisure = { value: this.misure }; this.mat.uniforms.uTagli = { value: this.tagli };
+    const p = new THREE.PlaneGeometry(1, 1), g = this.geo;
+    g.index = p.index; g.setAttribute("position", p.getAttribute("position")); g.setAttribute("uv", p.getAttribute("uv"));
+    this.buf = new THREE.InstancedInterleavedBuffer(new Float32Array(this.cap * PASSO), PASSO); this.buf.setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute("aPosto", new THREE.InterleavedBufferAttribute(this.buf, 4, 0)); g.setAttribute("aDati", new THREE.InterleavedBufferAttribute(this.buf, 4, 4));
+    g.instanceCount = 0;
+    this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.visible = false;
   }
 
-  private crea(cap: number): Istanze {
-    const geo = new THREE.PlaneGeometry(1, 1);
-    const at = (n: number) => new THREE.InstancedBufferAttribute(new Float32Array(cap * n), n);
-    const aRiga = at(1), aDim = at(2), aLiv = at(1);
-    geo.setAttribute("aRiga", aRiga); geo.setAttribute("aDim", aDim); geo.setAttribute("aLiv", aLiv);
-    const mesh = new THREE.InstancedMesh(geo, this.mat, cap);
-    mesh.count = 0; mesh.frustumCulled = false;
-    return { mesh, aRiga, aDim, aLiv };
+  /** quanto spazio occupa davvero il modello nelle fotografie, da qualunque lato: si calcola dai vertici, una volta sola */
+  private ritagli = new Map<number, true>();
+  private ritaglia(r: number, parti: PartiImpostor[], lato: number, centro: THREE.Vector3) {
+    if (this.ritagli.has(r)) return; this.ritagli.set(r, true);
+    const alt = parti[0]?.posti ? ALTEZZE_GRUPPO : ALTEZZE, co = alt.map(Math.cos), si = alt.map(Math.sin), v = [1e9, -1e9, 1e9, -1e9], p = new THREE.Vector3(); let R = 0;
+    for (const x of parti) { const a = x.geo.getAttribute("position"); for (const m of x.posti ?? [new THREE.Matrix4()]) for (let i = 0; i < a.count; i++) {
+      p.fromBufferAttribute(a, i).applyMatrix4(m).sub(centro); const d = Math.hypot(p.x, p.z); R = Math.max(R, d);
+      for (const k of [0, 1]) { v[k * 2] = Math.min(v[k * 2], p.y * co[k] - d * si[k]); v[k * 2 + 1] = Math.max(v[k * 2 + 1], p.y * co[k] + d * si[k]); }
+    } }
+    const bordo = 2.5 / CELLA, u = (x: number) => Math.min(1, Math.max(0, 0.5 + x)); // un po' di margine: le foglie si sfumano sui pixel vicini
+    this.misure[r].set(lato, centro.y, Math.min(0.5, R / lato + bordo));
+    this.tagli[r].set(u(v[0] / lato - bordo), u(v[1] / lato + bordo), u(v[2] / lato - bordo), u(v[3] / lato + bordo));
   }
-  /** posti fissi per i riquadri di un livello: ogni riquadro occupa blocchi suoi e alla scheda grafica va solo quello che cambia */
-  posti(livello: number, cap: number): Posti { return new Posti(livello, this.crea(Math.ceil(cap / BLOCCO) * BLOCCO), (r) => this.dim[r]); }
+  /** da lontano gli alberi singoli sono pochi pixel: i gruppi cominciano prima. d = distanza della vista (m) */
+  vista(d: number) { this.anelli[1] = Math.max(300, ANELLI[1] - Math.max(0, d - 800) * (ANELLI[1] - 300) / 1000); (this.mat.uniforms.uAnelli.value as THREE.Vector4).y = this.anelli[1]; }
+  readonly anelli = [...ANELLI];
 
   /** riga dell'atlante per un prototipo, o -1 se non ha impostor */
   riga(nome: string): number { return this.righe.get(nome) ?? -1; }
@@ -179,7 +168,7 @@ export class Impostori {
    */
   cuoci(renderer: THREE.WebGLRenderer, protos: Map<string, PartiImpostor[]>, env: THREE.Texture | null) { comeDiGiorno(() => this.fotografa(renderer, protos, env)); }
   private fotografa(renderer: THREE.WebGLRenderer, protos: Map<string, PartiImpostor[]>, env: THREE.Texture | null) {
-    const nomi = [...protos.keys()];
+    const nomi = [...protos.keys()]; if (nomi.length > RIGHE_MAX) throw new Error(`troppe fotografie di alberi: ${nomi.length}`);
     const colonne = LATI * ALTEZZE.length;
     if (!this.rt || this.rt.height !== nomi.length * CELLA) {
       this.rt?.dispose();
@@ -231,7 +220,7 @@ export class Impostori {
         }
       });
       scena.remove(gruppo); for (const [m, a] of soglie) m.alphaTest = a;
-      this.righe.set(nome, r); this.dim.push({ lato, cy: centro.y });
+      this.righe.set(nome, r); this.dim.push({ lato, cy: centro.y }); this.ritaglia(r, protos.get(nome)!, lato, centro);
     });
     rt.scissorTest = false; rt.viewport.set(0, 0, rt.width, rt.height);
     const gruppi = nomi.filter((n) => protos.get(n)![0]?.come), medio = (nome: string, chioma: boolean) => { // chioma: solo la metà alta, senza i tronchi scuri
@@ -261,18 +250,16 @@ export class Impostori {
   /** luce del giorno 0..1 (scena.ts): le fotografie sono di giorno, di notte si scuriscono */
   luce(l: number) { const n = 1 - l; (this.mat.uniforms.uLuce.value as THREE.Color).setRGB(l + 0.12 * n, l + 0.20 * n, l + 0.62 * n); } // con la luna restano sagome azzurre
 
-  inizia() { this.mesh.count = 0; }
+  inizia() { this.n = 0; }
 
-  aggiungi(riga: number, m: THREE.Matrix4, livello: number) {
-    const i = this.mesh.count;
-    if (i >= this.cap) return;
-    this.mesh.setMatrixAt(i, m);
-    this.aRiga.array[i] = riga; this.aLiv.array[i] = livello;
-    this.aDim.array[i * 2] = this.dim[riga].lato; this.aDim.array[i * 2 + 1] = this.dim[riga].cy;
-    this.mesh.count = i + 1;
+  /** aggiunge un blocco di piante già pronte (PASSO numeri ciascuna). Dal più vicino al più lontano: quelle dietro, coperte, non si calcolano */
+  aggiungi(dati: Float32Array, n = dati.length / PASSO) {
+    const m = Math.min(n, this.cap - this.n); if (m <= 0) return;
+    (this.buf.array as Float32Array).set(m * PASSO === dati.length ? dati : dati.subarray(0, m * PASSO), this.n * PASSO); this.n += m;
   }
 
   finisci() {
-    const n = this.mesh.count; usati(this.mesh.instanceMatrix, n); usati(this.aRiga, n); usati(this.aDim, n); usati(this.aLiv, n);
+    this.geo.instanceCount = this.n; this.mesh.visible = this.n > 0; if (!this.n) return;
+    this.buf.clearUpdateRanges(); this.buf.addUpdateRange(0, this.n * PASSO); this.buf.needsUpdate = true;
   }
 }

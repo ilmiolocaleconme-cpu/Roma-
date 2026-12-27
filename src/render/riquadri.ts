@@ -52,6 +52,7 @@ export class Riquadri {
     };
     this.corsi = new Corsi(T, this.acqua); this.fiumi = this.corsi.group; this.group.add(this.fiumi);
     this.mare(); this.sassi();
+    this.group.updateMatrixWorld = (f) => this.fiumi.updateMatrixWorld(f); // si muovono solo i fiumi, col livello del Tevere
   }
 
   /** mare, stagni e lago: specchi piatti a pezzi di 1,5 km; vicino alla costa una maglia da 75 m che conosce il fondale, così la riva sfuma */

@@ -13,7 +13,7 @@ import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.j
 import { usati } from "./istanze";
 import { telefono } from "./scena";
 import type { TerrainRenderer } from "./terrain";
-import { ANELLI, Impostori, type PartiImpostor, type Posti } from "./impostor";
+import { ANELLI, BANDE, Impostori, PASSO, type PartiImpostor } from "./impostor";
 import { Canneti } from "./canne";
 
 /** stato del bosco come lo manda il nucleo (stessi array di Bosco, src/core/bosco.ts) */
@@ -48,8 +48,9 @@ const LIVELLI = [
   { liv: 3, lato: 96, raggio: ANELLI[3] + 100, anticipo: 1800, memoria: 900 },
 ];
 interface Candidato { nome: string; x: number; y: number; z: number; rot: number; scala: number; piccolo: boolean; h: number; tipo: number; sempre: boolean }
-interface Riquadro { tx: number; ty: number; n: number; mat: Float32Array; righe: Int16Array; cand: Candidato[]; canne: { tipo: number; m: THREE.Matrix4; x: number; z: number }[]; blocchi: number[] | null; vecchio: boolean; dentro: boolean; uso: number }
-interface Livello { liv: number; lato: number; raggio: number; anticipo: number; memoria: number; fatti: Map<string, Riquadro>; vicini: Riquadro[]; coda: { tx: number; ty: number; voto: number }[]; posti: Posti | null; centro: THREE.Vector2; rifai: boolean }
+/** mat = matrici degli alberi veri (livello 0); dati = piante degli altri livelli, pronte per Impostori */
+interface Riquadro { tx: number; ty: number; n: number; mat: Float32Array; dati: Float32Array; y: number; ry: number; cand: Candidato[]; canne: { tipo: number; m: THREE.Matrix4; x: number; z: number }[]; vecchio: boolean; dentro: boolean; uso: number }
+interface Livello { liv: number; lato: number; raggio: number; anticipo: number; memoria: number; fatti: Map<string, Riquadro>; vicini: Riquadro[]; coda: { tx: number; ty: number; voto: number }[]; centro: THREE.Vector2; rifai: boolean }
 const SOGLIE = telefono ? [15, 45] : [35, 110];
 export const AMBIENTE_LAMBERT = 0.35; // quota di luce del cielo resa come emissione nei materiali Lambert (telefono)
 const CANNETO_MAX = telefono ? 450 : 800; // metri oltre i quali i canneti non si disegnano // distanza dalla telecamera per LOD1 e LOD2
@@ -68,7 +69,10 @@ export class AlberiRenderer {
   private vento = { value: 0 };
   private istanze = new Map<string, THREE.InstancedMesh[][]>();
   private stato: StatoBosco | null = null;
-  private livelli: Livello[] = LIVELLI.map((l) => ({ ...l, fatti: new Map(), vicini: [], coda: [], posti: null, centro: new THREE.Vector2(1e9, 1e9), rifai: true }));
+  private livelli: Livello[] = LIVELLI.map((l) => ({ ...l, fatti: new Map(), vicini: [], coda: [], centro: new THREE.Vector2(1e9, 1e9), rifai: true }));
+  private avviato = false; private daComporre = true; private tComposto = 0; private guarda = new THREE.Vector3(); private composta = new THREE.Vector3(1e9, 0, 0);
+  /** fotografie degli alberi vicini, rifatte da disponi() */
+  private vicine = new Float32Array(PASSO * 4096); private nVicine = 0;
   private lavoro: { l: Livello; tx: number; ty: number; g: Generator<void, Riquadro> } | null = null;
   private giro = 0;
   private prima = new THREE.Vector2(1e9, 1e9); private tPrima = 0; private corsa = new THREE.Vector2(); // velocità della vista (m/s)
@@ -98,7 +102,7 @@ export class AlberiRenderer {
 
   /** punti da lasciare senza alberi né canne (approdi e capanne delle chiatte), in metri di scena */
   sgombro: ((x: number, z: number) => boolean) | null = null;
-  constructor(private terrain: TerrainRenderer) { this.group.add(this.impostori.mesh, this.canneti.group); }
+  constructor(private terrain: TerrainRenderer) { this.group.add(this.impostori.mesh, this.canneti.group); this.group.updateMatrixWorld = () => {}; /* tutto fermo nell'origine: si spostano solo le istanze */ }
 
   /** prepara le fotografie degli alberi (dopo carica); si rifanno da sole a ogni cambio di stagione */
   cuoci(renderer: THREE.WebGLRenderer, env: THREE.Texture | null) {
@@ -226,27 +230,31 @@ export class AlberiRenderer {
 
   update(camera: THREE.Camera, target: THREE.Vector3, tSec: number) {
     this.vento.value = tSec; this.canneti.tempo = tSec;
-    this.group.visible = this.attivo; 
+    this.group.visible = this.attivo;
     const cx = camera.position.x - target.x, cz = camera.position.z - target.z, verso = Math.min(0.5, (ANELLI[1] / 2) / (Math.hypot(cx, cz) || 1));
-    this.impostori.mira.set(target.x, target.z);
+    this.impostori.vista(camera.position.distanceTo(target)); this.impostori.mira.set(target.x, target.z);
     this.impostori.centro.set(target.x + cx * verso, target.z + cz * verso);
     if (!this.pronto || !this.stato || !this.attivo) return;
     if (this.daCuocere && this.renderer) this.cuoci(this.renderer, this.env);
-    this.prepara(tSec, this.mancanti ? (telefono ? 5 : 8) : (telefono ? 2 : 4));
+    this.prepara(tSec, this.mancanti ? (telefono ? 4 : 8) : (telefono ? 1.5 : 4));
     // i livelli di dettaglio si rifanno solo se la telecamera si è spostata o girata, al massimo 4 volte al secondo
     const cam = camera.position;
     const girata = Math.abs(target.x - cam.x - this.ultimaDir.x) + Math.abs(target.z - cam.z - this.ultimaDir.y);
-    if (!this.daRifare && cam.distanceTo(this.ultimaCam) < 3 && girata < 4) return;
-    if (tSec - this.ultimo < 0.25) { this.daRifare = true; return; }
-    this.daRifare = false; this.ultimo = tSec;
-    this.ultimaCam.copy(cam); this.ultimaDir.set(target.x - cam.x, target.z - cam.z);
-    this.disponi(cam);
+    if (this.daRifare || cam.distanceTo(this.ultimaCam) >= 3 || girata >= 4) {
+      if (tSec - this.ultimo < 0.25) this.daRifare = true;
+      else {
+        this.daRifare = false; this.ultimo = tSec;
+        this.ultimaCam.copy(cam); this.ultimaDir.set(target.x - cam.x, target.z - cam.z);
+        this.disponi(cam); this.daComporre = true;
+      }
+    }
+    this.componi(camera as THREE.PerspectiveCamera, target, tSec);
   }
 
   /** la carta copre tutto e il mondo vicino non si disegna: si prepara il bosco dove si scenderà, con più tempo a disposizione */
-  anticipa(target: THREE.Vector3, tSec: number) {
+  anticipa(target: { x: number; z: number }, tSec: number) {
     if (!this.pronto || !this.stato || !this.attivo) return;
-    this.impostori.mira.set(target.x, target.z); this.impostori.centro.set(target.x, target.z); this.prepara(tSec, telefono ? 6 : 10);
+    this.impostori.mira.set(target.x, target.z); this.impostori.centro.set(target.x, target.z); this.prepara(tSec, telefono ? 5 : 10);
   }
 
   /** porta avanti i riquadri per al massimo ms millisecondi: prima quelli che si vedono e mancano */
@@ -263,7 +271,7 @@ export class AlberiRenderer {
       const q = l.liv ? c : this.impostori.mira;
       if (l.rifai || q.distanceTo(l.centro) > l.lato * 10 * 0.2) this.ordina(l, q);
     }
-    const fine = performance.now() + (this.livelli[0].vicini.length ? ms : 60); // la prima volta quasi tutto subito
+    const fine = performance.now() + (this.avviato ? ms : 60); this.avviato = true; // solo la primissima volta di più
     do {
       if (!this.lavoro) {
         let m: Livello | null = null;
@@ -274,7 +282,6 @@ export class AlberiRenderer {
       const e = this.lavoro.g.next(); if (!e.done) continue;
       const { l, tx, ty } = this.lavoro, k = tx + "," + ty, r = e.value, v = l.fatti.get(k); this.lavoro = null;
       r.uso = this.giro; l.fatti.set(k, r);
-      if (v?.blocchi) { l.posti!.togli(v.blocchi); v.blocchi = null; }
       if (this.distanza(l, tx, ty, l.centro) < l.raggio) { const i = v ? l.vicini.indexOf(v) : -1; if (i >= 0) l.vicini[i] = r; else l.vicini.push(r); this.mostra(l, r); }
     } while (performance.now() < fine);
   }
@@ -285,14 +292,35 @@ export class AlberiRenderer {
     return Math.hypot(Math.max(0, dx), Math.max(0, dz));
   }
 
-  private mostra(l: Livello, r: Riquadro) {
-    if (l.liv && r.n && !r.blocchi) { if (!l.posti) this.apriPosti(l); r.blocchi = l.posti!.metti(r.n, r.mat, r.righe); if (!r.blocchi) l.rifai = true; }
-    if (!l.liv || r.canne.length) this.daRifare = true;
+  private mostra(l: Livello, r: Riquadro) { if (l.liv) this.daComporre = true; if (!l.liv || r.canne.length) this.daRifare = true; }
+
+  /**
+   * manda alla scheda grafica solo i riquadri inquadrati, dal più vicino al più lontano. L'inquadratura è un po' più larga
+   * di quella vera, così girando la vista fra un aggiornamento e l'altro (al massimo 12 al secondo) non si vedono buchi.
+   */
+  private componi(camera: THREE.PerspectiveCamera, target: THREE.Vector3, tSec: number) {
+    if (!this.renderer) return;
+    const cam = camera.position, g = this.guardaOra.subVectors(target, cam).normalize();
+    if (!this.daComporre && g.dot(this.guarda) > 0.9993 && cam.distanceTo(this.composta) < Math.max(2, cam.distanceTo(target) * 0.015)) return;
+    if (tSec - this.tComposto < 0.08) { this.daComporre = true; return; }
+    this.daComporre = false; this.tComposto = tSec; this.guarda.copy(g); this.composta.copy(cam);
+    const L = this.larga, rad = Math.PI / 180, v = Math.tan((camera.fov / 2) * rad); camera.updateMatrixWorld();
+    const mv = Math.tan(Math.min(80 * rad, Math.atan(v) + 6 * rad)), mo = Math.tan(Math.min(80 * rad, Math.atan(v * camera.aspect) + 7 * rad));
+    L.projectionMatrix.makePerspective(-mo, mo, mv, -mv, 1, 12000); this.tronco.setFromProjectionMatrix(this.pv.multiplyMatrices(L.projectionMatrix, camera.matrixWorldInverse));
+    const imp = this.impostori, h = (this.terrain.state.size * this.terrain.state.cellCm) / 200, S = this.sfera, lista: { d: number; dati: Float32Array }[] = [];
+    for (const l of this.livelli) if (l.liv) for (const r of l.vicini) {
+      if (!r.n) continue;
+      const M = (l.lato * 10) / 2, x = (r.tx * 2 + 1) * M - h, z = h - (r.ty * 2 + 1) * M, q = l.liv === 1 ? imp.mira : imp.centro;
+      // tutto dentro la zona del livello prima, o tutto oltre la sua: non si vede niente
+      if (Math.hypot(Math.max(0, Math.abs(x - imp.centro.x) - M), Math.max(0, Math.abs(z - imp.centro.y) - M)) > imp.anelli[l.liv]) continue;
+      if (Math.hypot(Math.abs(x - q.x) + M, Math.abs(z - q.y) + M) < imp.anelli[l.liv - 1] - BANDE[l.liv - 1] * 1.3) continue;
+      S.center.set(x, r.y, z); S.radius = Math.hypot(M * 1.42, r.ry) + 25;
+      if (this.tronco.intersectsSphere(S)) lista.push({ d: Math.hypot(x - cam.x, r.y - cam.y, z - cam.z), dati: r.dati });
+    }
+    lista.sort((a, b) => a.d - b.d);
+    imp.inizia(); imp.aggiungi(this.vicine, this.nVicine); for (const r of lista) imp.aggiungi(r.dati); imp.finisci();
   }
-  private apriPosti(l: Livello) {
-    const cella = l.liv === 1 ? 10 : GRUPPI[l.liv - 2].celle * 10, R = l.raggio + l.lato * 10;
-    l.posti = this.impostori.posti(l.liv, Math.ceil((Math.PI * R * R) / (cella * cella))); this.group.add(l.posti.mesh);
-  }
+  private guardaOra = new THREE.Vector3(); private larga = new THREE.PerspectiveCamera(); private tronco = new THREE.Frustum(); private pv = new THREE.Matrix4(); private sfera = new THREE.Sphere();
 
   /** decide quali riquadri si vedono, quali mancano e in che ordine farli (l'ultimo della coda è il primo) */
   private ordina(l: Livello, q: THREE.Vector2) {
@@ -310,10 +338,8 @@ export class AlberiRenderer {
       l.coda.push({ tx, ty, voto: (r ? 10 : qui ? 0 : dp < l.raggio ? 2 : 20) + Math.min(d, dp) / R });
     }
     l.coda.sort((a, b) => b.voto - a.voto);
-    const ora = new Set(vicini); for (const r of l.vicini) if (!ora.has(r) && r.blocchi) { l.posti!.togli(r.blocchi); r.blocchi = null; }
-    l.vicini = vicini; for (const r of vicini) this.mostra(l, r); // dopo aver liberato i posti dei riquadri usciti di vista
-    if (!l.liv) this.daRifare = true;
-    if (l.fatti.size > l.memoria) for (const [k2] of [...l.fatti].filter(([, r]) => r.uso < this.giro && !r.blocchi).sort((a, b) => a[1].uso - b[1].uso).slice(0, l.fatti.size - l.memoria)) l.fatti.delete(k2);
+    l.vicini = vicini; this.daComporre = true; if (l.liv < 2) this.daRifare = true;
+    if (l.fatti.size > l.memoria) for (const [k2] of [...l.fatti].filter(([, r]) => r.uso < this.giro).sort((a, b) => a[1].uso - b[1].uso).slice(0, l.fatti.size - l.memoria)) l.fatti.delete(k2);
   }
 
   private parti(nome: string, lod: number): Parte[] { return this.protos.get(nome)![lod]; }
@@ -387,14 +413,15 @@ export class AlberiRenderer {
   /** riquadro vuoto con posto per max piante e la funzione che ce le mette */
   private vuoto(l: Livello, tx: number, ty: number, max: number) {
     const s = this.stato!, a = tx * l.lato, b = ty * l.lato, t = this.terrain;
-    const r: Riquadro = { tx, ty, n: 0, mat: new Float32Array(max * 16), righe: new Int16Array(max), cand: [], canne: [], blocchi: null, vecchio: false, dentro: a + l.lato > 0 && b + l.lato > 0 && a < s.nx && b < s.ny, uso: 0 };
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    const r: Riquadro = { tx, ty, n: 0, mat: new Float32Array(0), dati: new Float32Array(max * PASSO), y: 0, ry: 0, cand: [], canne: [], vecchio: false, dentro: a + l.lato > 0 && b + l.lato > 0 && a < s.nx && b < s.ny, uso: 0 };
+    const q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0); let y0 = 1e9, y1 = -1e9;
     const metti = (riga: number, x: number, z: number, rot: number, scala: number) => {
       if (riga < 0) return;
-      m4.compose(p.set(x, t.heightAt(x, z) - 0.05, z), q.setFromAxisAngle(up, rot), sc.setScalar(scala)); r.mat.set(m4.elements, r.n * 16); r.righe[r.n++] = riga;
+      const y = t.heightAt(x, z) - 0.05, o = r.n++ * PASSO; y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+      r.dati[o] = x; r.dati[o + 1] = y; r.dati[o + 2] = z; r.dati[o + 3] = scala; r.dati[o + 4] = rot; r.dati[o + 5] = riga; r.dati[o + 6] = l.liv;
     };
     const canna = (tipo: number, x: number, z: number, rot: number, scala: number) => { r.canne.push({ tipo, x, z, m: new THREE.Matrix4().compose(p.set(x, t.heightAt(x, z) - 0.05, z), q.setFromAxisAngle(up, rot), sc.setScalar(scala)) }); };
-    const fine = () => { r.mat = r.mat.slice(0, r.n * 16); r.righe = r.righe.slice(0, r.n); return r; };
+    const fine = () => { r.dati = r.dati.slice(0, r.n * PASSO); if (r.n) { r.y = (y0 + y1) / 2; r.ry = (y1 - y0) / 2; } return r; };
     return { r, metti, canna, fine };
   }
 
@@ -498,7 +525,7 @@ export class AlberiRenderer {
   private disponi(cam: THREE.Vector3) {
     for (const g of this.istanze.values()) for (const l of g) for (const im of l) im.count = 0;
     this.triangoli = 0;
-    const imp = this.impostori; imp.inizia();
+    const imp = this.impostori; this.nVicine = 0;
     const can = this.canneti; can.inizia();
     const m4 = new THREE.Matrix4();
     const mira = imp.mira, fl = Math.hypot(mira.x - cam.x, mira.y - cam.z) || 1;
@@ -526,7 +553,12 @@ export class AlberiRenderer {
       if (lontano && (a.piccolo || a.h < 0.5)) continue;
       // oltre il dettaglio intermedio: fotografia dell'albero, se la specie e la fase ne hanno una
       const riga = lod === 2 && this.renderer ? imp.riga(a.nome) : -1;
-      if (riga >= 0) { m4.fromArray(M, i * 16); if (lontano) { const e = m4.elements; for (const j of [0, 1, 2, 4, 5, 6, 8, 9, 10]) e[j] *= 1.35; } /* uno su due, ma più largo */ imp.aggiungi(riga, m4, 0); this.triangoli += 2; continue; }
+      if (riga >= 0) {
+        if ((this.nVicine + 1) * PASSO > this.vicine.length) { const v = new Float32Array(this.vicine.length * 2); v.set(this.vicine); this.vicine = v; }
+        const V = this.vicine, o = this.nVicine++ * PASSO;
+        V[o] = a.x; V[o + 1] = a.y; V[o + 2] = a.z; V[o + 3] = a.scala * (lontano ? 1.35 : 1); /* uno su due, ma più largo */ V[o + 4] = a.rot; V[o + 5] = riga; V[o + 6] = 0;
+        continue;
+      }
       let g = this.istanze.get(a.nome)!;
       if (g[lod][0] && g[lod][0].count >= g[lod][0].instanceMatrix.count) { this.cresci(a.nome, lod, g[lod][0].count + 1); g = this.istanze.get(a.nome)!; }
       const spoglio = inverno && !a.sempre;
@@ -547,7 +579,7 @@ export class AlberiRenderer {
       if ((c.x - cam.x) * fx + (c.z - cam.z) * fz < -30 || Math.hypot(c.x - mira.x, c.z - mira.y) <= ANELLI[0]) continue;
       can.aggiungi(TIPI_CANNE[c.tipo], c.m);
     }
-    for (const l of this.livelli) this.triangoli += (l.posti?.mesh.count ?? 0) * 2;
-    imp.finisci(); can.finisci(); this.triangoli += can.triangoli;
+    this.triangoli += imp.n * 2;
+    can.finisci(); this.triangoli += can.triangoli;
   }
 }

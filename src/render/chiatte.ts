@@ -218,7 +218,7 @@ export class Chiatte {
   aggiorna(dt: number, camera: THREE.Camera, occupate: Map<string, number>, passanti: Punto[]) {
     for (const v of [...this.fisse, ...this.mie]) {
       const cx = (v.a.x + v.b.x) / 2, cz = (v.a.z + v.b.z) / 2, vede = Math.hypot(cx - camera.position.x, cz - camera.position.z, camera.position.y) < VICINO;
-      v.riva.position.y = v.baracca.position.y = vede ? 0 : -999; if (!vede) { v.nave.position.y = -999; continue; }
+      v.riva.position.y = v.baracca.position.y = vede ? 0 : -1e5; if (!vede) { v.nave.position.y = -1e5; continue; } // così in fondo la telecamera le scarta: a -999 m si disegnavano ancora
       const prima = v.u, L = Math.hypot(v.b.x - v.a.x, v.b.z - v.a.z), lx = (v.b.x - v.a.x) / L, lz = (v.b.z - v.a.z) / L;
       const g = occupate.has(v.chiave) ? undefined : this.greggi.get(v.chiave), q = occupate.get(v.chiave); v.bestie = g !== undefined;
       const p = v.chiave[0] === "v" ? passanti.find((k) => { const s = (k.x - v.a.x) * lx + (k.z - v.a.z) * lz; return s > 0 && s < L && Math.abs((k.z - v.a.z) * lx - (k.x - v.a.x) * lz) < 4; }) : undefined;
