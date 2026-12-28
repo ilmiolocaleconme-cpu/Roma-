@@ -4,7 +4,7 @@ Scritto il 2026-12-28 per chi continua in una chat nuova. `main` è alla version
 
 ## Le cinque tappe (approvate il 2026-12-28)
 
-1. Prova solo visiva: **fatta**, su `claude/pendii-prova`. Resta il ritocco ai gradini in pietra (lavoro A).
+1. Prova solo visiva: **fatta**, su `claude/pendii-prova`. Gradini in pietra rifatti il 2026-12-28 (lavoro A), in attesa del sì.
 2. **Questa**: sostegni, terrazzi, scale e case scavate veri, fatti dagli abitanti con lavoro e materiali.
 3. Posizione e rotazione libere (i salvataggi vecchi devono restare leggibili).
 4. Villaggio che cresce da solo sui pendii e terra per famiglia: ricca intera, modesta metà, povera niente e pagata in cibo. Prima di unire: simulazione di 4 anni.
@@ -13,6 +13,8 @@ Scritto il 2026-12-28 per chi continua in una chat nuova. `main` è alla version
 Ogni tappa va su `main` solo col sì dell'utente.
 
 ## Lavoro A, per primo: gradini in pietra
+
+**Fatto il 2026-12-28, in attesa del sì dell'utente**: `gradinoPietre`, `pietraPiatta` e `ciuffo` in `src/prova/pendio.ts`. Il prato sale sotto la scala (`F`), massi ai lati. Quello che segue è la richiesta di partenza.
 
 Richiesta dell'utente, 2026-12-28: «cambio dei gradini in pietra, non voglio delle lastre quadrate».
 
@@ -79,7 +81,7 @@ Fuori da questa tappa: posizione libera, crescita automatica, terra per famiglia
 
 - Telefono di riferimento: **Honor 400 Lite**. Misura dell'utente sulla prova leggera (senza gente e animali): 39 fps.
 - La pagina di prova si chiudeva da sola, [Probabile] per memoria finita. La 99 toglie copie doppie e dimezza le animazioni degli animali. Misure sul computer, non sul telefono: da circa 1.425 MB a circa 1.200-1.280 con tutto caricato, circa 1.020 senza gente e animali.
-- **Aperto**: l'utente non ha ancora detto se la prova regge dopo «+ Gente e animali». Se si chiude, prima di aggiungere edifici va fatta partire leggera anche la partita vera.
+- Prova con gente e animali sull'Honor 400 Lite: **regge** (utente, 2026-12-28). Fps con gente e animali non ancora detti.
 - Le case nuove vanno disegnate a istanze o fuse per zona, con dettaglio ridotto da lontano.
 
 ## Strumenti

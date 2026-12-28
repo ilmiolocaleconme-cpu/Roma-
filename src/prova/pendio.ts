@@ -87,7 +87,7 @@ export class ProvaPendio {
   F(u, s) {
     let h = this.N(u, s);
     for (const p of this.spiani) { if (u < p.u0 - 9 || u > p.u1 + 9 || s < p.s0 - 9 || s > p.s1 + 9) continue; const { d, nu } = this.dist(p, u, s), k = lerp(p.ks, nu < 0 ? p.kf : p.kb, nu * nu), g = d <= 0 ? 0 : k * d * (1 + 0.2 * rum(u * 0.8, s * 0.8, 9)); h = cl(h, p.q - g, p.q + g); }
-    for (const r of this.scale_) { if (r.tipo === "pietra") continue; const du = r.b[0] - r.a[0], ds = r.b[1] - r.a[1], L2 = du * du + ds * ds, t = ((u - r.a[0]) * du + (s - r.a[1]) * ds) / L2; if (t < 0 || t > 1) continue; const e = Math.abs((u - r.a[0]) * ds - (s - r.a[1]) * du) / Math.sqrt(L2) - r.w / 2 + 0.1 * rum(u, s, 5); if (e > 5) continue; const y = lerp(r.ya, r.yb, t) - (r.tipo === "roccia" ? 0.16 : 0.03), g = e <= 0 ? 0 : e * (r.tipo === "roccia" ? 3.2 : 0.8); h = cl(h, y - g, y + g); }
+    for (const r of this.scale_) { const du = r.b[0] - r.a[0], ds = r.b[1] - r.a[1], L2 = du * du + ds * ds, t = ((u - r.a[0]) * du + (s - r.a[1]) * ds) / L2; if (t < 0 || t > 1) continue; const e = Math.abs((u - r.a[0]) * ds - (s - r.a[1]) * du) / Math.sqrt(L2) - r.w / 2 + 0.1 * rum(u, s, 5); if (e > 5) continue; const y = lerp(r.ya, r.yb, t) - (r.tipo === "roccia" ? 0.16 : r.tipo === "pietra" ? 0.13 : 0.03), g = e <= 0 ? 0 : e * (r.tipo === "roccia" ? 3.2 : r.tipo === "pietra" ? 0.7 : 0.8); h = cl(h, y - g, y + g); }
     return h;
   }
   private pianta() {
@@ -118,6 +118,7 @@ export class ProvaPendio {
   }
   private calpesto(u, s) { let m = 0; for (const v of this.vie) for (let i = 0; i + 1 < v.length; i++) { const [a, b] = [v[i], v[i + 1]], du = b[0] - a[0], ds = b[1] - a[1], t = cl(((u - a[0]) * du + (s - a[1]) * ds) / (du * du + ds * ds)), d = Math.hypot(u - a[0] - du * t, s - a[1] - ds * t); m = Math.max(m, 1 - sf(0.25, 1.15, d + 0.35 * rum(u * 0.9, s * 0.9, 2))); }
     for (const r of this.scale_) if (r.tipo === "legno") { const du = r.b[0] - r.a[0], ds = r.b[1] - r.a[1], t = cl(((u - r.a[0]) * du + (s - r.a[1]) * ds) / (du * du + ds * ds)), d = Math.hypot(u - r.a[0] - du * t, s - r.a[1] - ds * t); m = Math.max(m, 1 - sf(0.4, 0.95, d)); }
+    for (const r of this.scale_) if (r.tipo === "pietra") { const du = r.b[0] - r.a[0], ds = r.b[1] - r.a[1], t = cl(((u - r.a[0]) * du + (s - r.a[1]) * ds) / (du * du + ds * ds)), d = Math.hypot(u - r.a[0] - du * t, s - r.a[1] - ds * t); m = Math.max(m, 0.9 * (1 - sf(0.3, 0.75, d + 0.2 * rum(u * 1.7, s * 1.7, 6)))); }
     for (const [cu, cs, R] of [[4.2, -31, 2.6], [15.6, -15.6, 2.4], [15.9, 13, 2.2], [29.4, -3.6, 3.4], [18.4, -42.4, 2.4]]) m = Math.max(m, 0.85 * (1 - sf(R * 0.45, R * 1.15, Math.hypot((u - cu) * 1.3, s - cs) + 0.5 * rum(u, s, 8))));
     for (const g of this.grotte) if (u > g.u0 - 1 && u < g.uf + 1 && s > g.s0 - 1 && s < g.s1 + 1) m = Math.max(m, 0.9 * (1 - sf(-0.7, 0.3, this.dist(g, u, s).d)));
     return m; }
@@ -193,14 +194,45 @@ export class ProvaPendio {
         for (const e of [-0.78, 0.78]) K.tronco(q((i - 0.11 / p) / n, w * e, y - alza - 0.25), q((i - 0.11 / p) / n, w * e, y + 0.03), 0.034, { segs: 5 });
         const righe = [0.03, 0.5, 1].map((f) => [-1.45, -1, -0.4, 0.4, 1, 1.45].map((e) => { const [u2, s2] = P((i + f) / n, e * w), orlo = Math.abs(e) > 1.2; return [u2, s2, orlo ? Math.min(this.F(u2, s2) - 0.03, y - 0.05) : y - 0.015 - (Math.abs(e) < 0.5 ? 0.02 : 0) + 0.012 * rum(u2 * 3, s2 * 3, 1)]; }));
         ripiani.push([righe, (a, b) => { const [u2, s2] = righe[a][b], e = Math.abs(b - 2.5); return [e > 2 ? [0.42, 0.42, 0.25] : tono((e > 1 ? 0.86 : 1.02) + 0.08 * rum(u2 * 2, s2 * 2, 4), [0.66, 0.55, 0.4]), e > 2 ? 0.5 : 0]; }]); continue; }
-      const giu = r.tipo === "roccia" ? y - 0.6 : Math.min(this.F(u, s), y) - 0.25;
-      if (r.tipo === "roccia") this.gradino(K, -u, giu, s, p * 1.12, y - giu, r.w * (0.97 + K.r() * 0.1), rot, u);
-      else { cassa(K, -u, giu, s, p * 1.06, y - giu - 0.09, r.w * 0.94, tono(0.95), rot, "muro"); // corpo di pietrame e due o tre lastre sopra
-        let z = -r.w / 2; const m = 2 + (K.r() < 0.5); for (let k = 0; k < m; k++) { const w = r.w / m * (0.93 + K.r() * 0.1); K.dentro(-u, 0, s, rot, () => cassa(K, 0.01 + K.r() * 0.04, y - 0.1 + K.r() * 0.02, z + w / 2, p * 1.16, 0.11, w * 0.95, tono(0.88 + K.r() * 0.18, pietra(u, s + z, y, 0.2 + K.r() * 0.5)), (K.r() - 0.5) * 0.08)); z += r.w / m; } }
+      if (r.tipo === "roccia") this.gradino(K, -u, y - 0.6, s, p * 1.12, 0.6, r.w * (0.97 + K.r() * 0.1), rot, u);
+      else this.gradinoPietre(K, u, s, y, p, H / n, r.w, rot, i);
     }
     // tutti i ripiani in una sola superficie: righe in fila, saltando il passaggio fra l'uno e l'altro
     if (ripiani.length) { const R = ripiani.flatMap(([P]) => P); this.superficie(R, (i, j) => ripiani[Math.floor(i / 3)][1](i % 3, j), [0, 1, 0], (i) => i % 3 === 2); }
   }
+  /** gradino di pietre raccolte sul posto (utente, 2026-12-28: «non voglio delle lastre quadrate»): pezzi di larghezza diversa accostati
+   *  a giunto storto, ognuno a modo suo per altezza, sporgenza e pendenza; terra e erba nei giunti, massi affondati nel prato ai lati */
+  private gradinoPietre(K, u, s, y, p, alza, w, rot, i) {
+    const r = () => K.r(), va = 0.16 * (r() - 0.5), a0 = -w / 2 - 0.02 - r() * 0.16 + va, a1 = w / 2 + 0.02 + r() * 0.16 + va, m = i % 3 === 1 ? 2 : r() < 0.35 ? 4 : 3;
+    const pesi = Array.from({ length: m }, () => 0.55 + r()), tot = pesi.reduce((a, b) => a + b, 0), tagli = [[a0, a0 + 0.12 * (r() - 0.5)]]; let z = a0;
+    for (let k = 0; k < m; k++) { z += pesi[k] / tot * (a1 - a0); const st = k === m - 1 ? 0.12 * (r() - 0.5) : 0.4 * (r() - 0.5); tagli.push([z + st, z - st]); } // [davanti, dietro]
+    K.dentro(-u, 0, s, rot, () => {
+      for (let k = 0; k < m; k++) {
+        const g = r() * 0.012, [f0, b0] = tagli[k], [f1, b1] = tagli[k + 1], X0 = -p * 0.5 - 0.05 - r() * 0.11, X1 = p * 0.5 + 0.02 + r() * 0.05, l = f1 - f0, gb = (r() - 0.5) * 0.09;
+        // contorno a 6-8 lati: fronte spezzato e panciuto, angoli mangiati in misura diversa
+        const c = [[X0 + 0.03 + r() * 0.13, f0 + g + l * r() * 0.05], [X0 - r() * 0.07, f0 + l * (0.2 + r() * 0.25)], [X0 + (r() - 0.4) * 0.1, f0 + l * (0.62 + r() * 0.2)], [X0 + 0.03 + r() * 0.13, f1 - g - l * r() * 0.05], [gb, lerp(f1, b1, 0.5) - g - r() * 0.015], [X1 - r() * 0.07, b1 - g - (b1 - b0) * r() * 0.12], [X1, lerp(b0, b1, 0.3 + r() * 0.4)], [X1 - 0.03 - r() * 0.07, b0 + g + (b1 - b0) * r() * 0.12]];
+        if (l < 0.3) c.splice(2, 1); else if (r() < 0.4) c.splice(6, 1);
+        this.pietraPiatta(K, c, y + (r() - 0.5) * 0.05, alza + 0.13 + r() * 0.05, u, s, [(r() - 0.5) * 0.09, (r() - 0.5) * 0.09]);
+        if (k && r() < 0.6) this.ciuffo(K, X0 + 0.03 + r() * 0.1, y - alza * 0.9, f0, 0.1 + r() * 0.08); // erba nel giunto, ai piedi
+      }
+      // zeppe: sassetti nei vuoti fra un gradino e l'altro
+      for (let k = 0; k < (telefono ? 1 : 2); k++) K.dentro(0, y - alza - 0.02, 0, 0, () => this.sasso(K, -p * 0.5 - 0.1, lerp(a0, a1, r()), 0.035 + r() * 0.035));
+    });
+    // massi ai lati, sul prato vero: non a ogni gradino e mai alla stessa distanza
+    for (const l of [-1, 1]) { const f = r(); if (f < 0.24) continue; const grosso = f > 0.62, R = grosso ? 0.2 + r() * 0.13 : 0.09 + r() * 0.08, e = l * (w / 2 + 0.12 + R * 0.7 + r() * 0.12), dx = (r() - 0.5) * p, ct = Math.cos(rot), st = Math.sin(rot), U = u - (dx * ct - e * st), S = s + dx * st + e * ct, q = this.F(U, S);
+      K.dentro(0, q - R * 0.12, 0, 0, () => this.sasso(K, -U, S, R)); if (r() < 0.7) this.ciuffo(K, -U + (r() - 0.5) * R, q - 0.02, S + l * R * 0.9, 0.13 + r() * 0.12); }
+  }
+  /** una pietra: contorno dato (x, z), faccia quasi piana e mossa, spigolo consumato, fianchi che rientrano sotto */
+  private pietraPiatta(K, c, y, sp, u, s, inc) {
+    const n = c.length, cx = c.reduce((a, q) => a + q[0], 0) / n, cz = c.reduce((a, q) => a + q[1], 0) / n, seme = K.r() * 90, G = [];
+    for (let i = 0; i < n; i++) { const a = c[i], b = c[(i + 1) % n]; for (const t of telefono ? [0.2, 0.8] : [0.16, 0.5, 0.84]) G.push([lerp(a[0], b[0], t), lerp(a[1], b[1], t)]); } G.push(G[0]); // angoli smussati, lati quasi dritti
+    const PR = [[0.86, -sp], [1.0, -sp * 0.55], [0.975, -0.06], [0.91, -0.012], [0.55, 0], [0.003, 0.002]], orlo = 0.55 + 0.45 * K.r();
+    const P = G.map(([x, z]) => PR.map(([k, h], j) => { const X = cx + (x - cx) * k, Z = cz + (z - cz) * k, on = j < 4 ? 0.045 * rum(X * 5 + seme, h * 8, Z * 6) : 0; return [X + on, y + h + inc[0] * (X - cx) + inc[1] * (Z - cz) + (j > 2 ? 0.026 * rum(X * 4.5 + seme, Z * 4.5, 1) : 0.03 * rum(X * 6, Z * 6 + seme, 2) * orlo), Z + on]; }));
+    const lu = 0.84 + K.r() * 0.26, base = pietra(u, s + cz, y, 0.1 + K.r() * 0.5).map((v) => v * lu), vd = verde(u, s), mu = K.r() < 0.45 ? 0.5 : 0.18;
+    K.griglia("pietra", P, (i, j) => [P[i][j][0] / 1.3 + seme, (P[i][j][2] + P[i][j][1]) / 1.3], { centro: [cx, y - sp * 0.5, cz], chiusa: true, col: (i, j) => { const [X, , Z] = P[i][j], k = [0.5, 0.72, 0.92, 1.1, 1.06, 1.04][j] * (1 + 0.1 * rum(X * 5, Z * 5, seme)), v = mu * (j < 4 ? sf(0.1, 0.6, rum(X * 3 + seme, Z * 3, 5)) : 0.25 * sf(0.3, 0.7, rum(X * 3 + seme, Z * 3, 5))); return suTexture(mesc(base, vd, v)).map((q) => q * k); } });
+  }
+  /** ciuffo d'erba corta, del verde del prato lì attorno */
+  private ciuffo(K, x, y, z, h) { const [X, , Z] = K.P([x, y, z]), v = verde(-X, Z).map((q) => q * 3); for (let i = 0; i < 3; i++) { const a = i * 2.1 + K.r(), d = [Math.cos(a) * 0.35, 1, Math.sin(a) * 0.35], l = Math.hypot(...d); K.foglia([x, y, z], d.map((q) => q / l), h, h * 0.9, 5, { su: [Math.sin(a), 0, -Math.cos(a)], n: [0, 1, 0], col: v }); } }
   /** gradino scavato: spigolo consumato nel mezzo, stesso materiale della roccia */
   private gradino(K, x, y, z, lung, h, w, rot, u) {
     const n = 6; K.dentro(x, y, z, rot, () => { const P = Array.from({ length: n + 1 }, (_, i) => { const f = i / n * 2 - 1, zz = f * w / 2, cavo = 0.045 * (1 - f * f), e = 0.03 * rum(i, u * 3, 2); return [[-lung / 2 - 0.02 + e, 0, zz], [-lung / 2 + e, h - 0.05 - cavo, zz], [-lung / 2 + 0.06 + e, h - cavo, zz], [lung / 2, h - cavo * 0.6, zz]]; });
