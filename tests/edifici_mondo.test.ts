@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { expandBase, Grid, parseBase } from "../src/core/base";
 import { ETA_REGIA } from "../src/core/era";
 import { celleImpronta, impronta } from "../src/core/edifici";
+import { celleLotto } from "../src/core/orti";
+import { pianoSostegno } from "../src/core/sostegni";
 import { loadWorld, saveWorld } from "../src/core/save";
 import { World } from "../src/core/world";
 
@@ -67,6 +69,17 @@ describe("edifici nel gioco", () => {
     expect(w2.edifici!.lista[w2.edifici!.lista.length - 1].sostegno).toEqual(ed.sostegno); expect(w2.stateHash()).toBe(w.stateHash());
     for (let d = 0; d < 400 && ed.cantiere; d++) for (let t = 0; t < DAY; t++) w.step();
     expect(ed.cantiere).toBeNull(); expect(celle.map((i) => w.height[i])).toEqual(prima);
+  });
+
+  it("un terrazzo non tocca gli orti accanto", () => {
+    const w = mondo(1), E = w.edifici!, S = w.size, orti = new Set(E.lista.flatMap((b) => (b.lotto ? Array.from(celleLotto(b.lotto, S)) : [])));
+    const b = E.lista.find((q) => q.lotto)!, [x0, y0, lw] = b.lotto!; let c = 0;
+    // pendio finto che scende verso l'edificio: l'orto sta a monte, attaccato
+    for (let y = y0 - 8; y < y0 + 4; y++) for (let x = x0 - 2; x < x0 + lw + 2; x++) w.height[y * S + x] = 3000 + (y - y0) * 60;
+    const im = { x0: x0 + 3, y0: y0 - 2, w: 3, h: 2 }, p = pianoSostegno(E.dati.cantiere.sostegni!, "terrazzoPietra", im, (E as unknown as { posto_(w: unknown): Parameters<typeof pianoSostegno>[3] }).posto_(w.mondoEdifici()));
+    if (typeof p === "string") throw new Error(p);
+    for (const [i] of p.terreno) if (orti.has(i)) c++;
+    expect(orti.has(y0 * S + x0 + 4)).toBe(true); expect(c).toBe(0);
   });
 
   it("nelle fasi col legno duro guida il carpentiere, nelle altre il costruttore; tutti e due imparano", () => {

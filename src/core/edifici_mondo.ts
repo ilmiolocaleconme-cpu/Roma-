@@ -117,8 +117,9 @@ export class EdificiMondo {
 
   /** dati del posto per i sostegni: tufo, e quali celle attorno si possono toccare (non orti, opere, acqua, altri edifici) */
   private posto_(w: MondoPerEdifici) {
-    let orti: Set<number> | null = null;
-    const libera = (i: number) => { orti ??= new Set(this.lista.flatMap((b) => (b.lotto ? celleLotto(b.lotto, w.size) : []))); return w.opera[i] === 0 && this.cella[i] === 0 && w.water[i] === 0 && !orti.has(i); };
+    let memo: Set<number> | undefined;
+    const orti = () => { if (!memo) { memo = new Set(); for (const b of this.lista) if (b.lotto) for (const i of celleLotto(b.lotto, w.size)) memo.add(i); } return memo; };
+    const libera = (i: number) => w.opera[i] === 0 && this.cella[i] === 0 && w.water[i] === 0 && !orti().has(i);
     return { size: w.size, height: w.height, tufo: (i: number) => w.soil[i] === 0, libera };
   }
   /** sostegno che gli abitanti metterebbero lì; undefined = questo edificio si spiana come sempre, null = non regge niente */
