@@ -1158,3 +1158,4 @@ ctx.onmessage = (e) => {
     post({ t: "error", msg: err instanceof Error ? err.message : String(err) });
   }
 };
+ctx.postMessage({ t: "info", msg: "" }); // il saluto: il nucleo è partito (vedi collega() in main.ts)

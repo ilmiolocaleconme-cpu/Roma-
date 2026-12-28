@@ -123,8 +123,38 @@ window.addEventListener("resize", resize);
 resize();
 
 // ---------- nucleo ----------
-const worker = new Worker(new URL("./sim/worker.ts", import.meta.url), { type: "module" });
+// Sul telefono il file del nucleo a volte non arriva e la barra restava ferma al 26% senza dire niente (utente, 2026-12-28).
+// Ora il nucleo saluta appena parte: se tace o dà errore si riprova, l'ultima volta leggendo il file e avviandolo dalla memoria.
+const nuovoNucleo = () => new Worker(new URL("./sim/worker.ts", import.meta.url), { type: "module" }); // scritto così: Vite lo riconosce
+let worker = nuovoNucleo();
+let nucleoVivo = false, nucleoPronto = false, tentativi = 1, attesaNucleo = 0, motivoNucleo = "", ripresa = false;
+let inizioNucleo: { base: ArrayBuffer; seed: number } | null = null;
 const send = (m: ToWorker) => worker.postMessage(m);
+function collega(w: Worker) {
+  w.onmessage = (e) => { if (w === worker) { if (!nucleoVivo) { nucleoVivo = true; clearTimeout(attesaNucleo); } riceviNucleo(e); } };
+  w.onerror = (e) => {
+    if (w !== worker) return; const testo = e.message || "il file del motore non si carica";
+    if (nucleoPronto) { toast(`Errore nel nucleo: ${testo}`, 8000); return; }
+    motivoNucleo = testo; void riprovaNucleo();
+  };
+  clearTimeout(attesaNucleo); attesaNucleo = window.setTimeout(() => { if (!nucleoVivo) { motivoNucleo ||= "il motore non risponde"; void riprovaNucleo(); } }, 20000);
+}
+async function riprovaNucleo() {
+  if (ripresa) return; ripresa = true; clearTimeout(attesaNucleo); worker.terminate(); nucleoVivo = false;
+  if (tentativi >= 4) { avvio.errore(`Il motore del gioco non parte: ${motivoNucleo}. Controlla la connessione, chiudi la pagina e riaprila.`); return; }
+  await new Promise((ok) => window.setTimeout(ok, 1200 * tentativi)); tentativi++;
+  try {
+    const pagina = document.querySelector('script[src$="main.js"]') ? new URL("./worker.js", document.baseURI) : null; // solo nelle pagine di prova
+    let nuovo: Worker | null = null;
+    if (tentativi >= 3 && pagina) {
+      const r = await fetch(pagina, { cache: "reload" }); if (!r.ok) throw new Error(`file del motore: errore ${r.status}`);
+      const testo = (await r.text()).replace(/(["'])\.\/([\w.-]+\.js)\1/g, (_, q, f) => q + new URL(f, pagina).href + q); // i pezzi vicini vanno chiamati per intero
+      nuovo = new Worker(URL.createObjectURL(new Blob([testo], { type: "text/javascript" })), { type: "module" });
+    }
+    worker = nuovo ?? nuovoNucleo(); ripresa = false; collega(worker);
+    if (inizioNucleo) send({ t: "init", ...inizioNucleo });
+  } catch (err) { motivoNucleo = (err as Error).message; ripresa = false; void riprovaNucleo(); }
+}
 let terrain: TerrainRenderer | null = null;
 let works: WorksRenderer | null = null;
 let orbit: OrbitCam | null = null;
@@ -134,10 +164,10 @@ let agents: AgentsRenderer | null = null;
 let ultimaEconomia: import("./sim/protocol").EconomiaInfo | null = null;
 let idAbitanti: Uint32Array = new Uint32Array(0); // id dell'ultimo messaggio "abitanti", per il tocco
 
-worker.onmessage = (e: MessageEvent<FromWorker>) => {
+const riceviNucleo = (e: MessageEvent<FromWorker>) => {
   const m = e.data;
   switch (m.t) {
-    case "ready": avvio.segna("terreno"); start(m); break;
+    case "ready": nucleoPronto = true; inizioNucleo = null; avvio.segna("terreno"); start(m); break;
     case "loaded": conVecchio = inArrivo; terrain?.setState(m); if (terrain) cuociRilievo(terrain); massi?.svuota(); works?.setState(m); toast("Salvataggio caricato"); break;
     case "patch": terrain?.patch(m.x0, m.y0, m.w, m.h, m.height, m.water, m.veg, m.opera, m.soil); works?.patch(m.x0, m.y0, m.w, m.h); break;
     case "bosco": boscoStato = m.stato; alberi?.imposta(m.stato); break;
@@ -262,12 +292,12 @@ worker.onmessage = (e: MessageEvent<FromWorker>) => {
       agents.setSnapshot(m.data, m.count, performance.now());
       break;
     case "error":
-      if (m.msg.startsWith("Abitanti")) avvio.segna("percorsi");
+      if (m.msg.startsWith("Abitanti")) avvio.segna("percorsi"); else if (!nucleoPronto) avvio.errore(`Il motore del gioco si è fermato: ${m.msg}`);
       toast(`Errore: ${m.msg}`, 8000);
       break;
   }
 };
-worker.onerror = (e) => toast(`Errore nel nucleo: ${e.message}`, 8000);
+collega(worker);
 
 // ---------- mondo oltre la mappa del Palatino ----------
 let territorio: Territorio | null = null; // quote, fiumi, boschi, strade e villaggi (src/core/territorio.ts)
@@ -369,7 +399,7 @@ async function scaricaBase(nome: string): Promise<ArrayBuffer> {
   for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
   return buf.buffer;
 }
-async function loadBase() { send({ t: "init", base: await scaricaBase("palatino_base"), seed: 753 }); }
+async function loadBase() { inizioNucleo = { base: await scaricaBase("palatino_base"), seed: 753 }; if (!ripresa) send({ t: "init", ...inizioNucleo }); }
 /** Un salvataggio porta con sé il nome del suo terreno: quelli fino alla versione 82 continuano sul vecchio, più dolce. */
 let conVecchio = false, inArrivo = false;
 async function caricaPartita(json: string) {
