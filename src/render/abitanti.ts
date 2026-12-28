@@ -12,6 +12,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { telefono } from "./scena";
+import { soloInScheda } from "./immagini";
 import { AMBIENTE_LAMBERT } from "./alberi";
 import { OmbreTerra } from "./ombre_terra";
 import { brocca } from "./brocca";
@@ -197,6 +198,7 @@ export class AbitantiRenderer {
       const bin = atob(b64); const buf = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
       const g = await this.loader.parseAsync(buf.buffer, "");
+      soloInScheda(g.scene);
       g.scene.updateMatrixWorld(true);
       // la maschera dei vestiti arriva come colore di vertice: non va moltiplicata sul colore
       g.scene.traverse((o) => {
