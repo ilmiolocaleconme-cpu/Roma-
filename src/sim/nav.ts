@@ -374,23 +374,23 @@ export class Popolo {
     const dentro = (p: Persona) => this.notte && !!p.meta.casa && !!p.casaFatta && p.arrivato;
     let n = 0;
     for (const p of this.persone.values()) if (!dentro(p)) n++;
-    const id = new Uint32Array(n), xz = new Float32Array(n * 2), y = new Float32Array(n), stato = new Uint8Array(n), tipo = new Uint8Array(n), dir = new Float32Array(n), mestiere = new Uint8Array(n), lavoro = new Uint8Array(n);
+    const id = new Uint32Array(n), xz = new Float32Array(n * 2), y = new Float32Array(n), stato = new Uint8Array(n), tipo = new Uint8Array(n), dir = new Float32Array(n), mestiere = new Uint8Array(n), lavoro = new Uint8Array(n), /** 1 = sulla scala di casa: vale y, non il terreno */ su = new Uint8Array(n);
     let i = 0;
     for (const p of this.persone.values()) {
       if (dentro(p)) continue;
       const via = p.meta.casa?.via, s = p.su > 0 && via ? sullaScala(via, p.su, p.meta.id) : null;
       if (s) {
         const va = !p.sale || p.su < fermata(p.meta.id, via!) - 0.01;
-        id[i] = p.meta.id; xz[i * 2] = s.x; xz[i * 2 + 1] = s.z; y[i] = s.y; tipo[i] = p.meta.tipo; mestiere[i] = p.meta.mestiere ?? 0; stato[i] = va ? STATO_CAMMINA : STATO_FERMO;
+        id[i] = p.meta.id; xz[i * 2] = s.x; xz[i * 2 + 1] = s.z; y[i] = s.y; su[i] = 1; tipo[i] = p.meta.tipo; mestiere[i] = p.meta.mestiere ?? 0; stato[i] = va ? STATO_CAMMINA : STATO_FERMO;
         dir[i] = va ? s.dir + (p.sale ? 0 : Math.PI) : NaN; i++; continue;
       }
       const q = p.a.position(), v = p.a.velocity(), vel = Math.hypot(v.x, v.z);
-      id[i] = p.meta.id; xz[i * 2] = q.x; xz[i * 2 + 1] = q.z; y[i] = NaN; tipo[i] = p.meta.tipo; mestiere[i] = p.meta.mestiere ?? 0; lavoro[i] = p.meta.gesto ?? 0;
+      id[i] = p.meta.id; xz[i * 2] = q.x; xz[i * 2 + 1] = q.z; y[i] = q.y; tipo[i] = p.meta.tipo; mestiere[i] = p.meta.mestiere ?? 0; lavoro[i] = p.meta.gesto ?? 0;
       stato[i] = vel > 0.15 ? (p.carico === 1 || p.carico === 4 ? STATO_PORTA : STATO_CAMMINA) : p.arrivato && p.sulPosto && p.meta.lavora && p.carico === 0 ? STATO_LAVORA : STATO_FERMO;
       dir[i] = vel > 0.05 ? Math.atan2(v.x, v.z) : NaN;
       i++;
     }
-    return { n, id, xz, y, stato, tipo, dir, mestiere, lavoro };
+    return { n, id, xz, y, stato, tipo, dir, mestiere, lavoro, su };
   }
 
   /** posizioni attuali per ricreare la folla dopo una nuova navmesh */

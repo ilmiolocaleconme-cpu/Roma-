@@ -584,7 +584,7 @@ let zattereViste = false, paloVisto = "", viaggiOra: ReturnType<typeof trasporti
 /** merci in viaggio, comprese quelle per i piazzali dei ponti */
 function inViaggio(w: World) { const V = trasporti(w); V.push(...viaggiCantieri(w, new Set(V.map((v) => v.persona)))); V.push(...acquaioli(w)); return V; }
 /** chi porta le merci esce dalla folla: cammina sulla strada del suo viaggio */
-function conPortatori(w: World, s: ReturnType<Nav.Popolo["istantanea"]>) {
+function conPortatori(w: World, s: Omit<ReturnType<Nav.Popolo["istantanea"]>, "su">) {
   viaggiOra = inViaggio(w); const V = viaggiOra.filter((v) => !v.bestia);
   if (!V.length) return s;
   const via = new Set(V.map((v) => v.persona)), m = w.cellCm / 100, half = (w.size * m) / 2, tieni: number[] = [];
@@ -597,7 +597,8 @@ function conPortatori(w: World, s: ReturnType<Nav.Popolo["istantanea"]>) {
 }
 function sendAbitanti() {
   if (!popolo) { if (world) post({ t: "trasporti", lista: inViaggio(world) }); return; }
-  const s = world ? conPortatori(world, popolo.istantanea()) : popolo.istantanea();
+  const { su, ...q } = popolo.istantanea(); for (let i = 0; i < q.n; i++) if (!su[i]) q.y[i] = NaN; // al disegno serve la quota solo di chi è sulla scala
+  const s = world ? conPortatori(world, q) : q;
   if (world) { const Z = cantieriPonte.muovi(world, s); if (Z.length || zattereViste) { zattereViste = Z.length > 0; post({ t: "zattereOpera", lista: Z }); }
     const pv = Z.map((z) => `${z.ponte}:${z.palo?.k}:${z.palo?.i}`).join(); if (pv !== paloVisto) { paloVisto = pv; sendPonti(); }
     // chi porta qualcosa dal piazzale all'opera lo ha in spalla
