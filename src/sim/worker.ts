@@ -4,6 +4,7 @@ import { acquaioli } from "./acquaioli";
 import { CantieriPonte, PALI_VIA, viaggiCantieri } from "./cantiere_ponte";
 import { expandBase, Grid, parseBase } from "../core/base";
 import { ETA_REGIA } from "../core/era";
+import { modellaPendio, pratoPendio } from "../prova/pendio_forma";
 import { loadWorld, saveWorld } from "../core/save";
 import { scavaRuscelli, type RuscelliDati } from "../core/ruscelli";
 import ruscelliJson from "../../data/terrain/palatino_ruscelli.json";
@@ -953,8 +954,8 @@ ctx.onmessage = (e) => {
   try {
     switch (m.t) {
       case "init": {
-        grid = preparaBase(BASE_ID, m.base);
-        world = new World(grid, ETA_REGIA, m.seed, ACQUE); fulminiOggi = null; registroVisto = world.registro.length;
+        grid = preparaBase(BASE_ID, m.base); modellaPendio(grid); // PROVA VISIVA: solo su questo ramo
+        world = new World(grid, ETA_REGIA, m.seed, ACQUE); pratoPendio(world); fulminiOggi = null; registroVisto = world.registro.length;
         world.cantieriAttivi = true; // nel gioco le opere di terra le fanno le persone
         world.waterSim.takeChangedTiles();
         sendFull("ready");

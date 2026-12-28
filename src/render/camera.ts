@@ -42,6 +42,8 @@ export class OrbitCam {
     this.volo = { t: 0, d0: this.dist, d1: ALTEZZE[a].dist, p0: this.pitch, p1: ALTEZZE[a].pitch, m, x0: this.target.x, z0: this.target.z, y0: this.yaw };
     if (m?.dist) this.volo.d1 = m.dist;
   }
+  /** inclinazione d'arrivo del volo in corso */
+  mira(p: number) { if (this.volo) { this.volo.p1 = p; this.seguiDistanza = false; } }
   /** alza lo sguardo al cielo da dove si è (più in basso, se si era alti); se lo si guardava già, torna giù */
   guardaCielo(): boolean {
     const su = this.pitch >= -0.1; this.vai("vicino"); const v = this.volo!; this.seguiDistanza = !su; v.d1 = Math.min(this.dist, 120); v.p1 = su ? -0.42 : inclinazione(v.d1); return su;

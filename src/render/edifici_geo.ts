@@ -43,7 +43,7 @@ function tetto(K, x0, x1, prof, gronda, colmo, o = {}) {
   }
 }
 /** parete di rami e argilla fra due punti; alto(f) = altezza lungo la parete; dentro e fuori */
-function parete(K, x0, z0, x1, z1, alto, o = {}) {
+export function parete(K, x0, z0, x1, z1, alto, o = {}) {
   const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(L / (K.d > 0.4 ? 0.55 : 2.5))), H = typeof alto === "function" ? alto : () => alto, nx = -(z1 - z0) / L, nz = (x1 - x0) / L, y0 = o.y ?? 0, q = K.seme, vista = o.vista ?? 0, nj = K.d > 0.4 ? 3 : 1, c = o.col ?? ARGILLA;
   for (const s of [-1, 1]) for (const [a, b, mt] of vista && K.d > 0.4 ? [[0, 1 - vista, "argilla"], [1 - vista, 1, "graticcio"]] : [[0, 1, o.mat ?? "argilla"]]) {
     const P = Array.from({ length: n + 1 }, (_, i) => Array.from({ length: nj + 1 }, (_, j) => { const f = i / n, y = y0 + H(f) * (a + (b - a) * j / nj), g = 0.06 + (mt === "argilla" ? 0.03 : 0) + 0.035 * rum(f * L * 1.1 + q, y * 1.4, s) + 0.05 * Math.max(0, 1 - (y - y0) / 0.35); return [x0 + (x1 - x0) * f + nx * s * g, y, z0 + (z1 - z0) * f + nz * s * g]; }));
@@ -73,13 +73,13 @@ const vasca = (K, x, z, r, h, dentro, c = PIETRA) => { giro(K, x, -0.1, z, [[r *
 const FATTI = {
   // ---- granaio su pali: il grano sta alto e asciutto, con dischi di pietra contro i topi
   granaio_pali(K) {
-    const Y = 1.05, w = 3.3, d = 3.1; pavimento(K, 4.2, 4);
-    for (const x of [-1.35, 0, 1.35]) for (const z of [-1.2, 1.2]) { K.tronco([x, -0.4, z], [x, Y - 0.12, z], 0.13); giro(K, x, Y - 0.26, z, [[0.1, 0], [0.34, 0.03], [0.34, 0.1], [0.1, 0.13]], PIETRA, 10, 0.08); }
+    const Y = 1.05, w = 3.3, d = 3.1; if (!K.terra) pavimento(K, 4.2, 4); // sul terreno naturale niente spiazzo: ogni palo scende fino alla sua terra
+    for (const x of [-1.35, 0, 1.35]) for (const z of [-1.2, 1.2]) { K.tronco([x, (K.terra?.(x, z) ?? 0) - 0.4, z], [x, Y - 0.12, z], 0.13); giro(K, x, Y - 0.26, z, [[0.1, 0], [0.34, 0.03], [0.34, 0.1], [0.1, 0.13]], PIETRA, 10, 0.08); }
     for (const z of [-1.2, 1.2]) K.tronco([-1.95, Y - 0.05, z], [1.95, Y - 0.05, z], 0.1); const n = K.d > 0.4 ? 13 : 1; if (n > 1) for (let i = 0; i < n; i++) K.tronco([-1.85 + 3.7 * i / (n - 1), Y + 0.06, -1.85], [-1.85 + 3.7 * i / (n - 1), Y + 0.06, 1.9], 0.075, { segs: 5 }); else cassa(K, 0, Y - 0.05, 0, 3.8, 0.15, 3.7, [0.42, 0.32, 0.23]);
     K.dentro(0, 0, 0, 0, () => { const h = 1.35, y = Y + 0.12, punta = (f) => h + 1.25 * (1 - Math.abs(2 * f - 1));
       parete(K, -w / 2, -d / 2, w / 2, -d / 2, h, { y, vista: 0.35 }); parete(K, -w / 2, -d / 2, -w / 2, d / 2, punta, { y }); parete(K, w / 2, -d / 2, w / 2, d / 2, punta, { y }); parete(K, -w / 2, d / 2, -0.45, d / 2, h, { y, vista: 0.35 }); parete(K, 0.45, d / 2, w / 2, d / 2, h, { y, vista: 0.35 });
       cassa(K, 0, y, d / 2 - 0.05, 0.92, h - 0.12, 0.05, [0.5, 0.39, 0.27]); if (K.d > 0.4) { K.tronco([-0.5, y + h - 0.1, d / 2 + 0.05], [0.5, y + h - 0.1, d / 2 + 0.05], 0.06); K.tronco([-0.42, y + 0.55, d / 2 + 0.04], [0.42, y + 0.6, d / 2 + 0.04], 0.03, { segs: 4 }); } });
-    tetto(K, -1.75, 1.75, 3.2, Y + 1.5, Y + 2.95, { sporge: 0.5 }); scala(K, 0, 1.95, Y + 0.15, 0.65);
+    tetto(K, -1.75, 1.75, 3.2, Y + 1.5, Y + 2.95, { sporge: 0.5 }); { const g = K.terra?.(0, 2.6) ?? 0; K.dentro(0, g, 0, 0, () => scala(K, 0, 1.95, Y + 0.15 - g, 0.65)); }
   },
   granaio_pali_campata(K) { // prolunga: stesso granaio, unito di fianco
     const Y = 1.05, d = 3.1; for (const x of [-1.2, 1.3]) for (const z of [-1.2, 1.2]) { K.tronco([x, -0.4, z], [x, Y - 0.12, z], 0.13); giro(K, x, Y - 0.26, z, [[0.1, 0], [0.34, 0.03], [0.34, 0.1], [0.1, 0.13]], PIETRA, 10, 0.08); }
@@ -154,6 +154,6 @@ const FATTI = {
 };
 export const RIFATTI = Object.keys(FATTI);
 /** modello finito di un edificio (o di una sua campata, con la stessa paglia della base); null = tipo non rifatto */
-export function edificioModello(tipo: string, dett: number): Modello | null {
-  const f = FATTI[tipo]; if (!f) return null; const b = tipo.replace("_campata", ""), K = new Costruttore(b.length * 13 + b.charCodeAt(2), dett); f(K); return K.mat;
+export function edificioModello(tipo: string, dett: number, terra?: (x: number, z: number) => number): Modello | null {
+  const f = FATTI[tipo]; if (!f) return null; const b = tipo.replace("_campata", ""), K = new Costruttore(b.length * 13 + b.charCodeAt(2), dett); K.terra = terra; f(K); return K.mat;
 }

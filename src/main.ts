@@ -39,6 +39,7 @@ import { EvidenziaZona } from "./render/evidenzia";
 import { creaBarra } from "./ui/barra";
 import { EdificiRenderer, ID_FUORI } from "./render/edifici";
 import { BasamentiRenderer } from "./render/basamenti";
+import { pannelloProva, ProvaPendio } from "./prova/pendio";
 import { RecintiRenderer } from "./render/recinti";
 import { creaPannelloEdifici } from "./ui/edifici";
 import { creaPannelloPonti } from "./ui/ponti";
@@ -94,6 +95,7 @@ let officine: OfficineRenderer | null = null; // cave, botteghe e deposito un pa
 let ultimeOfficine: import("./sim/officine").OfficinaInfo[] = [];
 let poderi: PoderiRenderer | null = null; // capanne finite, tutte diverse, e orti di casa (src/render/poderi.ts)
 let mercato: MercatoRenderer | null = null; // banchi del mercato comune con la merce che c'è davvero (src/render/mercato.ts)
+let provaPendio: ProvaPendio | null = null;
 let basamenti: BasamentiRenderer | null = null; // pietre a secco ai bordi degli edifici spianati sui pendii
 let alberi: AlberiRenderer | null = null; // alberi e canneti del bosco (src/render/alberi.ts), stato dal nucleo
 let fauna: AnimaliRenderer | null = null; // selvaggina vicina e lupi (src/sim/fauna_moto.ts), pacco animali/fauna.json
@@ -438,6 +440,7 @@ function start(s: FullState) {
     if (edificiLista) o.edifici(edificiLista); o.imposta(ultimeOfficine);
     if (erba) { const e = erba, prima2 = e.escludi; e.escludi = (ix, iy) => o.occupata(ix, iy) || !!prima2?.(ix, iy); o.onCambio = () => e.rifai(); } }
   if (erba) { const e = erba, b = basamenti, prima3 = e.escludi; e.escludi = (ix, iy) => b.coperta(ix, iy) || !!prima3?.(ix, iy); b.onCambio = () => e.rifai(); }
+  { const pp = provaPendio = new ProvaPendio(terrain, poderi, new URL("./", document.baseURI).href); scene.add(pp.group); if (erba) { const e = erba, prima4 = e.escludi; e.escludi = (ix, iy) => pp.coperta(ix, iy) || !!prima4?.(ix, iy); } }
   edifici.carica(new URL("./edifici/edifici.json", document.baseURI).href).then(() => { pannelloEdifici.impostaIcone(edifici!.icone()); edifici!.raccolto(ultimiCampi); edificiPronti = true; arredaCarta(); }).catch((err) => toast(`Edifici non caricati: ${err.message}`, 6000)).finally(() => avvio.segna("edifici"));
   works = new WorksRenderer(s, (x, y) => terrain!.toScene(x, y), terrain.cellMeters);
   scene.add(works.group);
@@ -446,12 +449,14 @@ function start(s: FullState) {
   chiatte = new Chiatte((x, z) => (Territorio.dentro(x, z) || !territorio ? terrain!.heightAt(x, z) : territorio.quota(x, z)), new URL("./", document.baseURI).href); scene.add(chiatte.group); mostraChiatte();
   chiatte.onFuochi = (f) => luci?.impostaLiberi(f);
   ponti.onSgombro = () => chiatte?.onRive?.();
-  chiatte.onRive = () => { if (alberi) alberi.sgombro = (x, z) => !!chiatte?.sgombro(x, z) || !!ponti?.sgombro(x, z) || discese.some((d) => Math.hypot(d[0] - x, d[1] - z) < 6); if (alberi && boscoStato) alberi.imposta(boscoStato); };
+  chiatte.onRive = () => { if (alberi) alberi.sgombro = (x, z) => !!chiatte?.sgombro(x, z) || !!ponti?.sgombro(x, z) || discese.some((d) => Math.hypot(d[0] - x, d[1] - z) < 6) || (x > 584 && x < 720 && z > -80 && z < 100); if (alberi && boscoStato) alberi.imposta(boscoStato); };
   const half = (s.size * s.cellCm) / 200;
   orizzonte = new Orizzonte(terrain, half); scene.add(orizzonte.mesh);
   orbit = new OrbitCam(camera, (x, z) => terrain!.heightAt(x, z), half);
   orbit.target.set(VILLAGGIO.x, 0, VILLAGGIO.z);
   orbit.dist = ALTEZZE.medio.dist; orbit.pitch = ALTEZZE.medio.pitch;
+  pannelloProva((v) => { orbit!.vai("vicino", v); orbit!.mira(v.pitch); });
+  { const t = window.setInterval(() => { if ($("loading").classList.contains("via")) { clearInterval(t); window.setTimeout(() => document.querySelector<HTMLButtonElement>("#prova button")?.click(), 1200); } }, 300); }
   apriTerritorio();
   // solo per i controlli automatici: pagina aperta con #debug
   if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, renderer, scene, parti: frameParts, get works() { return works; }, get trasporti() { return officine?.dove() ?? []; }, get ponti() { return pontiLista; }, get chiatte() { return chiatte; }, get pontiR() { return ponti; }, alberi, get abitanti() { return abitanti; }, camera, get animali() { return animali; }, get fauna() { return fauna; }, get edifici() { return edifici; }, get officine() { return officine; }, get basamenti() { return basamenti; }, get erba() { return erba; }, get edificiLista() { return edificiLista; }, get campi() { return ultimiCampi; }, get campiR() { return campi; }, get recinti() { return recinti; }, get riquadri() { return riquadri; }, get carta() { return carta; }, apriCarovana, get territorio() { return territorio; }, get viaggiatori() { return viaggiatori; }, segui, get luci() { return luci; }, get evidenza() { return evidenza; }, get economia() { return ultimaEconomia; } };
@@ -604,7 +609,7 @@ function frame(now: number) {
     const [gx, gy] = terrain.toGrid(orbit.target.x, orbit.target.z); send({ t: "vista", x: gx, y: gy });
   }
   passo("animali");
-  edifici?.update(camera); poderi?.update(camera); mercato?.update(camera); basamenti?.update(camera.position); passo("edifici");
+  edifici?.update(camera); poderi?.update(camera); mercato?.update(camera); basamenti?.update(camera.position); provaPendio?.update(camera.position); passo("edifici");
   works?.update(); passo("opere");
   agents?.update(now); passo("soldati");
   abitanti.aggiorna(Math.min(0.1, (now - tAbitanti) / 1000), camera); tAbitanti = now; passo("abitanti");
