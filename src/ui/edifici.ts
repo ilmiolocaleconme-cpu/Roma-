@@ -10,6 +10,7 @@
 // Il contenitore lascia passare i tocchi (pointer-events:none) tranne sulla striscia stessa.
 import datiEdifici from "../../data/edifici/eta_regia.json";
 import type { EdificiDati, Materiale } from "../core/edifici";
+import type { SceltaSostegno, Sostegno } from "../core/sostegni";
 
 const DATI = datiEdifici as unknown as EdificiDati;
 const NOMI_MAT: Record<Materiale, string> = { legnoDuro: "legno duro", legnoTenero: "legno tenero", paglia: "paglia", argilla: "argilla", travi: "travi squadrate", pietra: "pietra" };
@@ -30,6 +31,12 @@ export interface PannelloEdifici {
   scelta(): { tipo: string | null; rot: number };
   /** esito del controllo di posa o del comando, scritto nella striscia */
   esito(ok: boolean, testo: string): void;
+  /** sostegni possibili nel punto toccato (null = nessuna scelta): il giocatore può cambiare quello degli abitanti */
+  sostegni(s: SceltaSostegno | null): void;
+  /** sostegno voluto dal giocatore; undefined = decidono gli abitanti */
+  voluto(): Sostegno | undefined;
+  /** torna alla scelta degli abitanti; vero se ce n'era una del giocatore */
+  azzeraVoluto(): boolean;
   /** icone arrivate dopo la creazione (EdificiRenderer.icone() quando carica() ha finito) */
   impostaIcone(i: Record<string, string>): void;
 }
@@ -54,7 +61,11 @@ const CSS = `
 #edifici .nome img{width:28px;height:28px;flex:none}
 #edifici .nome span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #edifici .nome small{display:block;opacity:.8;font-size:11px}
-#edifici .msg{padding:3px 4px 0;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#edifici .msg{padding:3px 4px 0;font-size:12px}
+#edifici .sost{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-top:6px}
+#edifici .sost::-webkit-scrollbar{display:none}
+#edifici .sost button{min-height:44px;text-align:left;line-height:1.2;white-space:nowrap}
+#edifici .sost small{display:block;opacity:.85;font-size:11px}
 #edifici .info{padding:3px 4px 0;font-size:11px}
 `;
 
@@ -75,6 +86,7 @@ export function creaPannelloEdifici(scegli: (tipo: string | null, rot: number) =
   document.body.appendChild(el);
   let tipo: string | null = null, rot = 0, lista = true, info = false;
   let msg = "Scegli un edificio, poi tocca il punto sulla mappa.", msgOk = true;
+  let sost: SceltaSostegno | null = null, voluto: Sostegno | undefined;
   let scorri = 0; // posizione orizzontale della riga di tessere, tenuta tra un ridisegno e l'altro
 
   const tipi = Object.keys(DATI.edifici);
@@ -98,8 +110,11 @@ export function creaPannelloEdifici(scegli: (tipo: string | null, rot: number) =
       if (info) h += `<div class="info">${esc(d.nome)} · ${d.impronta[0] * 2}×${d.impronta[1] * 2} m · ${d.fasi.length} fasi. Materiali: ${(Object.entries(d.materialiKg) as [Materiale, number][]).filter(([, v]) => v)
         .map(([m, v]) => `${NOMI_MAT[m]} ${kg(v)}`).join(", ")}</div>`;
     }
+    if (sost && !lista && d) h += `<div class="sost" role="group" aria-label="Sostegno sul pendio">` + sost.voci.map((v) => `<button data-a="sost" data-s="${v.tipo}" class="${v.tipo === sost!.scelto ? "on" : ""}" aria-pressed="${v.tipo === sost!.scelto}">${esc(v.nome)}` +
+      `<small>${v.giornate.toLocaleString("it-IT")} gg${(Object.entries(v.materialiKg) as [Materiale, number][]).map(([m, q]) => ` · ${NOMI_MAT[m]} ${kg(q)}`).join("")}${v.resaPietraKg ? ` · rende ${kg(v.resaPietraKg)} di pietra` : ""}</small></button>`).join("") + `</div>`;
     h += `<div class="msg" style="color:${msgOk ? "#cfe8b8" : "#f2a08f"}">${esc(msg)}</div></div>`;
     el.innerHTML = h;
+    const su = el.querySelector<HTMLElement>(".sost .on"); if (su) su.parentElement!.scrollLeft = su.offsetLeft - su.parentElement!.offsetLeft - 12; // la voce scelta resta in vista
     const riga = el.querySelector(".riga"); if (riga) riga.scrollLeft = scorri;
   }
 
@@ -107,11 +122,12 @@ export function creaPannelloEdifici(scegli: (tipo: string | null, rot: number) =
     const b = (e.target as HTMLElement).closest("button"); if (!b) return;
     switch (b.dataset.a) {
       case "x": api.chiudi(); chiuso?.(); return;
-      case "tipo": tipo = b.dataset.t!; lista = false; msg = "Tocca il punto sulla mappa: il tocco è il centro dell'edificio."; msgOk = true; break;
+      case "sost": voluto = b.dataset.s as Sostegno; break;
+      case "tipo": voluto = undefined; sost = null; tipo = b.dataset.t!; lista = false; msg = "Tocca il punto sulla mappa: il tocco è il centro dell'edificio."; msgOk = true; break;
       case "lista": lista = true; break;
       case "info": info = !info; break;
       case "ruota": rot = (rot + 1) & 3; break;
-      case "annulla": tipo = null; lista = true; msg = "Scegli un edificio, poi tocca il punto sulla mappa."; msgOk = true; break;
+      case "annulla": voluto = undefined; sost = null; tipo = null; lista = true; msg = "Scegli un edificio, poi tocca il punto sulla mappa."; msgOk = true; break;
       case "costruisci": if (tipo) costruisci(tipo, rot); return;
     }
     scegli(tipo, rot); disegna();
@@ -119,10 +135,13 @@ export function creaPannelloEdifici(scegli: (tipo: string | null, rot: number) =
 
   const api: PannelloEdifici = {
     apri() { el.hidden = false; disegna(); scegli(tipo, rot); },
-    chiudi() { el.hidden = true; scegli(null, rot); },
+    chiudi() { el.hidden = true; voluto = undefined; sost = null; scegli(null, rot); },
     aperto: () => !el.hidden,
     scelta: () => ({ tipo, rot }),
     esito(ok, testo) { msgOk = ok; msg = testo; if (!el.hidden) disegna(); },
+    sostegni(s) { sost = s; if (!el.hidden) disegna(); },
+    voluto: () => voluto,
+    azzeraVoluto() { const c = voluto !== undefined; voluto = undefined; return c; },
     impostaIcone(i) { icone = i; if (!el.hidden) disegna(); },
   };
   return api;

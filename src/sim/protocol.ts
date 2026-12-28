@@ -26,9 +26,9 @@ export type ToWorker =
   /** tocco sulla mappa in Guarda: cosa c'è nella cella (edificio o zona di un posto) */
   | { t: "tocca"; x: number; y: number; /** passaggio del mouse: solo evidenziare, niente scheda */ hover?: boolean }
   /** posa di un edificio: (x, y) cella da 2 m toccata = centro dell'impronta, rot 0..3 quarti di giro */
-  | { t: "edificio"; tipo: string; x: number; y: number; rot: number }
+  | { t: "edificio"; tipo: string; x: number; y: number; rot: number; sostegno?: import("../core/sostegni").Sostegno }
   /** controllo della posa per l'anteprima (non cambia nulla) */
-  | { t: "edificioProva"; tipo: string; x: number; y: number; rot: number }
+  | { t: "edificioProva"; tipo: string; x: number; y: number; rot: number; sostegno?: import("../core/sostegni").Sostegno }
   /** ampliamento a campate dell'edificio id; prova = solo controllo (per la scheda) */
   | { t: "amplia"; id: number; prova?: boolean }
   /** demolizione (cantiere al contrario) dell'edificio id */
@@ -214,7 +214,7 @@ export type FromWorker =
   | { t: "animaliLavoro"; lista: import("./animali_lavoro_moto").AnimaleAlLavoro[] }
   | { t: "edifici"; lista: import("../core/edifici_mondo").EdificioInfo[] }
   /** risposta a edificio (posa accettata o motivo del rifiuto) e a edificioProva */
-  | { t: "edificioEsito"; prova: boolean; tipo: string; x: number; y: number; rot: number; /** dove finisce davvero: la discesa si aggancia alla riva */ qui?: { x: number; y: number; rot: number }; ok: boolean; motivo?: string }
+  | { t: "edificioEsito"; prova: boolean; tipo: string; x: number; y: number; rot: number; /** dove finisce davvero: la discesa si aggancia alla riva */ qui?: { x: number; y: number; rot: number }; ok: boolean; motivo?: string; sostegno?: import("../core/sostegni").SceltaSostegno }
   | { t: "ampliaEsito"; id: number; prova: boolean; ok: boolean; motivo?: string }
   /** ponti finiti e in cantiere, quando cambia qualcosa; e risposta a "ponte" */
   | { t: "ponti"; lista: import("../core/ponti").PonteInfo[] }

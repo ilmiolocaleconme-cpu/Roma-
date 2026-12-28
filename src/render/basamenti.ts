@@ -12,15 +12,18 @@ import { telefono } from "./scena";
 import { AMBIENTE_LAMBERT } from "./alberi";
 import { conFuochi } from "./fuochi_shader";
 import { impronta, type EdificiDati, type Rotazione } from "../core/edifici";
+import { sostegnoForme, type FormeSostegno } from "./sostegni";
+import type { Sostegno } from "../core/sostegni";
 import datiEdifici from "../../data/edifici/eta_regia.json";
 
-type Ed = { id: number; tipo: string; x: number; y: number; rot: number; campate?: number };
+type Ed = { id: number; tipo: string; x: number; y: number; rot: number; campate?: number; sostegno?: { tipo: Sostegno; quota: number }; cant?: { fase: number; nFasi: number; quota: number } | null };
 const DATI = datiEdifici as unknown as EdificiDati;
 const MIN_DISLIVELLO = 0.12; // m: sotto, la terra battuta basta e non serve muretto
 const SPIANATO_CM = 5; // impronta con meno di 5 cm di differenza = già spianata
 
 /** quota (m) del pavimento di un edificio: la quota dello spiano se l'impronta è spianata, altrimenti appena sotto il punto più alto */
-export function quotaPavimento(terrain: TerrainRenderer, tipo: string, x: number, y: number, rot: number): number | null {
+export function quotaPavimento(terrain: TerrainRenderer, tipo: string, x: number, y: number, rot: number, sostegno?: { quota: number }): number | null {
+  if (sostegno) return sostegno.quota / 100; // sostegni (core/sostegni.ts): la quota è decisa alla posa e non cambia col terreno
   const d = DATI.edifici[tipo]; if (!d) return null;
   const p = impronta(d, x, y, (rot & 3) as Rotazione);
   let hMin = Infinity, hMax = -Infinity;
@@ -34,7 +37,7 @@ function tessitura(url: string, colore = true) {
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t;
 }
 
-type Pezzo = { muro: number[]; uvM: number[]; top: number[]; uvT: number[]; pietre: number[] };
+type Pezzo = { muro: number[]; uvM: number[]; top: number[]; uvT: number[]; pietre: number[]; legni?: number[] };
 
 /** sasso spaccato: icosaedro schiacciato e ammaccato (20 triangoli), facce piatte come pietra a spacco */
 function sasso(): THREE.BufferGeometry {
@@ -59,6 +62,8 @@ export class BasamentiRenderer {
   readonly mesh: THREE.Mesh;
   /** pietre vere in 3D sulla faccia del muretto e sul ciglio del piano (una InstancedMesh per tutti) */
   readonly pietre: THREE.InstancedMesh;
+  /** pali, travi e tronchi dei sostegni: un cilindro solo a istanze */
+  readonly legni: THREE.InstancedMesh; private prova: Ed | null = null; private ultimi: Ed[] = [];
   private chiavi = new Map<number, string>();
   private pezzi = new Map<number, Pezzo>();
   triangoli = 0;
@@ -88,6 +93,10 @@ export class BasamentiRenderer {
     this.pietre.count = 0; this.pietre.frustumCulled = false;
     this.pietre.castShadow = !telefono; this.pietre.receiveShadow = !telefono;
     this.mesh.add(this.pietre);
+    const ml = telefono ? new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: amb }) : new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 });
+    ml.onBeforeCompile = mp.onBeforeCompile;
+    const cil = new THREE.CylinderGeometry(0.46, 0.5, 1, telefono ? 6 : 8); cil.rotateX(Math.PI / 2); // lungo Z
+    this.legni = new THREE.InstancedMesh(cil, ml, 64); this.legni.setColorAt(0, new THREE.Color(1, 1, 1)); this.legni.count = 0; this.legni.frustumCulled = false; this.legni.castShadow = this.legni.receiveShadow = !telefono; this.mesh.add(this.legni);
   }
   get group() { return this.mesh; }
 
@@ -102,7 +111,13 @@ export class BasamentiRenderer {
   private celle = new Set<number>(); private chiaveCelle = ""; onCambio: (() => void) | null = null;
   coperta(ix: number, iy: number): boolean { return this.celle.has(iy * 65536 + ix); }
 
-  imposta(lista: Ed[]) {
+  /** sostegno dell'edificio che si sta per posare: si vede prima di costruire */
+  anteprima(e: Omit<Ed, "id"> | null) {
+    const p = e ? { ...e, id: -7 } : null; if (JSON.stringify(p) === JSON.stringify(this.prova)) return;
+    this.prova = p; this.imposta(this.ultimi);
+  }
+  imposta(veri: Ed[]) {
+    this.ultimi = veri; const lista = this.prova ? [...veri, this.prova] : veri;
     let cambiato = false; const vivi = new Set<number>();
     const chi = lista.filter((e) => DATI.edifici[e.tipo] && !DATI.edifici[e.tipo].funzione.banchi), k = chi.map((e) => `${e.id},${e.x},${e.y},${e.rot},${e.campate ?? 0}`).join(";");
     if (k !== this.chiaveCelle) {
@@ -115,15 +130,30 @@ export class BasamentiRenderer {
       vivi.add(e.id);
       const p = impronta(d, e.x, e.y, (e.rot & 3) as Rotazione);
       // si ricalcola solo se cambiano l'edificio o le quote dell'impronta e del giro intorno
-      let chiave = `${e.tipo}|${p.x0},${p.y0},${p.w},${p.h}|`;
+      let chiave = `${e.tipo}|${e.sostegno?.tipo},${e.sostegno?.quota},${e.campate ?? 0},${e.sostegno ? this.fatto(e) : 1}|${p.x0},${p.y0},${p.w},${p.h}|`;
       for (let gy = p.y0 - 1; gy <= p.y0 + p.h; gy++) for (let gx = p.x0 - 1; gx <= p.x0 + p.w; gx++) chiave += this.terrain.cell(gx, gy).h + ",";
       if (this.chiavi.get(e.id) === chiave) continue;
       this.chiavi.set(e.id, chiave); cambiato = true;
-      const b = this.calcola(e, p);
+      const im = impronta(d, e.x, e.y, (e.rot & 3) as Rotazione, e.campate ?? 0);
+      const b = !e.sostegno ? this.calcola(e, p) : this.conSostegno(e, im);
       if (b) this.pezzi.set(e.id, b); else this.pezzi.delete(e.id);
     }
     for (const id of [...this.chiavi.keys()]) if (!vivi.has(id)) { this.chiavi.delete(id); this.pezzi.delete(id); cambiato = true; }
     if (cambiato) this.ricostruisci();
+  }
+
+  /** quanto del sostegno è già in opera (0..1, a decimi): è l'ultima fase prima di quelle dell'edificio */
+  private fatto(e: Ed): number {
+    if (!e.cant) return 1; const k = e.cant.nFasi - DATI.edifici[e.tipo].fasi.length - 1;
+    return e.cant.fase > k ? 1 : e.cant.fase < k ? 0 : Math.floor(e.cant.quota * 10) / 10;
+  }
+  /** edificio col suo sostegno: niente terrazza generale, solo ciò che regge davvero */
+  private conSostegno(e: Ed, p: { x0: number; y0: number; w: number; h: number }): Pezzo | null {
+    const T = this.terrain, f: FormeSostegno = sostegnoForme(e.sostegno!.tipo, e.sostegno!.quota / 100, p, (gx, gy) => this.quota(gx, gy), (gx, gy) => T.toScene(gx, gy), e.id);
+    const top: number[] = [], uvT: number[] = [];
+    const k = this.fatto(e), parte = (a: number[]) => (k >= 1 ? a : a.slice(0, Math.floor(a.length / 8 * k) * 8));
+    if (f.piano && k >= 1) { const [[ax, az], [bx, bz], [cx, cz], [dx, dz]] = f.piano, y = e.sostegno!.quota / 100 + 0.03; for (const [x, z] of [[ax, az], [bx, bz], [cx, cz], [ax, az], [cx, cz], [dx, dz]]) { top.push(x, y, z); uvT.push(x / 2.5, z / 2.5); } }
+    return { muro: [], uvM: [], top, uvT, pietre: parte(f.pietre), legni: parte(f.legni) };
   }
 
   private calcola(e: Ed, p: { x0: number; y0: number; w: number; h: number }): Pezzo | null {
@@ -216,6 +246,17 @@ export class BasamentiRenderer {
     this.pietre.instanceMatrix.needsUpdate = true;
     if (this.pietre.instanceColor) this.pietre.instanceColor.needsUpdate = true;
     this.triangoli += n * 20;
+    let nl = 0; for (const b of this.pezzi.values()) nl += (b.legni?.length ?? 0) / 8;
+    if (nl > this.legni.instanceMatrix.count) { // più posto: si rifanno le matrici, geometria e materiale restano
+      const cap = nl * 2; this.legni.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(cap * 16), 16); this.legni.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
+    }
+    let k = 0; const o = new THREE.Object3D();
+    for (const b of this.pezzi.values()) for (let i = 0; i < (b.legni?.length ?? 0); i += 8, k++) {
+      const [ax, ay, az, bx, by, bz, d, tono] = b.legni!.slice(i, i + 8);
+      o.position.set((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2); o.scale.set(d, d, Math.hypot(bx - ax, by - ay, bz - az)); o.up.set(0, Math.abs(by - ay) > 0.9 * o.scale.z ? 0 : 1, Math.abs(by - ay) > 0.9 * o.scale.z ? 1 : 0); o.lookAt(bx, by, bz); o.updateMatrix();
+      this.legni.setMatrixAt(k, o.matrix); const l = 0.75 + tono * 0.4; this.legni.setColorAt(k, c.setRGB(0.56 * l, 0.45 * l, 0.32 * l, THREE.SRGBColorSpace));
+    }
+    this.legni.count = k; this.legni.instanceMatrix.needsUpdate = true; if (this.legni.instanceColor) this.legni.instanceColor.needsUpdate = true; this.triangoli += k * (telefono ? 24 : 32);
   }
 
   /** per fotogramma solo un confronto: lontano dal villaggio le pietre 3D si spengono e resta il muretto dipinto */

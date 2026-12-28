@@ -38,6 +38,8 @@ export interface CampoRaccolto {
 
 /** stato di un edificio come lo manda il nucleo */
 export interface EdificioDisegno {
+  /** sostegno sul pendio: quota del pavimento in cm (core/sostegni.ts) */
+  sostegno?: { tipo: import("../core/sostegni").Sostegno; quota: number };
   id: number; tipo: string; x: number; y: number; rot: number;
   /** null = finito. fase: indice nel preventivo (taglio/spianamento compresi), nFasi: fasi del preventivo,
    *  quota: frazione della fase in corso, kg: materiali sul posto non ancora usati */
@@ -181,7 +183,7 @@ export class EdificiRenderer {
   /** tipi con i modelli già letti (o senza file: niente da aspettare) */
   private caricati = new Set<string>();
   private inCorso = new Map<string, Promise<void>>();
-  private ultimaAnteprima: [string, number, number, number, boolean | null] | null = null;
+  private ultimaAnteprima: [string, number, number, number, boolean | null, { quota: number }?] | null = null;
 
   private async leggi(b64: string) {
     const buf = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
@@ -261,8 +263,8 @@ export class EdificiRenderer {
    * Anteprima della posa: il modello finito trasparente, verde se si può posare, rosso se no (ok = null: non ancora saputo).
    * tipo = null la toglie. x, y: cella toccata (centro dell'impronta), come nel comando al nucleo.
    */
-  anteprima(tipo: string | null, x = 0, y = 0, rot = 0, ok: boolean | null = null) {
-    this.ultimaAnteprima = tipo ? [tipo, x, y, rot, ok] : null;
+  anteprima(tipo: string | null, x = 0, y = 0, rot = 0, ok: boolean | null = null, sostegno?: { quota: number }) {
+    this.ultimaAnteprima = tipo ? [tipo, x, y, rot, ok, sostegno] : null;
     if (!tipo || !this.haModelli(tipo) || !this.protos.has(tipo)) { if (this.fantasma) { this.group.remove(this.fantasma.obj); this.fantasma = null; } return; }
     if (!this.fantasma || this.fantasma.tipo !== tipo) {
       if (this.fantasma) this.group.remove(this.fantasma.obj);
@@ -271,7 +273,7 @@ export class EdificiRenderer {
       this.group.add(obj); this.fantasma = { tipo, obj, ok: null };
     }
     const f = this.fantasma;
-    this.posa(f.obj, tipo, x, y, rot);
+    this.posa(f.obj, tipo, x, y, rot, sostegno);
     if (f.ok !== ok) { f.ok = ok; f.obj.traverse((m) => { if ((m as THREE.Mesh).isMesh) (m as THREE.Mesh).material = ok === false ? this.matNo : this.matOk; }); }
   }
 
@@ -358,17 +360,17 @@ export class EdificiRenderer {
   }
 
   /** centro dell'impronta in scena, a quota del terreno, ruotato come l'impronta */
-  posa(o: THREE.Object3D, tipo: string, x: number, y: number, rot: number) {
+  posa(o: THREE.Object3D, tipo: string, x: number, y: number, rot: number, sostegno?: { quota: number }) {
     const p = impronta(DATI.edifici[tipo], x, y, (rot & 3) as Rotazione);
     const [sx, sz] = this.terrain.toScene(p.x0 + (p.w - 1) / 2, p.y0 + (p.h - 1) / 2);
     // pavimento alla quota dello spiano (o appena sotto il punto più alto): sui pendii il basamento di pietre fa il livello
-    o.position.set(sx, quotaPavimento(this.terrain, tipo, x, y, rot) ?? this.terrain.heightAt(sx, sz), sz); o.rotation.set(0, (-(rot & 3) * Math.PI) / 2, 0); o.updateMatrixWorld(true);
+    o.position.set(sx, quotaPavimento(this.terrain, tipo, x, y, rot, sostegno) ?? this.terrain.heightAt(sx, sz), sz); o.rotation.set(0, (-(rot & 3) * Math.PI) / 2, 0); o.updateMatrixWorld(true);
   }
 
   /** campata numero k (1 = la prima): dopo la base sul lato +x del modello, centrata a base/2 + (k-0,5)·lunghezza */
   private posaCampata(o: THREE.Object3D, e: EdificioDisegno, k: number) {
     const d = DATI.edifici[e.tipo], c = d.campata!;
-    this.posa(o, e.tipo, e.x, e.y, e.rot);
+    this.posa(o, e.tipo, e.x, e.y, e.rot, e.sostegno);
     o.translateX(d.impronta[0] + (k - 0.5) * c.celle * 2); // celle da 2 m: base lunga impronta[0]·2, metà = impronta[0]
     o.updateMatrixWorld(true); // stessa quota della base: la campata poggia sullo stesso basamento
   }
@@ -404,7 +406,7 @@ export class EdificiRenderer {
       if (!this.haModelli(e.tipo)) continue; // i pezzi del cantiere arrivano col file del tipo
       let s = this.siti.get(e.id);
       if (!s || s.tipo !== e.tipo) { if (s) this.butta(e.id); const nuovo = this.nuovoSito(e); if (!nuovo) continue; s = nuovo; this.siti.set(e.id, s); }
-      this.posa(s.gruppo, e.tipo, e.x, e.y, e.rot);
+      this.posa(s.gruppo, e.tipo, e.x, e.y, e.rot, e.sostegno);
       this.mostraSito(s, e.cant);
     }
     // campata in costruzione: un cantiere a parte (chiave negativa), sul posto della campata numero campate+1
@@ -441,7 +443,7 @@ export class EdificiRenderer {
         if (pula) { pula.position.set(0.5, 0, 6.2); gruppo.add(pula); }
         a = { gruppo, covoni, grano, paglia, aiata, matAiata, pula, colAiata }; this.aie.set(e.id, a);
       }
-      this.posa(a.gruppo, e.tipo, e.x, e.y, e.rot);
+      this.posa(a.gruppo, e.tipo, e.x, e.y, e.rot, e.sostegno);
       const { covoniKg, granoKg, pagliaKg } = e.aia;
       if (a.covoni?.im) a.covoni.im.count = Math.min(a.covoni.n, Math.floor(covoniKg / PEZZO_COVONE.kg + 1e-6));
       if (a.grano?.mucchio) { a.grano.mucchio.visible = granoKg > 5; a.grano.mucchio.scale.setScalar(Math.cbrt(Math.max(granoKg, 1) / KG_MUCCHIO_GRANO)); }
@@ -604,7 +606,7 @@ export class EdificiRenderer {
     for (const e of this.lista) {
       if (e.cant) continue;
       const f = this.finiti.get(e.tipo); if (!f) continue;
-      this.posa(o, e.tipo, e.x, e.y, e.rot);
+      this.posa(o, e.tipo, e.x, e.y, e.rot, e.sostegno);
       const d = cp.distanceTo(o.position);
       const lv = d < LOD_DIST[0] ? 0 : d < LOD_DIST[1] ? 1 : d < LOD_DIST[2] ? 2 : 3;
       if (lv === 3) {

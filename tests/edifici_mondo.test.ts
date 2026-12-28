@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { expandBase, Grid, parseBase } from "../src/core/base";
 import { ETA_REGIA } from "../src/core/era";
+import { celleImpronta, impronta } from "../src/core/edifici";
 import { loadWorld, saveWorld } from "../src/core/save";
 import { World } from "../src/core/world";
 
@@ -51,6 +52,21 @@ describe("edifici nel gioco", () => {
     for (let k = 1; k < fasi.length; k++) expect(fasi[k]).toBe(fasi[k - 1] + 1);
     expect(w.economia!.posti.some((q) => q.id === pid)).toBe(false);
     expect(w.registro.some((r) => r.testo === `cantiere ${pid} finito: Capanna ovale`)).toBe(true);
+  });
+
+  it("sul pendio il sostegno scelto dal giocatore si costruisce, il terreno coi pali resta com'era, e a metà cantiere si salva e si ricarica", () => {
+    const w = mondo(1), e = w.economia!, E = w.edifici!, S = w.size; e.granaio.legna += 50_000;
+    let q: [number, number] | null = null; // primo posto con almeno 80 cm di dislivello dove i pali reggono e non sono la scelta degli abitanti
+    for (let y = 300; y < S - 300 && !q; y += 3) for (let x = 300; x < S - 300 && !q; x += 3) { const s = E.prova(w.mondoEdifici(), "capanna_ovale", x, y, 0); if (s.ok && s.sostegno && s.sostegno.scelto !== "pali" && s.sostegno.voci.some((v) => v.tipo === "pali" && v.altezzaCm > 80)) q = [x, y]; }
+    expect(q).not.toBeNull();
+    w.enqueue({ tick: w.tick + 1, kind: "edificio", tipo: "capanna_ovale", x: q![0], y: q![1], rot: 0, sostegno: "pali" }); w.step();
+    const ed = E.lista[E.lista.length - 1], celle = celleImpronta(impronta(E.dati.edifici.capanna_ovale, ed.x, ed.y, 0), S), prima = celle.map((i) => w.height[i]);
+    expect(ed.sostegno?.tipo).toBe("pali"); expect(E.prev.get(ed.id)!.fasi.some((f) => f.nome === "pali di sostegno")).toBe(true);
+    for (let d = 0; d < 400 && ed.cantiere && E.prev.get(ed.id)!.fasi[ed.cantiere.fase].nome !== "pali"; d++) for (let t = 0; t < DAY; t++) w.step();
+    const w2 = loadWorld(JSON.parse(JSON.stringify(saveWorld(w, BASE_ID))), grid, ETA_REGIA, BASE_ID);
+    expect(w2.edifici!.lista[w2.edifici!.lista.length - 1].sostegno).toEqual(ed.sostegno); expect(w2.stateHash()).toBe(w.stateHash());
+    for (let d = 0; d < 400 && ed.cantiere; d++) for (let t = 0; t < DAY; t++) w.step();
+    expect(ed.cantiere).toBeNull(); expect(celle.map((i) => w.height[i])).toEqual(prima);
   });
 
   it("nelle fasi col legno duro guida il carpentiere, nelle altre il costruttore; tutti e due imparano", () => {

@@ -24,6 +24,24 @@
     },
     "spianoGiornatePerMetro": 6,
     "_spiano": "giornate-uomo in più per ogni metro di dislivello dentro l'impronta (terra da togliere e da portare)",
+    "sostegni": {
+      "_nota": "DECISO utente 2026-12-28: niente spianamento di tutta l'impronta; gli abitanti scelgono il sostegno adatto, il giocatore può cambiarlo prima del cantiere. TUTTI i numeri sono [Ipotesi]: pali di quercia da 18 cm (19 kg al metro), 60 cm interrati; solaio di tronchetti 60 kg per cella; appoggi a secco 0,5×0,5 m; muro a secco spesso 40 cm (640 kg al m²); tufo 1.600 kg al m³, metà buono da costruire.",
+      "monteCm": 20, "scavoMaxCm": 250,
+      "tipi": {
+        "appoggio": { "nome": "Travi a terra", "fase": "travi a terra", "maxCm": 35, "alzaCm": 0, "puntoKg": { "legnoTenero": 25 }, "puntoGiornate": 0.2 },
+        "pali": { "nome": "Pali", "fase": "pali di sostegno", "maxCm": 250, "alzaCm": 10, "puntoKg": { "legnoDuro": 12, "legnoTenero": 60 }, "metroKg": { "legnoDuro": 19 }, "puntoGiornate": 0.6, "metroGiornate": 0.3 },
+        "pietre": { "nome": "Appoggi in pietra", "fase": "appoggi in pietra", "maxCm": 100, "alzaCm": 5, "puntoKg": { "pietra": 80, "legnoTenero": 60 }, "metroKg": { "pietra": 400 }, "puntoGiornate": 0.5, "metroGiornate": 0.7 },
+        "terrazzoLegno": { "nome": "Terrazzo coi tronchi", "fase": "terrazzo", "maxCm": 160, "facciaKg": { "legnoDuro": 110 }, "facciaGiornate": 0.5, "m3Giornata": 1.2 },
+        "terrazzoPietra": { "nome": "Terrazzo in pietra", "fase": "terrazzo", "maxCm": 250, "facciaKg": { "pietra": 640 }, "facciaGiornate": 0.8, "m3Giornata": 1.2 },
+        "roccia": { "nome": "Taglio nella roccia", "fase": "taglio della roccia", "minCm": 100, "maxCm": 250, "m3Giornata": 0.7, "resaKgM3": 800, "soloTufo": true }
+      },
+      "_classi": "Ordine di preferenza: dove c'è pietra si usa la pietra, dove c'è terra il legno. leggero = magazzini e botteghe di legno; pesante = bestie, fuoco, vasche.",
+      "classi": {
+        "leggero": { "tufo": ["appoggio", "pietre", "pali"], "terra": ["appoggio", "pali", "pietre"] },
+        "casa": { "tufo": ["appoggio", "pietre", "terrazzoPietra", "roccia", "pali", "terrazzoLegno"], "terra": ["appoggio", "terrazzoLegno", "pali", "terrazzoPietra", "pietre"] },
+        "pesante": { "tufo": ["appoggio", "terrazzoPietra", "roccia", "terrazzoLegno"], "terra": ["appoggio", "terrazzoLegno", "terrazzoPietra"] }
+      }
+    },
     "dislivelloMaxCm": 250,
     "acquaMaxMm": 30,
     "scavoMaxCm": 30,
@@ -39,6 +57,7 @@
   },
   "edifici": {
     "capanna_ovale": {
+      "sostegni": "casa",
       "nome": "Capanna ovale",
       "gruppo": "casa",
       "impronta": [
@@ -96,6 +115,7 @@
       "_storia": "[Probabile] capanne del Palatino di circa 5 x 4 m, pianta ovale o rettangolare ad angoli arrotondati, buche per i pali, canaletta di gronda attorno."
     },
     "capanna_rettangolare": {
+      "sostegni": "casa",
       "nome": "Capanna rettangolare",
       "gruppo": "casa",
       "impronta": [
@@ -152,6 +172,7 @@
       "distanzaFuocoM": 6
     },
     "capanna_grande": {
+      "sostegni": "casa",
       "nome": "Capanna grande del capo",
       "gruppo": "casa",
       "impronta": [
@@ -230,6 +251,7 @@
       "grande": true
     },
     "granaio_pali": {
+      "sostegni": "leggero",
       "nome": "Granaio su pali",
       "gruppo": "magazzino",
       "impronta": [
@@ -340,6 +362,7 @@
       "_storia": "[Ipotesi] fosse e cisterne scavate nel tufo per conservare cereali, chiuse con argilla; nel Lazio arcaico sono attestate fosse e grandi vasi (dolia), la funzione esatta va verificata. Tiene di più, non brucia, ma va solo sul tufo e si allaga se l'acqua sale."
     },
     "legnaia": {
+      "sostegni": "leggero",
       "nome": "Legnaia coperta",
       "gruppo": "magazzino",
       "impronta": [
@@ -495,6 +518,7 @@
       "_storia": "[Ipotesi] recinto di pali con siepe di verghe (frasche) intrecciate alta ~1,2 m e un riparo a una falda per il pastore. m² per capo [Ipotesi] dal thread animali; capi = recintoM2 / m2PerCapo."
     },
     "stalla_buoi": {
+      "sostegni": "pesante",
       "nome": "Stalla dei buoi",
       "gruppo": "allevamento",
       "impronta": [5, 3],
@@ -538,6 +562,7 @@
       "_storia": "[Ipotesi] capanna lunga a pali come le case, pareti di graticcio non intonacato (aria per gli animali), mangiatoia di legno; ~8 m² per bue con il passaggio."
     },
     "fienile": {
+      "sostegni": "leggero",
       "nome": "Fienile coperto",
       "gruppo": "magazzino",
       "impronta": [4, 3],
@@ -574,11 +599,11 @@
       "campata": {"celle": 2, "max": 3, "materialiKg": {"legnoDuro": 550, "legnoTenero": 200, "paglia": 500}, "fasi": [{"nome": "pali", "giornate": 2.5, "materiali": ["legnoDuro"]}, {"nome": "travi", "giornate": 2.5, "materiali": ["legnoDuro", "legnoTenero"]}, {"nome": "tetto", "giornate": 4, "materiali": ["paglia"]}], "funzione": {"fienoKg": 6500}, "_nota": "[Ipotesi] campata in più (DECISO utente 2026-12-15: ampliamento a campate sul lato lungo, ognuna col suo cantiere)."},
       "_storia": "[Ipotesi] tettoia a due falde aperta sui lati: il fieno al coperto si conserva (perde ~1% al mese invece di ~8%). 8×6×3 m ≈ 140 m³ a ~70 kg/m³ = ~10 t. Il fieno è molto infiammabile: lontano dai focolari."
     },
-    "fucina": {"nome": "Fucina", "gruppo": "lavoro", "impronta": [4, 3], "altezzaM": 4.3, "funzione": {"posti": 2, "focolare": true}, "materialiKg": {"legnoDuro": 900, "legnoTenero": 500, "paglia": 500, "argilla": 1200, "pietra": 700}, "fasi": [{"nome": "pali", "giornate": 4, "materiali": ["legnoDuro"]}, {"nome": "travi del tetto", "giornate": 3, "materiali": ["legnoDuro", "legnoTenero"]}, {"nome": "tetto alto di paglia e parete di riparo", "giornate": 4, "materiali": ["paglia", "legnoTenero"]}, {"nome": "forgia di pietre e argilla, incudine", "giornate": 5, "materiali": ["pietra", "argilla"], "attesaGiorni": 10, "vietata": [345, 45]}], "usuraAnnua": 0.1, "rischioFuocoAnno": 0.08, "distanzaFuocoM": 15, "_storia": "[Probabile] tettoia aperta e alta (il calore esce), forgia rialzata di pietre e argilla con l'ugello del mantice, incudine di pietra; ferro e bronzo dal commercio. Misure e quantità [Ipotesi]. Vincoli del posto nei dati dei mestieri (fabbro)."},
-    "fornace": {"nome": "Fornace del vasaio", "gruppo": "lavoro", "impronta": [4, 4], "altezzaM": 3.4, "funzione": {"posti": 2, "focolare": true}, "materialiKg": {"argilla": 3500, "pietra": 1200, "legnoDuro": 500, "legnoTenero": 300, "paglia": 300}, "fasi": [{"nome": "fossa e camera del fuoco", "giornate": 6, "materiali": ["pietra", "argilla"]}, {"nome": "piano forato", "giornate": 3, "materiali": ["argilla"], "attesaGiorni": 7, "vietata": [345, 45]}, {"nome": "cupola d'argilla", "giornate": 5, "materiali": ["argilla"], "attesaGiorni": 14, "vietata": [345, 45]}, {"nome": "tettoia del vasaio e tornio", "giornate": 4, "materiali": ["legnoDuro", "legnoTenero", "paglia"]}], "usuraAnnua": 0.12, "rischioFuocoAnno": 0.06, "distanzaFuocoM": 15, "_storia": "[Probabile] fornace verticale a due camere (fuoco sotto, piano forato, vasi sopra sotto una cupola rifatta spesso), arriva nel Lazio tra VIII e VII sec. a.C. con il tornio. Misure [Ipotesi]."},
-    "conceria": {"nome": "Conceria", "gruppo": "lavoro", "impronta": [6, 4], "altezzaM": 3.2, "funzione": {"posti": 3}, "materialiKg": {"argilla": 1800, "legnoDuro": 700, "legnoTenero": 700, "paglia": 400}, "fasi": [{"nome": "scavo delle vasche rivestite d'argilla", "giornate": 8, "materiali": ["argilla"], "attesaGiorni": 7, "vietata": [345, 45]}, {"nome": "pali della tettoia", "giornate": 3, "materiali": ["legnoDuro"]}, {"nome": "tetto di paglia", "giornate": 3, "materiali": ["legnoTenero", "paglia"]}, {"nome": "cavalletto per scarnare e telai per le pelli", "giornate": 2, "materiali": ["legnoTenero", "legnoDuro"]}], "usuraAnnua": 0.1, "rischioFuocoAnno": 0.01, "distanzaFuocoM": 6, "_storia": "[Probabile] concia vegetale in fosse con corteccia di quercia e acqua, mesi di immersione; pelli scarnate su un tronco inclinato e stese su telai. Puzza e sporca l'acqua: a valle e lontano dalle case. Misure [Ipotesi]."},
-    "bottega_carpentiere": {"nome": "Bottega del carpentiere", "gruppo": "lavoro", "impronta": [5, 3], "altezzaM": 3.8, "funzione": {"posti": 3}, "materialiKg": {"legnoDuro": 1200, "legnoTenero": 600, "paglia": 500}, "fasi": [{"nome": "pali", "giornate": 4, "materiali": ["legnoDuro"]}, {"nome": "travi del tetto", "giornate": 3, "materiali": ["legnoDuro", "legnoTenero"]}, {"nome": "tetto di paglia e parete di fondo", "giornate": 4, "materiali": ["paglia", "legnoTenero"]}, {"nome": "banco e cavalletti", "giornate": 2, "materiali": ["legnoDuro"]}], "usuraAnnua": 0.1, "rischioFuocoAnno": 0.02, "distanzaFuocoM": 8, "_storia": "[Ipotesi] tettoia lunga aperta sul davanti per lavorare travi e aratri al riparo; banco pesante e cavalletti. Ascia, accetta e scalpello; la sega lunga a due uomini è incerta in età regia."},
-    "tintoria": {"nome": "Tintoria", "gruppo": "lavoro", "impronta": [5, 3], "altezzaM": 3.4, "funzione": {"posti": 2, "focolare": true}, "materialiKg": {"argilla": 900, "pietra": 500, "legnoDuro": 600, "legnoTenero": 500, "paglia": 400}, "fasi": [{"nome": "focolari di pietra e caldaie d'argilla", "giornate": 5, "materiali": ["pietra", "argilla"], "attesaGiorni": 7, "vietata": [345, 45]}, {"nome": "pali della tettoia", "giornate": 3, "materiali": ["legnoDuro"]}, {"nome": "tetto di paglia", "giornate": 3, "materiali": ["legnoTenero", "paglia"]}, {"nome": "stenditoi", "giornate": 2, "materiali": ["legnoTenero"]}], "usuraAnnua": 0.1, "rischioFuocoAnno": 0.04, "distanzaFuocoM": 10, "_storia": "[Probabile] robbia e guado bolliti in grandi vasi d'impasto su focolari, stoffe stese ad asciugare su pertiche; sporca l'acqua (torbida). Misure [Ipotesi]."},
+    "fucina": {"sostegni": "pesante", "nome": "Fucina", "gruppo": "lavoro", "impronta": [4, 3], "altezzaM": 4.3, "funzione": {"posti": 2, "focolare": true}, "materialiKg": {"legnoDuro": 900, "legnoTenero": 500, "paglia": 500, "argilla": 1200, "pietra": 700}, "fasi": [{"nome": "pali", "giornate": 4, "materiali": ["legnoDuro"]}, {"nome": "travi del tetto", "giornate": 3, "materiali": ["legnoDuro", "legnoTenero"]}, {"nome": "tetto alto di paglia e parete di riparo", "giornate": 4, "materiali": ["paglia", "legnoTenero"]}, {"nome": "forgia di pietre e argilla, incudine", "giornate": 5, "materiali": ["pietra", "argilla"], "attesaGiorni": 10, "vietata": [345, 45]}], "usuraAnnua": 0.1, "rischioFuocoAnno": 0.08, "distanzaFuocoM": 15, "_storia": "[Probabile] tettoia aperta e alta (il calore esce), forgia rialzata di pietre e argilla con l'ugello del mantice, incudine di pietra; ferro e bronzo dal commercio. Misure e quantità [Ipotesi]. Vincoli del posto nei dati dei mestieri (fabbro)."},
+    "fornace": {"sostegni": "pesante", "nome": "Fornace del vasaio", "gruppo": "lavoro", "impronta": [4, 4], "altezzaM": 3.4, "funzione": {"posti": 2, "focolare": true}, "materialiKg": {"argilla": 3500, "pietra": 1200, "legnoDuro": 500, "legnoTenero": 300, "paglia": 300}, "fasi": [{"nome": "fossa e camera del fuoco", "giornate": 6, "materiali": ["pietra", "argilla"]}, {"nome": "piano forato", "giornate": 3, "materiali": ["argilla"], "attesaGiorni": 7, "vietata": [345, 45]}, {"nome": "cupola d'argilla", "giornate": 5, "materiali": ["argilla"], "attesaGiorni": 14, "vietata": [345, 45]}, {"nome": "tettoia del vasaio e tornio", "giornate": 4, "materiali": ["legnoDuro", "legnoTenero", "paglia"]}], "usuraAnnua": 0.12, "rischioFuocoAnno": 0.06, "distanzaFuocoM": 15, "_storia": "[Probabile] fornace verticale a due camere (fuoco sotto, piano forato, vasi sopra sotto una cupola rifatta spesso), arriva nel Lazio tra VIII e VII sec. a.C. con il tornio. Misure [Ipotesi]."},
+    "conceria": {"sostegni": "pesante", "nome": "Conceria", "gruppo": "lavoro", "impronta": [6, 4], "altezzaM": 3.2, "funzione": {"posti": 3}, "materialiKg": {"argilla": 1800, "legnoDuro": 700, "legnoTenero": 700, "paglia": 400}, "fasi": [{"nome": "scavo delle vasche rivestite d'argilla", "giornate": 8, "materiali": ["argilla"], "attesaGiorni": 7, "vietata": [345, 45]}, {"nome": "pali della tettoia", "giornate": 3, "materiali": ["legnoDuro"]}, {"nome": "tetto di paglia", "giornate": 3, "materiali": ["legnoTenero", "paglia"]}, {"nome": "cavalletto per scarnare e telai per le pelli", "giornate": 2, "materiali": ["legnoTenero", "legnoDuro"]}], "usuraAnnua": 0.1, "rischioFuocoAnno": 0.01, "distanzaFuocoM": 6, "_storia": "[Probabile] concia vegetale in fosse con corteccia di quercia e acqua, mesi di immersione; pelli scarnate su un tronco inclinato e stese su telai. Puzza e sporca l'acqua: a valle e lontano dalle case. Misure [Ipotesi]."},
+    "bottega_carpentiere": {"sostegni": "leggero", "nome": "Bottega del carpentiere", "gruppo": "lavoro", "impronta": [5, 3], "altezzaM": 3.8, "funzione": {"posti": 3}, "materialiKg": {"legnoDuro": 1200, "legnoTenero": 600, "paglia": 500}, "fasi": [{"nome": "pali", "giornate": 4, "materiali": ["legnoDuro"]}, {"nome": "travi del tetto", "giornate": 3, "materiali": ["legnoDuro", "legnoTenero"]}, {"nome": "tetto di paglia e parete di fondo", "giornate": 4, "materiali": ["paglia", "legnoTenero"]}, {"nome": "banco e cavalletti", "giornate": 2, "materiali": ["legnoDuro"]}], "usuraAnnua": 0.1, "rischioFuocoAnno": 0.02, "distanzaFuocoM": 8, "_storia": "[Ipotesi] tettoia lunga aperta sul davanti per lavorare travi e aratri al riparo; banco pesante e cavalletti. Ascia, accetta e scalpello; la sega lunga a due uomini è incerta in età regia."},
+    "tintoria": {"sostegni": "pesante", "nome": "Tintoria", "gruppo": "lavoro", "impronta": [5, 3], "altezzaM": 3.4, "funzione": {"posti": 2, "focolare": true}, "materialiKg": {"argilla": 900, "pietra": 500, "legnoDuro": 600, "legnoTenero": 500, "paglia": 400}, "fasi": [{"nome": "focolari di pietra e caldaie d'argilla", "giornate": 5, "materiali": ["pietra", "argilla"], "attesaGiorni": 7, "vietata": [345, 45]}, {"nome": "pali della tettoia", "giornate": 3, "materiali": ["legnoDuro"]}, {"nome": "tetto di paglia", "giornate": 3, "materiali": ["legnoTenero", "paglia"]}, {"nome": "stenditoi", "giornate": 2, "materiali": ["legnoTenero"]}], "usuraAnnua": 0.1, "rischioFuocoAnno": 0.04, "distanzaFuocoM": 10, "_storia": "[Probabile] robbia e guado bolliti in grandi vasi d'impasto su focolari, stoffe stese ad asciugare su pertiche; sporca l'acqua (torbida). Misure [Ipotesi]."},
     "cava_tufo": {"nome": "Cava di tufo", "gruppo": "lavoro", "impronta": [8, 6], "altezzaM": 3, "funzione": {"posti": 4}, "materialiKg": {"legnoDuro": 300, "legnoTenero": 200}, "fasi": [{"nome": "scoperta della roccia", "giornate": 10, "materiali": []}, {"nome": "fronte di cava", "giornate": 12, "materiali": ["legnoDuro"]}, {"nome": "piazzale e rampa", "giornate": 6, "materiali": ["legnoTenero"]}], "usuraAnnua": 0.08, "rischioFuocoAnno": 0, "distanzaFuocoM": 0, "_storia": "[Probabile] tufo dei colli cavato a cielo aperto con picconi e cunei di legno bagnati. Il fondo si abbassa col materiale cavato. Misure [Ipotesi]."},
     "cava_argilla": {"nome": "Cava d'argilla", "gruppo": "lavoro", "impronta": [7, 6], "altezzaM": 2, "funzione": {"posti": 3}, "materialiKg": {"legnoDuro": 150, "legnoTenero": 250, "paglia": 150}, "fasi": [{"nome": "scotico del prato", "giornate": 5, "materiali": []}, {"nome": "fossa e rampa", "giornate": 9, "materiali": ["legnoDuro"]}, {"nome": "piazzola e tettoia", "giornate": 5, "materiali": ["legnoTenero", "paglia"]}], "usuraAnnua": 0.08, "rischioFuocoAnno": 0, "distanzaFuocoM": 0, "_storia": "[Ipotesi] fossa nei limi del fondovalle; l'argilla si pesta coi piedi, si toglie la ghiaia e si fa in pani."},
     "canestraio": {"nome": "Bottega di canestrai e cordai", "gruppo": "lavoro", "impronta": [5, 4], "altezzaM": 3.4, "funzione": {"posti": 3}, "materialiKg": {"legnoDuro": 500, "legnoTenero": 350, "paglia": 350}, "fasi": [{"nome": "pali", "giornate": 4, "materiali": ["legnoDuro"]}, {"nome": "travi e tetto", "giornate": 5, "materiali": ["legnoTenero", "paglia"]}, {"nome": "vasca e cavalletti da corda", "giornate": 3, "materiali": ["legnoTenero"]}], "usuraAnnua": 0.08, "rischioFuocoAnno": 0.01, "distanzaFuocoM": 6, "_storia": "[Ipotesi] tettoia aperta vicino al canneto, vasca per ammollare i vimini, due cavalletti per torcere le corde."},

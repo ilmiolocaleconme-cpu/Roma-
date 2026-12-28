@@ -1096,10 +1096,10 @@ ctx.onmessage = (e) => {
       case "edificioProva": {
         if (!world?.edifici) { post({ t: "edificioEsito", prova: m.t === "edificioProva", tipo: String(m.tipo), x: m.x | 0, y: m.y | 0, rot: m.rot & 3, ok: false, motivo: "edifici non disponibili" }); return; }
         const tipo = String(m.tipo), x = m.x | 0, y = m.y | 0, rot = (m.rot | 0) & 3;
-        const q = world.aggancia(tipo, x, y, rot as 0 | 1 | 2 | 3), es = world.edifici.prova(world.mondoEdifici(), tipo, q.x, q.y, q.rot);
-        post({ t: "edificioEsito", prova: m.t === "edificioProva", tipo, x, y, rot, qui: q, ok: es.ok, ...(es.ok ? {} : { motivo: es.motivo }) });
+        const q = world.aggancia(tipo, x, y, rot as 0 | 1 | 2 | 3), es = world.edifici.prova(world.mondoEdifici(), tipo, q.x, q.y, q.rot, m.sostegno);
+        post({ t: "edificioEsito", prova: m.t === "edificioProva", tipo, x, y, rot, qui: q, ok: es.ok, ...(es.ok ? (es.sostegno ? { sostegno: es.sostegno } : {}) : { motivo: es.motivo }) });
         if (m.t === "edificio" && es.ok) {
-          world.enqueue({ tick: world.tick + 1, kind: "edificio", tipo, x, y, rot });
+          world.enqueue({ tick: world.tick + 1, kind: "edificio", tipo, x, y, rot, ...(m.sostegno ? { sostegno: m.sostegno } : {}) });
           if (paused) { world.step(); flushDirty(); }
           sincronizzaPopolo(); sendEdifici();
         }
