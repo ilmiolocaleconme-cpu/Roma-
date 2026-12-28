@@ -4,7 +4,7 @@ Scritto il 2026-12-28 per chi continua in una chat nuova. `main` è alla version
 
 ## Le cinque tappe (approvate il 2026-12-28)
 
-1. Prova solo visiva: **fatta**, su `claude/pendii-prova`. Gradini in pietra rifatti il 2026-12-28 (lavoro A), in attesa del sì.
+1. Prova solo visiva: **fatta**, su `claude/pendii-prova`. Gradini in pietra rifatti il 2026-12-28 (lavoro A), sì dell'utente per ora, da rivedere più avanti.
 2. **Questa**: sostegni, terrazzi, scale e case scavate veri, fatti dagli abitanti con lavoro e materiali.
 3. Posizione e rotazione libere (i salvataggi vecchi devono restare leggibili).
 4. Villaggio che cresce da solo sui pendii e terra per famiglia: ricca intera, modesta metà, povera niente e pagata in cibo. Prima di unire: simulazione di 4 anni.
@@ -14,7 +14,7 @@ Ogni tappa va su `main` solo col sì dell'utente.
 
 ## Lavoro A, per primo: gradini in pietra
 
-**Fatto il 2026-12-28, in attesa del sì dell'utente**: `gradinoPietre`, `pietraPiatta` e `ciuffo` in `src/prova/pendio.ts`. Il prato sale sotto la scala (`F`), massi ai lati. Quello che segue è la richiesta di partenza.
+**Fatto il 2026-12-28; l'utente: «per ora sì, ma poi da rivedere in passaggi successivi»**: `gradinoPietre`, `pietraPiatta` e `ciuffo` in `src/prova/pendio.ts`. Il prato sale sotto la scala (`F`), massi ai lati. Quello che segue è la richiesta di partenza.
 
 Richiesta dell'utente, 2026-12-28: «cambio dei gradini in pietra, non voglio delle lastre quadrate».
 
@@ -66,10 +66,15 @@ Ramo nuovo da `main` (per esempio `claude/pendii-2`). Non unire `src/prova` in b
 
 Fuori da questa tappa: posizione libera, crescita automatica, terra per famiglia.
 
-## Da chiedere all'utente prima del lavoro B
+## Risposte dell'utente sul lavoro B (2026-12-28)
 
-- La scelta del sostegno la fanno gli abitanti (consigliato, coerente con «la gente fa da sola») oppure il giocatore può cambiarla prima del cantiere?
-- Le case già in piedi all'inizio restano come sono, oppure anche quelle passano ai nuovi sostegni nelle partite nuove (consigliato)?
+- **Sostegno**: lo scelgono gli abitanti; il giocatore vede un'anteprima e può cambiarlo prima del cantiere.
+- **Inizio partita** (richiesta nuova, più grande della tappa 2): il giocatore sceglie la distribuzione di case ed edifici. Numero di abitanti iniziali, animali a disposizione, punti di costruzione secondo la difficoltà (facile di più, medio, difficile); sceglie cosa costruire e dove, le costruzioni nascono all'istante, poi comincia la partita.
+- **Materiale mancante**: si passa al sostegno più povero che regge; se non c'è, il cantiere aspetta e lo dice.
+- **Case scavate**: non da subito, prima serve esperienza con la produzione di tufo.
+- **Nessun codice** finché non ha risposto alle domande su ordine dei lavori, uso e valore dei punti, zona di posa, campi e pascoli, soglia d'esperienza.
+
+Oggi la partita nasce con (letto nei dati): 40 famiglie, circa 240 persone, 40 capanne, 60 ha seminati, 120 pecore, 55 capre, 40 maiali, 8 buoi, 5 asini, 6 cavalli, cibo per 150 giorni. Una capanna vale 54-57 giornate di lavoro, quasi tutti gli altri edifici 9-40. L'esperienza cresce di circa 60 punti l'anno a tempo pieno.
 
 ## Controlli prima di chiedere il sì
 
