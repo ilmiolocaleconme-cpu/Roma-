@@ -323,6 +323,7 @@ function apriTerritorio() {
   riquadri = new Riquadri(t, T); scene.add(riquadri.group);
   montiLontani = new MontiLontani(); scene.add(montiLontani.mesh);
   massi = new Massi((x, z) => t.heightAt(x, z), (x, z) => {
+    if (x > 582 && x < 650 && z > -42 && z < 80) return false; // prova del pendio: niente massi sopra le case
     if (Territorio.dentro(x, z)) { const [gx, gy] = t.toGrid(x, z), i = Math.floor(gy) * t.state.size + Math.floor(gx); return t.state.water[i] < 50 && !t.state.opera[i]; }
     const a = T.acqua(x, z), s = T.riva(x, z); return T.strada(x, z) > 7 && !(a && a.d < 2) && !(s && s.d < 5);
   }); scene.add(massi.group);

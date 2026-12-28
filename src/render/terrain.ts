@@ -410,7 +410,11 @@ if (uContour > 0.5) {
   /** strade da disegnare sul terreno (src/render/vie.ts); va dato prima del primo disegno */
   usaVie(v: Vie) { for (const k of ["uVieA", "uVieB", "uVieC"] as const) this.vieU[k].value = v.uniforms[k].value as never; }
 
+  /** superficie più fine disegnata sopra la griglia (prova del pendio): null = non c'è */
+  sopra: ((x: number, z: number) => number | null) | null = null;
+
   heightAt(x: number, z: number): number {
+    const alta = this.sopra?.(x, z); if (alta != null) return alta;
     const S = this.s.size;
     if (this.oltre && (x < -this.half || z > this.half || x > this.half || z < -this.half)) return this.oltre.quota(x, z);
     const gx = Math.min(S - 1, Math.max(0, Math.round((x + this.half) / this.cellM)));

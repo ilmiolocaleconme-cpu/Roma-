@@ -1,138 +1,258 @@
 // @ts-nocheck — geometria numerica a tuple, come poderi_geo.ts.
-// PROVA VISIVA del villaggio su pendio (tappa 1): tre terrazzi con gradini, tre case con terreno intero, metà e niente,
-// due capanne addossate alla roccia, il granaio su pali sul terreno naturale. Solo disegno: nessuna regola, niente nei salvataggi.
-// Forme [Ipotesi]. Fondi di capanna tagliati nel tufo del Palatino: documentati; la capanna senza parete di fondo è un'ipotesi di gioco.
+// PROVA VISIVA del villaggio su pendio (tappa 1, seconda versione dopo il «non mi piace» dell'utente del 2026-12-28).
+// Regola: il prato resta com'è fin contro le costruzioni; ogni casa si prende solo il suo piccolo spiano, tagliato dietro e
+// raccordato ai lati. Il bordo e le scale sono del materiale del posto: pietra dove c'è il muro di pietra, tronchi dove è terra,
+// scavati dove è roccia. Il terreno vicino è rifatto più fine (0,4 m) con lo stesso materiale del gioco.
+// Solo disegno. Forme [Ipotesi]; fondi di capanna tagliati nel tufo del Palatino documentati, case scavate con porta e finestra ipotesi di gioco.
 import * as THREE from "three";
 import { AMBIENTE_LAMBERT } from "../render/alberi";
 import { edificioModello, parete } from "../render/edifici_geo";
 import { conFuochi } from "../render/fuochi_shader";
 import { cassa } from "../render/officine_geo";
 import { aiuola, albero, casaModello, catasta, cesto, Costruttore, gallina, ortoModello, panca, pollaio, recinto, rum, tettoia, tono, vaso } from "../render/poderi_geo";
+import { affiora, tintaRoccia } from "../render/roccia";
 import { telefono } from "../render/scena";
-import { ciglio, O, TERRAZZI } from "./pendio_forma";
+import { seccoVerde, tintaPrato } from "../render/vegetazione_colore";
+import { O } from "./pendio_forma";
 
-const D = telefono ? 0.5 : 0.8, TUFO = [0.86, 0.96, 1.1], TUFO_S = [0.68, 0.78, 0.92], TERRA = [0.8, 0.72, 0.62];
+const D = telefono ? 0.5 : 0.8, U0 = -10, U1 = 58, S0 = -52, S1 = 70, DU = 0.4, DS = telefono ? 0.8 : 0.5;
 export const VISTE = [
-  { nome: "Tutto", x: 630, z: -8, yaw: -2.4, dist: 84, pitch: 0.42 },
-  { nome: "Con la terra", x: 634, z: -9, yaw: -1.9, dist: 30, pitch: 0.42 },
-  { nome: "Nella roccia", x: 611, z: 17, yaw: -1.25, dist: 17, pitch: 0.27 },
-  { nome: "Su pali", x: 622, z: 50.5, yaw: -2.5, dist: 13, pitch: 0.13 },
+  { nome: "Tutto", x: 615, z: 18, yaw: -0.8, dist: 92, pitch: 0.42 },
+  { nome: "Case scavate", x: 604, z: 46, yaw: -1.35, dist: 31, pitch: 0.34 },
+  { nome: "Porta e finestra", x: 604.5, z: 37, yaw: -1.62, dist: 15, pitch: 0.17 },
+  { nome: "Contro la roccia", x: 609, z: 6, yaw: -1.2, dist: 17, pitch: 0.3 },
+  { nome: "Con la terra", x: 633, z: -21, yaw: -1.9, dist: 32, pitch: 0.42 },
+  { nome: "Muro e scale", x: 623, z: -4, yaw: -1.9, dist: 20, pitch: 0.3 },
+  { nome: "Su pali", x: 622, z: 66, yaw: -2.5, dist: 13, pitch: 0.13 },
 ];
+const lerp = (a, b, t) => a + (b - a) * t, cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), sf = (a, b, v) => { const t = cl((v - a) / (b - a)); return t * t * (3 - 2 * t); };
+const tr = [0, 0, 0], tp = [1, 1, 1];
+/** colore della roccia (sRGB) in un punto del pendio, un po' più caldo del cappellaccio: è tufo appena tagliato */
+const roccia = (u, s, y, k = 1) => { tintaRoccia(O.x - u, O.z + s, y, false, tr); const l = Math.floor(y * 2.1 + 0.7 * rum(s * 0.22, u * 0.2, 4)), st = (0.88 + 0.12 * (l % 2) + 0.06 * (l % 3)) * (1 + 0.1 * rum(s * 1.3, y * 2.6, u)) * k; return [lerp(tr[0], 0.80, 0.7) * st, lerp(tr[1], 0.66, 0.7) * st, lerp(tr[2], 0.45, 0.7) * st]; };
 
 export class ProvaPendio {
   readonly group = new THREE.Group();
   private escluse = new Set<number>();
+  private spiani = []; private scale_ = []; private vie = [];
   triangoli = 0;
   constructor(private terrain, private poderi, base: string) {
     this.group.name = "prova-pendio";
-    this.muri(base); this.case_();
+    // quote naturali, prima di toccare la copia disegnata
+    const S = terrain.state.size; this.nat0 = { gx: 1030, gy: 700, w: 60, h: 85, d: new Float32Array(60 * 85) };
+    for (let y = 0; y < 85; y++) for (let x = 0; x < 60; x++) this.nat0.d[y * 60 + x] = terrain.state.height[(700 + y) * S + 1030 + x] / 100;
+    const mt = new THREE.TextureLoader().load(`${base}edifici/muro_secco.jpg`); mt.colorSpace = THREE.SRGBColorSpace; mt.wrapS = mt.wrapT = THREE.RepeatWrapping; mt.anisotropy = 4;
+    this.muroMat = telefono ? new THREE.MeshLambertMaterial({ map: mt, emissiveMap: mt, vertexColors: true, emissive: new THREE.Color(1, 1, 1).multiplyScalar(AMBIENTE_LAMBERT) }) : new THREE.MeshStandardMaterial({ map: mt, vertexColors: true, roughness: 0.95 });
+    this.muroMat.onBeforeCompile = (sh) => conFuochi(sh);
+    this.pianta(); this.suoloFine(); this.costruisci();
     this.group.traverse((o) => { if (o.isMesh) { this.triangoli += o.geometry.index.count / 3; o.matrixAutoUpdate = false; o.updateMatrixWorld(true); } });
+    terrain.sopra = (x, z) => { const u = O.x - x, s = z - O.z; return u > U0 && u < U1 && s > S0 && s < S1 ? this.F(u, s) : null; };
   }
   coperta(ix: number, iy: number): boolean { return this.escluse.has(iy * 65536 + ix); }
-  update(cam) { this.group.visible = cam.distanceTo(new THREE.Vector3(O.x, 22, O.z)) < 1500; }
+  update(cam) { this.group.visible = cam.distanceTo(new THREE.Vector3(O.x, 22, O.z)) < 2500; }
 
-  /** terreno vero in coordinate del pendio */
-  private h(u, s) { return this.terrain.heightAt(O.x - u, O.z + s); }
-  /** quota su cui si cammina: sopra il ciglio la terra riportata arriva fino al muro */
-  private suolo(u, s) {
-    const h = this.h(u, s); for (const k of [2, 1, 0]) { const c = ciglio(k, s); if (u >= c - 0.05 && u < c + 4.1) return Math.max(h, this.h(c + 4.1, s)); } return h;
+  // ---------- forma del terreno ----------
+  private n0(gx, gy) { const n = this.nat0, x = cl(gx - n.gx, 0, n.w - 1), y = cl(gy - n.gy, 0, n.h - 1); return n.d[y * n.w + x]; }
+  /** terreno naturale: all'orlo identico a quello del gioco, dentro senza la rugosità della griglia */
+  N(u, s) {
+    const X = (O.x - u + 1500) / 2, Y = (1500 - O.z - s) / 2, x = Math.floor(X), y = Math.floor(Y), a = X - x, b = Y - y, B = (f) => (f(x, y) * (1 - a) + f(x + 1, y) * a) * (1 - b) + (f(x, y + 1) * (1 - a) + f(x + 1, y + 1) * a) * b;
+    const grezzo = B((i, j) => this.n0(i, j)), o = Math.min(u - U0, U1 - u, s - S0, S1 - s), k = sf(1, 7, o); if (k <= 0) return grezzo;
+    const liscio = B((i, j) => { let t = 0; for (let q = -1; q <= 1; q++) for (let p = -1; p <= 1; p++) t += this.n0(i + p, j + q) * (p && q ? 1 : p || q ? 2 : 4); return t / 16; });
+    return lerp(grezzo, liscio + 0.05 * rum(u * 0.5, s * 0.5, 3), k);
   }
+  /** distanza dal bordo di uno spiano (negativa dentro), con l'orlo mosso */
+  private dist(p, u, s) {
+    const cu = (p.u0 + p.u1) / 2, cs = (p.s0 + p.s1) / 2, qx = Math.abs(u - cu) - ((p.u1 - p.u0) / 2 - p.r), qy = Math.abs(s - cs) - ((p.s1 - p.s0) / 2 - p.r), ax = Math.max(qx, 0), ay = Math.max(qy, 0), l = Math.hypot(ax, ay);
+    return { d: l + Math.min(Math.max(qx, qy), 0) - p.r + (p.mosso ?? 0.28) * rum(u * 0.45 + p.seme, s * 0.45, p.seme), nu: l > 1e-6 ? (u < cu ? -ax : ax) / l : 0 };
+  }
+  F(u, s) {
+    let h = this.N(u, s);
+    for (const p of this.spiani) { if (u < p.u0 - 9 || u > p.u1 + 9 || s < p.s0 - 9 || s > p.s1 + 9) continue; const { d, nu } = this.dist(p, u, s), k = lerp(p.ks, nu < 0 ? p.kf : p.kb, nu * nu), g = d <= 0 ? 0 : k * d * (1 + 0.2 * rum(u * 0.8, s * 0.8, 9)); h = cl(h, p.q - g, p.q + g); }
+    for (const r of this.scale_) { if (r.tipo === "pietra") continue; const du = r.b[0] - r.a[0], ds = r.b[1] - r.a[1], L2 = du * du + ds * ds, t = ((u - r.a[0]) * du + (s - r.a[1]) * ds) / L2; if (t < 0 || t > 1) continue; const e = Math.abs((u - r.a[0]) * ds - (s - r.a[1]) * du) / Math.sqrt(L2) - r.w / 2 + 0.1 * rum(u, s, 5); if (e > 5) continue; const y = lerp(r.ya, r.yb, t) - (r.tipo === "roccia" ? 0.16 : 0.03), g = e <= 0 ? 0 : e * (r.tipo === "roccia" ? 3.2 : 0.8); h = cl(h, y - g, y + g); }
+    return h;
+  }
+  private pianta() {
+    const p = (o) => { this.spiani.push({ r: 1.8, kf: 0.8, kb: 0.95, ks: 0.8, seme: this.spiani.length * 7 + 3, ...o }); return this.spiani.at(-1); };
+    this.pA = p({ u0: 3.2, u1: 10.2, s0: -36, s1: -26, q: this.N(6, -31) + 0.05 });
+    this.pB = p({ u0: 14.6, u1: 21.6, s0: -20, s1: -11.2, q: this.N(18.2, -15) + 0.05, kf: 9 });
+    this.pO = p({ u0: 14.2, u1: 20.8, s0: -9.4, s1: 2, q: this.N(17.4, -4), kf: 8 });
+    this.pC = p({ u0: 15.6, u1: 21.4, s0: 9.5, s1: 16.5, q: this.N(18.2, 13) });
+    this.pD = p({ u0: 26.6, u1: 35.1, s0: -8.5, s1: 1, q: this.N(27, -4) - 0.1, kf: 1, kb: 8, ks: 2.4 }); this.pD.uf = 34;
+    // case scavate: cortile tagliato nella roccia, la parete sta dove il taglio è alto almeno 3,6 m
+    const grotta = (s0, s1, u0) => { const s = (s0 + s1) / 2, q = this.N(u0 + 0.6, s) - 0.35; let uf = u0 + 5; while (Math.min(this.N(uf + 1.8, s0 + 1), this.N(uf + 1.8, s1 - 1)) - q < 3.5 && uf < 53) uf += 0.2; const g = p({ u0, u1: uf + 1.15, s0, s1, q, kf: 1.2, kb: 9, ks: 4, r: 1.2, mosso: 0.15 }); g.uf = uf; return g; };
+    this.g1 = grotta(24, 34, 29); this.g2 = grotta(38, 47, 36.5);
+    const sc = (tipo, a, b, w, ya, yb) => this.scale_.push({ tipo, a, b, w, ya: ya ?? this.N(...a), yb: yb ?? this.N(...b) });
+    sc("pietra", [11.9, -12.6], [14.7, -12.6], 1.3, undefined, this.pB.q);
+    sc("legno", [9, 6.6], [16.2, 11.6], 1.25, undefined, this.pC.q);
+    sc("roccia", [21.4, -5.6], [27.2, -4.6], 1.3, undefined, this.pD.q);
+    sc("legno", [21, 15.4], [29.4, 25.6], 1.2, this.pC.q, this.g1.q);
+    sc("roccia", [this.g1.u0 + 1.4, 33.2], [this.g2.u0 + 1.2, 39.2], 1.35, this.g1.q, this.g2.q);
+    this.vie = [[[-12, 2], [-3, 3], [4, 5], [9, 6.6]], [[4, 5], [6, -4], [8, -11], [11.9, -12.6]], [[2, 3.6], [0, -12], [2.4, -24], [4, -30]], [[14.7, -12.6], [15.6, -14.6]], [[16.2, 11.6], [16.6, 13]], [[12, 8.6], [15, 5], [21.4, -5.6]], [[27.2, -4.6], [29, -3.8]], [[29.4, 25.6], [31, 28.4], [this.g1.uf - 0.6, 29.6]], [[30.4, 33.2], [31.4, 30.6]], [[this.g2.u0 + 1.2, 39.2], [this.g2.uf - 0.6, 42.4]], [[20, 15], [21, 15.4]], [[12, 8.6], [13, 30], [15, 52]]];
+  }
+  private calpesto(u, s) { let m = 0; for (const v of this.vie) for (let i = 0; i + 1 < v.length; i++) { const [a, b] = [v[i], v[i + 1]], du = b[0] - a[0], ds = b[1] - a[1], t = cl(((u - a[0]) * du + (s - a[1]) * ds) / (du * du + ds * ds)), d = Math.hypot(u - a[0] - du * t, s - a[1] - ds * t); m = Math.max(m, 1 - sf(0.25, 1.15, d + 0.35 * rum(u * 0.9, s * 0.9, 2))); }
+    for (const r of this.scale_) if (r.tipo === "legno") { const du = r.b[0] - r.a[0], ds = r.b[1] - r.a[1], t = cl(((u - r.a[0]) * du + (s - r.a[1]) * ds) / (du * du + ds * ds)), d = Math.hypot(u - r.a[0] - du * t, s - r.a[1] - ds * t); m = Math.max(m, 1 - sf(0.4, 0.95, d)); }
+    for (const [cu, cs, R] of [[4.2, -31, 2.6], [15.6, -15.6, 2.4], [15.9, 13, 2.2], [29.4, -3.6, 3.4]]) m = Math.max(m, 0.85 * (1 - sf(R * 0.45, R * 1.15, Math.hypot((u - cu) * 1.3, s - cs) + 0.5 * rum(u, s, 8))));
+    for (const g of [this.g1, this.g2]) if (g && u > g.u0 - 1 && u < g.uf + 1 && s > g.s0 - 1 && s < g.s1 + 1) m = Math.max(m, 0.9 * (1 - sf(-0.7, 0.3, this.dist(g, u, s).d)));
+    return m; }
+
+  /** superficie col materiale del terreno: P[i][j] = punto (u, s, y); tinta(i, j) = [colore sRGB, erba 1 … roccia -1] */
+  private superficie(P, tinta, su = [0, 1, 0]) {
+    const a = P.length, b = P[0].length, pos = [], col = [], uv = [], pr = [], ix = [];
+    for (let i = 0; i < a; i++) for (let j = 0; j < b; j++) { const [u, s, y] = P[i][j], x = O.x - u, z = O.z + s, [c, p] = tinta(i, j); pos.push(x, y, z); uv.push(x / 9, z / 9 + (p < 0 ? y / 9 : 0)); pr.push(p); for (const v of c) col.push(Math.pow(cl(v), 2.2)); }
+    for (let i = 0; i + 1 < a; i++) for (let j = 0; j + 1 < b; j++) { const A = i * b + j; ix.push(A, A + b, A + b + 1, A, A + b + 1, A + 1); }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute("aPrato", new THREE.Float32BufferAttribute(pr, 1)); g.setAttribute("aBosco", new THREE.Float32BufferAttribute(new Float32Array(pr.length), 1));
+    g.setIndex(ix); g.computeVertexNormals(); const n = g.getAttribute("normal").array; let v = 0; for (let i = 0; i < n.length; i += 3) v += n[i] * su[0] + n[i + 1] * su[1] + n[i + 2] * su[2];
+    if (v < 0) { for (let i = 0; i < ix.length; i += 3) [ix[i], ix[i + 1]] = [ix[i + 1], ix[i]]; g.setIndex(ix); g.computeVertexNormals(); }
+    const m = new THREE.Mesh(g, this.terrain.materiale); m.receiveShadow = true; m.castShadow = false; this.group.add(m); return m;
+  }
+  /** colore del suolo nel punto: prato come intorno, sentieri, tagli di terra e di roccia */
+  private tintaSuolo(u, s, y, pend) {
+    const n = this.N(u, s), x = O.x - u, z = O.z + s, pn = Math.hypot(this.N(u + 2, s) - this.N(u - 2, s), this.N(u, s + 2) - this.N(u, s - 2)) / 4;
+    tintaPrato(seccoVerde(x + 1500, 1500 - z), tp); let c = [(0.47 * 0.7 + 0.62 * 0.3) * tp[0], (0.51 * 0.7 + 0.55 * 0.3) * tp[1], (0.28 * 0.7 + 0.42 * 0.3) * tp[2]], p = 1; const t = cl((y - 10) / 60) * 0.12; c = [c[0] + t, c[1] + t, c[2] + t * 0.7];
+    const verso = (k, d, q) => { c = c.map((v, i) => lerp(v, d[i], k)); p = lerp(p, q, k); };
+    const ro = affiora(pn, x, z, y, false), tagl = sf(0.12, 0.5, Math.abs(y - n)) * sf(0.75, 1.35, pend), dur = sf(22, 26, u + 1.5 * rum(u * 0.3, s * 0.3, 1));
+    const cal = this.calpesto(u, s); verso(cal * 0.85, [0.56, 0.47, 0.35], 0);
+    if (ro > 0) verso(ro, roccia(u, s, y), -1);
+    if (tagl > 0) verso(tagl, dur > 0.5 ? roccia(u, s, y) : tono(0.9 + 0.2 * rum(u, s * 0.8, 6), [0.44, 0.35, 0.24]), dur > 0.5 ? -1 : 0);
+    for (const g of [this.g1, this.g2]) { const d = this.dist(g, u, s).d; if (d < 0.6) verso(1 - sf(-0.4, 0.6, d), tono(1.0 + 0.07 * rum(u, s, 3), [0.68, 0.58, 0.42]), -0.12); }
+    for (const r of this.scale_) if (r.tipo === "roccia") { const du = r.b[0] - r.a[0], ds = r.b[1] - r.a[1], q = ((u - r.a[0]) * du + (s - r.a[1]) * ds) / (du * du + ds * ds), d = Math.hypot(u - r.a[0] - du * cl(q), s - r.a[1] - ds * cl(q)); verso(1 - sf(0.8, 1.7, d), roccia(u, s, y), -1); }
+    return [c, p];
+  }
+  private suoloFine() {
+    const T = this.terrain, nu = Math.round((U1 - U0) / DU), ns = Math.round((S1 - S0) / DS), P = [], pend = (u, s) => Math.hypot(this.F(u + 0.3, s) - this.F(u - 0.3, s), this.F(u, s + 0.3) - this.F(u, s - 0.3)) / 0.6;
+    for (let i = 0; i <= nu; i++) { const r = []; for (let j = 0; j <= ns; j++) { const u = U0 + i * DU, s = S0 + (S1 - S0) * j / ns, orlo = i === 0 || j === 0 || i === nu || j === ns; r.push([u, s, this.F(u, s) + (orlo ? -0.25 : 0.03)]); } P.push(r); }
+    this.superficie(P, (i, j) => { const [u, s, y] = P[i][j]; return this.tintaSuolo(u, s, y, pend(u, s)); }).name = "suolo-fine";
+    // la griglia grossa del gioco sprofonda sotto quella fine, e l'erba non cresce su tagli, sentieri e cortili
+    const X0 = 1500 + O.x, gx0 = Math.ceil((X0 - U1) / 2) + 2, gx1 = Math.floor((X0 - U0) / 2) - 2, gy0 = Math.ceil((1500 - O.z - S1) / 2) + 2, gy1 = Math.floor((1500 - O.z - S0) / 2) - 2, w = gx1 - gx0 + 1, h = gy1 - gy0 + 1, st = T.state, S = st.size;
+    const q = new Int32Array(w * h), wa = new Uint16Array(w * h), ve = new Uint8Array(w * h), op = new Uint8Array(w * h), so = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const gx = gx0 + x, gy = gy0 + y, i = gy * S + gx, k = y * w + x, u = X0 - gx * 2, s = 1500 - O.z - gy * 2; let m = Infinity; for (const a of [-2, -1, 0, 1, 2]) for (const b of [-2, 0, 2]) m = Math.min(m, this.F(u + a, s + b));
+      q[k] = Math.round((m - 0.7) * 100); wa[k] = st.water[i]; ve[k] = st.veg[i]; op[k] = st.opera[i]; so[k] = st.soil[i];
+      if (pend(u, s) > 0.85 || this.calpesto(u, s) > 0.45) this.escluse.add(gy * 65536 + gx); }
+    T.patch(gx0, gy0, w, h, q, wa, ve, op, so);
+  }
+
+  // ---------- pezzi ----------
   private escludi(u0, u1, s0, s1) { for (let u = u0; u <= u1; u += 1) for (let s = s0; s <= s1; s += 1) { const [x, y] = this.terrain.toGrid(O.x - u, O.z + s); this.escluse.add(y * 65536 + x); } }
-  private aggiungi(mat, x = O.x, y = 0, z = O.z, rot = 0, scala = 1, extra = {}) {
+  private aggiungi(mat, x = O.x, y = 0, z = O.z, rot = 0, scala = 1) {
     const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = rot; g.scale.setScalar(scala);
-    for (const [n, p] of Object.entries(mat)) { if (!p.i.length) continue; const m = new THREE.Mesh(this.poderi.geometria(p), extra[n] ?? this.poderi.materiale(n)); m.castShadow = m.receiveShadow = true; g.add(m); }
+    for (const [n, p] of Object.entries(mat)) { if (!p.i.length) continue; const geo = this.poderi.geometria(p), nv = p.p.length / 3;
+      if (n === "roccia") { geo.setAttribute("aPrato", new THREE.Float32BufferAttribute(new Float32Array(nv).fill(-0.15), 1)); geo.setAttribute("aBosco", new THREE.Float32BufferAttribute(new Float32Array(nv), 1)); const uv = []; for (let i = 0; i < nv; i++) uv.push((p.p[i * 3] + p.p[i * 3 + 1]) / 9, (p.p[i * 3 + 2] + p.p[i * 3 + 1] * 0.7) / 9); geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); }
+      const m = new THREE.Mesh(geo, n === "roccia" ? this.terrain.materiale : n === "muro" ? this.muroMat : this.poderi.materiale(n)); m.castShadow = m.receiveShadow = true; g.add(m); }
     this.group.add(g); g.updateMatrixWorld(true);
   }
+  private alza(K) { for (const m of Object.values(K.mat)) for (let i = 0; i < m.p.length; i += 3) m.p[i + 1] += this.F(-m.p[i], m.p[i + 2]); }
 
-  // ---------- muri, cigli, gradini, sentieri ----------
-  private muri(base) {
-    const K = new Costruttore(41, D), passo = telefono ? 0.7 : 0.5;
-    for (let k = 0; k < 4; k++) {
-      const T = TERRAZZI[Math.min(k, 2)], ss = []; for (let s = T.s0 - 7; s <= T.s1 + 7; s += passo) ss.push(s);
-      const giu = (s) => this.h(ciglio(k, s) - 0.6, s), su = (s) => { const c = ciglio(k, s), a = this.h(c + 4.1, s); return k < 3 ? a : a - Math.max(0, Math.min(0.9, (this.h(c + 8.1, s) - a) / 4)) * 4.1; };
-      const col = ss.map((s) => { const b = giu(s), a = Math.max(b, su(s)); return { s, c: ciglio(k, s), b, a, h: a - b }; });
-      const nj = k === 3 ? (telefono ? 7 : 11) : 5, q = k * 13;
-      // faccia: 0 tronchi e terra, 1 pietre a secco, 2 e 3 taglio nel tufo
-      const roccia = k >= 2, P = col.map((w) => Array.from({ length: nj + 1 }, (_, j) => {
-        const f = j / nj, y = w.b - 0.3 + (w.h + 0.3) * f, n = roccia ? 0.16 * rum(w.s * 0.7, y * 1.1, q) + 0.1 * rum(w.s * 2.3, y * 3.1, q) + 0.07 * (Math.floor(y * 2.2 + 0.4 * rum(w.s * 0.25, 1, q)) % 2) : 0.05 * rum(w.s * 1.4, y * 2, q), sc = roccia ? 0.1 : 0.16;
-        return [-(w.c) + 0.12 + n + sc * w.h * (1 - f) * 0.6, y, w.s];
-      }));
-      K.griglia(k === 1 ? "muro" : k === 0 ? "terra" : "pietra", P, (i, j) => [col[i].s / 2.2, P[i][j][1] / 2.2], { centro: (i, j) => [P[i][j][0] - 5, P[i][j][1], P[i][j][2]],
-        col: (i, j) => { const p = P[i][j]; if (!roccia) return tono(k ? 0.95 + 0.1 * rum(p[2] * 0.5, p[1], 2) : 0.6); const st = Math.floor(p[1] * 2.2 + 0.4 * rum(p[2] * 0.25, 1, q)) % 2, m = (0.86 + 0.16 * rum(p[2] * 0.9, p[1] * 2, q)) * (0.72 + 0.28 * Math.min(1, (p[1] - col[i].b) / 0.7)); return tono(m, st ? TUFO : TUFO_S); } });
-      // cima: terra battuta che copre la salita del terreno fino al muro; sulla roccia un lastrone
-      const nt = 5, C = col.map((w, i) => Array.from({ length: nt + 1 }, (_, j) => { if (k >= 2 && j === 0) return [P[i][nj][0] + 0.02, P[i][nj][1] + 0.01, w.s]; const t = j === nt ? 4.25 : j * 0.85, u = w.c + t, fine = this.h(w.c + 4.1, w.s), linea = w.a + (fine - w.a) * Math.min(1, t / 4.1), n = roccia && k === 3 ? 0.07 * rum(w.s * 0.8, t, q) : 0.015 * rum(w.s, t * 2, q); return [-u + (j ? 0 : k === 3 ? 0.14 : 0.3), Math.max(linea, j === nt ? -1 : t > 2 && k === 3 ? this.h(u, w.s) : -1) + (j === nt ? -0.03 : 0.04) + n, w.s]; }));
-      K.griglia(k === 3 ? "pietra" : "battuta", C, (i, j) => [col[i].s / 2.6, C[i][j][0] / 2.6], { centro: (i, j) => [C[i][j][0], C[i][j][1] - 5, C[i][j][2]], col: (i, j) => k === 3 ? tono(0.9 + 0.2 * rum(col[i].s * 0.7, j, 3), j > 2 ? [0.6, 0.78, 0.55] : [0.9, 1.0, 1.12]) : tono((j === nt ? 0.66 : 0.8) + 0.12 * rum(col[i].s * 0.5, j * 0.7, q), TERRA) });
-      for (const w of col) if (w.h > 0.2) for (let t = 0; t < 3.2; t += 1) this.escludi(w.c + t, w.c + t, w.s, w.s);
-      // orlo e piede
-      for (const w of col) { if (w.h < 0.3) continue; const x = -w.c + 0.12;
-        if (k === 1) K.dentro(0, w.a - 0.02, 0, 0, () => K.sasso(x - 0.12 + K.r() * 0.12, w.s + K.r() * 0.2, 0.24 + K.r() * 0.1));
-        if (k >= 1 && K.r() < (k === 1 ? 0.18 : 0.34)) K.dentro(0, w.b, 0, 0, () => K.sasso(x + 0.35 + K.r() * 0.5, w.s, 0.1 + K.r() * 0.2)); }
-      if (k === 0) for (let i = 0; i + 4 < col.length; i += 4) { const a = col[i], b = col[i + 4]; if (a.h < 0.3 && b.h < 0.3) continue; const n = 5;
-        for (let j = 0; j < n; j++) { const f = (j + 0.5) / n; K.tronco([-a.c + 0.24, a.b + a.h * f, a.s - 0.15], [-b.c + 0.24, b.b + b.h * f, b.s + 0.15], 0.115 + 0.02 * K.r(), { segs: 6 }); }
-        K.tronco([-a.c + 0.42, a.b - 0.3, a.s], [-a.c + 0.36, a.a + 0.16, a.s], 0.085, { segs: 6 }); }
+  /** sasso grigio (quello delle case è color cotto) */
+  private sasso(K, x, z, r) { const m = K.m("pietra"), n = m.c.length; K.sasso(x, z, r); for (let i = n; i < m.c.length; i += 3) { m.c[i] *= 0.82; m.c[i + 2] = Math.min(1, m.c[i + 2] * 1.4); } }
+  /** muro sul fronte di uno spiano, lungo il suo orlo mosso: "pietra" a secco o "legno" (tronchi coricati fra pali) */
+  private fronte(K, p, tipo) {
+    const cu = (p.u0 + p.u1) / 2, C = [], passo = tipo === "pietra" ? 0.45 : 0.9;
+    for (let s = p.s0 + 0.3; s <= p.s1 - 0.3; s += passo) { let a = cu, b = p.u0 - 1.2; for (let i = 0; i < 14; i++) { const m = (a + b) / 2; if (this.dist(p, m, s).d < 0) a = m; else b = m; } const giu = Math.min(this.F(a - 0.7, s), this.N(a - 0.5, s)); C.push({ u: a, s, b: giu, h: p.q - giu }); }
+    if (tipo === "pietra") {
+      const nj = 4, P = C.map((c) => Array.from({ length: nj + 2 }, (_, j) => { const f = Math.min(1, j / nj), y = c.b - 0.25 + (Math.max(0, c.h) + 0.33) * f, sc = 0.13 * c.h * (1 - f); return [-c.u + (j > nj ? -0.35 : 0.27 + sc + 0.05 * rum(c.s * 1.6, y * 2, 3)), y, c.s]; }));
+      K.griglia("muro", P, (i, j) => [C[i].s / 2.4, P[i][j][1] / 2.4 + (j > nj ? 0.15 : 0)], { centro: (i, j) => [P[i][j][0] - 3, P[i][j][1] - 1.5, P[i][j][2]], col: (i, j) => tono(0.72 + 0.28 * cl((P[i][j][1] - C[i].b) / 0.5) + 0.08 * rum(i * 0.7, j, 2)) });
+      for (const c of C) { if (c.h < 0.12) continue; for (let k = 0; k < 2; k++) K.dentro(0, p.q + 0.0, 0, 0, () => this.sasso(K, -c.u + 0.08 + K.r() * 0.16 - k * 0.2, c.s + (k ? 0.22 : 0) + K.r() * 0.1, 0.17 + K.r() * 0.1)); if (K.r() < 0.4) K.dentro(0, c.b - 0.03, 0, 0, () => this.sasso(K, -c.u + 0.5 + K.r() * 0.5, c.s, 0.08 + K.r() * 0.16)); }
+    } else for (let i = 0; i + 2 < C.length; i += 2) { const a = C[i], b = C[i + 2], n = Math.max(1, Math.round(Math.max(a.h, b.h) / 0.23)); if (Math.max(a.h, b.h) < 0.15) continue;
+      for (let j = 0; j < n; j++) K.tronco([-a.u + 0.14, p.q - 0.08 - j * 0.23, a.s - 0.2], [-b.u + 0.14, p.q - 0.08 - j * 0.23, b.s + 0.2], 0.12 + 0.02 * K.r(), { segs: 6, curva: 0.02 });
+      K.tronco([-a.u + 0.36, a.b - 0.3, a.s], [-a.u + 0.3, p.q + 0.16 + K.r() * 0.12, a.s], 0.075, { segs: 6 }); }
+  }
+  private scala(K, r) {
+    const du = r.b[0] - r.a[0], ds = r.b[1] - r.a[1], L = Math.hypot(du, ds), H = r.yb - r.ya, n = Math.max(2, Math.round(r.tipo === "legno" ? Math.max(H / 0.19, L / 1.1) : H / 0.19)), rot = Math.atan2(ds, -du), p = L / n; // rot: +X locale = verso monte
+    for (let i = 0; i < n; i++) { const t = (i + 0.5) / n, u = lerp(r.a[0], r.b[0], t), s = lerp(r.a[1], r.b[1], t), y = r.ya + H * (i + 1) / n;
+      if (r.tipo === "legno") { const a = lerp(r.a[0], r.b[0], i / n), b = lerp(r.a[1], r.b[1], i / n), nx = -ds / L, ns = du / L, w = r.w / 2 * (0.95 + K.r() * 0.15), yy = r.ya + H * i / n + 0.05, q = (e) => [-(a + nx * w * e), yy, b + ns * w * e]; K.tronco(q(-1), q(1), 0.095 + K.r() * 0.02, { segs: 7, curva: 0.015 }); for (const e of [-0.8, 0.8]) { const k = q(e); K.tronco([k[0] + du / L * 0.11, yy - 0.35, k[2] - ds / L * 0.11], [k[0] + du / L * 0.11, yy + 0.1, k[2] - ds / L * 0.11], 0.035, { segs: 5 }); } continue; }
+      const giu = r.tipo === "roccia" ? y - 0.6 : Math.min(this.F(u, s), y) - 0.25;
+      if (r.tipo === "roccia") this.gradino(K, -u, giu, s, p * 1.12, y - giu, r.w * (0.97 + K.r() * 0.1), rot, u);
+      else { cassa(K, -u, giu, s, p * 1.06, y - giu - 0.09, r.w * 0.94, tono(0.95), rot, "muro"); // corpo di pietrame e due o tre lastre sopra
+        let z = -r.w / 2; const m = 2 + (K.r() < 0.5); for (let k = 0; k < m; k++) { const w = r.w / m * (0.93 + K.r() * 0.1); K.dentro(-u, 0, s, rot, () => cassa(K, 0.01 + K.r() * 0.04, y - 0.1 + K.r() * 0.02, z + w / 2, p * 1.16, 0.11, w * 0.95, tono(0.78 + K.r() * 0.18, [0.8, 0.96, 1.25]), (K.r() - 0.5) * 0.08, "pietra")); z += r.w / m; } }
     }
-    // gradini accostati ai muri: si sale lungo il muro
-    this.scala(K, 0, 1.5, 1); this.scala(K, 1, 3.5, -1); this.scala(K, 2, -4, 1);
-    // sentieri calpestati da una scala all'altra e alle porte
-    const via = (pt, w = 1.1) => { const Q = []; for (let i = 0; i + 1 < pt.length; i++) { const [a, b] = [pt[i], pt[i + 1]], n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.7)); for (let j = i ? 1 : 0; j <= n; j++) Q.push([a[0] + (b[0] - a[0]) * j / n, a[1] + (b[1] - a[1]) * j / n]); }
-      const S = Q.map((p, i) => { const a = Q[Math.max(0, i - 1)], b = Q[Math.min(Q.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l; return [-1, -0.5, 0.5, 1].map((e) => { const g = e * w / 2 * (1 + 0.25 * rum(i * 0.5, e, 7)), u = p[0] + nx * g, s = p[1] + nz * g; this.escludi(u, u, s, s); return [-u, this.suolo(u, s) + (Math.abs(e) === 1 ? 0.02 : 0.06), s]; }); });
-      K.griglia("battuta", S, (i, j) => [i * 0.27, j * 0.15], { centro: (i, j) => [S[i][j][0], S[i][j][1] - 5, S[i][j][2]], n: () => [0, 1, 0], col: (i, j) => tono(j % 3 ? 0.92 : 0.74, TERRA) }); };
-    via([[-13, -3], [-7, -0.5], [-6, 1.5]]); via([[-3.6, 5], [1, 4.6], [6, 6], [9.6, 8], [10, 3.8]]); via([[13.4, -0.2], [15, -0.6], [18.6, -2], [20, -4.4]]); via([[13.6, -0.5], [14.6, -8], [14.8, -20]]); via([[13.6, 1], [14.6, 6], [15, 12]]); via([[23.6, -0.4], [26, 1], [28.2, 7]]); via([[26, 1], [28, -6], [28.2, -13]]);
-    const mt = new THREE.TextureLoader().load(`${base}edifici/muro_secco.jpg`); mt.colorSpace = THREE.SRGBColorSpace; mt.wrapS = mt.wrapT = THREE.RepeatWrapping; mt.anisotropy = 4;
-    const muro = telefono ? new THREE.MeshLambertMaterial({ map: mt, emissiveMap: mt, vertexColors: true, emissive: new THREE.Color(1, 1, 1).multiplyScalar(AMBIENTE_LAMBERT) }) : new THREE.MeshStandardMaterial({ map: mt, vertexColors: true, roughness: 0.95 });
-    muro.onBeforeCompile = (sh) => conFuochi(sh);
-    this.aggiungi(K.mat, O.x, 0, O.z, 0, 1, { muro });
   }
-  private scala(K, k, s0, verso) {
-    const b = this.h(ciglio(k, s0) - 0.6, s0), a = this.suolo(ciglio(k, s0) + 0.5, s0), n = Math.max(3, Math.round((a - b) / 0.2)), p = 0.34, w = 1.15;
-    for (let i = 0; i < n; i++) { const s = s0 - verso * (n - 0.5 - i) * p, x = -ciglio(k, s) + 0.2 + w / 2, h = (a - b) * (i + 1) / n; cassa(K, x, b - 0.25, s, w * (0.96 + K.r() * 0.08), h + 0.25, p * 1.03, tono(0.84 + K.r() * 0.14, i % 2 ? TUFO : TUFO_S), (K.r() - 0.5) * 0.03, "pietra"); }
-    { const s = s0 + verso * 0.55, x = -ciglio(k, s) + 0.2 + w / 2 - 0.35; cassa(K, x, b - 0.25, s, w + 0.7, a - b + 0.28, 1.0, tono(0.85, TUFO), 0, "pietra"); } // pianerottolo
+  /** gradino scavato: spigolo consumato nel mezzo, stesso materiale della roccia */
+  private gradino(K, x, y, z, lung, h, w, rot, u) {
+    const n = 6; K.dentro(x, y, z, rot, () => { const P = Array.from({ length: n + 1 }, (_, i) => { const f = i / n * 2 - 1, zz = f * w / 2, cavo = 0.045 * (1 - f * f), e = 0.03 * rum(i, u * 3, 2); return [[-lung / 2 - 0.02 + e, 0, zz], [-lung / 2 + e, h - 0.05 - cavo, zz], [-lung / 2 + 0.06 + e, h - cavo, zz], [lung / 2, h - cavo * 0.6, zz]]; });
+      K.griglia("roccia", P, (i, j) => [i, j], { centro: [0.3, h - 1.5, 0], col: (i, j) => tono(j < 1 ? 0.6 : j === 1 ? 0.82 : 1.06 + 0.05 * rum(i, u, 3), roccia(u, z, y + h, 1)) }); });
   }
 
-  // ---------- case ----------
-  private case_() {
-    const casa = (forma, v, u, s, giro = 0, scala = 1) => { this.aggiungi(casaModello(forma, v, D), O.x - u, this.suolo(u, s), O.z + s, Math.PI / 2 + giro, scala); this.escludi(u - 2.4, u + 2.4, s - 3.2, s + 3.2); };
-    // 1. agiata: la terra gira tutto intorno alla casa e segue il terrazzo
-    casa("abside", 1, 4.6, -19, 0.08);
-    { const K = new Costruttore(97, D), S = { aiuole: [] }, bordo = []; for (let s = -33; s <= -5.5; s += 2.75) bordo.push([-(ciglio(0, s) + 1.0), s]); for (let s = -5.5; s >= -33; s -= 2.75) bordo.push([-(ciglio(1, s) - 1.1), s]);
-      recinto(K, bordo, { chiuso: true, h: 1.0, cancelli: [[-1.5, -5.4]], aperto: true });
-      for (const [x, z, w, d, r, c] of [[0.6, -24.5, 1.7, 4.6, 0.04, "cavolo"], [-1.9, -25, 1.6, 4.4, 0.02, "cipolla"], [-5.6, -26.4, 1.6, 4.2, -0.05, "fave"], [-8.2, -26, 1.6, 4.6, 0, "rampicanti"], [1.4, -18.2, 1.5, 4.4, 0.05, "bietola"], [0.9, -11.6, 1.6, 4.4, 0.03, "cavolo"], [-7.8, -11.6, 1.6, 4.6, 0, "fave"], [-9.4, -19, 0.9, 5, 0, "erbe"]]) aiuola(K, S, x, z, w, d, r, c);
-      albero(K, -8.4, -31, 3.4, 3); albero(K, -1, -30.6, 3.1, 4); albero(K, 2.4, -30.8, 2.8, 3); albero(K, -4.6, -7.6, 3.2, 4);
-      pollaio(K, -4.4, -30.4, 0.4); if (D > 0.4) for (const [x, z] of [[-3, -29.2], [-2.6, -30.6], [-3.4, -28.2], [-6, -29]]) gallina(K, x, z, K.r() * 6);
-      vaso(K, -1.6, -15.6, 0.9, 2); cesto(K, -1.4, -14.8, 1);
-      this.alza(K); this.aggiungi(K.mat); this.escludi(-4, 11, -33, -6); }
-    // 2. modesta: metà della terra, di fianco
-    casa("colmo", 0, 17.6, -21, -0.06);
-    { const u = 16.9, s = -9.6; const m = ortoModello(7.4, 12, "ortaggi", 12, D, [0, -9], (x, z) => this.suolo(u - x, s + z) - this.suolo(u, s)).mat; this.aggiungi(m, O.x - u, this.suolo(u, s), O.z + s); this.escludi(u - 3.6, u + 3.6, s - 6, s + 6); }
-    // 3. povera: niente orto, solo lo spiazzo davanti alla porta
-    casa("tonda", 2, 17.6, 14, 0.1, 0.9);
-    { const K = new Costruttore(23, D); catasta(K, -17.4, 17.6, 0.2, 0.9, 5); panca(K, -14.6, 11.6, 1.5, 1.1); cesto(K, -14.6, 16.4, 1); this.alza(K); this.aggiungi(K.mat); }
-    // 4. nella roccia: tre pareti, il tetto s'infila nel taglio
-    this.nellaRoccia(8, 5.6, 3.5, 3); this.nellaRoccia(-13, 4.6, 3.2, 8);
-    // 5. granaio su pali sul prato com'è: ogni palo cerca la sua terra
-    { const u = 19, s = 41, giro = Math.PI / 2, y = Math.max(...[-1.4, 1.4].flatMap((a) => [-1.3, 1.3].map((b) => this.h(u + a, s + b))));
-      this.aggiungi(edificioModello("granaio_pali", D, (x, z) => this.h(u - z, s - x) - y), O.x - u, y, O.z + s, giro); this.escludi(u - 3.5, u + 3.5, s - 3.5, s + 3.5); }
+  // ---------- costruzioni ----------
+  private costruisci() {
+    const casa = (forma, v, u, s, y, giro = 0, scala = 1) => { this.aggiungi(casaModello(forma, v, D), O.x - u, y, O.z + s, Math.PI / 2 + giro, scala); this.escludi(u - 2.4, u + 2.4, s - 3.2, s + 3.2); };
+    const K = new Costruttore(41, D); this.fronte(K, this.pB, "pietra"); this.fronte(K, this.pO, "legno"); for (const r of this.scale_) this.scala(K, r); this.aggiungi(K.mat);
+    // agiata: spiano solo sotto la casa, la terra intorno segue il prato
+    casa("abside", 1, 7, -31, this.pA.q, 0.1);
+    { const K = new Costruttore(97, D), S = { aiuole: [] }, B = [[-3.5, -44], [-5, -36], [-4.6, -26], [-3, -18.5], [3, -17], [9, -17.6], [12.4, -23], [13.2, -31], [12.6, -39], [9, -45], [3, -46]].map(([u, s]) => [-u, s]);
+      recinto(K, B, { chiuso: true, h: 1.0, cancelli: [[2, -24.5]], aperto: true });
+      for (const [u, s, w, d, r, c] of [[-1.6, -37.5, 1.7, 4.6, 0.12, "cavolo"], [1.2, -39.4, 1.6, 4.4, 0.1, "cipolla"], [-1.4, -22.4, 1.6, 3.8, -0.16, "bietola"], [4, -20.6, 1.6, 4.2, -0.1, "fave"], [7, -21.4, 1.6, 4.4, -0.06, "cavolo"], [6.6, -41.4, 1.6, 4.2, 0.08, "rampicanti"], [9.6, -40.4, 1.6, 3.8, 0.12, "fave"]]) aiuola(K, S, -u, s, w, d, r, c);
+      albero(K, -11.4, -34.6, 3.3, 3); albero(K, -10.6, -26, 3.0, 4); albero(K, -3.4, -43.4, 3.1, 3); albero(K, 2.6, -30, 3.2, 4);
+      pollaio(K, -8.6, -37, 0.4); for (const [x, z] of [[-6.6, -38], [-7.4, -36], [-5.6, -36.6]]) gallina(K, x, z, K.r() * 6);
+      this.alza(K); this.aggiungi(K.mat); for (const [u, s] of [[-1.6, -37.5], [1.2, -39.4], [-1.4, -22.4], [4, -20.6], [7, -21.4], [6.6, -41.4], [9.6, -40.4]]) this.escludi(u - 1, u + 1, s - 2.4, s + 2.4); }
+    // modesta: metà della terra di fianco, retta dai tronchi
+    casa("colmo", 0, 18.3, -16, this.pB.q, -0.08);
+    this.aggiungi(ortoModello(6, 10.4, "ortaggi", 12, D, [0, -9], (x, z) => this.F(17.5 - x, -3.7 + z) - this.pO.q).mat, O.x - 17.5, this.pO.q, O.z - 3.7); this.escludi(15, 20.4, -8.6, 1);
+    // povera: solo lo spiazzo
+    casa("tonda", 2, 18.7, 13, this.pC.q, 0.12, 0.88);
+    { const K = new Costruttore(23, D); catasta(K, -17.6, 16.4, 0.2, 0.9, 5); panca(K, -15.9, 10.8, 1.5, 1.1); cesto(K, -15.4, 15, 1); this.alza(K); this.aggiungi(K.mat); }
+    this.taglio(this.pD, [], 3); this.controRoccia(-3.8, 5.4, 3.4, 3);
+    this.scavata(this.g1, 29.3, 5); this.scavata(this.g2, 42.6, 8);
+    { const u = 19, s = 57, y = Math.max(...[-1.4, 1.4].flatMap((a) => [-1.3, 1.3].map((b) => this.F(u + a, s + b)))); this.aggiungi(edificioModello("granaio_pali", D, (x, z) => this.F(u - z, s - x) - y), O.x - u, y, O.z + s, Math.PI / 2); }
   }
-  /** appoggia al suolo i pezzi disegnati in piano: ogni punto prende la quota sotto di sé */
-  private alza(K) { for (const m of Object.values(K.mat)) for (let i = 0; i < m.p.length; i += 3) m.p[i + 1] += this.suolo(-m.p[i], m.p[i + 2]); }
-  private nellaRoccia(s, w, d, seme) {
-    const K = new Costruttore(seme, D), c = ciglio(3, s) + 0.1, y = this.h(c - 2, s), alto = 3.05, h = 1.9, col = seme % 2 ? [0.95, 0.9, 0.82] : [0.86, 0.8, 0.72], sale = (f) => alto - 0.1 + (h - alto + 0.05) * f, vecchia = seme % 2 === 0;
-    parete(K, -0.3, -w / 2, d, -w / 2, sale, { col }); parete(K, -0.3, w / 2, d, w / 2, sale, { col });
-    parete(K, d, -w / 2, d, -0.55, h, { col, vista: 0.3 }); parete(K, d, 0.55, d, w / 2, h, { col, vista: 0.3 });
-    K.griglia("buio", [[[d - 0.6, 0, -0.6], [d - 0.6, h, -0.6]], [[d - 0.6, 0, 0.6], [d - 0.6, h, 0.6]]], (i, j) => [i, j], { n: () => [1, 0, 0] });
+  /** capanna con tre pareti: il tetto s'infila nel taglio */
+  private controRoccia(s, w, d, seme) {
+    const K = new Costruttore(seme, D), c = this.pD.uf + 0.02, y = this.pD.q, alto = Math.min(3.0, this.N(c + 0.8, s) - y + 0.15), h = 1.88, col = [0.95, 0.9, 0.82], sale = (f) => lerp(alto - 0.1, h - 0.05, f);
+    parete(K, -0.4, -w / 2, d, -w / 2, sale, { col }); parete(K, -0.4, w / 2, d, w / 2, sale, { col }); parete(K, d, -w / 2, d, -0.55, h, { col, vista: 0.3 }); parete(K, d, 0.55, d, w / 2, h, { col, vista: 0.3 });
+    K.griglia("buio", [[[d - 0.6, 0, 0.6], [d - 0.6, h, 0.6]], [[d - 0.6, 0, -0.6], [d - 0.6, h, -0.6]]], (i, j) => [i, j], { n: () => [1, 0, 0] });
     for (const z of [-0.55, 0.55]) K.tronco([d + 0.03, -0.2, z], [d + 0.03, h, z], 0.085); K.tronco([d + 0.05, h - 0.08, -0.8], [d + 0.05, h - 0.08, 0.8], 0.08);
-    tettoia(K, 0, 0, 0, w + 0.35, d + 0.75, alto, h - 0.05, { vecchia });
-    // giunto con la roccia: pietre e argilla sopra la paglia, contro l'acqua che scende
-    for (let z = -w / 2 - 0.2; z <= w / 2 + 0.2; z += 0.36) K.dentro(0, alto + 0.12, 0, 0, () => K.sasso(-0.08 + K.r() * 0.16, z, 0.2 + K.r() * 0.08));
+    tettoia(K, -0.25, 0, 0, w + 0.35, d + 1.0, alto + 0.06, h - 0.05, {});
+    for (let z = -w / 2 - 0.2; z <= w / 2 + 0.2; z += 0.33) K.dentro(0, alto + 0.12, 0, 0, () => this.sasso(K, -0.42 + K.r() * 0.2, z, 0.17 + K.r() * 0.1));
     catasta(K, d + 0.5, -w / 2 + 0.7, Math.PI / 2, 0.8, 4); vaso(K, d + 0.5, w / 2 - 0.8, 0.9, 2); vaso(K, d + 0.8, w / 2 - 1.3, 0.7, 0);
     this.aggiungi(K.mat, O.x - c, y, O.z + s); this.escludi(c - d - 1, c, s - w / 2, s + w / 2);
+  }
+  /** casa scavata: parete di roccia con porta e finestra vere (vani profondi), tettoia sull'ingresso, cortile davanti */
+  private scavata(g, sp, seme) {
+    const K = new Costruttore(seme, D), q = g.q, uf = g.uf, fin = sp - 2.5, V = 0.62, porta = { a: sp - 0.55, b: sp + 0.55, giu: () => 0, su: (s) => 1.62 + 0.36 * Math.sqrt(Math.max(0, 1 - ((s - sp) / 0.55) ** 2)) }, f1 = (c, m, y0, y1) => ({ a: c - m, b: c + m, giu: () => y0, su: (s) => y1 + 0.16 * Math.sqrt(Math.max(0, 1 - ((s - c) / m) ** 2)) }), vani = [porta, f1(fin, 0.42, 0.95, 1.5)];
+    if (g === this.g1) vani.push(f1(sp + 2.6, 0.3, 1.15, 1.55));
+    const xf = this.taglio(g, vani, seme, porta);
+    this.interni(K, g, vani, seme, sp, fin, V, xf, porta);
+  }
+  /** parete di roccia tagliata dietro uno spiano, coi vani aperti; il prato arriva fin sul ciglio */
+  private taglio(g, vani, seme, porta = null) {
+    const K = new Costruttore(seme + 60, D), q = g.q, uf = g.uf, xf = (y) => 0.1 * (y - q), vicino = (s, y) => { let d = 9; for (const v of vani) d = Math.min(d, Math.hypot(Math.max(v.a - s, 0, s - v.b), Math.max(v.giu(s) - (y - q), 0, y - q - v.su(cl(s, v.a, v.b))))); return d; };
+    const pt = (s, y) => { const k = sf(0.05, 0.7, vicino(s, y)); return [uf + xf(y) - k * (0.05 + 0.26 * rum(s * 0.55, y * 0.6, seme) + 0.15 * rum(s * 1.7, y * 2.0, seme) + 0.05 * rum(s * 5, y * 5, seme) + 0.08 * (Math.floor(y * 1.7 + 0.5 * rum(s * 0.2, uf * 0.2, 4)) % 2)), s, y]; };
+    // colonne: fitte nei vani, doppie sugli spigoli
+    const col = []; const ss = []; for (let s = g.s0 - 1.3; s <= g.s1 + 1.3; s += telefono ? 0.34 : 0.24) if (!vani.some((v) => s > v.a - 0.05 && s < v.b + 0.05)) ss.push([s, null]); for (const v of vani) { ss.push([v.a, null], [v.b, null]); for (let i = 0; i <= 8; i++) ss.push([lerp(v.a, v.b, i / 8), v]); }
+    ss.sort((x, y) => x[0] - y[0] || (x[1] ? (x[0] === x[1].a ? 1 : -1) : 0) - (y[1] ? (y[0] === y[1].a ? 1 : -1) : 0));
+    for (const [s, v] of ss) { const cima = Math.max(q + 0.15, this.F(uf + 2.1, s)); col.push({ s, lo: Math.min(cima, q + (v ? v.giu(s) : 1.3)), hi: Math.min(cima, q + (v ? v.su(s) : 1.3)), cima }); }
+    const A = col.map((c) => Array.from({ length: 6 }, (_, j) => pt(c.s, lerp(q - 0.3, c.lo, j / 5)))), nb = telefono ? 11 : 15, B = col.map((c) => Array.from({ length: nb + 1 }, (_, j) => pt(c.s, lerp(c.hi, c.cima, j / nb))));
+    const cava = (s, y) => 1 + 0.2 * rum(s * 1.7, y * 2.0, seme) + 0.14 * rum(s * 4.2, y * 5, seme) - 0.14 * +(Math.abs(rum(s * 0.8, y * 0.35, seme + 5)) < 0.05);
+    for (const P of [A, B]) { const X = P.map((w) => w.map(([u, s, y]) => [-u, y, s])); K.griglia("pietra", X, (i, j) => [X[i][j][2] / 2.1, X[i][j][1] / 2.1], { centro: (i, j) => [X[i][j][0] - 5, X[i][j][1], X[i][j][2]], col: (i, j) => { const [u, s, y] = P[i][j], l = Math.floor(y * 2.1 + 0.7 * rum(s * 0.22, 1, 4)) % 3; return tono((0.6 + 0.4 * sf(-0.1, 0.8, y - q)) * cava(s, y) * 0.9, [[0.8, 0.94, 1.12], [0.7, 0.83, 1.02], [0.86, 0.97, 1.1]][(l + 3) % 3]); } }); }
+    // cima: il prato arriva fin sul ciglio e copre il taglio
+    const CM = col.map((c, i) => Array.from({ length: 6 }, (_, j) => { const u0 = B[i][nb][0], u = lerp(u0, uf + 2.6, j / 5); return [u, c.s, j ? Math.max(this.F(u, c.s) + 0.05, lerp(c.cima, this.F(uf + 2.6, c.s), j / 5) + 0.05 + 0.04 * rum(c.s, j, 2)) : c.cima]; }));
+    this.superficie(CM, (i, j) => { const [u, s, y] = CM[i][j], [c, p] = this.tintaSuolo(uf + 2.6, s, this.N(uf + 2.6, s), 0.5), k = sf(0.3, 2.6, j + 0.8 * rum(s, j, 7)); const r = roccia(u, s, y, 1.05); return [r.map((v, e) => lerp(v, c[e], k)), lerp(-1, p, k)]; });
+    this.aggiungi(K.mat); return xf;
+  }
+  private interni(K, g, vani, seme, sp, fin, V, xf, porta) {
+    const q = g.q, uf = g.uf;
+    // vani: stipiti profondi e buio in fondo
+    for (const v of vani) { const G = [], c = (v.a + v.b) / 2; G.push([v.a, v.giu()]); for (let i = 0; i <= 8; i++) { const s = lerp(v.a, v.b, i / 8); G.push([s, v.su(s)]); } G.push([v.b, v.giu()]); if (v !== porta) G.push([v.a, v.giu()]);
+      const my = (v.giu() + v.su(c)) / 2, P = G.map(([s, y]) => [0, 0.5, 1].map((t) => [-(uf + xf(q + y)) - t * V + 0.02, q + y, s])); K.griglia("pietra", P, (i, j) => [i * 0.12, j * 0.18], { centro: (i, j) => [P[i][j][0], 2 * P[i][j][1] - (q + my), 2 * P[i][j][2] - c], col: (i, j) => tono([0.8, 0.45, 0.2][j], [0.9, 0.92, 0.95]) });
+      K.griglia("buio", [v.b + 0.05, v.a - 0.05].map((s) => [v.giu() - 0.05, v.su(c) + 0.05].map((y) => [-uf - V, q + y, s])), (i, j) => [i, j], { n: () => [1, 0, 0] }); }
+    K.dentro(-uf, q, 0, 0, () => {
+      // porta di assi socchiusa, telaio
+      for (const e of [-1, 1]) K.tronco([-0.12, -0.1, sp + e * 0.5], [-0.14, 1.66, sp + e * 0.5], 0.065, { segs: 6 }); K.tronco([-0.12, 1.66, sp - 0.58], [-0.12, 1.66, sp + 0.58], 0.075, { segs: 6 });
+      K.dentro(-0.16, 0.04, sp + 0.46, 0.75, () => { for (let i = 0; i < 5; i++) cassa(K, 0, 0, -0.1 - i * 0.18, 0.05, 1.56 + (i % 2) * 0.02, 0.17, tono(0.85 + K.r() * 0.3, [0.42, 0.3, 0.19])); for (const y of [0.35, 1.2]) cassa(K, 0.045, y, -0.46, 0.04, 0.1, 0.88, [0.33, 0.23, 0.15]); });
+      // finestra: sbarre e sportello di assi aperto di lato
+      for (const v of vani.slice(1)) { const c = (v.a + v.b) / 2, m = (v.b - v.a) / 2, y0 = v.giu(), y1 = v.su(c); for (const e of [-0.45, 0, 0.45]) K.tronco([-0.18, y0 - 0.05, c + e * m], [-0.18, y1 + 0.03, c + e * m], 0.024, { segs: 5, curva: 0 }); K.tronco([-0.02, y0 - 0.02, c - m - 0.1], [-0.02, y0 - 0.02, c + m + 0.1], 0.05, { segs: 6 }); K.dentro(0.06, y0, c - m - 0.02, 0.35, () => { for (let i = 0; i < 3; i++) cassa(K, 0, 0, -0.1 - i * 0.19, 0.04, y1 - y0, 0.18, tono(0.9 + K.r() * 0.25, [0.42, 0.3, 0.19])); }); }
+      // tettoia sull'ingresso, sedile scavato, focolare, roba di casa
+      tettoia(K, -0.25, sp, 0, 3.0, 2.6, 2.75, 2.12, { vecchia: seme % 2 === 0 });
+      cassa(K, 0.38, -0.1, fin - 0.1, 0.5, 0.52, 1.7, [0.8, 0.9, 1], 0, "pietra");
+      vaso(K, 0.75, sp + 1.75, 1.0, 2); vaso(K, 1.1, sp + 1.3, 0.75, 1); cesto(K, 0.6, fin - 1.3, 1); catasta(K, 0.6, g.s1 - 1.3, Math.PI / 2, 0.8, 5);
+      const fx = 3.4, fz = fin - 0.4; for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283; this.sasso(K, fx + Math.cos(a) * 0.5, fz + Math.sin(a) * 0.5, 0.16 + K.r() * 0.05); } for (let i = 0; i < 4; i++) { const a = i * 1.6; K.tronco([fx - Math.cos(a) * 0.35, 0.05, fz - Math.sin(a) * 0.35], [fx + Math.cos(a) * 0.1, 0.24, fz + Math.sin(a) * 0.1], 0.05, { segs: 5, col: [0.35, 0.3, 0.27] }); } panca(K, 2.2, fz + 0.2, Math.PI / 2, 1.1);
+    });
+    this.aggiungi(K.mat); this.escludi(g.u0, uf + 1.5, g.s0, g.s1);
   }
 }
 
 /** pulsanti della prova, in basso */
 export function pannelloProva(vai: (v: (typeof VISTE)[number]) => void): void {
   const e = document.createElement("div"); e.id = "prova"; e.className = "panel"; e.setAttribute("role", "group"); e.setAttribute("aria-label", "Viste della prova");
-  e.style.cssText = "position:fixed;left:80px;right:8px;bottom:max(34px,calc(env(safe-area-inset-bottom) + 26px));z-index:15;display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:5px;max-width:340px";
-  for (const v of VISTE) { const b = document.createElement("button"); b.textContent = v.nome; b.style.cssText = "min-height:42px;padding:4px 9px;font-size:13px;white-space:nowrap"; b.onclick = () => vai(v); e.append(b); }
+  e.style.cssText = "position:fixed;left:80px;right:8px;bottom:max(34px,calc(env(safe-area-inset-bottom) + 26px));z-index:15;display:flex;gap:4px;padding:5px;overflow-x:auto;scrollbar-width:none;touch-action:pan-x";
+  for (const v of VISTE) { const b = document.createElement("button"); b.textContent = v.nome; b.style.cssText = "min-height:44px;padding:4px 12px;font-size:13px;white-space:nowrap;flex:none;touch-action:pan-x"; b.onclick = () => vai(v); e.append(b); }
   document.body.append(e);
 }

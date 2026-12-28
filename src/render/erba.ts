@@ -114,6 +114,7 @@ export class Erba {
 
   /** quota del terreno interpolata tra le quattro celle vicine (m) */
   private quota(x: number, z: number): number {
+    const alta = this.terrain.sopra?.(x, z); if (alta != null) return alta;
     const s = this.terrain.state, S = s.size, c = this.terrain.cellMeters, half = (S * c) / 2;
     if (this.terrain.oltre && Math.max(Math.abs(x), Math.abs(z)) > half) return this.terrain.heightAt(x, z);
     const fx = (x + half) / c, fy = (half - z) / c;
