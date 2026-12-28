@@ -320,6 +320,13 @@ void vatMix() {
     mat.customProgramCacheKey = () => `vat${nv}`;
   }
 
+  /** posti delle greggi (x, z a coppie, in metri di scena); null finché i modelli non sono pronti */
+  posti(): number[] | null {
+    if (!this.pronto) return null;
+    const b = this.greggi, p: number[] = []; for (let i = 0; i < b.n; i++) p.push(...this.terrain.toScene(b.curX[i], b.curY[i]));
+    return p;
+  }
+
   /** a ogni fotogramma: posizioni interpolate, LOD per distanza, clip per azione, attrezzi */
   aggiorna(camera: THREE.Camera, dt: number) {
     this.uniforms.uTempo.value += dt;

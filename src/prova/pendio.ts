@@ -350,10 +350,13 @@ export class ProvaPendio {
 }
 
 /** pulsanti della prova, in basso */
-export function pannelloProva(vai: (v: (typeof VISTE)[number]) => void, gente: (() => void) | null = null): void {
+export function pannelloProva(vai: (v: (typeof VISTE)[number]) => void, gente: { apri: () => void; vaiA: (chi: "Gente" | "Animali") => void } | null = null): void {
   const e = document.createElement("div"); e.id = "prova"; e.className = "panel"; e.setAttribute("role", "group"); e.setAttribute("aria-label", "Viste della prova");
   e.style.cssText = "position:fixed;left:80px;right:8px;bottom:max(34px,calc(env(safe-area-inset-bottom) + 26px));z-index:15;display:flex;gap:4px;padding:5px;overflow-x:auto;scrollbar-width:none;touch-action:pan-x";
   for (const v of VISTE) { const b = document.createElement("button"); b.textContent = v.nome; b.style.cssText = "min-height:44px;padding:4px 12px;font-size:13px;white-space:nowrap;flex:none;touch-action:pan-x"; b.onclick = () => vai(v); e.append(b); }
-  if (gente) { const b = e.firstElementChild!.cloneNode() as HTMLButtonElement; b.textContent = "+ Gente e animali"; b.onclick = () => { b.remove(); gente(); }; e.append(b); }
+  if (gente) { const b = e.firstElementChild!.cloneNode() as HTMLButtonElement; b.textContent = "+ Gente e animali"; b.onclick = () => {
+    for (const chi of ["Animali", "Gente"] as const) { const v = b.cloneNode() as HTMLButtonElement; v.textContent = chi; v.onclick = () => gente.vaiA(chi); e.prepend(v); }
+    b.remove(); e.scrollLeft = 0; gente.apri();
+  }; e.prepend(b); }
   document.body.append(e);
 }

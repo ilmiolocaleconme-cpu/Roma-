@@ -40,6 +40,7 @@ import { creaBarra } from "./ui/barra";
 import { EdificiRenderer, ID_FUORI } from "./render/edifici";
 import { BasamentiRenderer } from "./render/basamenti";
 import { pannelloProva, ProvaPendio } from "./prova/pendio";
+import { folla } from "./prova/folla";
 import { aggiungiGente, leggera } from "./prova/leggera";
 import { RecintiRenderer } from "./render/recinti";
 import { creaPannelloEdifici } from "./ui/edifici";
@@ -488,8 +489,23 @@ function start(s: FullState) {
   orbit = new OrbitCam(camera, (x, z) => terrain!.heightAt(x, z), half);
   orbit.target.set(VILLAGGIO.x, 0, VILLAGGIO.z);
   orbit.dist = ALTEZZE.medio.dist; orbit.pitch = ALTEZZE.medio.pitch;
-  pannelloProva((v) => { orbit!.vai("vicino", v); orbit!.mira(v.pitch); }, leggera ? () => { aggiungiGente(); toast("Aggiungo gente e animali: qualche secondo"); } : null);
-  { const t = window.setInterval(() => { if ($("loading").classList.contains("via")) { clearInterval(t); window.setTimeout(() => document.querySelector<HTMLButtonElement>("#prova button")?.click(), 1200); } }, 300); }
+  pannelloProva((v) => { orbit!.vai("vicino", v); orbit!.mira(v.pitch); }, leggera ? {
+    apri: () => {
+      aggiungiGente(); toast("Carico la gente, poi ti ci porto", 6000);
+      const t = window.setInterval(() => { if (abitanti.posti()?.length) { clearInterval(t); vaiDa("Gente"); } }, 500);
+      const u = window.setInterval(() => { if (animali?.posti()) { clearInterval(u); toast("Animali pronti: tocca «Animali» per vederli", 5000); } }, 500);
+    }, vaiA: (chi) => vaiDa(chi) } : null);
+  const vaiDa = (chi: "Gente" | "Animali") => {
+    const p = chi === "Gente" ? abitanti.posti() : animali?.posti(), c = p && folla(p, (x, z) => {
+      const b = boscoStato; if (!b) return 0;
+      const i0 = Math.floor((x + half) / b.cellaM), j0 = Math.floor((half - z) / b.cellaM); let n = 0; // alberi cresciuti entro 25 m
+      for (let j = Math.max(0, j0 - 2); j <= Math.min(b.ny - 1, j0 + 2); j++) for (let i = Math.max(0, i0 - 2); i <= Math.min(b.nx - 1, i0 + 2); i++) n += b.conta[1][j * b.nx + i] + b.conta[2][j * b.nx + i] + b.conta[3][j * b.nx + i];
+      return n;
+    });
+    if (!c) { toast(p ? "In questo momento non c'è nessuno in giro" : `${chi}: sto ancora caricando`); return; }
+    orbit!.vai("vicino", { x: c.x, z: c.z, yaw: orbit!.yaw, dist: 24 }); orbit!.mira(0.5);
+  };
+  { const t = window.setInterval(() => { if ($("loading").classList.contains("via")) { clearInterval(t); window.setTimeout(() => [...document.querySelectorAll<HTMLButtonElement>("#prova button")].find((b) => b.textContent === "Tutto")?.click(), 1200); } }, 300); }
   apriTerritorio();
   // solo per i controlli automatici: pagina aperta con #debug
   if (location.hash.includes("debug")) (window as unknown as { __roma: unknown }).__roma = { send, orbit, terrain, scena, renderer, scene, parti: frameParts, get works() { return works; }, get trasporti() { return officine?.dove() ?? []; }, get ponti() { return pontiLista; }, get chiatte() { return chiatte; }, get pontiR() { return ponti; }, alberi, get abitanti() { return abitanti; }, camera, get animali() { return animali; }, get fauna() { return fauna; }, get edifici() { return edifici; }, get officine() { return officine; }, get basamenti() { return basamenti; }, get erba() { return erba; }, get edificiLista() { return edificiLista; }, get campi() { return ultimiCampi; }, get campiR() { return campi; }, get recinti() { return recinti; }, get riquadri() { return riquadri; }, get carta() { return carta; }, apriCarovana, get territorio() { return territorio; }, get viaggiatori() { return viaggiatori; }, segui, get luci() { return luci; }, get evidenza() { return evidenza; }, get economia() { return ultimaEconomia; } };

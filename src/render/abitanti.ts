@@ -270,6 +270,9 @@ export class AbitantiRenderer {
   /** Posizioni esatte di questo fotogramma (id → dove sta), per chi è su qualcosa che si muove: senza, chi sta sulla chiatta le resta indietro. vel in m/s, se serve ai gesti. */
   precisi: Map<number, { x: number; z: number; dir: number; vel?: number }> | null = null;
 
+  /** posti delle persone all'aperto (x, z a coppie); null finché i modelli non sono pronti */
+  posti(): number[] | null { return this.pronto ? this.ordine.flatMap((a) => [a.cx, a.cz]) : null; }
+
   /** nuovo stato dal nucleo */
   imposta(msg: MsgAbitanti) {
     // interpola dall'ultima posizione disegnata: niente salti se il messaggio arriva in ritardo
