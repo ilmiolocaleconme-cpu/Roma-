@@ -11,7 +11,8 @@ import {
   Preventivo, preventivo, puoPosare, Rotazione, StatoCantiere, ContestoPosa, capienze,
 } from "./edifici";
 import { pianoSostegno, scegliSostegno, SOSTEGNI, type PianoSostegno, type SceltaSostegno, type Sostegno } from "./sostegni";
-import { scalaPer, type Scala } from "./scale";
+import { pianoRupe } from "./rupe";
+import { costoScala, scalaPer, type Scala } from "./scale";
 import { fnv1a } from "./hash";
 import { celleLotto, conRecinto, contaVietate, trovaLotto, type Lotto } from "./orti";
 
@@ -124,8 +125,8 @@ export class EdificiMondo {
     const libera = (i: number) => w.opera[i] === 0 && this.cella[i] === 0 && w.water[i] === 0 && !orti().has(i);
     const tufo = (i: number) => w.soil[i] === 0, D = this.dati.cantiere.sostegni?.scale;
     const scala = per && D && ((sostegno: Sostegno, quota: number, terreno: [number, number][]) => {
-      const t = new Map(terreno);
-      return scalaPer(D, { im: per.im, rot: per.rot, quota, sostegno, casa: !!this.dati.edifici[per.tipo].funzione.famiglie, id: per.id ?? this.next, lotto: per.lotto }, { size: w.size, height: (i) => t.get(i) ?? w.height[i], tufo, libera });
+      const t = new Map(terreno), d = this.dati.edifici[per.tipo];
+      return scalaPer(D, { im: per.im, rot: per.rot, quota, sostegno, casa: !!d.funzione.famiglie, cortile: d.rupe && { dentro: ((per.rot & 1) === 0 ? per.im.h : per.im.w) - d.rupe.dietro + (d.rupe.forma === "scavata" ? 0.6 : -0.6), porta: d.rupe.forma === "scavata" ? 0.17 : 0 }, id: per.id ?? this.next, lotto: per.lotto }, { size: w.size, height: (i) => t.get(i) ?? w.height[i], tufo, libera });
     });
     return { size: w.size, height: w.height, tufo, libera, ...(scala ? { scala } : {}) };
   }
@@ -145,6 +146,23 @@ export class EdificiMondo {
     }
     return out;
   }
+  /** casa nella roccia: taglio e strada dal cortile alla porta, o il motivo per cui lì non si può */
+  private rupe_(w: MondoPerEdifici, tipo: string, im: Impronta, rot: Rotazione): ReturnType<typeof pianoRupe> {
+    const D = this.dati.cantiere.sostegni!, R = this.dati.edifici[tipo].rupe!, c = this.posto_(w, { tipo, im, rot }), p = pianoRupe(D, R, im, rot, c); if (typeof p === "string") return p;
+    const scala = c.scala?.("roccia", p.quota, p.terreno) ?? null, k = costoScala(D.scale, scala);
+    return { ...p, scala, fase: { ...p.fase, giornate: Math.round((p.fase.giornate + k.giornate) * 2) / 2, materiali: k.kg } };
+  }
+  /** il punto e il verso più vicini dove la parete viene alta abbastanza (entro 8 m dal tocco); se non c'è resta il tocco */
+  versoRoccia(w: MondoPerEdifici, tipo: string, x: number, y: number, rot: Rotazione): { x: number; y: number; rot: Rotazione } {
+    const d = this.dati.edifici[tipo], D = this.dati.cantiere.sostegni; if (!d?.rupe || !D) return { x, y, rot };
+    const c = { size: w.size, height: w.height, tufo: (i: number) => w.soil[i] === 0 }, prove: { x: number; y: number; rot: Rotazione; v: number }[] = [];
+    for (let b = -4; b <= 4; b++) for (let a = -4; a <= 4; a++) for (const r of [0, 1, 2, 3] as Rotazione[]) {
+      const p = pianoRupe(D, d.rupe, impronta(d, x + a, y + b, r), r, c); if (typeof p !== "string") prove.push({ x: x + a, y: y + b, rot: r, v: (a * a + b * b) * 10 + (r === rot ? 0 : 1) + p.fase.giornate / 4 });
+    }
+    prove.sort((p, q) => p.v - q.v || p.y - q.y || p.x - q.x || p.rot - q.rot); const K = prove.length ? this.contesto(w) : null;
+    for (const p of prove.slice(0, 60)) if (puoPosare(this.dati, tipo, impronta(d, p.x, p.y, p.rot), K!).ok) return { x: p.x, y: p.y, rot: p.rot };
+    return { x, y, rot };
+  }
   sostegnoPer(w: MondoPerEdifici, tipo: string, im: Impronta, rot: Rotazione, soloSenzaTerra = false): SceltaSostegno | null | undefined {
     const D = this.dati.cantiere.sostegni, k = this.dati.edifici[tipo]?.sostegni;
     return D && k ? scegliSostegno(D, k, im, this.posto_(w, { tipo, im, rot }), { legnaKg: w.economia?.granaio.legna, soloSenzaTerra }) : undefined;
@@ -157,8 +175,14 @@ export class EdificiMondo {
     const im = impronta(d, x, y, rot), es = puoPosare(this.dati, tipo, im, this.contesto(w));
     const motivo = es.ok ? w.oltreFiume?.(es.celle) ?? w.vincoloBottega?.(tipo, im) : null;
     if (motivo) return { ok: false, motivo };
-    if (es.ok && this.lottoPer(w, tipo, x, y, rot) === null) return { ok: false, motivo: "accanto alla capanna serve posto per l'orto della famiglia (20×20 m): niente acqua, opere, edifici, campi o forti pendenze" };
+    if (es.ok && !d.rupe && this.lottoPer(w, tipo, x, y, rot) === null) return { ok: false, motivo: "accanto alla capanna serve posto per l'orto della famiglia (20×20 m): niente acqua, opere, edifici, campi o forti pendenze" };
     if (!es.ok) return es;
+    if (d.rupe) { // senza orto se lì non ci sta: sulla roccia si vive anche senza terra
+      const p = this.rupe_(w, tipo, im, rot); if (typeof p === "string") return { ok: false, motivo: p };
+      const X = d.rupe.esperienza, ho = X ? w.economia.migliore(X.mestiere) : 0;
+      if (X && ho < X.minimo) return { ok: false, motivo: `prima serve esperienza col tufo: la famiglia più brava è a ${Math.floor(ho)} su ${X.minimo}. Si impara lavorando in una cava o tagliando la roccia` };
+      return { ...es, sostegno: { scelto: "roccia", motivo: `${(p.parete / 100).toLocaleString("it-IT", { maximumFractionDigits: 1 })} m di parete`, voci: [{ tipo: "roccia", nome: "Parete tagliata", giornate: p.fase.giornate, materialiKg: p.fase.materiali, resaPietraKg: p.resaPietraKg, quota: p.quota, altezzaCm: 0, scala: p.scala }] } };
+    }
     const s = this.sostegnoPer(w, tipo, im, rot); if (s === undefined) return es;
     if (!s) return { ok: false, motivo: "su questo pendio l'edificio non regge: prova più in piano" };
     if (voluto && voluto !== s.scelto) { if (!s.voci.some((v) => v.tipo === voluto)) return { ok: false, motivo: `${this.dati.cantiere.sostegni!.tipi[voluto]?.nome ?? voluto}: qui non regge` }; return { ...es, sostegno: { ...s, scelto: voluto, motivo: "scelto da te" } }; }
@@ -171,7 +195,7 @@ export class EdificiMondo {
     if (!es.ok) { w.registro.push({ tick: w.tick, testo: `${this.dati.edifici[tipo]?.nome ?? tipo}: non si può costruire qui (${es.motivo})` }); return es; }
     const e = w.economia!, D = e.dati.lavoro.cantieri!;
     const costruiti = this.lista.filter((b) => b.tipo === tipo && !b.cantiere).length;
-    const pn = es.sostegno && pianoSostegno(this.dati.cantiere.sostegni!, es.sostegno.scelto, impronta(this.dati.edifici[tipo], x, y, rot), this.posto_(w, { tipo, im: impronta(this.dati.edifici[tipo], x, y, rot), rot })), piano = typeof pn === "object" ? pn : undefined;
+    const pn = this.dati.edifici[tipo].rupe ? this.rupe_(w, tipo, impronta(this.dati.edifici[tipo], x, y, rot), rot) : es.sostegno && pianoSostegno(this.dati.cantiere.sostegni!, es.sostegno.scelto, impronta(this.dati.edifici[tipo], x, y, rot), this.posto_(w, { tipo, im: impronta(this.dati.edifici[tipo], x, y, rot), rot })), piano = typeof pn === "object" ? pn : undefined;
     const lotto = scelto ?? this.lottoPer(w, tipo, x, y, rot), base = preventivo(this.dati, tipo, es.celle, { height: w.height, veg: w.veg }, { costruiti, sostegno: piano });
     const prev = lotto ? conRecinto(base, this.dati.quartiere.lotto!) : base;
     const ed: Edificio = { id: this.next++, tipo, x, y, rot, cantiere: nuovoCantiere(), stato: 1, ...(piano ? { sostegno: { tipo: piano.tipo, quota: piano.quota } } : {}), ...(lotto ? { lotto } : {}) };
@@ -501,6 +525,7 @@ export class EdificiMondo {
   private dopoFase(w: MondoPerEdifici, ed: Edificio, prev: Preventivo, nome: string, campata = false): void {
     const S = w.size, d = this.dati.edifici[ed.tipo];
     const im = campata ? improntaCampata(d, ed.x, ed.y, ed.rot, (ed.campate ?? 0) + 1) : impronta(d, ed.x, ed.y, ed.rot), celle = celleImpronta(im, S);
+    const resa = this.dati.edifici[ed.tipo]?.rupe?.resaFasi?.[nome]; if (resa) w.economia?.filiera?.aggiungi("pietra", resa); // dalla stanza scavata esce pietra buona
     if (prev.sostegno && nome === prev.sostegno.fase) {
       const T = prev.sostegno.terreno; if (prev.sostegno.resaPietraKg > 0 && w.economia?.filiera) w.economia.filiera.aggiungi("pietra", prev.sostegno.resaPietraKg);
       if (!T.length) return;

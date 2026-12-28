@@ -371,7 +371,8 @@ export class World {
   }
   /** una discesa al fiume si mette da sola sul punto di riva libero più vicino al tocco, girata verso l'acqua; gli altri edifici restano dove sono */
   aggancia(tipo: string, x: number, y: number, rot: Rotazione): { x: number; y: number; rot: Rotazione } {
-    const D = this.era.acquaBere?.discesa, E = this.edifici, S = this.size; if (!D || !E?.dati.edifici[tipo]?.funzione.discesaTevere) return { x, y, rot };
+    const D = this.era.acquaBere?.discesa, E = this.edifici, S = this.size; if (E?.dati.edifici[tipo]?.rupe) return E.versoRoccia(this.mondoEdifici(), tipo, x, y, rot);
+    if (!D || !E?.dati.edifici[tipo]?.funzione.discesaTevere) return { x, y, rot };
     const R = D.agganciaM / (this.cellCm / 100), fiume = this.waterSim.river, prove: { x: number; y: number; rot: Rotazione; d: number }[] = [], m = this.mondoEdifici();
     for (const i of this.rivaTevere) {
       const a = i % S, b = Math.floor(i / S); if (Math.hypot(a - x, b - y) > R) continue;

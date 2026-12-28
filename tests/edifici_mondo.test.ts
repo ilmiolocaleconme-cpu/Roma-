@@ -71,6 +71,23 @@ describe("edifici nel gioco", () => {
     expect(ed.cantiere).toBeNull(); expect(celle.map((i) => w.height[i])).toEqual(prima);
   });
 
+  it("casa scavata: prima serve l'esperienza col tufo, poi si taglia, rende pietra, si abita e si ricarica", () => {
+    const w = mondo(1), e = w.economia!, E = w.edifici!, S = w.size; e.granaio.legna += 50_000;
+    let q: { x: number; y: number; rot: 0 | 1 | 2 | 3 } | null = null, senza = "";
+    for (let y = 200; y < S - 200 && !q; y += 6) for (let x = 200; x < S - 200 && !q; x += 6) {
+      const a = w.aggancia("casa_scavata", x, y, 0), s = E.prova(w.mondoEdifici(), "casa_scavata", a.x, a.y, a.rot); if (!s.ok && s.motivo.includes("esperienza")) { q = a; senza = s.motivo; }
+    }
+    expect(q).not.toBeNull(); expect(senza).toContain("20");
+    e.famiglie[0].esperienza.cavatore = 60; const prima = e.filiera!.merci.pietra ?? 0;
+    w.enqueue({ tick: w.tick + 1, kind: "edificio", tipo: "casa_scavata", x: q!.x, y: q!.y, rot: q!.rot }); w.step();
+    const ed = E.lista[E.lista.length - 1]; expect(ed.tipo).toBe("casa_scavata"); expect(ed.sostegno?.tipo).toBe("roccia");
+    for (let d = 0; d < 700 && ed.cantiere; d++) for (let t = 0; t < DAY; t++) w.step();
+    expect(ed.cantiere).toBeNull(); expect(E.capanneAbitabili().some((c) => c.id === ed.id)).toBe(true);
+    for (const i of celleImpronta(impronta(E.dati.edifici.casa_scavata, ed.x, ed.y, ed.rot), S)) expect(w.height[i]).toBe(ed.sostegno!.quota);
+    expect((e.filiera!.merci.pietra ?? 0)).toBeGreaterThan(prima);
+    expect(loadWorld(JSON.parse(JSON.stringify(saveWorld(w, BASE_ID))), grid, ETA_REGIA, BASE_ID).stateHash()).toBe(w.stateHash());
+  });
+
   it("un terrazzo non tocca gli orti accanto", () => {
     const w = mondo(1), E = w.edifici!, S = w.size, orti = new Set(E.lista.flatMap((b) => (b.lotto ? Array.from(celleLotto(b.lotto, S)) : [])));
     const b = E.lista.find((q) => q.lotto)!, [x0, y0, lw] = b.lotto!; let c = 0;

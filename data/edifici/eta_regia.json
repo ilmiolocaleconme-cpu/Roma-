@@ -53,6 +53,8 @@
         "pesante": { "tufo": ["appoggio", "terrazzoPietra", "roccia", "terrazzoLegno"], "terra": ["appoggio", "terrazzoLegno", "terrazzoPietra"] }
       }
     },
+    "_guidaFasi": "chi taglia la roccia è il cavatore: l'esperienza fatta in cava rende più veloce il taglio, e tagliando si impara",
+    "guidaFasi": { "taglio della parete": "cavatore", "scavo della stanza": "cavatore", "taglio della roccia": "cavatore" },
     "dislivelloMaxCm": 250,
     "acquaMaxMm": 30,
     "scavoMaxCm": 30,
@@ -261,6 +263,14 @@
       "_storia": "[Ipotesi] una capanna più grande per il capo e le riunioni; 'riunioni' non ha ancora effetto nella simulazione finché non arrivano le istituzioni.",
       "grande": true
     },
+    "casa_scavata": { "nome": "Casa scavata nel tufo", "gruppo": "casa", "impronta": [3, 5], "altezzaM": 3.5, "funzione": { "famiglie": 1, "personeMax": 7, "riparoFreddo": true, "dispensaKgPerPersona": 250, "focolare": true },
+      "rupe": { "forma": "scavata", "dietro": 2, "pareteMinCm": 300, "pareteMaxCm": 800, "fase": "taglio della parete", "esperienza": { "mestiere": "cavatore", "minimo": 20 }, "resaFasi": { "scavo della stanza": 8000 } },
+      "materialiKg": { "legnoDuro": 280, "legnoTenero": 160, "paglia": 160 }, "fasi": [ { "nome": "scavo della stanza", "giornate": 30, "materiali": [] }, { "nome": "porta e finestra", "giornate": 5, "materiali": ["legnoDuro", "legnoTenero"] }, { "nome": "tettoia", "giornate": 5, "materiali": ["legnoDuro", "paglia"] } ], "usuraAnnua": 0.02, "rischioFuocoAnno": 0.003, "distanzaFuocoM": 6,
+      "_storia": "[Ipotesi] di gioco: fondi di capanna tagliati nel tufo del Palatino sono documentati, una casa scavata con porta e finestra no. DECISO utente 2026-12-28: serve prima esperienza col tufo (20 su 100 in almeno una famiglia). Stanza di circa 2,7 x 3,5 x 2,2 m = 20 m³." },
+    "capanna_roccia": { "nome": "Capanna addossata alla roccia", "gruppo": "casa", "impronta": [3, 4], "altezzaM": 3.2, "funzione": { "famiglie": 1, "personeMax": 7, "riparoFreddo": true, "dispensaKgPerPersona": 250, "focolare": true },
+      "rupe": { "forma": "addossata", "dietro": 1, "pareteMinCm": 200, "pareteMaxCm": 700, "fase": "taglio della parete" },
+      "materialiKg": { "legnoDuro": 600, "legnoTenero": 350, "paglia": 450, "argilla": 1700, "pietra": 100 }, "fasi": [ { "nome": "pali", "giornate": 9, "materiali": ["legnoDuro", "pietra"] }, { "nome": "pareti", "giornate": 16, "materiali": ["legnoTenero", "argilla"], "attesaGiorni": 6, "vietata": [345, 45] }, { "nome": "tetto", "giornate": 10, "materiali": ["paglia"] } ], "usuraAnnua": 0.07, "rischioFuocoAnno": 0.02, "distanzaFuocoM": 6,
+      "_storia": "[Ipotesi] idea dell'utente (2026-12-27): pareti solo ai lati e davanti, il tetto appoggia alla roccia." },
     "granaio_pali": {
       "sostegni": "leggero",
       "nome": "Granaio su pali",

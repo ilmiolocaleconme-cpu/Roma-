@@ -43,7 +43,7 @@ const TIPO: Record<Sostegno, TipoScala | null> = { appoggio: null, pali: "legno"
  * La scala più corta che arriva a terra: dritta davanti, o lungo la facciata a destra o a sinistra del pianerottolo.
  * Se lo spazio non basta (pendio che scappa via, orto o casa accanto) una scala a pioli. n = 0 o null: si entra dal terreno.
  */
-export function scalaPer(D: ScaleDati, o: { im: Impronta; rot: Rotazione; quota: number; sostegno: Sostegno; casa: boolean; lotto?: Lotto; id?: number },
+export function scalaPer(D: ScaleDati, o: { im: Impronta; rot: Rotazione; quota: number; sostegno: Sostegno; casa: boolean; lotto?: Lotto; id?: number; /** case nella roccia: si arriva a piedi nel cortile in piano, poi `dentro` celle fino alla stanza, con la porta a `porta` celle dal centro */ cortile?: { dentro: number; porta: number } },
   c: { size: number; height: (i: number) => number; tufo?: (i: number) => boolean; libera?: (i: number) => boolean }): Scala | null {
   const S = c.size, cella = (x: number, y: number) => Math.max(0, Math.min(S - 1, Math.round(y))) * S + Math.max(0, Math.min(S - 1, Math.round(x)));
   const terra = (x: number, y: number) => { // quota fra le celle, come la superficie disegnata
@@ -51,7 +51,14 @@ export function scalaPer(D: ScaleDati, o: { im: Impronta; rot: Rotazione; quota:
     return (c.height(k) * (1 - u) + c.height(k + 1) * u) * (1 - v) + (c.height(k + S) * (1 - u) + c.height(k + S + 1) * u) * v;
   };
   const im = o.im, [cx, cy] = centro(im), grande = im.w * im.h > 8, prof = grande ? 0.8 : 0.65, mezza = grande ? 0.95 : 0.65;
-  const mia = (x: number, y: number) => { const a = Math.round(x), b = Math.round(y); return a >= im.x0 && a < im.x0 + im.w && b >= im.y0 && b < im.y0 + im.h; };
+  const dentro = 0.6, mia = (x: number, y: number) => { const a = Math.round(x), b = Math.round(y); return a >= im.x0 && a < im.x0 + im.w && b >= im.y0 && b < im.y0 + im.h; };
+  if (o.cortile) { // il cortile è già il pianerottolo: niente scala, il pendio davanti resta com'è
+    const d = DAVANTI[o.rot & 3], mz = (d[0] !== 0 ? im.w : im.h) / 2, lz = (d[0] !== 0 ? im.h : im.w) / 2, P = (f: number, l: number): P2 => [c2(cx + d[0] * f + d[1] * l), c2(cy + d[1] * f - d[0] * l)];
+    const a = P(mz - 0.5, 0), b = P(mz - o.cortile.dentro + 0.7, o.cortile.porta), e = P(mz - o.cortile.dentro, o.cortile.porta), q = o.quota;
+    // si entra dal lato dove il terreno è più vicino alla quota del cortile: davanti, o di fianco lungo la costa
+    const [piede, h] = [P(mz + 1, 0), P(mz - 0.5, lz + 1), P(mz - 0.5, -lz - 1)].map((p, k) => [p, Math.round(terra(p[0], p[1])), k] as const).sort((x, y) => Math.abs(x[1] - q) - Math.abs(y[1] - q) || x[2] - y[2])[0];
+    return { tipo: "roccia", verso: 1, cima: a, piede, quota: q, quotaPiede: h, n: 0, piano: { da: P(mz, 0), dir: d, prof, mezza }, via: [[...piede, h], [...a, q], [...b, q], [...e, q]] };
+  }
   const passa = (x: number, y: number) => mia(x, y) || !c.libera || c.libera(cella(x, y));
   const orto = o.casa ? portaDaOrto(im, o.rot, o.lotto) : 1, base = o.casa ? portaDaId(o.id ?? 0) : 1;
   let best: { costo: number; s: Scala } | null = null;
@@ -64,7 +71,7 @@ export function scalaPer(D: ScaleDati, o: { im: Impronta; rot: Rotazione; quota:
       if (!o.casa) return null;
       const h = Math.round(terra(fuori[0], fuori[1])), costo = ex + Math.max(0, h - o.quota - 40) / 15;
       if (!best || costo < best.costo) best = { costo, s: { tipo: "legno", verso, cima: [c2(fuori[0]), c2(fuori[1])], piede: [c2(fuori[0]), c2(fuori[1])], quota: o.quota, quotaPiede: h, n: 0, piano: { da: [c2(da[0]), c2(da[1])], dir: d, prof, mezza },
-        via: [[c2(fuori[0]), c2(fuori[1]), h], [c2(da[0]), c2(da[1]), Math.max(h, o.quota)], [c2(da[0] - d[0] * 0.6), c2(da[1] - d[1] * 0.6), o.quota]] } };
+        via: [[c2(fuori[0]), c2(fuori[1]), h], [c2(da[0]), c2(da[1]), Math.max(h, o.quota)], [c2(da[0] - d[0] * dentro), c2(da[1] - d[1] * dentro), o.quota]] } };
       continue;
     }
     const tipo = TIPO[o.sostegno] ?? (c.tufo?.(cella(fuori[0], fuori[1])) ? "pietra" : "legno");
@@ -76,7 +83,7 @@ export function scalaPer(D: ScaleDati, o: { im: Impronta; rot: Rotazione; quota:
         const costo = L + extra; if (best && best.costo <= costo) return;
         const q = Math.round(h), n = Math.max(1, Math.round((o.quota - q) / (t === "pioli" ? 32 : D.alzataCm)));
         best = { costo, s: { tipo: t, verso, cima: [c2(cima[0]), c2(cima[1])], piede: [c2(x), c2(y)], quota: o.quota, quotaPiede: q, n, piano: { da: [c2(da[0]), c2(da[1])], dir: d, prof, mezza },
-          via: [[c2(x), c2(y), q], [c2(cima[0]), c2(cima[1]), o.quota], ...(svolta ? [[c2(mezzo[0]), c2(mezzo[1]), o.quota] as [number, number, number]] : []), [c2(da[0] - d[0] * 0.6), c2(da[1] - d[1] * 0.6), o.quota]] } };
+          via: [[c2(x), c2(y), q], [c2(cima[0]), c2(cima[1]), o.quota], ...(svolta ? [[c2(mezzo[0]), c2(mezzo[1]), o.quota] as [number, number, number]] : []), [c2(da[0] - d[0] * dentro), c2(da[1] - d[1] * dentro), o.quota]] } };
         return;
       }
     };

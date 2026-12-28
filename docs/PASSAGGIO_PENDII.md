@@ -2,7 +2,7 @@
 
 Scritto il 2026-12-28 per chi continua in una chat nuova. `main` è alla versione 99. La prova visiva della tappa 1 sta solo sul ramo `claude/pendii-prova` (allineato alla 99), insieme a questo file. Prima di cominciare: `git fetch`, guardare `main` e le richieste aperte (l'utente lavora anche da altre chat) e dire subito se qualcosa si sovrappone.
 
-## Stato della tappa 2 (2026-12-28, ramo `claude/pendii-2`, versioni 100 e 101)
+## Stato della tappa 2 (2026-12-28, ramo `claude/pendii-2`, versioni 100, 101 e 102)
 
 - **Sì dell'utente ai sostegni** («per ora sì», 2026-12-28), non all'unione a main.
 - **Fatto**: punti 1, 2, 3 e 7 del lavoro B e l'anteprima. Regole in `src/core/sostegni.ts`, numeri in `data/edifici/eta_regia.json` (`cantiere.sostegni`), forme in `src/render/sostegni.ts`, scelta nella striscia di posa (`src/ui/edifici.ts`), salvataggi alla 30 (i vecchi si aprono, le loro case restano com'erano), test in `tests/sostegni.test.ts`. Il sostegno in cantiere cresce col lavoro.
@@ -13,6 +13,10 @@ Scritto il 2026-12-28 per chi continua in una chat nuova. `main` è alla version
 - **Scale vere (punto 4), versione 101, in attesa del sì**: `src/core/scale.ts` sceglie lato della porta, scala più corta (davanti o lungo la facciata, pioli se non c'è spazio), materiale e costo; pianerottolo davanti alla porta. Si ricava dal terreno, non sta nei salvataggi. Disegno in `scalaForme` (`src/render/sostegni.ts`), salita delle persone in `src/sim/salita.ts` e `Popolo` (`src/sim/nav.ts`): la sera al piede, poi su; di giorno prima si scende. Salgono solo le famiglie nelle capanne: nei magazzini e nelle botteghe la scala si vede ma chi lavora resta attorno.
 - **Prova senza npm**: se cambia `src/sim/nav.ts`, `node tools/prova/percorsi.mjs CARTELLA_PERCORSI` ricompila `nav.js`.
 - **Manca**: case scavate con esperienza 20 nel tufo e capanne addossate (5), passi del cantiere più ricchi (6). Poi la scelta iniziale.
+
+- **v102 (punto 5, in attesa del sì dell'utente)**: `casa_scavata` e `capanna_roccia`. Regole in `src/core/rupe.ts` (cortile in piano, parete verticale, minimo 3 m e 2 m), disegno in `src/render/rupi.ts`, dati `rupe` in `data/edifici/eta_regia.json`. La scavata chiede 20 di esperienza da cavatore in almeno una famiglia. Il tocco cerca da solo il verso e il punto validi entro 4 celle. Niente scala davanti al cortile: la gente entra dal lato dove il terreno è più vicino alla sua quota (`scalaPer`, opzione `cortile`).
+- **Corretto nella v102, errore della v101**: chi saliva le scale camminava spostato di 1 m rispetto ai gradini (`src/sim/mete.ts`: x, y interi sono il centro della cella, senza +0,5).
+- Attenzione: il terreno del gioco è `palatino_base.bin`; `palatino_base_v2.bin` serve solo ai salvataggi vecchi.
 
 ## Le cinque tappe (approvate il 2026-12-28)
 

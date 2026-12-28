@@ -50,6 +50,8 @@ export interface FunzioneEdificio {
 export interface EdificioDati {
   nome: string;
   gruppo: "casa" | "magazzino" | "lavoro" | "allevamento" | "acqua" | "luce";
+  /** casa nella roccia: parete tagliata dietro un cortile (rupe.ts) */
+  rupe?: import("./rupe").RupeDati;
   /** famiglia di sostegni sui pendii (sostegni.ts); assente = si spiana l'impronta come prima */
   sostegni?: string;
   impronta: [number, number]; // celle da 2 m, [larghezza x, profondità y] con rotazione 0
@@ -85,6 +87,8 @@ export interface EdificiDati {
     mestiere: string;
     /** chi guida una fase, secondo il materiale che usa (es. legno duro → carpentiere); le altre fasi sono del mestiere generico */
     guida?: Partial<Record<Materiale, string>>;
+    /** chi guida una fase, per nome: vince sul materiale */
+    guidaFasi?: Record<string, string>;
     taglioGiornateCella: Record<string, number>;
     legnaKgCellaTagliata: Record<string, number>;
     /** canne tagliate dal canneto: vanno nel cantiere come paglia per il tetto */
@@ -193,7 +197,7 @@ export function puoPosare(dati: EdificiDati, tipo: string, p: Impronta, c: Conte
     if (d.funzione.richiedeTufo && c.tufo && !c.tufo(i)) return { ok: false, motivo: "serve roccia di tufo", cella: i };
     hMin = Math.min(hMin, c.height[i]); hMax = Math.max(hMax, c.height[i]);
   }
-  if (hMax - hMin > K.dislivelloMaxCm) return { ok: false, motivo: `terreno troppo ripido (${((hMax - hMin) / 100).toFixed(1)} m di dislivello)` };
+  if (!d.rupe && hMax - hMin > K.dislivelloMaxCm) return { ok: false, motivo: `terreno troppo ripido (${((hMax - hMin) / 100).toFixed(1)} m di dislivello)` };
   if (d.funzione.profonditaMaxM !== undefined) {
     const f = faldaM(dati, p, c);
     if (f > d.funzione.profonditaMaxM) return { ok: false, motivo: isFinite(f) ? `acqua troppo profonda (circa ${Math.round(f)} m, si scava fino a ${d.funzione.profonditaMaxM}): qui serve una cisterna` : "nessuna acqua sotto terra qui vicino" };
@@ -264,7 +268,7 @@ export function preventivo(dati: EdificiDati, tipo: string, celle: number[], c: 
 
 /** mestiere che guida una fase del cantiere di un edificio */
 export function mestiereFase(dati: EdificiDati, f: FaseCantiere | undefined): string {
-  const G = dati.cantiere.guida;
+  const G = dati.cantiere.guida, n = f && dati.cantiere.guidaFasi?.[f.nome]; if (n) return n;
   if (f && G) for (const m of MATERIALI) if (G[m] && (f.materiali[m] ?? 0) > 0) return G[m]!;
   return dati.cantiere.mestiere;
 }
