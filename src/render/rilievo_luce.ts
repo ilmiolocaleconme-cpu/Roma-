@@ -2,17 +2,21 @@
 // Un'immagine piccola (un punto ogni 10 m) dice a ogni albero come è girato il pendio sotto e se sta in una valle o su un crinale;
 // chi guarda il sole è più chiaro, chi gli dà le spalle più scuro, chi sta in alto prende più luce. Una lettura per vertice, nessuna per pixel.
 import * as THREE from "three";
+import { NUVOLE_U } from "./cielo";
 import type { TerrainRenderer } from "./terrain";
 
 const N = 300;
 export const RILIEVO_U = {
+  ...NUVOLE_U,
   uRilievo: { value: (() => { const t = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1); t.needsUpdate = true; return t; })() as THREE.Texture },
   uRilievoLato: { value: 3000 },
   /** direzione della luce sul piano (x, z), lunga quanto è radente: a picco non si vedono i pendii */
   uRilievoSole: { value: new THREE.Vector2() },
 };
 /** da mettere nel vertex shader: luce del pendio nel punto (metri di scena), circa 0,45..1,45 */
+/** alberi veri, tutti vicini: l'ombra delle nuvole è un valore solo (uOmbraQui), non una lettura per vertice */
 export const GLSL_RILIEVO = /* glsl */ `
+uniform float uRaffica, uOmbraQui;
 uniform sampler2D uRilievo; uniform float uRilievoLato; uniform vec2 uRilievoSole;
 float luceRilievo(vec3 p) {
   vec2 u = p.xz / uRilievoLato + 0.5; vec4 r = texture2D(uRilievo, clamp(u, 0.0, 1.0));

@@ -33,3 +33,23 @@ export function gonfioRuscelli(D: PioggiaDati, seme: number, giorno: number, per
   let u = 0; for (let k = 0; k < 4; k++) u += pioggiaDelGiorno(D, seme, giorno - k, perAnno) * (4 - k);
   return Math.min(220, 65 + Math.floor((u * 16) / 10));
 }
+
+// ---------- cielo (richiesta utente 2026-12-28): nuvole, fulmini e luna escono anche loro da seme e giorno. Per ora solo da vedere: nessuna regola li usa ----------
+
+/** mm al giorno da cui c'è il temporale [Ipotesi: circa 15 giorni l'anno] */
+export const TEMPORALE_MM = 14;
+/** quanto è coperto il cielo nel giorno, 0..100 */
+export function nuvoleDelGiorno(D: PioggiaDati, seme: number, giorno: number, perAnno: number): number {
+  const mm = pioggiaDelGiorno(D, seme, giorno, perAnno); if (mm > 0) return Math.min(100, 78 + mm);
+  const vicino = pioggiaDelGiorno(D, seme, giorno - 1, perAnno) + pioggiaDelGiorno(D, seme, giorno + 1, perAnno) > 0;
+  return (vicino ? 35 : 5) + Math.floor((caso(seme, giorno, 5) * (18 + 2 * D.giorniMese[meseDi(giorno, perAnno)])) / 1000);
+}
+export interface Fulmine { /** tick dentro il giorno */ t: number; /** dove cade, millesimi del lato della mappa */ x: number; y: number }
+/** i fulmini di un giorno di temporale, in ordine di tempo; mai due a meno di 16 tick (1,6 secondi: niente lampeggio fitto) */
+export function fulminiDelGiorno(D: PioggiaDati, seme: number, giorno: number, perAnno: number, tick: number): Fulmine[] {
+  const mm = pioggiaDelGiorno(D, seme, giorno, perAnno); if (mm < TEMPORALE_MM) return [];
+  const n = Math.min(12, 5 + (mm - TEMPORALE_MM)), passo = Math.floor(tick / n);
+  return Array.from({ length: n }, (_, k) => ({ t: k * passo + Math.floor((caso(seme, giorno, 20 + k * 3) * Math.max(1, passo - 16)) / 1000), x: caso(seme, giorno, 21 + k * 3), y: caso(seme, giorno, 22 + k * 3) }));
+}
+/** fase della luna, 0..1: 0 nuova, 0,5 piena. Mese di 29,53 giorni; quale notte è piena nel 753 a.C. è una scelta [Ipotesi] */
+export function faseLuna(giorno: number): number { const f = ((giorno - 95) / 29.53 + 0.5) % 1; return f < 0 ? f + 1 : f; }

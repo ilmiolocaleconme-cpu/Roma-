@@ -1,5 +1,7 @@
 // Telecamera orbitale: punto osservato sul terreno, rotazione, inclinazione e distanza.
 import * as THREE from "three";
+/** sotto GIU la telecamera non scende più: è lo sguardo che si alza verso il cielo, fino a SU */
+export const GIU = 0.12, SU = -0.95;
 import { ALTEZZE, DIST_MAX, DIST_MIN, inclinazione, type Altezza } from "./altezze";
 
 /** dove spostare la vista mentre cambia altezza; dist al posto di quella dell'altezza */
@@ -32,13 +34,17 @@ export class OrbitCam {
     this.volo = null;
     const prima = inclinazione(this.dist);
     this.dist = THREE.MathUtils.clamp(this.dist * f, DIST_MIN, DIST_MAX);
-    if (this.seguiDistanza) this.pitch = THREE.MathUtils.clamp(this.pitch + inclinazione(this.dist) - prima, 0.12, 1.45);
+    if (this.seguiDistanza) this.pitch = THREE.MathUtils.clamp(this.pitch + inclinazione(this.dist) - prima, GIU, 1.45);
   }
   /** va a una delle altezze sopra il punto osservato (o a quello di m), in poco più di un secondo */
   vai(a: Altezza, m: Mossa | null = null) {
     this.seguiDistanza = true;
     this.volo = { t: 0, d0: this.dist, d1: ALTEZZE[a].dist, p0: this.pitch, p1: ALTEZZE[a].pitch, m, x0: this.target.x, z0: this.target.z, y0: this.yaw };
     if (m?.dist) this.volo.d1 = m.dist;
+  }
+  /** alza lo sguardo al cielo da dove si è (più in basso, se si era alti); se lo si guardava già, torna giù */
+  guardaCielo(): boolean {
+    const su = this.pitch >= -0.1; this.vai("vicino"); const v = this.volo!; this.seguiDistanza = !su; v.d1 = Math.min(this.dist, 120); v.p1 = su ? -0.42 : inclinazione(v.d1); return su;
   }
   /** dove porterà il volo in corso (null se non si vola) */
   get arrivo(): { x: number; z: number; dist: number } | null { const v = this.volo; return v ? { x: v.m?.x ?? this.target.x, z: v.m?.z ?? this.target.z, dist: v.d1 } : null; }
@@ -60,7 +66,7 @@ export class OrbitCam {
     if (this.volo) this.volo.m = null;
     this.yaw += dYaw;
     if (Math.abs(dPitch) > 1e-3) { this.seguiDistanza = false; this.volo = null; }
-    this.pitch = THREE.MathUtils.clamp(this.pitch + dPitch, 0.12, 1.45);
+    this.pitch = THREE.MathUtils.clamp(this.pitch + dPitch, this.dist > 3000 ? GIU : SU, 1.45);
   }
   private clamp() {
     this.target.x = THREE.MathUtils.clamp(this.target.x, this.limiti.x0, this.limiti.x1);
@@ -68,10 +74,10 @@ export class OrbitCam {
   }
   apply() {
     this.target.y = this.ground(this.target.x, this.target.z);
-    const c = Math.cos(this.pitch);
+    const giu = Math.max(GIU, this.pitch), c = Math.cos(giu);
     const p = new THREE.Vector3(
       this.target.x - Math.sin(this.yaw) * c * this.dist,
-      this.target.y + Math.sin(this.pitch) * this.dist,
+      this.target.y + Math.sin(giu) * this.dist,
       this.target.z - Math.cos(this.yaw) * c * this.dist,
     );
     const floor = this.ground(p.x, p.z) + Math.min(3, 1.5 + this.dist * 0.02);
@@ -80,6 +86,6 @@ export class OrbitCam {
     const near = this.dist > 4000 ? 4 + (this.dist - 4000) * 0.05 : THREE.MathUtils.clamp(this.dist * 0.02, 0.4, 4), far = Math.max(14000, this.dist * 4);
     if (Math.abs(near - this.cam.near) > near * 0.1 || Math.abs(far - this.cam.far) > far * 0.1) { this.cam.near = near; this.cam.far = far; this.cam.updateProjectionMatrix(); }
     this.cam.position.copy(p);
-    this.cam.lookAt(this.target);
+    this.cam.lookAt(this.target); if (this.pitch < GIU) this.cam.rotateX(GIU - this.pitch);
   }
 }

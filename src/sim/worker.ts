@@ -463,6 +463,8 @@ function dettagliMagazzini(w: World, lista: import("../core/edifici_mondo").Edif
 
 /** comandi rifiutati dal nucleo (registro): al giocatore come avviso, così sa perché non è successo niente */
 let registroVisto = 0;
+/** fulmini del giorno in corso; null = da rileggere (partita nuova o caricata) */
+let fulminiOggi: import("../core/pioggia").Fulmine[] | null = null;
 function sendAvvisi() {
   const R = world?.registro;
   if (!R) return;
@@ -908,11 +910,12 @@ function loop() {
     while (acc >= tickMs && n < max) {
       const t0 = performance.now();
       w.step();
+      { const T = w.era.tickPerGiorno, k = w.tick % T; if (k === 0 || !fulminiOggi) fulminiOggi = w.cieloOggi().fulmini; for (const f of fulminiOggi) if (f.t === k) post({ t: "fulmine", x: Math.floor((f.x * w.size) / 1000), y: Math.floor((f.y * w.size) / 1000) }); }
       waterMsAvg = waterMsAvg * 0.95 + w.waterSim.tickMs * 0.05;
       if (w.waterSim.tickMs > waterMsMax) waterMsMax = w.waterSim.tickMs;
       if (lento || w.tick % 10 === 0) {
         const md = w.momentoDelGiorno();
-        if (md) { popolo?.momento(md.momento); post({ t: "giorno", ora: md.ora, giornoAnno: w.calendar().giorno, momento: md.momento }); }
+        if (md) { popolo?.momento(md.momento); post({ t: "giorno", ora: md.ora, giornoAnno: w.calendar().giorno, momento: md.momento, luna: w.cieloOggi().luna }); }
       }
       if (w.tick % w.era.tickPerGiorno === 0) { sendCampi(); if (moto) aggiornaGreggi(); }
       if (!lento) muovi(w);
@@ -940,7 +943,7 @@ function loop() {
     if (crowd) sendCrowdInfo();
     sendEdifici(); sendPonti(); sendChiatte();
     post({ t: "status", tick: w.tick, anno: c.anno, giorno: c.giorno, stepMs: stepMsAvg, memBytes: w.memoryBytes() * 2, paused,
-      acquaMs: waterMsAvg, acquaMax: waterMsMax, zone: w.waterSim.lastActive, tratti: w.waterSim.canali.length, tevereCm: w.waterSim.riverLevel, pioggia: w.pioggiaOggi(), torbida: Math.round(w.torbida() * 100) / 100, speed, foro: foroHa(), acquaPersaM3: Math.round((w.waterSim.persaMm * (w.cellCm / 100) ** 2) / 1000), economia: economiaInfo(w) });
+      acquaMs: waterMsAvg, acquaMax: waterMsMax, zone: w.waterSim.lastActive, tratti: w.waterSim.canali.length, tevereCm: w.waterSim.riverLevel, pioggia: w.pioggiaOggi(), ...(({ nuvole, temporale }) => ({ nuvole, temporale }))(w.cieloOggi()), torbida: Math.round(w.torbida() * 100) / 100, speed, foro: foroHa(), acquaPersaM3: Math.round((w.waterSim.persaMm * (w.cellCm / 100) ** 2) / 1000), economia: economiaInfo(w) });
     waterMsMax = 0;
   }
 }
@@ -951,7 +954,7 @@ ctx.onmessage = (e) => {
     switch (m.t) {
       case "init": {
         grid = preparaBase(BASE_ID, m.base);
-        world = new World(grid, ETA_REGIA, m.seed, ACQUE); registroVisto = world.registro.length;
+        world = new World(grid, ETA_REGIA, m.seed, ACQUE); fulminiOggi = null; registroVisto = world.registro.length;
         world.cantieriAttivi = true; // nel gioco le opere di terra le fanno le persone
         world.waterSim.takeChangedTiles();
         sendFull("ready");
@@ -1067,7 +1070,7 @@ ctx.onmessage = (e) => {
         const id = m.vecchio ? BASE_VECCHIA : BASE_ID, prima = { grid, acque: ACQUE, id: baseId };
         try {
           if (m.base) grid = preparaBase(id, m.base);
-          world = loadWorld(JSON.parse(m.json), grid, ETA_REGIA, baseId, ACQUE);
+          world = loadWorld(JSON.parse(m.json), grid, ETA_REGIA, baseId, ACQUE); fulminiOggi = null;
         } catch (err) { grid = prima.grid; ACQUE = prima.acque; baseId = prima.id; throw err; }
         foroInizio = -1; registroVisto = world.registro.length;
         world.takeDirty();

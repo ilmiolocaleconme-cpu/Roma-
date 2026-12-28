@@ -2,6 +2,7 @@
 // da 8 lati e 2 altezze in un'unica texture; da lontano ogni albero è un solo rettangolo rivolto alla telecamera
 // che mostra la foto presa dal lato più vicino a quello da cui lo si guarda. 2 triangoli invece di 30-130, e
 // l'aspetto è quello dell'albero vero (non una sagoma semplificata). Solo aspetto: nessuna regola qui.
+import { GLSL_OMBRA_NUBI } from "./cielo";
 import { GLSL_RILIEVO, RILIEVO_U } from "./rilievo_luce";
 import * as THREE from "three";
 import { comeDiGiorno } from "./fuochi_shader";
@@ -70,6 +71,7 @@ export class Impostori {
         varying float vRilievo;
         // 0 prima del passaggio fra due livelli, 1 dopo; h = caso della pianta
         float passato(float d, float r, float b, float h) { return clamp((d - r + b * (0.25 + 0.75 * h)) / (0.25 * b), 0.0, 1.0); }
+        ${GLSL_OMBRA_NUBI}
         ${GLSL_RILIEVO}
         void main() {
           float aRiga = aDati.y; vec3 aDim = uMisure[int(aRiga + 0.5)];
@@ -80,7 +82,7 @@ export class Impostori {
           if (liv > 0) vVede *= passato((liv == 1 ? dm : dc) + 0.3 * uBande[liv - 1], uAnelli[liv - 1], uBande[liv - 1], h);
           if (vVede <= 0.0) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
           vGuadagno = aRiga > uPrimoGruppo - 0.5 ? uGuadagno[int(aRiga - uPrimoGruppo + 0.5)] : vec3(1.0);
-          vRilievo = luceRilievo(aPosto.xyz);
+          vRilievo = luceRilievo(aPosto.xyz) * ombraNubi(aPosto.xz);
           float s = aPosto.w;
           float rot = aDati.x;
           vTinta = fract(sin(dot(aPosto.xz, vec2(0.129, 0.782))) * 437.5);

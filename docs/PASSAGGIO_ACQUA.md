@@ -11,7 +11,7 @@ Richiesta dell'utente, 2026-12-27: «voglio finire tutto che riguarda acqua, poz
 | Cosa | Stato | Dove |
 | --- | --- | --- |
 | Pioggia, suolo che assorbe, ruscelli che si gonfiano | Fatto | `src/core/pioggia.ts`, `water.ts` (`cieloESuolo`) |
-| Cielo coperto, gocce, «piove» / «temporale» | Fatto, senza fulmini né tuoni né vento forte | `src/render/piove.ts`, `scena.ts` |
+| Cielo coperto, gocce, «piove» / «temporale» | Fatto, con nuvole e fulmini (versione 98); senza tuoni | `src/render/cielo.ts`, `piove.ts`, `scena.ts` |
 | Livello del Tevere | Fisso per mese, da 5,80 a 7,00 m; non dipende dalla pioggia | `era.ts` `livelloTevereCm`, `water.ts` `setRiverLevelFor` |
 | «Piena» | Solo una soglia (6,80 m) che ferma barche e traghettatori; non allaga | `data/ponti/chiatte.json` |
 | Pozzo | Si costruisce, controlla la profondità della falda, ma **la sua acqua non la usa nessuno** | `edifici.ts` `faldaM`, `data/edifici/eta_regia.json` |
@@ -73,9 +73,10 @@ Decisioni utente (2026-12-27): malattie con meno lavoro e morti rare; la gente s
 - [ ] Raccolti che sentono pioggia e siccità; un canale o un pozzo vicino aiuta. **Tocca la fame: ultimo pezzo del passo e con la prova di sopravvivenza.**
 
 **4. Temporali.**
-- [ ] Forza vera del giorno, vento, lampi, tuono, pioggia più fitta. Il calcolo in `pioggia.ts`, senza stato in più.
+- [x] Forza vera del giorno, vento, lampi, pioggia più forte (versione 98, solo da vedere). Il calcolo in `pioggia.ts`, senza stato in più.
+- [ ] Tuono: il gioco non ha ancora nessun suono.
 - [ ] Fulmini rari che possono accendere un albero o una capanna; se piove forte il fuoco dura poco.
-- [ ] Nubi che arrivano prima della pioggia: è l'avviso.
+- [x] Nubi che arrivano prima della pioggia: è l'avviso (il giorno prima il cielo è già mezzo coperto).
 
 **5. Incendi e spegnimento.** Dopo l'acqua, perché per spegnere serve l'acqua.
 - [ ] Un fuoco solo: la capanna brucia per un certo tempo invece di crollare subito, e passa a vicine, alberi, campi maturi, fienili, legnaie; il bosco può accendere le case.
