@@ -2,14 +2,17 @@
 
 Scritto il 2026-12-28 per chi continua in una chat nuova. `main` è alla versione 99. La prova visiva della tappa 1 sta solo sul ramo `claude/pendii-prova` (allineato alla 99), insieme a questo file. Prima di cominciare: `git fetch`, guardare `main` e le richieste aperte (l'utente lavora anche da altre chat) e dire subito se qualcosa si sovrappone.
 
-## Stato della tappa 2 (2026-12-28, ramo `claude/pendii-2`, versione 100, in attesa del sì)
+## Stato della tappa 2 (2026-12-28, ramo `claude/pendii-2`, versioni 100 e 101)
 
+- **Sì dell'utente ai sostegni** («per ora sì», 2026-12-28), non all'unione a main.
 - **Fatto**: punti 1, 2, 3 e 7 del lavoro B e l'anteprima. Regole in `src/core/sostegni.ts`, numeri in `data/edifici/eta_regia.json` (`cantiere.sostegni`), forme in `src/render/sostegni.ts`, scelta nella striscia di posa (`src/ui/edifici.ts`), salvataggi alla 30 (i vecchi si aprono, le loro case restano com'erano), test in `tests/sostegni.test.ts`. Il sostegno in cantiere cresce col lavoro.
 - **Vale per** capanne, granaio, legnaia, fienile, stalla, fucina, fornace, conceria, tintoria, bottega del carpentiere. Gli altri (cave, pozzi, cisterna, fosse, aia, stazzo, mercato, botteghe disegnate dal codice, deposito) si spianano ancora come prima.
 - **Capanne di partenza**: nelle partite nuove scelgono solo sostegni che non spostano terra.
 - **Limite dell'anteprima**: dei terrazzi e del taglio si vede ciò che regge, non ancora la terra tolta a monte.
 - **Collaudo**, 2 anni, seme 1: 219 persone contro 226 di `main`, nessun morto di fame in entrambi. Mancano i 4 anni coi semi 1-4.
-- **Manca**: scale vere e passaggio delle persone (punto 4: senza, chi abita sui pali non ha gradini), case scavate con esperienza 20 nel tufo e capanne addossate (5), passi del cantiere più ricchi (6). Poi la scelta iniziale.
+- **Scale vere (punto 4), versione 101, in attesa del sì**: `src/core/scale.ts` sceglie lato della porta, scala più corta (davanti o lungo la facciata, pioli se non c'è spazio), materiale e costo; pianerottolo davanti alla porta. Si ricava dal terreno, non sta nei salvataggi. Disegno in `scalaForme` (`src/render/sostegni.ts`), salita delle persone in `src/sim/salita.ts` e `Popolo` (`src/sim/nav.ts`): la sera al piede, poi su; di giorno prima si scende. Salgono solo le famiglie nelle capanne: nei magazzini e nelle botteghe la scala si vede ma chi lavora resta attorno.
+- **Prova senza npm**: se cambia `src/sim/nav.ts`, `node tools/prova/percorsi.mjs CARTELLA_PERCORSI` ricompila `nav.js`.
+- **Manca**: case scavate con esperienza 20 nel tufo e capanne addossate (5), passi del cantiere più ricchi (6). Poi la scelta iniziale.
 
 ## Le cinque tappe (approvate il 2026-12-28)
 

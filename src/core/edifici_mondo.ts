@@ -11,6 +11,7 @@ import {
   Preventivo, preventivo, puoPosare, Rotazione, StatoCantiere, ContestoPosa, capienze,
 } from "./edifici";
 import { pianoSostegno, scegliSostegno, SOSTEGNI, type PianoSostegno, type SceltaSostegno, type Sostegno } from "./sostegni";
+import { scalaPer, type Scala } from "./scale";
 import { fnv1a } from "./hash";
 import { celleLotto, conRecinto, contaVietate, trovaLotto, type Lotto } from "./orti";
 
@@ -38,6 +39,7 @@ export interface MondoPerEdifici {
 
 export interface EdificioInfo {
   /** sostegno sul pendio e quota del pavimento (cm) */ sostegno?: { tipo: Sostegno; quota: number };
+  /** scala e pianerottolo (aggiunti dal worker, non dal nucleo) */ scala?: Scala;
   id: number; tipo: string; x: number; y: number; rot: Rotazione;
   cant: null | { fase: number; nFasi: number; nome: string; quota: number; kg: MaterialiKg; fermo: string[] };
   /** campate finite e cantiere della campata in corso (la numero campate+1), come cant */
@@ -116,16 +118,36 @@ export class EdificiMondo {
   }
 
   /** dati del posto per i sostegni: tufo, e quali celle attorno si possono toccare (non orti, opere, acqua, altri edifici) */
-  private posto_(w: MondoPerEdifici) {
+  private posto_(w: MondoPerEdifici, per?: { tipo: string; im: Impronta; rot: Rotazione; id?: number; lotto?: Lotto }) {
     let memo: Set<number> | undefined;
     const orti = () => { if (!memo) { memo = new Set(); for (const b of this.lista) if (b.lotto) for (const i of celleLotto(b.lotto, w.size)) memo.add(i); } return memo; };
     const libera = (i: number) => w.opera[i] === 0 && this.cella[i] === 0 && w.water[i] === 0 && !orti().has(i);
-    return { size: w.size, height: w.height, tufo: (i: number) => w.soil[i] === 0, libera };
+    const tufo = (i: number) => w.soil[i] === 0, D = this.dati.cantiere.sostegni?.scale;
+    const scala = per && D && ((sostegno: Sostegno, quota: number, terreno: [number, number][]) => {
+      const t = new Map(terreno);
+      return scalaPer(D, { im: per.im, rot: per.rot, quota, sostegno, casa: !!this.dati.edifici[per.tipo].funzione.famiglie, id: per.id ?? this.next, lotto: per.lotto }, { size: w.size, height: (i) => t.get(i) ?? w.height[i], tufo, libera });
+    });
+    return { size: w.size, height: w.height, tufo, libera, ...(scala ? { scala } : {}) };
   }
   /** sostegno che gli abitanti metterebbero lì; undefined = questo edificio si spiana come sempre, null = non regge niente */
-  sostegnoPer(w: MondoPerEdifici, tipo: string, im: Impronta, soloSenzaTerra = false): SceltaSostegno | null | undefined {
+  /** scale degli edifici finiti (o col sostegno già in opera), per il disegno e per chi ci cammina: si rifanno solo se cambia il terreno attorno */
+  private scale_ = new Map<number, { chiave: number; s: Scala | null }>();
+  scale(w: MondoPerEdifici): Map<number, Scala> {
+    const out = new Map<number, Scala>(), S = w.size, n = this.lista.length;
+    for (const ed of this.lista) {
+      if (!ed.sostegno || this.demol.has(ed.id)) continue;
+      const pr = ed.cantiere && this.prev.get(ed.id); if (ed.cantiere && pr && pr.sostegno && ed.cantiere.fase <= pr.fasi.findIndex((f) => f.nome === pr.sostegno!.fase)) continue;
+      const im = impronta(this.dati.edifici[ed.tipo], ed.x, ed.y, ed.rot); let k = n * 31 + ed.sostegno.quota;
+      for (let y = Math.max(0, im.y0 - 6); y < Math.min(S, im.y0 + im.h + 6); y++) for (let x = Math.max(0, im.x0 - 6); x < Math.min(S, im.x0 + im.w + 6); x++) k = (Math.imul(k, 31) + w.height[y * S + x]) | 0;
+      let v = this.scale_.get(ed.id);
+      if (v?.chiave !== k) this.scale_.set(ed.id, v = { chiave: k, s: this.posto_(w, { tipo: ed.tipo, im, rot: ed.rot, id: ed.id, lotto: ed.lotto }).scala?.(ed.sostegno.tipo, ed.sostegno.quota, []) ?? null });
+      if (v.s) out.set(ed.id, v.s);
+    }
+    return out;
+  }
+  sostegnoPer(w: MondoPerEdifici, tipo: string, im: Impronta, rot: Rotazione, soloSenzaTerra = false): SceltaSostegno | null | undefined {
     const D = this.dati.cantiere.sostegni, k = this.dati.edifici[tipo]?.sostegni;
-    return D && k ? scegliSostegno(D, k, im, this.posto_(w), { legnaKg: w.economia?.granaio.legna, soloSenzaTerra }) : undefined;
+    return D && k ? scegliSostegno(D, k, im, this.posto_(w, { tipo, im, rot }), { legnaKg: w.economia?.granaio.legna, soloSenzaTerra }) : undefined;
   }
 
   prova(w: MondoPerEdifici, tipo: string, x: number, y: number, rot: Rotazione, voluto?: Sostegno): EsitoPosa {
@@ -137,7 +159,7 @@ export class EdificiMondo {
     if (motivo) return { ok: false, motivo };
     if (es.ok && this.lottoPer(w, tipo, x, y, rot) === null) return { ok: false, motivo: "accanto alla capanna serve posto per l'orto della famiglia (20×20 m): niente acqua, opere, edifici, campi o forti pendenze" };
     if (!es.ok) return es;
-    const s = this.sostegnoPer(w, tipo, im); if (s === undefined) return es;
+    const s = this.sostegnoPer(w, tipo, im, rot); if (s === undefined) return es;
     if (!s) return { ok: false, motivo: "su questo pendio l'edificio non regge: prova più in piano" };
     if (voluto && voluto !== s.scelto) { if (!s.voci.some((v) => v.tipo === voluto)) return { ok: false, motivo: `${this.dati.cantiere.sostegni!.tipi[voluto]?.nome ?? voluto}: qui non regge` }; return { ...es, sostegno: { ...s, scelto: voluto, motivo: "scelto da te" } }; }
     return { ...es, sostegno: s };
@@ -149,7 +171,7 @@ export class EdificiMondo {
     if (!es.ok) { w.registro.push({ tick: w.tick, testo: `${this.dati.edifici[tipo]?.nome ?? tipo}: non si può costruire qui (${es.motivo})` }); return es; }
     const e = w.economia!, D = e.dati.lavoro.cantieri!;
     const costruiti = this.lista.filter((b) => b.tipo === tipo && !b.cantiere).length;
-    const pn = es.sostegno && pianoSostegno(this.dati.cantiere.sostegni!, es.sostegno.scelto, impronta(this.dati.edifici[tipo], x, y, rot), this.posto_(w)), piano = typeof pn === "object" ? pn : undefined;
+    const pn = es.sostegno && pianoSostegno(this.dati.cantiere.sostegni!, es.sostegno.scelto, impronta(this.dati.edifici[tipo], x, y, rot), this.posto_(w, { tipo, im: impronta(this.dati.edifici[tipo], x, y, rot), rot })), piano = typeof pn === "object" ? pn : undefined;
     const lotto = scelto ?? this.lottoPer(w, tipo, x, y, rot), base = preventivo(this.dati, tipo, es.celle, { height: w.height, veg: w.veg }, { costruiti, sostegno: piano });
     const prev = lotto ? conRecinto(base, this.dati.quartiere.lotto!) : base;
     const ed: Edificio = { id: this.next++, tipo, x, y, rot, cantiere: nuovoCantiere(), stato: 1, ...(piano ? { sostegno: { tipo: piano.tipo, quota: piano.quota } } : {}), ...(lotto ? { lotto } : {}) };
@@ -172,7 +194,7 @@ export class EdificiMondo {
     const im = impronta(d, x, y, rot), celle = celleImpronta(im, w.size);
     if (celle.some((i) => this.cella[i] !== 0)) return null;
     // case di partenza: il pendio sotto resta com'è, si scelgono solo sostegni che non spostano terra
-    const s = this.sostegnoPer(w, tipo, im, true), v = s?.voci[0];
+    const s = this.sostegnoPer(w, tipo, im, rot, true), v = s?.voci[0];
     const ed: Edificio = { id: this.next++, tipo, x, y, rot, cantiere: null, stato: 1, ...(famiglia !== undefined ? { famiglia } : {}), ...(v ? { sostegno: { tipo: v.tipo, quota: v.quota } } : {}) };
     this.lista.push(ed); // finito: il preventivo non serve
     for (const i of celle) this.cella[i] = ed.id;

@@ -422,6 +422,7 @@ function sendEdifici(forza = false) {
   if (!world?.edifici) return;
   const lista = world.edifici.info(world.economia);
   dettagliCase(world, lista);
+  const scale = world.edifici.scale(world.mondoEdifici()); for (const q of lista) { const s = scale.get(q.id); if (s) q.scala = s; }
   dettagliMagazzini(world, lista);
   dettagliMercato(world, lista);
   dettagliAcqua(world, lista);
@@ -588,7 +589,7 @@ function conPortatori(w: World, s: ReturnType<Nav.Popolo["istantanea"]>) {
   if (!V.length) return s;
   const via = new Set(V.map((v) => v.persona)), m = w.cellCm / 100, half = (w.size * m) / 2, tieni: number[] = [];
   for (let i = 0; i < s.n; i++) if (!via.has(s.id[i])) tieni.push(i);
-  const n = tieni.length + V.length, o = { n, id: new Uint32Array(n), xz: new Float32Array(n * 2), y: new Float32Array(n), stato: new Uint8Array(n), tipo: new Uint8Array(n), dir: new Float32Array(n), mestiere: new Uint8Array(n), lavoro: new Uint8Array(n) };
+  const n = tieni.length + V.length, o = { n, id: new Uint32Array(n), xz: new Float32Array(n * 2), y: new Float32Array(n).fill(NaN), stato: new Uint8Array(n), tipo: new Uint8Array(n), dir: new Float32Array(n), mestiere: new Uint8Array(n), lavoro: new Uint8Array(n) };
   tieni.forEach((i, k) => { o.id[k] = s.id[i]; o.xz[k * 2] = s.xz[i * 2]; o.xz[k * 2 + 1] = s.xz[i * 2 + 1]; o.y[k] = s.y[i]; o.stato[k] = s.stato[i]; o.tipo[k] = s.tipo[i]; o.dir[k] = s.dir[i]; o.mestiere[k] = s.mestiere[i]; o.lavoro[k] = s.lavoro[i]; });
   V.forEach((v, j) => { const k = tieni.length + j, lato = v.mezzo === "persona" ? 0 : 1.3; // con le bestie cammina di fianco
     o.id[k] = v.persona; o.xz[k * 2] = (v.x + 0.5) * m - half - v.dy * lato; o.xz[k * 2 + 1] = half - (v.y + 0.5) * m - v.dx * lato; o.stato[k] = v.gesto ? 2 : 1; o.lavoro[k] = v.gesto ?? 0; o.tipo[k] = v.tipo; o.dir[k] = Math.atan2(v.dx, -v.dy); });

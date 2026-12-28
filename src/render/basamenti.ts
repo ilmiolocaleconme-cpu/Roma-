@@ -12,11 +12,12 @@ import { telefono } from "./scena";
 import { AMBIENTE_LAMBERT } from "./alberi";
 import { conFuochi } from "./fuochi_shader";
 import { impronta, type EdificiDati, type Rotazione } from "../core/edifici";
-import { sostegnoForme, type FormeSostegno } from "./sostegni";
+import { scalaForme, sostegnoForme, type FormeSostegno } from "./sostegni";
+import type { Scala } from "../core/scale";
 import type { Sostegno } from "../core/sostegni";
 import datiEdifici from "../../data/edifici/eta_regia.json";
 
-type Ed = { id: number; tipo: string; x: number; y: number; rot: number; campate?: number; sostegno?: { tipo: Sostegno; quota: number }; cant?: { fase: number; nFasi: number; quota: number } | null };
+type Ed = { id: number; tipo: string; x: number; y: number; rot: number; campate?: number; sostegno?: { tipo: Sostegno; quota: number }; scala?: Scala; cant?: { fase: number; nFasi: number; quota: number } | null };
 const DATI = datiEdifici as unknown as EdificiDati;
 const MIN_DISLIVELLO = 0.12; // m: sotto, la terra battuta basta e non serve muretto
 const SPIANATO_CM = 5; // impronta con meno di 5 cm di differenza = già spianata
@@ -37,7 +38,7 @@ function tessitura(url: string, colore = true) {
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t;
 }
 
-type Pezzo = { muro: number[]; uvM: number[]; top: number[]; uvT: number[]; pietre: number[]; legni?: number[] };
+type Pezzo = { muro: number[]; uvM: number[]; top: number[]; uvT: number[]; pietre: number[]; legni?: number[]; lastre?: number[] };
 
 /** sasso spaccato: icosaedro schiacciato e ammaccato (20 triangoli), facce piatte come pietra a spacco */
 function sasso(): THREE.BufferGeometry {
@@ -55,6 +56,16 @@ function sasso(): THREE.BufferGeometry {
   g.computeVertexNormals();
   return g;
 }
+/** gradino: pietra piatta a contorno rotto (7 lati), spigolo consumato, origine sulla faccia di sopra; misura 1×1×1 */
+function lastra(): THREE.BufferGeometry {
+  const R = [0.52, 0.47, 0.53, 0.44, 0.5, 0.55, 0.46], n = 7, A = [0.15, 1.0, 1.95, 2.75, 3.6, 4.55, 5.4], giro = (k: number, y: number, j: number) => { const a = A[j % n], r = R[j % n] * k, s = Math.pow(Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))), -0.75); return [Math.cos(a) * r * s, y + 0.05 * Math.sin(j % n * 2.4), Math.sin(a) * r * s]; };
+  const strati: [number, number][] = [[0.8, -1], [1, -0.5], [0.96, -0.12], [0.84, 0]], p: number[] = [];
+  for (let i = 0; i < n; i++) {
+    for (let s = 0; s < 3; s++) { const a = giro(...strati[s], i), b = giro(...strati[s], i + 1), c = giro(...strati[s + 1], i), d = giro(...strati[s + 1], i + 1); p.push(...a, ...c, ...b, ...b, ...c, ...d); }
+    p.push(...giro(...strati[3], i), 0, 0.02, 0, ...giro(...strati[3], i + 1));
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.computeVertexNormals(); return g;
+}
 const PIETRE_MAX = telefono ? 3500 : 8000;
 const PIETRE_DIST = telefono ? 90 : 160; // m: oltre, il muretto dipinto basta
 
@@ -63,6 +74,8 @@ export class BasamentiRenderer {
   /** pietre vere in 3D sulla faccia del muretto e sul ciglio del piano (una InstancedMesh per tutti) */
   readonly pietre: THREE.InstancedMesh;
   /** pali, travi e tronchi dei sostegni: un cilindro solo a istanze */
+  /** gradini di pietra delle scale */
+  readonly lastre: THREE.InstancedMesh;
   readonly legni: THREE.InstancedMesh; private prova: Ed | null = null; private ultimi: Ed[] = [];
   private chiavi = new Map<number, string>();
   private pezzi = new Map<number, Pezzo>();
@@ -93,6 +106,7 @@ export class BasamentiRenderer {
     this.pietre.count = 0; this.pietre.frustumCulled = false;
     this.pietre.castShadow = !telefono; this.pietre.receiveShadow = !telefono;
     this.mesh.add(this.pietre);
+    this.lastre = new THREE.InstancedMesh(lastra(), mp, 64); this.lastre.setColorAt(0, new THREE.Color(1, 1, 1)); this.lastre.count = 0; this.lastre.frustumCulled = false; this.lastre.castShadow = this.lastre.receiveShadow = !telefono; this.mesh.add(this.lastre);
     const ml = telefono ? new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: amb }) : new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 });
     ml.onBeforeCompile = mp.onBeforeCompile;
     const cil = new THREE.CylinderGeometry(0.46, 0.5, 1, telefono ? 6 : 8); cil.rotateX(Math.PI / 2); // lungo Z
@@ -130,7 +144,7 @@ export class BasamentiRenderer {
       vivi.add(e.id);
       const p = impronta(d, e.x, e.y, (e.rot & 3) as Rotazione);
       // si ricalcola solo se cambiano l'edificio o le quote dell'impronta e del giro intorno
-      let chiave = `${e.tipo}|${e.sostegno?.tipo},${e.sostegno?.quota},${e.campate ?? 0},${e.sostegno ? this.fatto(e) : 1}|${p.x0},${p.y0},${p.w},${p.h}|`;
+      let chiave = `${e.tipo}|${e.sostegno?.tipo},${e.sostegno?.quota},${e.campate ?? 0},${e.sostegno ? this.fatto(e) : 1},${e.scala ? [e.scala.tipo, e.scala.cima, e.scala.piede, e.scala.quotaPiede] : ""}|${p.x0},${p.y0},${p.w},${p.h}|`;
       for (let gy = p.y0 - 1; gy <= p.y0 + p.h; gy++) for (let gx = p.x0 - 1; gx <= p.x0 + p.w; gx++) chiave += this.terrain.cell(gx, gy).h + ",";
       if (this.chiavi.get(e.id) === chiave) continue;
       this.chiavi.set(e.id, chiave); cambiato = true;
@@ -153,7 +167,8 @@ export class BasamentiRenderer {
     const top: number[] = [], uvT: number[] = [];
     const k = this.fatto(e), parte = (a: number[]) => (k >= 1 ? a : a.slice(0, Math.floor(a.length / 8 * k) * 8));
     if (f.piano && k >= 1) { const [[ax, az], [bx, bz], [cx, cz], [dx, dz]] = f.piano, y = e.sostegno!.quota / 100 + 0.03; for (const [x, z] of [[ax, az], [bx, bz], [cx, cz], [ax, az], [cx, cz], [dx, dz]]) { top.push(x, y, z); uvT.push(x / 2.5, z / 2.5); } }
-    return { muro: [], uvM: [], top, uvT, pietre: parte(f.pietre), legni: parte(f.legni) };
+    const s = e.scala && k >= 1 ? scalaForme(e.scala, (gx, gy) => this.quota(gx, gy), (gx, gy) => T.toScene(gx, gy), e.id) : null;
+    return { muro: [], uvM: [], top, uvT, pietre: [...parte(f.pietre), ...(s?.pietre ?? [])], legni: [...parte(f.legni), ...(s?.legni ?? [])], lastre: s?.lastre };
   }
 
   private calcola(e: Ed, p: { x0: number; y0: number; w: number; h: number }): Pezzo | null {
@@ -246,6 +261,14 @@ export class BasamentiRenderer {
     this.pietre.instanceMatrix.needsUpdate = true;
     if (this.pietre.instanceColor) this.pietre.instanceColor.needsUpdate = true;
     this.triangoli += n * 20;
+    let nt = 0; for (const b of this.pezzi.values()) nt += (b.lastre?.length ?? 0) / 8;
+    if (nt > this.lastre.instanceMatrix.count) { this.lastre.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(nt * 32), 16); this.lastre.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(nt * 6), 3); }
+    let j = 0; for (const b of this.pezzi.values()) for (let i = 0; i < (b.lastre?.length ?? 0); i += 8, j++) {
+      const P = b.lastre!, t = P[i + 7], l = 0.42 + t * 0.2; e.set((t - 0.5) * 0.07, P[i + 3], ((t * 7) % 1 - 0.5) * 0.07);
+      this.lastre.setMatrixAt(j, m.compose(v.set(P[i], P[i + 1], P[i + 2]), q.setFromEuler(e), sc.set(P[i + 4], P[i + 5], P[i + 6])));
+      this.lastre.setColorAt(j, (t * 13) % 1 < 0.35 ? c.setRGB(l * 0.98, l * 0.96, l * 0.9, THREE.SRGBColorSpace) : c.setRGB(l * 1.08, l * 0.97, l * 0.77, THREE.SRGBColorSpace));
+    }
+    this.lastre.count = j; this.lastre.instanceMatrix.needsUpdate = true; if (this.lastre.instanceColor) this.lastre.instanceColor.needsUpdate = true; this.triangoli += j * 49;
     let nl = 0; for (const b of this.pezzi.values()) nl += (b.legni?.length ?? 0) / 8;
     if (nl > this.legni.instanceMatrix.count) { // più posto: si rifanno le matrici, geometria e materiale restano
       const cap = nl * 2; this.legni.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(cap * 16), 16); this.legni.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
@@ -263,7 +286,7 @@ export class BasamentiRenderer {
   update(cam: THREE.Vector3) {
     if (this.pietre.count === 0) return;
     // distanza dalla pietra più vicina approssimata col centro dei basamenti (aggiornato a ogni ricostruzione)
-    this.pietre.visible = this.vicino(cam) < PIETRE_DIST;
+    this.lastre.visible = this.pietre.visible = this.vicino(cam) < PIETRE_DIST;
   }
   private vicino(cam: THREE.Vector3) {
     let d = Infinity;

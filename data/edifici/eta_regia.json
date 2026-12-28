@@ -27,6 +27,17 @@
     "sostegni": {
       "_nota": "DECISO utente 2026-12-28: niente spianamento di tutta l'impronta; gli abitanti scelgono il sostegno adatto, il giocatore può cambiarlo prima del cantiere. TUTTI i numeri sono [Ipotesi]: pali di quercia da 18 cm (19 kg al metro), 60 cm interrati; solaio di tronchetti 60 kg per cella; appoggi a secco 0,5×0,5 m; muro a secco spesso 40 cm (640 kg al m²); tufo 1.600 kg al m³, metà buono da costruire.",
       "monteCm": 20, "scavoMaxCm": 250,
+      "scale": {
+        "_nota": "DECISO utente 2026-12-28: in pietra dove c'è pietra, in legno dove i bordi sono di terra, scavate dove è roccia. Numeri [Ipotesi]. pendenza = metri di salita per metro in piano; pioli solo dove una scala vera non ci sta.",
+        "alzataCm": 19, "minimoCm": 22, "lungoMaxM": 8,
+        "pendenza": { "legno": 0.75, "pietra": 0.62, "roccia": 0.62, "pioli": 2.4 },
+        "tipi": {
+          "legno": { "gradinoKg": { "legnoDuro": 14 }, "gradinoGiornate": 0.15 },
+          "pietra": { "gradinoKg": { "pietra": 110 }, "gradinoGiornate": 0.25 },
+          "roccia": { "gradinoKg": {}, "gradinoGiornate": 0.5 },
+          "pioli": { "gradinoKg": { "legnoTenero": 8 }, "gradinoGiornate": 0.1 }
+        }
+      },
       "tipi": {
         "appoggio": { "nome": "Travi a terra", "fase": "travi a terra", "maxCm": 35, "alzaCm": 0, "puntoKg": { "legnoTenero": 25 }, "puntoGiornate": 0.2 },
         "pali": { "nome": "Pali", "fase": "pali di sostegno", "maxCm": 250, "alzaCm": 10, "puntoKg": { "legnoDuro": 12, "legnoTenero": 60 }, "metroKg": { "legnoDuro": 19 }, "puntoGiornate": 0.6, "metroGiornate": 0.3 },

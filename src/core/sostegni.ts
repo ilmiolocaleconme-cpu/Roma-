@@ -2,6 +2,7 @@
 // poggia su ciò che il posto chiede: travi a terra, pali, appoggi in pietra, un piccolo terrazzo retto da tronchi o da pietre,
 // o un taglio nella roccia. Lo scelgono gli abitanti; il giocatore può cambiarlo prima del cantiere.
 // Funzioni pure, quote in centimetri interi. Tutti i numeri stanno in data/edifici (cantiere.sostegni) e sono [Ipotesi].
+import { costoScala, type Scala, type ScaleDati } from "./scale";
 import type { ContestoPosa, FaseCantiere, Impronta, MaterialiKg } from "./edifici";
 
 export type Sostegno = "appoggio" | "pali" | "pietre" | "terrazzoLegno" | "terrazzoPietra" | "roccia";
@@ -30,6 +31,7 @@ export interface SostegniDati {
   monteCm: number;
   /** quanto si può scavare sotto il terreno naturale (cm) */
   scavoMaxCm: number;
+  scale: ScaleDati;
 }
 
 export interface PianoSostegno {
@@ -41,13 +43,15 @@ export interface PianoSostegno {
   /** celle di terreno da portare a una quota nuova (vuoto: il pendio resta com'è) */
   terreno: [number, number][];
   fase: FaseCantiere;
+  /** scala e pianerottolo, già nel conto della fase */
+  scala: Scala | null;
   /** pietra buona che esce dal taglio (kg) */
   resaPietraKg: number;
 }
-export interface VoceSostegno { tipo: Sostegno; nome: string; giornate: number; materialiKg: MaterialiKg; resaPietraKg: number; quota: number; altezzaCm: number }
+export interface VoceSostegno { tipo: Sostegno; nome: string; giornate: number; materialiKg: MaterialiKg; resaPietraKg: number; quota: number; altezzaCm: number; scala: Scala | null }
 export interface SceltaSostegno { scelto: Sostegno; motivo: string; voci: VoceSostegno[] }
 
-type Posto = Pick<ContestoPosa, "size" | "height" | "tufo"> & { /** cella attorno che si può toccare */ libera?: (i: number) => boolean };
+type Posto = Pick<ContestoPosa, "size" | "height" | "tufo"> & { /** cella attorno che si può toccare */ libera?: (i: number) => boolean; /** la scala che servirebbe con quel pavimento e quel terreno */ scala?: (tipo: Sostegno, quota: number, terreno: [number, number][]) => Scala | null };
 
 const somma = (a: MaterialiKg, b: MaterialiKg | undefined, k: number) => { for (const [m, v] of Object.entries(b ?? {})) a[m as keyof MaterialiKg] = (a[m as keyof MaterialiKg] ?? 0) + (v as number) * k; };
 const celle = (p: Impronta, S: number) => { const o: number[] = []; for (let y = p.y0; y < p.y0 + p.h; y++) for (let x = p.x0; x < p.x0 + p.w; x++) o.push(y * S + x); return o; };
@@ -87,8 +91,9 @@ export function pianoSostegno(D: SostegniDati, tipo: Sostegno, p: Impronta, c: P
   const altezze = q0.map((i) => Math.max(0, q - H[i])), mat: MaterialiKg = {}; let g = mosso / (T.m3Giornata ?? 1);
   if (!terra) for (const a of altezze) { somma(mat, T.puntoKg, 1); somma(mat, T.metroKg, a / 100); g += (T.puntoGiornate ?? 0) + (T.metroGiornate ?? 0) * a / 100; }
   if (terra) { let m2 = 0; for (const [f, d] of giro) if (H[f] < q) m2 += 2 * Math.max(0, q - Math.round((H[f] + H[d]) / 2)) / 100; somma(mat, T.facciaKg, m2); g += (T.facciaGiornate ?? 0) * m2; }
+  const scala = quota === undefined ? c.scala?.(tipo, q, terreno) ?? null : null, cs = costoScala(D.scale, scala); somma(mat, cs.kg, 1); g += cs.giornate;
   for (const k of Object.keys(mat) as (keyof MaterialiKg)[]) { mat[k] = Math.round(mat[k]! / 10) * 10; if (!mat[k]) delete mat[k]; }
-  return { tipo, quota: q, altezze, terreno, resaPietraKg: Math.round(tolto * (T.resaKgM3 ?? 0)), fase: { nome: T.fase, giornate: Math.max(0.5, Math.round(g * 2) / 2), materiali: mat } };
+  return { tipo, quota: q, altezze, terreno, scala, resaPietraKg: Math.round(tolto * (T.resaKgM3 ?? 0)), fase: { nome: T.fase, giornate: Math.max(0.5, Math.round(g * 2) / 2), materiali: mat } };
 }
 
 const legno = (m: MaterialiKg) => (m.legnoDuro ?? 0) + (m.legnoTenero ?? 0);
@@ -102,7 +107,7 @@ export function scegliSostegno(D: SostegniDati, classe: string, p: Impronta, c: 
   const tufo = suTufo(p, c), voci: VoceSostegno[] = [];
   for (const t of tufo ? K.tufo : K.terra) {
     const r = pianoSostegno(D, t, p, c); if (typeof r === "string" || (opz.soloSenzaTerra && r.terreno.length)) continue;
-    voci.push({ tipo: t, nome: D.tipi[t].nome, giornate: r.fase.giornate, materialiKg: r.fase.materiali, resaPietraKg: r.resaPietraKg, quota: r.quota, altezzaCm: Math.max(...r.altezze) });
+    voci.push({ tipo: t, nome: D.tipi[t].nome, giornate: r.fase.giornate, materialiKg: r.fase.materiali, resaPietraKg: r.resaPietraKg, quota: r.quota, altezzaCm: Math.max(...r.altezze), scala: r.scala });
   }
   if (!voci.length) return null;
   const prima = voci[0], L = opz.legnaKg ?? Infinity;

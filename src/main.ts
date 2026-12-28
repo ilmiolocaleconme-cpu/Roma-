@@ -197,11 +197,11 @@ const riceviNucleo = (e: MessageEvent<FromWorker>) => {
       if (m.prova) {
         if (mode !== "edifici" || !posaEdificio || posaEdificio.x !== m.x || posaEdificio.y !== m.y || pannelloEdifici.scelta().tipo !== m.tipo || pannelloEdifici.scelta().rot !== m.rot) break;
         posaEdificio.ok = m.ok;
-        const s = m.sostegno, v = s?.voci.find((q) => q.tipo === s.scelto), so = v && { tipo: v.tipo, quota: v.quota };
+        const s = m.sostegno, v = s?.voci.find((q) => q.tipo === s.scelto), so = v && { tipo: v.tipo, quota: v.quota, girata: v.scala?.verso === -1 };
         // il sostegno voluto prima non regge nel punto nuovo: decidono di nuovo gli abitanti
         if (!m.ok && pannelloEdifici.azzeraVoluto()) { provaEdificio(m.tipo, m.rot); break; }
         edifici?.anteprima(m.tipo, m.qui?.x ?? m.x, m.qui?.y ?? m.y, m.qui?.rot ?? m.rot, m.ok, so);
-        basamenti?.anteprima(so ? { tipo: m.tipo, x: m.x, y: m.y, rot: m.rot, sostegno: so } : null);
+        basamenti?.anteprima(so ? { tipo: m.tipo, x: m.x, y: m.y, rot: m.rot, sostegno: so, ...(v.scala ? { scala: v.scala } : {}) } : null);
         pannelloEdifici.sostegni(s ?? null);
         pannelloEdifici.esito(m.ok, m.motivo ?? (v ? `${v.nome}: ${s!.motivo}${v.altezzaCm >= 30 ? `, fino a ${(v.altezzaCm / 100).toLocaleString("it-IT", { maximumFractionDigits: 1 })} m da terra` : ""}` : "Si può costruire qui"));
       } else {

@@ -40,6 +40,8 @@ export interface CampoRaccolto {
 export interface EdificioDisegno {
   /** sostegno sul pendio: quota del pavimento in cm (core/sostegni.ts) */
   sostegno?: { tipo: import("../core/sostegni").Sostegno; quota: number };
+  /** scala e lato della porta (core/scale.ts) */
+  scala?: import("../core/scale").Scala;
   id: number; tipo: string; x: number; y: number; rot: number;
   /** null = finito. fase: indice nel preventivo (taglio/spianamento compresi), nFasi: fasi del preventivo,
    *  quota: frazione della fase in corso, kg: materiali sul posto non ancora usati */
@@ -183,7 +185,7 @@ export class EdificiRenderer {
   /** tipi con i modelli già letti (o senza file: niente da aspettare) */
   private caricati = new Set<string>();
   private inCorso = new Map<string, Promise<void>>();
-  private ultimaAnteprima: [string, number, number, number, boolean | null, { quota: number }?] | null = null;
+  private ultimaAnteprima: [string, number, number, number, boolean | null, { quota: number; girata?: boolean }?] | null = null;
 
   private async leggi(b64: string) {
     const buf = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
@@ -263,7 +265,7 @@ export class EdificiRenderer {
    * Anteprima della posa: il modello finito trasparente, verde se si può posare, rosso se no (ok = null: non ancora saputo).
    * tipo = null la toglie. x, y: cella toccata (centro dell'impronta), come nel comando al nucleo.
    */
-  anteprima(tipo: string | null, x = 0, y = 0, rot = 0, ok: boolean | null = null, sostegno?: { quota: number }) {
+  anteprima(tipo: string | null, x = 0, y = 0, rot = 0, ok: boolean | null = null, sostegno?: { quota: number; girata?: boolean }) {
     this.ultimaAnteprima = tipo ? [tipo, x, y, rot, ok, sostegno] : null;
     if (!tipo || !this.haModelli(tipo) || !this.protos.has(tipo)) { if (this.fantasma) { this.group.remove(this.fantasma.obj); this.fantasma = null; } return; }
     if (!this.fantasma || this.fantasma.tipo !== tipo) {
@@ -273,7 +275,7 @@ export class EdificiRenderer {
       this.group.add(obj); this.fantasma = { tipo, obj, ok: null };
     }
     const f = this.fantasma;
-    this.posa(f.obj, tipo, x, y, rot, sostegno);
+    this.posa(f.obj, tipo, x, y, rot, sostegno); if (sostegno?.girata) f.obj.rotateY(Math.PI); // la porta guarda la scala
     if (f.ok !== ok) { f.ok = ok; f.obj.traverse((m) => { if ((m as THREE.Mesh).isMesh) (m as THREE.Mesh).material = ok === false ? this.matNo : this.matOk; }); }
   }
 

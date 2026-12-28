@@ -3,6 +3,7 @@
 // - Case: 6 forme × 3 varianti (poderi_geo.ts), scelte dall'id e quindi fisse per tutta la partita. Un InstancedMesh per materiale.
 // - Orti: vicino alla camera un modello diverso per famiglia, adagiato sul terreno; oltre, un solo pezzo coi colori nei vertici per tutti.
 // - Cantieri, icone oltre 500 m e modelli della carta restano a edifici.ts.
+import { hashDue } from "../core/scale";
 import * as THREE from "three";
 import { AMBIENTE_LAMBERT } from "./alberi";
 import type { EdificioDisegno } from "./edifici";
@@ -23,7 +24,7 @@ const TEX: Record<string, [string, string?]> = {
   argilla: ["argilla_col.jpg", "argilla_nor.jpg"], pietra: ["argilla_col.jpg"], legno: ["legno_col.jpg", "legno_nor.jpg"], vimini: ["vimini_col.jpg"], graticcio: ["graticcio_col.jpg", "graticcio_nor.jpg"], terra: ["terra_battuta.jpg"], battuta: ["terra_battuta.jpg"],
 };
 const RITAGLIO = new Set(["foglie", "frangia", "frangia_vecchia"]);
-const hash = (a: number, b: number) => { let h = Math.imul(a + 1, 0x9e3779b1) ^ Math.imul(b + 7, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); return (h ^ (h >>> 16)) >>> 0; };
+const hash = hashDue;
 
 /** forma, variante e lato della porta di una capanna: dall'id, quindi sempre gli stessi */
 export function aspetto(tipo: string, id: number): { forma: string; variante: number } | null {
@@ -180,6 +181,7 @@ export class PoderiRenderer {
   }
   /** la porta guarda dalla parte opposta all'orto, così il portico non finisce contro il recinto; se l'orto è di fianco decide l'id */
   private portaDietro(e: Podere, m: THREE.Matrix4): boolean {
+    if (e.scala) return e.scala.verso < 0; // la porta sta dov'è la scala (core/scale.ts)
     const o = this.orti.get(e.id), v = m.elements; if (!o) return (hash(e.id, 5) & 1) === 1;
     const s = (o.cx - v[12]) * v[8] + (o.cz - v[14]) * v[10]; // orto lungo l'asse +Z della casa
     return Math.abs(s) > 6 ? s > 0 : (hash(e.id, 5) & 1) === 1;
