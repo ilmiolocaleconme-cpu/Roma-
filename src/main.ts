@@ -40,6 +40,7 @@ import { creaBarra } from "./ui/barra";
 import { EdificiRenderer, ID_FUORI } from "./render/edifici";
 import { BasamentiRenderer } from "./render/basamenti";
 import { pannelloProva, ProvaPendio } from "./prova/pendio";
+import { aggiungiGente, leggera } from "./prova/leggera";
 import { RecintiRenderer } from "./render/recinti";
 import { creaPannelloEdifici } from "./ui/edifici";
 import { creaPannelloPonti } from "./ui/ponti";
@@ -455,7 +456,7 @@ function start(s: FullState) {
   if (ultimaFauna) fauna.imposta(ultimaFauna);
   const selvaggina = fauna.carica(new URL("./animali/fauna.json", document.baseURI).href)
     .catch((err) => toast(`Selvaggina non caricata: ${err.message}`, 6000));
-  void Promise.all([greggi, selvaggina]).finally(() => avvio.segna("animali"));
+  void Promise.all([greggi, selvaggina]).finally(() => avvio.segna("animali")); if (leggera) avvio.segna("animali");
   edifici = new EdificiRenderer(terrain);
   edifici.prepara(renderer);
   scene.add(edifici.group);
@@ -487,7 +488,7 @@ function start(s: FullState) {
   orbit = new OrbitCam(camera, (x, z) => terrain!.heightAt(x, z), half);
   orbit.target.set(VILLAGGIO.x, 0, VILLAGGIO.z);
   orbit.dist = ALTEZZE.medio.dist; orbit.pitch = ALTEZZE.medio.pitch;
-  pannelloProva((v) => { orbit!.vai("vicino", v); orbit!.mira(v.pitch); });
+  pannelloProva((v) => { orbit!.vai("vicino", v); orbit!.mira(v.pitch); }, leggera ? () => { aggiungiGente(); toast("Aggiungo gente e animali: qualche secondo"); } : null);
   { const t = window.setInterval(() => { if ($("loading").classList.contains("via")) { clearInterval(t); window.setTimeout(() => document.querySelector<HTMLButtonElement>("#prova button")?.click(), 1200); } }, 300); }
   apriTerritorio();
   // solo per i controlli automatici: pagina aperta con #debug
@@ -1591,3 +1592,4 @@ const abitanti = new AbitantiRenderer(scene, pianoDi);
 let tAbitanti = performance.now();
 abitanti.carica(new URL("./persone/persone.json", document.baseURI).href)
   .catch((err) => toast(`Abitanti non caricati: ${err.message}`, 6000)).finally(() => avvio.segna("persone"));
+if (leggera) avvio.segna("persone"); // prova sul telefono: gente e animali si aggiungono col pulsante

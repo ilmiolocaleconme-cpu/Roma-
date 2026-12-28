@@ -12,6 +12,8 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { telefono } from "./scena";
+import { soloInScheda } from "./immagini";
+import { attesa } from "../prova/leggera";
 import { AMBIENTE_LAMBERT } from "./alberi";
 import { OmbreTerra } from "./ombre_terra";
 import { brocca } from "./brocca";
@@ -179,6 +181,7 @@ export class AbitantiRenderer {
 
   /** indice dei modelli (persone.json) e subito i due modelli di base; gli altri si scaricano quando servono */
   async carica(url: string) {
+    await attesa;
     const res = await fetch(url);
     if (!res.ok) throw new Error(`persone non trovate (${res.status})`);
     this.indice = await res.json();
@@ -197,6 +200,7 @@ export class AbitantiRenderer {
       const bin = atob(b64); const buf = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
       const g = await this.loader.parseAsync(buf.buffer, "");
+      soloInScheda(g.scene);
       g.scene.updateMatrixWorld(true);
       // la maschera dei vestiti arriva come colore di vertice: non va moltiplicata sul colore
       g.scene.traverse((o) => {

@@ -12,6 +12,8 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { OmbreTerra } from "./ombre_terra";
 import { telefono } from "./scena";
+import { soloInScheda } from "./immagini";
+import { attesa } from "../prova/leggera";
 import { AMBIENTE_LAMBERT } from "./alberi";
 import type { TerrainRenderer } from "./terrain";
 import type { StatoMotoGreggi } from "../sim/greggi_moto";
@@ -71,6 +73,18 @@ class Branco {
 }
 const FPS = 10;                                   // fotogrammi cotti al secondo (interpolati nella scheda grafica)
 const LARGHEZZA = 2048;                           // larghezza della texture delle animazioni
+/** la texture delle animazioni è il pezzo più pesante del gioco in memoria: un solo gruppo di 4 interi per vertice e fotogramma
+ *  (x, y, z fra -PORTATA e +PORTATA metri, passi di 0,12 mm; nel quarto la normale, 8+8 bit). Dopo il caricamento nella scheda grafica la copia si butta. */
+const PORTATA = 4;
+const ottetto = (v: number) => Math.round((v * 0.5 + 0.5) * 255);
+export function impacca(d: Uint16Array, o: number, x: number, y: number, z: number, nx: number, ny: number, nz: number) {
+  const q = (v: number) => Math.max(0, Math.min(65535, Math.round((v / PORTATA * 0.5 + 0.5) * 65535)));
+  d[o] = q(x); d[o + 1] = q(y); d[o + 2] = q(z);
+  // normale "a ottaedro": due numeri al posto di tre
+  const l = Math.abs(nx) + Math.abs(ny) + Math.abs(nz) || 1; let u = nx / l, v = ny / l;
+  if (nz < 0) { const a = u; u = (1 - Math.abs(v)) * (a >= 0 ? 1 : -1); v = (1 - Math.abs(a)) * (v >= 0 ? 1 : -1); }
+  d[o + 3] = ottetto(u) * 256 + ottetto(v);
+}
 const DIST = telefono ? [15, 45, 220] : [30, 90, 450]; // metri: LOD0 sotto, LOD1, LOD2, oltre niente
 const OMBRE_LOD = telefono ? 0 : 1;               // gettano ombra solo i LOD fino a questo
 
@@ -158,6 +172,7 @@ export class AnimaliRenderer {
 
   /** modelli: {glb: {specie: base64}, meta: {specie: {clip: {passo: {velocita_ms}}}}} come per gli alberi */
   async carica(url: string) {
+    await attesa;
     const res = await fetch(url);
     if (!res.ok) throw new Error(`animali non trovati (${res.status})`);
     const pacco = (await res.json()) as { glb: Record<string, string>; meta: Record<string, { clip: Record<string, { velocita_ms?: number }> }> };
@@ -169,6 +184,7 @@ export class AnimaliRenderer {
       // una specie che non si carica non deve fermare le altre
       try {
         const g = await loader.parseAsync(buf.buffer, "");
+        soloInScheda(g.scene);
         this.specie[k] = this.cuoci(g.scene, g.animations, nome, pacco.meta[nome]?.clip.passo?.velocita_ms ?? 0.25);
       } catch (err) { console.error(`animale ${nome} non caricato:`, err); }
     }
@@ -181,7 +197,8 @@ export class AnimaliRenderer {
     const out: Specie = { lod: [], clip: [], velPasso, geo: [], mat: [], dep: [] };
     let inizio = 0;
     for (const c of CLIP) {
-      const clip = clips.find((x) => x.name === c) ?? clips.find((x) => x.name === "fermo")!;
+      const clip = clips.find((x) => x.name === c);
+      if (!clip) { out.clip.push(out.clip[0]); continue; } // gesto che la specie non ha: gli stessi fotogrammi di "fermo", non una copia
       const n = Math.max(2, Math.round(clip.duration * FPS));
       out.clip.push({ inizio, n }); inizio += n;
     }
@@ -192,12 +209,12 @@ export class AnimaliRenderer {
       const geoSrc = sm.geometry, nv = geoSrc.getAttribute("position").count;
       const P = geoSrc.getAttribute("position"), N = geoSrc.getAttribute("normal");
       const J = geoSrc.getAttribute("skinIndex"), W = geoSrc.getAttribute("skinWeight");
-      const texel = fotogrammi * nv * 2, alt = Math.ceil(texel / LARGHEZZA);
+      const texel = fotogrammi * nv, alt = Math.ceil(texel / LARGHEZZA);
       const dati = new Uint16Array(LARGHEZZA * alt * 4);
       const skin = new THREE.Matrix4(), tot = new THREE.Matrix4(), nm = new THREE.Matrix3(), bm = new THREE.Matrix4();
       const v = new THREE.Vector3(), nn = new THREE.Vector3();
       for (const [ci, c] of CLIP.entries()) {
-        const clip = clips.find((x) => x.name === c) ?? clips.find((x) => x.name === "fermo")!;
+        const clip = clips.find((x) => x.name === c); if (!clip) continue;
         mixer.stopAllAction();
         const act = mixer.clipAction(clip); act.reset().play();
         const { inizio: f0, n } = out.clip[ci];
@@ -217,14 +234,13 @@ export class AnimaliRenderer {
             tot.multiplyMatrices(sm.bindMatrixInverse, skin).multiply(sm.bindMatrix).premultiply(sm.matrixWorld);
             v.fromBufferAttribute(P, i).applyMatrix4(tot);
             nn.fromBufferAttribute(N, i).applyMatrix3(nm.getNormalMatrix(tot)).normalize();
-            const o = ((f0 + f) * nv + i) * 2 * 4;
-            dati[o] = THREE.DataUtils.toHalfFloat(v.x); dati[o + 1] = THREE.DataUtils.toHalfFloat(v.y); dati[o + 2] = THREE.DataUtils.toHalfFloat(v.z);
-            dati[o + 4] = THREE.DataUtils.toHalfFloat(nn.x); dati[o + 5] = THREE.DataUtils.toHalfFloat(nn.y); dati[o + 6] = THREE.DataUtils.toHalfFloat(nn.z);
+            impacca(dati, ((f0 + f) * nv + i) * 4, v.x, v.y, v.z, nn.x, nn.y, nn.z);
           }
         }
       }
-      const tex = new THREE.DataTexture(dati, LARGHEZZA, alt, THREE.RGBAFormat, THREE.HalfFloatType);
+      const tex = new THREE.DataTexture(dati, LARGHEZZA, alt, THREE.RGBAIntegerFormat, THREE.UnsignedShortType);
       tex.needsUpdate = true;
+      tex.onUpdate = () => { (tex.image as { data: unknown }).data = null; }; // ora sta nella scheda grafica
       // geometria: solo uv + indice del vertice (posizione e normale vengono dalla texture)
       const geo = new THREE.BufferGeometry();
       geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(nv * 3), 3)); // segnaposto, non letto
@@ -276,19 +292,25 @@ export class AnimaliRenderer {
       sh.uniforms.uVat = { value: tex };
       sh.vertexShader = sh.vertexShader
         .replace("#include <common>", `#include <common>
-uniform float uTempo; uniform highp sampler2D uVat;
+uniform float uTempo; uniform highp usampler2D uVat;
 attribute float aVid; attribute vec4 aAni; // fotogramma iniziale, n fotogrammi, fotogrammi al secondo, fase
-vec3 vatLeggi(float f, int k) {
-  int idx = (int(f) * ${nv} + int(aVid)) * 2 + k;
-  return texelFetch(uVat, ivec2(idx % ${LARGHEZZA}, idx / ${LARGHEZZA}), 0).xyz;
+uvec4 vatLeggi(float f) { int idx = int(f) * ${nv} + int(aVid); return texelFetch(uVat, ivec2(idx % ${LARGHEZZA}, idx / ${LARGHEZZA}), 0); }
+vec3 vatPos(uvec4 t) { return (vec3(t.xyz) / 65535.0 * 2.0 - 1.0) * ${PORTATA.toFixed(1)}; }
+vec3 vatNor(uvec4 t) {
+  vec2 e = vec2(float(t.w >> 8u), float(t.w & 255u)) / 255.0 * 2.0 - 1.0;
+  vec3 n = vec3(e, 1.0 - abs(e.x) - abs(e.y)); float g = max(-n.z, 0.0);
+  n.xy += vec2(n.x >= 0.0 ? -g : g, n.y >= 0.0 ? -g : g); return normalize(n);
 }
-vec3 vatMix(int k) {
+vec3 vatP, vatN;
+void vatMix() {
   float ff = mod(uTempo * aAni.z + aAni.w, aAni.y);
   float f0 = floor(ff), f1 = f0 + 1.0; if (f1 >= aAni.y) f1 = 0.0;
-  return mix(vatLeggi(aAni.x + f0, k), vatLeggi(aAni.x + f1, k), ff - f0);
+  uvec4 a = vatLeggi(aAni.x + f0), b = vatLeggi(aAni.x + f1);
+  vatP = mix(vatPos(a), vatPos(b), ff - f0); vatN = normalize(mix(vatNor(a), vatNor(b), ff - f0));
 }`)
-        .replace("#include <beginnormal_vertex>", "vec3 objectNormal = normalize(vatMix(1));")
-        .replace("#include <begin_vertex>", "vec3 transformed = vatMix(0);\nvSu = clamp(vatMix(1).y * 0.5 + 0.5, 0.0, 1.0);")
+        .replace("#include <beginnormal_vertex>", "vec3 objectNormal = vatN;")
+        .replace("void main() {", "void main() {\nvatMix();")
+        .replace("#include <begin_vertex>", "vec3 transformed = vatP;\nvSu = clamp(vatN.y * 0.5 + 0.5, 0.0, 1.0);")
         .replace("#include <common>", "#include <common>\nvarying float vSu;");
       // pancia e zampe in ombra, dorso in luce: il corpo si legge anche sul telefono, dove la luce è semplice
       sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vSu;")
