@@ -22,7 +22,7 @@ export type MsgAbitanti = {
   t: "abitanti"; n: number;
   id: Uint32Array;
   /** x, z in metri di scena, a coppie */
-  xz: Float32Array;
+  xz: Float32Array; /** quota sulla scala di casa, NaN = sul terreno */ y?: Float32Array;
   /** 0 fermo, 1 cammina, 2 lavora (campi, scavi, bosco), 3 corre, 4 cammina con un carico (fascio di legna),
    *  5 colpito (una volta), 6 caduto (resta a terra) */
   stato: Uint8Array;
