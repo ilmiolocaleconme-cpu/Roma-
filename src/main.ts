@@ -448,7 +448,8 @@ function start(s: FullState) {
   ponti = new PontiRenderer((x, y) => terrain!.toScene(x, y), (x, z) => terrain!.heightAt(x, z), quotaAcqua);
   scene.add(ponti.group); ponti.imposta(pontiLista);
   chiatte = new Chiatte((x, z) => (Territorio.dentro(x, z) || !territorio ? terrain!.heightAt(x, z) : territorio.quota(x, z)), new URL("./", document.baseURI).href); scene.add(chiatte.group); mostraChiatte();
-  chiatte.onFuochi = (f) => luci?.impostaLiberi(f);
+  chiatte.onFuochi = (f) => luci?.impostaLiberi([...f, ...(provaPendio?.fuochi ?? [])]);
+  if (provaPendio) luci?.impostaLiberi(provaPendio.fuochi);
   ponti.onSgombro = () => chiatte?.onRive?.();
   chiatte.onRive = () => { if (alberi) alberi.sgombro = (x, z) => !!chiatte?.sgombro(x, z) || !!ponti?.sgombro(x, z) || discese.some((d) => Math.hypot(d[0] - x, d[1] - z) < 6) || (x > 584 && x < 720 && z > -80 && z < 100); if (alberi && boscoStato) alberi.imposta(boscoStato); };
   const half = (s.size * s.cellCm) / 200;
