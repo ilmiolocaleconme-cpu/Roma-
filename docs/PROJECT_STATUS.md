@@ -919,6 +919,15 @@ Richiesta utente: «temporali, nuvole, fulmini, cielo con stelle, luna». Solo d
 - **Manca**: tuono, fulmini che accendono il fuoco (passo 5).
 - Test: `tests/cielo.test.ts`.
 
+## Versione 99 (2026-12-28) — meno memoria e avvio più robusto
+
+Richiesta utente: la pagina si chiudeva da sola sull'Honor 400 Lite, senza messaggi. [Probabile] Memoria finita: alleggerita, si apre. Nessuna regola del gioco cambia, salvataggi invariati (versione 29). La siccità sui raccolti slitta alla 100.
+
+- **Animazioni degli animali** (`src/render/impacca.ts`, `animali.ts`): 8 byte per vertice e fotogramma invece di 16; i gesti che una specie non ha non si copiano più.
+- **Niente copie doppie**: animazioni e immagini di gente e animali si buttano dalla memoria dopo l'invio alla scheda grafica (`src/render/immagini.ts` per le immagini, solo sul telefono). Se la scheda grafica si ferma la pagina va ricaricata, come già diceva l'avviso.
+- **Avvio** (`src/main.ts`, `collega` e `riprovaNucleo`): il nucleo saluta appena parte; se tace per 20 secondi o dà errore si riprova, fino a 4 volte, poi compare un messaggio invece della barra ferma al 26%.
+- Test: `tests/impacca.test.ts`.
+
 ## Prossimo passo: tutta l'acqua
 
 Pozzi, acqua da bere, cisterne, temporali, incendi e spegnimento, piene del Tevere: piano, misure e domande in `docs/PASSAGGIO_ACQUA.md`.
