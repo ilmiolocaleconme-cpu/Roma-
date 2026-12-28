@@ -74,6 +74,9 @@ Fuori da questa tappa: posizione libera, crescita automatica, terra per famiglia
 - **Case scavate**: non da subito, prima serve esperienza con la produzione di tufo.
 - **Nessun codice** finché non ha risposto alle domande su ordine dei lavori, uso e valore dei punti, zona di posa, campi e pascoli, soglia d'esperienza.
 
+- **Animali iniziali** (utente, 2026-12-28): i pascoli delle greggi li disegna il giocatore a inizio partita. 35 pecore; 6 buoi più «qualche» vitello appena nato; 6 asini più 2 appena nati. Capre, maiali e cavalli: non detto, da chiedere. Vitelli: 3 [Ipotesi].
+  Simulazione su una copia, seme 1, senza ordini del giocatore, 3 anni: solo pecore, buoi e asini → 48 pecore, 7 buoi, 10 asini, 206 persone, nessun morto di fame; greggi di oggi → 87 pecore, 7 buoi, 6 asini, 211 persone, nessun morto di fame. Una sola partita: da ripetere coi semi 1-4.
+
 Oggi la partita nasce con (letto nei dati): 40 famiglie, circa 240 persone, 40 capanne, 60 ha seminati, 120 pecore, 55 capre, 40 maiali, 8 buoi, 5 asini, 6 cavalli, cibo per 150 giorni. Una capanna vale 54-57 giornate di lavoro, quasi tutti gli altri edifici 9-40. L'esperienza cresce di circa 60 punti l'anno a tempo pieno.
 
 ## Controlli prima di chiedere il sì
