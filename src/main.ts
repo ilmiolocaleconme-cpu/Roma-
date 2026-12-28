@@ -276,7 +276,7 @@ const riceviNucleo = (e: MessageEvent<FromWorker>) => {
       luogo.esitoAmplia(m);
       if (!m.prova) toast(m.ok ? "Campata in cantiere: le persone del posto la costruiscono un pezzo alla volta" : `Ampliamento rifiutato: ${m.motivo ?? ""}`);
       break;
-    case "info": if (m.msg.startsWith("Abitanti: percorsi")) avvio.segna("percorsi"); if (!avvio.attivo) toast(m.msg, 3000); break;
+    case "info": if (m.msg.startsWith("Abitanti: percorsi")) avvio.segna("percorsi"); if (m.msg && !avvio.attivo) toast(m.msg, 3000); break;
     case "giorno": {
       // giorno e notte (thread casa): cielo e luce seguono l'ora della giornata simbolica
       const G = ETA_REGIA.case?.giorno;

@@ -14,6 +14,7 @@ import { OmbreTerra } from "./ombre_terra";
 import { telefono } from "./scena";
 import { soloInScheda } from "./immagini";
 import { attesa } from "../prova/leggera";
+import { impacca, PORTATA } from "./impacca";
 import { AMBIENTE_LAMBERT } from "./alberi";
 import type { TerrainRenderer } from "./terrain";
 import type { StatoMotoGreggi } from "../sim/greggi_moto";
@@ -73,18 +74,6 @@ class Branco {
 }
 const FPS = 10;                                   // fotogrammi cotti al secondo (interpolati nella scheda grafica)
 const LARGHEZZA = 2048;                           // larghezza della texture delle animazioni
-/** la texture delle animazioni è il pezzo più pesante del gioco in memoria: un solo gruppo di 4 interi per vertice e fotogramma
- *  (x, y, z fra -PORTATA e +PORTATA metri, passi di 0,12 mm; nel quarto la normale, 8+8 bit). Dopo il caricamento nella scheda grafica la copia si butta. */
-const PORTATA = 4;
-const ottetto = (v: number) => Math.round((v * 0.5 + 0.5) * 255);
-export function impacca(d: Uint16Array, o: number, x: number, y: number, z: number, nx: number, ny: number, nz: number) {
-  const q = (v: number) => Math.max(0, Math.min(65535, Math.round((v / PORTATA * 0.5 + 0.5) * 65535)));
-  d[o] = q(x); d[o + 1] = q(y); d[o + 2] = q(z);
-  // normale "a ottaedro": due numeri al posto di tre
-  const l = Math.abs(nx) + Math.abs(ny) + Math.abs(nz) || 1; let u = nx / l, v = ny / l;
-  if (nz < 0) { const a = u; u = (1 - Math.abs(v)) * (a >= 0 ? 1 : -1); v = (1 - Math.abs(a)) * (v >= 0 ? 1 : -1); }
-  d[o + 3] = ottetto(u) * 256 + ottetto(v);
-}
 const DIST = telefono ? [15, 45, 220] : [30, 90, 450]; // metri: LOD0 sotto, LOD1, LOD2, oltre niente
 const OMBRE_LOD = telefono ? 0 : 1;               // gettano ombra solo i LOD fino a questo
 
