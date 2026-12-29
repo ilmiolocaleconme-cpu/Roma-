@@ -43,12 +43,16 @@ export function terraCon(terra: Terra, posati: TroncoPosato[]): Terra {
 }
 
 /** quota della cima del tronco nel punto (X, Z), oppure -Infinity se il punto è fuori dal tronco */
+/** tolleranza geometrica (m) con cui il bordo del tronco appartiene al corpo: un punto sul bordo è appoggio */
+export const BORDO_CORPO = 1e-6;
+
 export function sopraTronco(t: { p: Punto3; q: Punto3; R: number }, X: number, Z: number): number {
-  const dx = t.q[0] - t.p[0], dz = t.q[2] - t.p[2], L2 = dx * dx + dz * dz;
+  const dx = t.q[0] - t.p[0], dz = t.q[2] - t.p[2], L2 = dx * dx + dz * dz, L = Math.sqrt(L2);
   const s = ((X - t.p[0]) * dx + (Z - t.p[2]) * dz) / L2;
-  if (s < 0 || s > 1) return -Infinity;
+  // il bordo conta come corpo: senza questo, un punto esattamente sul bordo dipende dall'ultima cifra decimale
+  if (s * L < -BORDO_CORPO || s * L > L + BORDO_CORPO) return -Infinity;
   const w = Math.hypot(X - (t.p[0] + s * dx), Z - (t.p[2] + s * dz));
-  if (w > t.R) return -Infinity;
+  if (w > t.R + BORDO_CORPO) return -Infinity;
   return t.p[1] + s * (t.q[1] - t.p[1]) + Math.sqrt(t.R * t.R - w * w);
 }
 

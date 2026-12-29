@@ -64,14 +64,20 @@ export interface PosaTronco {
 const W_SEZ = (R: number) => [-R, -2 * R / 3, -R / 3, 0, R / 3, 2 * R / 3, R];
 
 /** quote richieste: V[i][j] = quota minima dell'asse perché il punto (s_i, w_j) della sezione non entri nel terreno */
-function quoteRichieste(terra: (x: number, z: number) => number, cx: number, cz: number, ux: number, uz: number, L: number, R: number, passo: number) {
+function quoteRichieste(terra: (x: number, z: number) => number, cx: number, cz: number, ux: number, uz: number, L0: number, R: number, passo: number) {
+  let L = L0;
+  // lunghezza al nanometro: un ceil su 3,2000000000000006 darebbe un campione in più e un'altra retta
+  L = Math.round(L * 1e9) / 1e9;
   const N = Math.max(2, Math.ceil(L / passo)), W = W_SEZ(R);
   const s: number[] = [], U: number[] = [], V: number[][] = [];
   for (let i = 0; i <= N; i++) {
     const si = -L / 2 + (L * i) / N; s.push(si);
     const riga = W.map((w) => {
       // sezione circolare: a distanza w dall'asse il fondo sta sopra l'asse di sqrt(R²-w²)
-      const x = cx + ux * si - uz * w, z = cz + uz * si + ux * w;
+      // coordinate al micrometro: solver e verifica leggono gli stessi punti anche quando la lunghezza
+      // ricalcolata da p e q differisce di ~1e-15 m. Senza questo, un punto sul bordo di un tronco
+      // sotto cadeva dentro in un calcolo e fuori nell'altro (anomalia da 24 cm)
+      const x = Math.round((cx + ux * si - uz * w) * 1e6) / 1e6, z = Math.round((cz + uz * si + ux * w) * 1e6) / 1e6;
       return terra(x, z) + Math.sqrt(Math.max(0, R * R - w * w));
     });
     V.push(riga); U.push(Math.max(...riga));
