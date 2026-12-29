@@ -38,6 +38,7 @@ export interface OpzioniPosa {
 }
 
 const PASSO_PENDENZA = 0.01, PENDENZA_MAX = 0.6; // pendenza lungo il tronco: tangente, fino a ~31°
+const VUOTO_OBIETTIVO = 0.03; // il vuoto che si cerca di ottenere affondando il tronco (il limite di accettazione è 5 cm)
 
 /** a quale quota deve stare l'asse per non entrare nel terreno, lungo il tronco (A→B) */
 function quoteRichieste(terra: (x: number, z: number) => number, cx: number, cz: number, ux: number, uz: number, L: number, R: number, passo: number): { s: number[]; U: number[] } {
@@ -94,11 +95,14 @@ export function posaTronco(terra: (x: number, z: number) => number, A: [number, 
     const r = miglioreRetta(s, U, affondo);
     if (!best || r.vuotoMax < best.r.vuotoMax - 1e-9) best = { r, lato, lungo, imbardata: dy, s };
   }
-  const { r, s, lato, lungo, imbardata } = best!;
+  // l'affondo serve solo quanto basta: il vuoto cala dello stesso valore dell'affondo, fino a VUOTO_OBIETTIVO
+  const { r: r0, s, lato, lungo, imbardata } = best!;
+  const sprofonda = Math.min(affondo, Math.max(0, r0.vuotoMax + affondo - VUOTO_OBIETTIVO));
+  const r = { ...r0, a: r0.a + affondo - sprofonda, gap: r0.gap.map((g) => g + affondo - sprofonda), vuotoMax: r0.vuotoMax + affondo - sprofonda };
   const ang = Math.atan2(uz0, ux0) + imbardata, ux = Math.cos(ang), uz = Math.sin(ang);
   const mx = mx0 + -uz * lato + ux * lungo, mz = mz0 + ux * lato + uz * lungo;
-  const contatti = (lato: (si: number) => boolean) => s.reduce((n, si, i) => n + (lato(si) && r.gap[i] <= 0.01 ? 1 : 0), 0);
-  const affondoMax = Math.max(0, -Math.min(...r.gap));
+  const contatti = (lato: (si: number) => boolean) => s.reduce((n, si, i) => n + (lato(si) && r.gap[i] <= VUOTO_OBIETTIVO ? 1 : 0), 0);
+  const affondoMax = sprofonda;
   return {
     // estremi effettivi (dopo lo spostamento): x, quota dell'asse, z
     p: [mx - (ux * L) / 2, r.a - r.b * (L / 2), mz - (uz * L) / 2],
