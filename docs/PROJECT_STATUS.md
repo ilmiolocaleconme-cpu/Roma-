@@ -928,6 +928,15 @@ Richiesta utente: la pagina si chiudeva da sola sull'Honor 400 Lite, senza messa
 - **Avvio** (`src/main.ts`, `collega` e `riprovaNucleo`): il nucleo saluta appena parte; se tace per 20 secondi o dà errore si riprova, fino a 4 volte, poi compare un messaggio invece della barra ferma al 26%.
 - Test: `tests/impacca.test.ts`.
 
+## Fase 1 del motore territoriale, passi 1.0 e 1.1 (2026-12-29) — la quota è quella che si vede
+
+Autorizzati dall'utente il 2026-12-29, su un ramo a parte. Nessuna regola del gioco cambia, salvataggi invariati.
+
+- **Difetto.** `heightAt` dava la quota della cella più vicina: oltre 10 cm di scarto in un punto su quattro, fino a 2,2 m sui pendii più ripidi. L'erba usava una formula sua.
+- **`src/core/superficie.ts`**: `quotaSuperficie` e `normaleSuperficie`, funzioni pure sugli stessi triangoli di `terrain.ts` (`build`, `indexFor`). Riceve la griglia, quindi vale per qualunque riquadro. `heightAt` ha lo stesso nome e dà la quota aggiornata; `normalAt` è nuova; l'erba usa `heightAt`.
+- **Test.** `superficie_geometria.test.ts`: 112.500 punti contro la geometria vera, entro 1 mm. `superficie.test.ts`: centri, diagonale, continuità, bordi, normale. `salvataggi_vecchi.test.ts`: una partita vera di versione 29 (`tests/salvataggi/`) si apre identica; il terreno di partenza non cambia mai.
+- **Restano**: rampe dei ponti (`src/sim/nav.ts`) e scale (richiesta 90) hanno ancora la loro formula; dopo uno scavo alberi, recinti ed edifici vicini non si riposano da soli; fuori dalla mappa di gioco la quota è quella del territorio, non dei triangoli dei riquadri; fps sul telefono da misurare.
+
 ## Prossimo passo: tutta l'acqua
 
 Pozzi, acqua da bere, cisterne, temporali, incendi e spegnimento, piene del Tevere: piano, misure e domande in `docs/PASSAGGIO_ACQUA.md`.
