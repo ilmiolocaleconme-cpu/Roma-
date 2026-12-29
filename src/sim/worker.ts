@@ -1,6 +1,7 @@
 // Web Worker che ospita il nucleo: passo fisso di 10 tick al secondo, indipendente dagli fps.
 import { officine, trasporti } from "./officine";
 import { acquaioli } from "./acquaioli";
+import { decidiRicostruzioneNav } from "./navDecisione";
 import { CantieriPonte, PALI_VIA, viaggiCantieri } from "./cantiere_ponte";
 import { expandBase, Grid, parseBase } from "../core/base";
 import { ETA_REGIA } from "../core/era";
@@ -91,6 +92,8 @@ async function setCrowd(count: number) {
 const NAV_MAPPA = { gx0: 0, gy0: 0, cells: 1499, step: 4 };
 let navMappa: import("recast-navigation").NavMesh | null = null;
 let navMappaSporca = false;
+let navMappaPasso: number | null = null; // economia.passo quando è stata costruita l'ultima navmesh
+let navMappaSubito = false; // un ponte è cambiato: si ricostruisce senza aspettare il passo
 let popolo: Nav.Popolo | null = null;
 let popoloFirma = "";
 let popoloCarico = false;
@@ -116,7 +119,7 @@ const cantieriPonte = new CantieriPonte();
 let pontiVisti = "", pontiVersione = 0;
 function sendPonti(forza = false) {
   const P = world?.ponti; if (!P) return;
-  if (P.versione !== pontiVersione) { pontiVersione = P.versione; navMappaSporca = true; }
+  if (P.versione !== pontiVersione) { pontiVersione = P.versione; navMappaSporca = true; navMappaSubito = true; }
   const lista = P.info(); for (const i of lista) { const p = P.lista.find((q) => q.id === i.id)!; if (!p.pila) continue; const v = cantieriPonte.avanza.visto(world!, p), K = Math.floor(v + 1e-9), q = i.parti[K], z = i.parti.some((x) => x.tipo === "zattera");
     let f = Math.floor((v - K) * 30) / 30; if (q?.tipo === "pali" && z) { const N = i.file[q.k].pali; f = v - K < PALI_VIA ? 0.1 : PALI_VIA + ((1 - PALI_VIA) * Math.floor(((v - K - PALI_VIA) / (1 - PALI_VIA)) * N + 1e-6)) / N; } // i pali interi; quello in corso lo disegna la zattera
     i.fatto = i.fatto.map((_, k) => (k < K ? 1 : k > K ? 0 : Math.max(0, Math.min(1, f)))); } // cresce lungo la giornata
@@ -149,7 +152,7 @@ function costruisciPopolo() {
   if (!r.navMesh) throw new Error(`navmesh degli abitanti non costruita: ${r.stats.error}`);
   const partenze = popolo?.posizioni() ?? null;
   popolo?.destroy(); navMappa?.destroy();
-  navMappa = r.navMesh; navMappaSporca = false;
+  navMappa = r.navMesh; navMappaSporca = false; navMappaSubito = false; navMappaPasso = w.economia.passo;
   const T = w.economia.dati.lavoro.trasporto;
   popolo = new nav.Popolo(navMappa, w.size, w.cellCm / 100, { x: T?.villaggioM[0] ?? 370, z: T?.villaggioM[1] ?? 0 }, 800, partenze);
   popoloFirma = "";
@@ -928,8 +931,8 @@ function loop() {
   flushDirty();
   sendBosco();
   if (popolo) {
-    // terreno cambiato: nuova navmesh al cambio di giornata (costa ~2 s sul server; per blocchi più avanti)
-    if (navMappaSporca && w.economia && `${w.economia.passo}` !== popoloFirma.split(":")[0]) costruisciPopolo();
+    // terreno cambiato: nuova navmesh al cambio di passo dell'economia (~3 min di gioco); un ponte messo o tolto subito (costa ~2 s sul server)
+    if (w.economia && decidiRicostruzioneNav({ sporca: navMappaSporca, pontiCambiati: navMappaSubito, passoAttuale: w.economia.passo, passoUltimo: navMappaPasso }) !== "no") costruisciPopolo();
     sincronizzaPopolo();
   }
   if (now - ultimoAbitanti > 200) { ultimoAbitanti = now; sendAbitanti(); }
