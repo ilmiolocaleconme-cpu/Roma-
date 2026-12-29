@@ -8,7 +8,7 @@ export type ToWorker =
   | { t: "vista"; x: number; y: number }
   | { t: "save" }
   /** base = terreno di partenza del salvataggio, se non è quello già in uso; vecchio = quello fino alla versione 82 */
-  | { t: "load"; json: string; base?: ArrayBuffer; vecchio?: boolean }
+  | { t: "load"; json: string; base?: ArrayBuffer; vecchio?: boolean; idBase?: string }
   | { t: "hash" }
   | { t: "crowd"; count: number }
   | { t: "crowdGo"; x: number; z: number }

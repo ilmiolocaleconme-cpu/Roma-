@@ -166,7 +166,7 @@ const riceviNucleo = (e: MessageEvent<FromWorker>) => {
   const m = e.data;
   switch (m.t) {
     case "ready": nucleoPronto = true; inizioNucleo = null; avvio.segna("terreno"); start(m); break;
-    case "loaded": conVecchio = inArrivo; terrain?.setState(m); if (terrain) cuociRilievo(terrain); massi?.svuota(); works?.setState(m); toast("Salvataggio caricato"); break;
+    case "loaded": baseInNucleo = inArrivo; terrain?.setState(m); if (terrain) cuociRilievo(terrain); massi?.svuota(); works?.setState(m); toast("Salvataggio caricato"); break;
     case "patch": terrain?.patch(m.x0, m.y0, m.w, m.h, m.height, m.water, m.veg, m.opera, m.soil); works?.patch(m.x0, m.y0, m.w, m.h); break;
     case "bosco": boscoStato = m.stato; alberi?.imposta(m.stato); break;
     case "animaliLavoro": ultimiAlLavoro = m.lista; animali?.impostaLavoroLista(m.lista); break;
@@ -397,13 +397,17 @@ async function scaricaBase(nome: string): Promise<ArrayBuffer> {
   return buf.buffer;
 }
 async function loadBase() { inizioNucleo = { base: await scaricaBase("palatino_base"), seed: 753 }; if (!ripresa) send({ t: "init", ...inizioNucleo }); }
-/** Un salvataggio porta con sé il nome del suo terreno: quelli fino alla versione 82 continuano sul vecchio, più dolce. */
-let conVecchio = false, inArrivo = false;
+/** Un salvataggio porta con sé l'id del suo terreno. Ogni partita torna sulla base con cui è stata fatta:
+ *  v2 e v3 restano con il rumore di allora, v4 è il terreno senza rumore delle nuove partite. */
+const FILE_BASE: Record<string, string> = { palatino_base_v2: "palatino_base_v2", palatino_base_v3: "palatino_base", palatino_base_v4: "palatino_base" };
+let baseInNucleo = "palatino_base_v4", inArrivo = "palatino_base_v4";
 async function caricaPartita(json: string) {
-  const vecchio = /"id":"palatino_base_v2"/.test(json.slice(0, 400));
+  const id = /"base":\{"id":"(palatino_base_v\d+)"/.exec(json.slice(0, 600))?.[1] ?? "palatino_base_v3";
+  const vecchio = id === "palatino_base_v2";
+  if (!(id in FILE_BASE)) { toast(`Partita non caricata: terreno ${id} sconosciuto`, 6000); return; }
   try {
-    send({ t: "load", json, vecchio, ...(vecchio !== conVecchio ? { base: await scaricaBase(vecchio ? "palatino_base_v2" : "palatino_base") } : {}) });
-    inArrivo = vecchio; // vale quando il nucleo conferma
+    send({ t: "load", json, vecchio, idBase: id, ...(id !== baseInNucleo ? { base: await scaricaBase(FILE_BASE[id]) } : {}) });
+    inArrivo = id; // vale quando il nucleo conferma
     if (vecchio) toast("Partita iniziata prima dei nuovi colli: il terreno resta quello di allora", 6000);
   } catch (err) { toast(`Partita non caricata: ${(err as Error).message}`, 6000); }
 }

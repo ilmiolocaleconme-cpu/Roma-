@@ -1,6 +1,7 @@
 // Grafica del terreno: blocchi da 100x100 celle (200 m) con livelli di dettaglio,
 // bordi abbassati per nascondere le fessure tra livelli diversi, acqua statica a parte.
 // Legge una copia della griglia; non contiene regole di simulazione.
+import { type Rettangolo } from "../core/celleMucchio";
 import { GLSL_OMBRA_NUBI, NUVOLE_U } from "./cielo";
 import * as THREE from "three";
 import { conFuochi } from "./fuochi_shader";
@@ -320,7 +321,26 @@ if (uContour > 0.5) {
   }
 
   /** Applica una zona cambiata dal nucleo e ricostruisce i blocchi toccati. */
+  /** registro dei rettangoli modificati: i mucchi e le navi dicono quali hanno cambiato terreno (senza controllare tutto) */
+  private cambiN = 0;
+  private cambiLog: ({ n: number } & Rettangolo)[] = [];
+  /** geometria della griglia: lato in celle, lato di una cella (m), metà del lato (m) */
+  get griglia(): { dimensione: number; cellaM: number; meta: number } { return { dimensione: this.s.size, cellaM: this.cellM, meta: this.half }; }
+  /** numero dell'ultimo cambio (0 = nessuno) */
+  get versioneTerreno(): number { return this.cambiN; }
+  /** rettangoli cambiati dopo la versione `da`; null se il registro non arriva fin lì (allora tutto è da rifare) */
+  cambiDopo(da: number): Rettangolo[] | null {
+    if (da >= this.cambiN) return [];
+    if (this.cambiLog.length === 0 || this.cambiLog[0].n > da + 1) return null;
+    return this.cambiLog.filter((c) => c.n > da);
+  }
+  private registraCambio(r: Rettangolo) {
+    this.cambiLog.push({ n: ++this.cambiN, ...r });
+    if (this.cambiLog.length > 512) this.cambiLog.splice(0, this.cambiLog.length - 512);
+  }
+
   patch(x0: number, y0: number, w: number, h: number, height: Int32Array, water: Uint16Array, veg: Uint8Array, opera: Uint8Array, soil: Uint8Array) {
+    this.registraCambio({ x0, y0, x1: x0 + w - 1, y1: y0 + h - 1 });
     const S = this.s.size;
     for (let y = 0; y < h; y++) {
       const dst = (y0 + y) * S + x0;

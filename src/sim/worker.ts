@@ -31,13 +31,16 @@ import { distanzaSegmenti, schedaPonte } from "../core/ponti";
 import type { Passaggio, PassoGreggi } from "../core/chiatte";
 import { lineCells } from "../core/works";
 
-export const BASE_ID = "palatino_base_v3", BASE_VECCHIA = "palatino_base_v2";
+/** nuove partite: v4, geometria senza rumore. v3 e v2 restano per i salvataggi che le citano (con il loro rumore). */
+export const BASE_ID = "palatino_base_v4", BASE_V3 = "palatino_base_v3", BASE_VECCHIA = "palatino_base_v2";
 let ACQUE = acqueJson as AcqueData, baseId = BASE_ID;
+/** ogni base ha la sua espansione: v2 e v3 con rumore (com'erano), v4 senza */
+function rumoreDi(id: string): boolean { return id !== BASE_ID; }
 /** terreno di partenza: quello di adesso ha colli rilevati e ruscelli; quello vecchio serve solo ai salvataggi fino alla versione 82 */
 function preparaBase(id: string, buf: ArrayBuffer): Grid {
-  const g = expandBase(parseBase(buf), FINE_CELL_CM);
+  const g = expandBase(parseBase(buf), FINE_CELL_CM, { rumore: rumoreDi(id) });
   if (id === BASE_VECCHIA) { ACQUE = acqueJson as AcqueData; baseId = id; return g; }
-  const r = scavaRuscelli(g, acqueJson as AcqueData, ruscelliJson as unknown as RuscelliDati); ACQUE = r.acque; baseId = BASE_ID;
+  const r = scavaRuscelli(g, acqueJson as AcqueData, ruscelliJson as unknown as RuscelliDati); ACQUE = r.acque; baseId = id;
   return r.grid;
 }
 const FINE_CELL_CM = 200;
@@ -1067,7 +1070,7 @@ ctx.onmessage = (e) => {
       }
       case "load": {
         if (!grid) return;
-        const id = m.vecchio ? BASE_VECCHIA : BASE_ID, prima = { grid, acque: ACQUE, id: baseId };
+        const id = m.idBase ?? (m.vecchio ? BASE_VECCHIA : BASE_V3), prima = { grid, acque: ACQUE, id: baseId };
         try {
           if (m.base) grid = preparaBase(id, m.base);
           world = loadWorld(JSON.parse(m.json), grid, ETA_REGIA, baseId, ACQUE); fulminiOggi = null;

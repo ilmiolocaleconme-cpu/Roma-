@@ -57,7 +57,13 @@ function hash2(x: number, y: number): number {
  * Porta la griglia di base (es. 10 m) a quella fine (es. 2 m) con interpolazione
  * bilineare intera, più un micro-rilievo deterministico di ±12 cm sulle celle asciutte.
  */
-export function expandBase(base: BaseFile, fineCellCm: number): Grid {
+/**
+ * Espansione della base alla cella fine. `rumore` (predefinito true, come palatino_base_v2 e v3) aggiunge
+ * a ogni cella asciutta ±12 cm pseudo-casuali: sono quote inventate, non dati del territorio.
+ * palatino_base_v4 usa `rumore: false`: la geometria è la sola interpolazione della sorgente.
+ */
+export function expandBase(base: BaseFile, fineCellCm: number, opzioni: { rumore?: boolean } = {}): Grid {
+  const rumore = opzioni.rumore !== false;
   const ratio = base.cellCm / fineCellCm;
   if (!Number.isInteger(ratio)) throw new Error("La cella di base deve essere multipla di quella fine");
   const n = base.n;
@@ -89,7 +95,7 @@ export function expandBase(base: BaseFile, fineCellCm: number): Grid {
       const i = y * size + x;
       const near = (fy * 2 < den ? y0 : y0 + 1) * n + (fx * 2 < den ? x0 : x0 + 1);
       const wet = w >= 5;
-      height[i] = wet ? h : h + ((hash2(x, y) % 25) - 12);
+      height[i] = wet || !rumore ? h : h + ((hash2(x, y) % 25) - 12);
       water[i] = wet ? Math.min(65535, w * 10) : 0;
       soil[i] = base.soil[near];
       veg[i] = base.veg[near];
