@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { celleDi, toccaRettangolo } from "../core/celleMucchio";
 import { conFuochi } from "./fuochi_shader";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
@@ -94,7 +95,7 @@ const KG_COVONI_AIA = 600;
 const KG_AIATA = 300, KG_PULA = 100;
 const KG_MUCCHIO_GRANO = 200; // ~0,25 m³ di farro (~0,75 t/m³ [Ipotesi])
 /** mucchio del cantiere. Pezzi interi (im): ogni pezzo si posa sul terreno sotto di lui; `pos`, `quota` e `raggio` servono a riposarli */
-type Mucchio = { im: THREE.InstancedMesh | null; mucchio: THREE.Object3D | null; kgPezzo: number; n: number; pos?: Float32Array; quota?: Float32Array; raggio?: number; cercato?: boolean; firma?: number[] };
+type Mucchio = { im: THREE.InstancedMesh | null; mucchio: THREE.Object3D | null; kgPezzo: number; n: number; pos?: Float32Array; quota?: Float32Array; raggio?: number; cercato?: boolean; celle?: Int32Array; versione?: number };
 interface Sito {
   tipo: string; gruppo: THREE.Group;
   passi: { mesh: THREE.Mesh; fase: number; passo: number; h0: number; h1: number; piano: THREE.Plane }[];
@@ -583,13 +584,16 @@ export class EdificiRenderer {
     gruppo.updateMatrixWorld(true);
     const gy = gruppo.getWorldPosition(new THREE.Vector3()).y, v = new THREE.Vector3();
     // quota del terreno nel punto (lx, lz) del gruppo, con un campione per lato del pezzo
-    const quotaIn = (lx: number, lz: number, r: number, M: THREE.Matrix4 | null) => {
+    // `raccolti` riceve i punti di scena campionati: servono a sapere da quali celle dipende il mucchio
+    const quotaIn = (lx: number, lz: number, r: number, M: THREE.Matrix4 | null, raccolti?: [number, number][]) => {
       let h = -Infinity;
       for (const [dx, dz] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]]) {
         v.set(lx + dx, 0, lz + dz); if (M) v.applyMatrix4(M); gruppo.localToWorld(v); h = Math.max(h, T.heightAt(v.x, v.z));
+        raccolti?.push([v.x, v.z]);
       }
       return h;
     };
+    const { dimensione, cellaM, meta } = T.griglia;
     for (const mat of MATERIALI) {
       const mu = s.mucchi[mat]; if (!mu) continue;
       if (mu.mucchio) { // mucchio di un modello intero: una sola quota, al centro
@@ -611,17 +615,20 @@ export class EdificiRenderer {
         }
         im.position.set(x0 + dx0, 0, z0 + dz0); im.updateMatrix();
       }
-      // firma del terreno sotto il mucchio: se cambia, si riposa
-      const firma: number[] = [];
-      for (const dx of [-1, 0, 1]) for (const dz of [-1, 0, 1]) firma.push(quotaIn(im.position.x + dx, im.position.z + dz, 0, null));
-      if (mu.firma && firma.every((h, i) => Math.abs(h - mu.firma![i]) < 1e-3)) continue;
-      mu.firma = firma;
+      // dipendenza per celle: si riposa solo se il terreno è cambiato in una cella da cui il mucchio dipende
+      if (mu.celle) {
+        const cambi = T.cambiDopo(mu.versione ?? -1);
+        if (cambi && cambi.every((c) => !toccaRettangolo(mu.celle!, dimensione, c))) continue;
+      }
+      const punti: [number, number][] = [];
       const arr = im.instanceMatrix.array as Float32Array;
       for (let k = 0; k < n; k++) {
-        const h = quotaIn(mu.pos[2 * k], mu.pos[2 * k + 1], r, im.matrix);
+        const h = quotaIn(mu.pos[2 * k], mu.pos[2 * k + 1], r, im.matrix, punti);
         arr[k * 16 + 13] = mu.quota[k] + (h - gy);
       }
       im.instanceMatrix.needsUpdate = true;
+      mu.celle = celleDi(punti, dimensione, cellaM, meta);
+      mu.versione = T.versioneTerreno;
     }
   }
 
