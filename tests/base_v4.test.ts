@@ -78,3 +78,18 @@ describe("v4: salvataggi", () => {
     expect(() => loadWorld(j3, v4, ETA_REGIA, "palatino_base_v4", acque)).toThrow(/terreno di base diverso/);
   });
 });
+
+describe("v2: partita con la base vecchia, sintetica (nessun salvataggio v2 reale nel repo)", () => {
+  it("salva e ricarica con palatino_base_v2 (con rumore, senza scavo dei ruscelli) senza cambiare stato", () => {
+    const rawV2 = leggi("palatino_base_v2.bin");
+    const g2 = expandBase(parseBase(rawV2.buffer.slice(rawV2.byteOffset, rawV2.byteOffset + rawV2.byteLength)), 200);
+    const w = new World(g2, ETA_REGIA, 5, acque);
+    w.enqueue({ tick: 1, kind: "scava", x: 900, y: 700, raggio: 4, cm: 150 });
+    for (let k = 0; k < 20; k++) w.step();
+    const json = JSON.parse(JSON.stringify(saveWorld(w, "palatino_base_v2")));
+    const w2 = loadWorld(json, g2, ETA_REGIA, "palatino_base_v2", acque);
+    expect(w2.stateHash()).toBe(w.stateHash());
+    // e non si carica con la base v3, che ha lo stesso rumore ma una sorgente diversa
+    expect(() => loadWorld(json, v3, ETA_REGIA, "palatino_base_v3", acque)).toThrow(/terreno di base diverso/);
+  });
+});
