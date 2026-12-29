@@ -8,6 +8,7 @@ import { telefono } from "./scena";
 import type { FullState } from "../sim/protocol";
 import { onde, suolo } from "./texture";
 import type { Territorio } from "../core/territorio";
+import { normaleSuperficie, quotaSuperficie } from "../core/superficie";
 import { CIGLIO_M, GLSL_APPEZZAMENTO } from "./particelle";
 import { VIE_LATI, type Vie } from "./vie";
 import { affiora, tintaRoccia } from "./roccia";
@@ -410,13 +411,19 @@ if (uContour > 0.5) {
   /** strade da disegnare sul terreno (src/render/vie.ts); va dato prima del primo disegno */
   usaVie(v: Vie) { for (const k of ["uVieA", "uVieB", "uVieC"] as const) this.vieU[k].value = v.uniforms[k].value as never; }
 
+  /** quota aggiornata (m) della superficie disegnata da vicino: gli stessi triangoli di `build` (src/core/superficie.ts) */
   heightAt(x: number, z: number): number {
-    const S = this.s.size;
-    if (this.oltre && (x < -this.half || z > this.half || x > this.half || z < -this.half)) return this.oltre.quota(x, z);
-    const gx = Math.min(S - 1, Math.max(0, Math.round((x + this.half) / this.cellM)));
-    const gy = Math.min(S - 1, Math.max(0, Math.round((this.half - z) / this.cellM)));
-    return this.s.height[gy * S + gx] / 100;
+    if (this.fuori(x, z)) return this.oltre!.quota(x, z);
+    return quotaSuperficie(this.s, (x + this.half) / this.cellM, (this.half - z) / this.cellM);
   }
+  /** normale della superficie disegnata (assi della scena, lunga 1): dice pendenza e verso del terreno sotto un oggetto */
+  normalAt(x: number, z: number): [number, number, number] {
+    if (!this.fuori(x, z)) return normaleSuperficie(this.s, (x + this.half) / this.cellM, (this.half - z) / this.cellM);
+    const T = this.oltre!, dx = (T.quota(x + 1, z) - T.quota(x - 1, z)) / 2, dz = (T.quota(x, z + 1) - T.quota(x, z - 1)) / 2, l = Math.sqrt(dx * dx + 1 + dz * dz);
+    return [-dx / l, 1 / l, -dz / l];
+  }
+  /** oltre la mappa di gioco, dove comincia il territorio */
+  private fuori(x: number, z: number): boolean { return !!this.oltre && (x < -this.half || z > this.half || x > this.half || z < -this.half); }
 
   private oraU = { value: 0 };
   /** fa correre le increspature con la corrente (solo aspetto; il livello viene dalla simulazione) */

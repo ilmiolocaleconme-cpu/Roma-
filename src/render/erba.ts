@@ -112,18 +112,6 @@ export class Erba {
     this.mesh.receiveShadow = !telefono;
   }
 
-  /** quota del terreno interpolata tra le quattro celle vicine (m) */
-  private quota(x: number, z: number): number {
-    const s = this.terrain.state, S = s.size, c = this.terrain.cellMeters, half = (S * c) / 2;
-    if (this.terrain.oltre && Math.max(Math.abs(x), Math.abs(z)) > half) return this.terrain.heightAt(x, z);
-    const fx = (x + half) / c, fy = (half - z) / c;
-    const x0 = Math.max(0, Math.min(S - 2, Math.floor(fx))), y0 = Math.max(0, Math.min(S - 2, Math.floor(fy)));
-    const tx = Math.min(1, Math.max(0, fx - x0)), ty = Math.min(1, Math.max(0, fy - y0));
-    const H = s.height, i = y0 * S + x0;
-    const a = H[i] + (H[i + 1] - H[i]) * tx, b = H[i + S] + (H[i + S + 1] - H[i + S]) * tx;
-    return (a + (b - a) * ty) / 100;
-  }
-
   update(target: THREE.Vector3, dist: number, tSec: number) {
     this.wind.value = tSec;
     this.mesh.visible = this.attiva && dist < DIST_MAX;
@@ -187,7 +175,7 @@ export class Erba {
         const sz = reed ? 1.4 + h2 * 1.1 : (0.32 + h2 * 0.38) * (this.altezza?.(ix, iy) ?? 1);
         q.setFromAxisAngle(up, h1 * Math.PI);
         sc.set(reed ? 0.7 : sz * 1.5, sz, reed ? 0.7 : sz * 1.5);
-        m4.compose(p.set(x, this.quota(x, z) - 0.03, z), q, sc);
+        m4.compose(p.set(x, this.terrain.heightAt(x, z) - 0.03, z), q, sc);
         m4.toArray(M, k * 16);
         // tinta: stessa macchia secca/verde del terreno sotto (vegetazione_colore.ts) + stagione + poca variazione per ciuffo
         tintaPrato(seccoVerde(ix * this.terrain.cellMeters, iy * this.terrain.cellMeters), tp);
