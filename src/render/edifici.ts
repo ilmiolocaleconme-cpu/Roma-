@@ -93,7 +93,8 @@ const KG_COVONI_AIA = 600;
 /** aiata del modello (M_aiata) e pula (M_pula): kg di grano e di pula a cui il modello ha scala 1 [Ipotesi] */
 const KG_AIATA = 300, KG_PULA = 100;
 const KG_MUCCHIO_GRANO = 200; // ~0,25 m³ di farro (~0,75 t/m³ [Ipotesi])
-type Mucchio = { im: THREE.InstancedMesh | null; mucchio: THREE.Object3D | null; kgPezzo: number; n: number };
+/** mucchio del cantiere. Pezzi interi (im): ogni pezzo si posa sul terreno sotto di lui; `pos`, `quota` e `raggio` servono a riposarli */
+type Mucchio = { im: THREE.InstancedMesh | null; mucchio: THREE.Object3D | null; kgPezzo: number; n: number; pos?: Float32Array; quota?: Float32Array; raggio?: number; cercato?: boolean; firma?: number[] };
 interface Sito {
   tipo: string; gruppo: THREE.Group;
   passi: { mesh: THREE.Mesh; fase: number; passo: number; h0: number; h1: number; piano: THREE.Plane }[];
@@ -559,6 +560,7 @@ export class EdificiRenderer {
     im.castShadow = true; im.receiveShadow = true; im.count = 0;
     // posti dal basso verso l'alto, una pila dopo l'altra: si prende dalla cima dell'ultima
     const larga = P.base * P.d + 0.5, m4 = new THREE.Matrix4(), rot = new THREE.Matrix4();
+    const pos = new Float32Array(2 * n), quota = new Float32Array(n);
     let k = 0;
     for (let pila = 0; k < n; pila++)
       for (let fila = 0; fila < P.base && k < n; fila++)
@@ -569,11 +571,62 @@ export class EdificiRenderer {
             m4.makeTranslation((q - (P.file - 1) / 2) * P.passo + (b - 0.5) * 0.08, fila * P.d * 0.87, pila * larga + P.d / 2 + (j + fila / 2) * P.d)
               .multiply(rot.makeRotationY(giro)).multiply(pz.matrix);
             im.setMatrixAt(k, m4);
+            pos[2 * k] = m4.elements[12]; pos[2 * k + 1] = m4.elements[14]; quota[k] = m4.elements[13];
           }
-    return { im, mucchio: null, kgPezzo: P.kg, n };
+    return { im, mucchio: null, kgPezzo: P.kg, n, pos, quota, raggio: P.d / 2 };
+  }
+
+  /** mucchi del cantiere sul terreno vero: ogni pezzo alla quota del terreno sotto di lui, non a quella del pavimento.
+   *  Il mucchio cerca il posto migliore con piccoli spostamenti (una volta sola); se il terreno sotto cambia, si riposa. Il terreno non si spiana. */
+  private riposaMucchi(s: Sito) {
+    const T = this.terrain, gruppo = s.gruppo;
+    gruppo.updateMatrixWorld(true);
+    const gy = gruppo.getWorldPosition(new THREE.Vector3()).y, v = new THREE.Vector3();
+    // quota del terreno nel punto (lx, lz) del gruppo, con un campione per lato del pezzo
+    const quotaIn = (lx: number, lz: number, r: number, M: THREE.Matrix4 | null) => {
+      let h = -Infinity;
+      for (const [dx, dz] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]]) {
+        v.set(lx + dx, 0, lz + dz); if (M) v.applyMatrix4(M); gruppo.localToWorld(v); h = Math.max(h, T.heightAt(v.x, v.z));
+      }
+      return h;
+    };
+    for (const mat of MATERIALI) {
+      const mu = s.mucchi[mat]; if (!mu) continue;
+      if (mu.mucchio) { // mucchio di un modello intero: una sola quota, al centro
+        const o = mu.mucchio; o.position.y = quotaIn(o.position.x, o.position.z, 0.3, null) - gy; continue;
+      }
+      const im = mu.im; if (!im || !mu.pos || !mu.quota || mu.raggio === undefined) continue;
+      const r = mu.raggio, n = mu.n;
+      im.updateMatrix();
+      if (!mu.cercato) { // il posto migliore: il pezzo più basso e il più alto sotto il mucchio devono essere i più vicini possibili
+        mu.cercato = true;
+        const x0 = im.position.x, z0 = im.position.z, base = [...Array(n).keys()].filter((k) => mu.quota![k] < r);
+        let migliore = -Infinity, dx0 = 0, dz0 = 0;
+        for (const dx of [0, -0.5, 0.5, -1, 1]) for (const dz of [0, -0.5, 0.5, -1, 1]) {
+          im.position.set(x0 + dx, 0, z0 + dz); im.updateMatrix();
+          let lo = Infinity, hi = -Infinity;
+          for (const k of base) { const h = quotaIn(mu.pos[2 * k], mu.pos[2 * k + 1], r, im.matrix); lo = Math.min(lo, h); hi = Math.max(hi, h); }
+          const costo = -(hi - lo); // meno dislivello sotto la base, meglio
+          if (costo > migliore + 1e-9) { migliore = costo; dx0 = dx; dz0 = dz; }
+        }
+        im.position.set(x0 + dx0, 0, z0 + dz0); im.updateMatrix();
+      }
+      // firma del terreno sotto il mucchio: se cambia, si riposa
+      const firma: number[] = [];
+      for (const dx of [-1, 0, 1]) for (const dz of [-1, 0, 1]) firma.push(quotaIn(im.position.x + dx, im.position.z + dz, 0, null));
+      if (mu.firma && firma.every((h, i) => Math.abs(h - mu.firma![i]) < 1e-3)) continue;
+      mu.firma = firma;
+      const arr = im.instanceMatrix.array as Float32Array;
+      for (let k = 0; k < n; k++) {
+        const h = quotaIn(mu.pos[2 * k], mu.pos[2 * k + 1], r, im.matrix);
+        arr[k * 16 + 13] = mu.quota[k] + (h - gy);
+      }
+      im.instanceMatrix.needsUpdate = true;
+    }
   }
 
   private mostraSito(s: Sito, c: NonNullable<EdificioDisegno["cant"]>) {
+    this.riposaMucchi(s);
     const nTerreno = c.nFasi - s.passiFase.length; // taglio e spianamento vengono prima e non hanno modello
     for (const p of s.passi) {
       const idx = nTerreno + p.fase;

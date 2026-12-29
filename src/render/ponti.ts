@@ -9,6 +9,19 @@ import { illumina } from "./fuochi_shader";
 import { telefono } from "./scena";
 import { colpoMaglio, FUNE_MAGLIO } from "./pose_chiatta";
 import { stoneTexture, woodTexture } from "./works";
+import { posaTronco } from "../core/posaTronco";
+
+/** tronco già posato nella catasta: sopra di lui il terreno "vero" per i tronchi che seguono */
+interface TroncoPosato { p: [number, number, number]; q: [number, number, number]; R: number }
+/** quota della cima di un tronco posato nel punto (X, Z), oppure -Infinity se il punto non è sopra di lui */
+function sopraTronco(t: TroncoPosato, X: number, Z: number): number {
+  const dx = t.q[0] - t.p[0], dz = t.q[2] - t.p[2], L2 = dx * dx + dz * dz;
+  const s = ((X - t.p[0]) * dx + (Z - t.p[2]) * dz) / L2;
+  if (s < 0 || s > 1) return -Infinity;
+  const w = Math.hypot(X - (t.p[0] + s * dx), Z - (t.p[2] + s * dz));
+  if (w > t.R) return -Infinity;
+  return t.p[1] + s * (t.q[1] - t.p[1]) + Math.sqrt(t.R * t.R - w * w);
+}
 
 const KG_TRONCO = 420, TRONCHI_MAX = 70, KG_TRAVE = 260; // un tronco disegnato sul piazzale
 const ZATTERA = { lunga: 6.5, larga: 4.4 };
@@ -262,8 +275,14 @@ export class PontiRenderer {
     R.forEach(([t, l], i) => { if (i < n) { T(x(t, l), y(t, l) - 0.2, z(t, l), x(t, l), y(t, l) + 0.9, z(t, l), 0.08); const [u, v] = R[(i + 1) % 4]; if (i + 1 < n && i !== 3) T(x(t, l), y(t, l) + 0.7, z(t, l), x(u, v), y(u, v) + 0.7, z(u, v), 0.025, 0xd8c9a0); } });
     if ((P.fatto[P.parti.findIndex((q) => q.tipo === "rampe")] ?? 0) <= 0) for (const l of [-D.larg / 2 - 0.3, D.larg / 2 + 0.3]) for (let i = 0; i < Math.max(0, n - 4); i++) { const t = -i * 2.5, X = D.X(t, l), Z = D.Z(t, l), h = this.terra(X, Z); T(X, h - 0.2, Z, X, h + 0.9, Z, 0.08); if (i) { const X0 = D.X(t + 2.5, l), Z0 = D.Z(t + 2.5, l); T(X, h + 0.7, Z, X0, this.terra(X0, Z0) + 0.7, Z0, 0.025, 0xd8c9a0); } }
     // catasta di tronchi: file a scalare
-    let tot = Math.min(TRONCHI_MAX, Math.ceil(C.pila.legnoDuro / KG_TRONCO)), k = 0; const d = 0.34;
-    for (let r = 0; tot > 0 && r < 8; r++) for (let i = 0; i < 13 - r && tot > 0; i++, tot--, k++) { const l = -5 + (i + r / 2) * d, h = Math.max(y(-3, l), y(-1, l), y(-5, l)) + d / 2 + r * d * 0.87; T(x(-5.6 + (k % 3) * 0.12, l), h, z(-5.6 + (k % 3) * 0.12, l), x(-0.6 + (k % 4) * 0.1, l), h, z(-0.6 + (k % 4) * 0.1, l), d * 0.94, D.toni(k * 3)); }
+    // ogni tronco poggia su due punti alti lungo la sua lunghezza (posaTronco): il terreno vero, o la cima dei tronchi sotto
+    let tot = Math.min(TRONCHI_MAX, Math.ceil(C.pila.legnoDuro / KG_TRONCO)), k = 0; const d = 0.34, raggio = d * 0.94 / 2, posati: TroncoPosato[] = [];
+    const suolo = (X: number, Z: number) => { let h = this.terra(X, Z); for (const t of posati) h = Math.max(h, sopraTronco(t, X, Z)); return h; };
+    for (let r = 0; tot > 0 && r < 8; r++) for (let i = 0; i < 13 - r && tot > 0; i++, tot--, k++) {
+      const l = -5 + (i + r / 2) * d;
+      const pz = posaTronco(suolo, [x(-5.6 + (k % 3) * 0.12, l), z(-5.6 + (k % 3) * 0.12, l)], [x(-0.6 + (k % 4) * 0.1, l), z(-0.6 + (k % 4) * 0.1, l)], raggio, { lato: 0, lungo: 0.4, imbardata: 0.2 });
+      posati.push({ p: pz.p, q: pz.q, R: raggio }); T(pz.p[0], pz.p[1], pz.p[2], pz.q[0], pz.q[1], pz.q[2], d * 0.94, D.toni(k * 3));
+    }
     const base = new THREE.Matrix4(), sc = new THREE.Vector3(), p = new THREE.Vector3();
     base.makeBasis(new THREE.Vector3(ux, 0, uz), this.su, new THREE.Vector3(-uz, 0, ux)); this.q.setFromRotationMatrix(base);
     // travi squadrate: quelle arrivate dalla bottega
