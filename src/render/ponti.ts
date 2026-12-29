@@ -9,7 +9,9 @@ import { illumina } from "./fuochi_shader";
 import { telefono } from "./scena";
 import { colpoMaglio, FUNE_MAGLIO } from "./pose_chiatta";
 import { stoneTexture, woodTexture } from "./works";
-import { nuovoDeposito, sistema, type Slot } from "../core/deposito";
+import { nuovoDeposito, sistema } from "../core/deposito";
+import { generaDisposizione } from "../core/disposizione";
+import { naturale, copre } from "../core/appoggio";
 
 
 const KG_TRONCO = 420, TRONCHI_MAX = 70, KG_TRAVE = 260; // un tronco disegnato sul piazzale
@@ -266,12 +268,19 @@ export class PontiRenderer {
     // catasta di tronchi: file a scalare
     // catasta: si posano solo i tronchi che superano il controllo di appoggio; gli altri restano in riserva (non si perdono)
     const tot = Math.min(TRONCHI_MAX, Math.ceil(C.pila.legnoDuro / KG_TRONCO)), d = 0.34, raggio = d * 0.94 / 2;
-    const slot: Slot[] = [];
-    for (let r = 0; r < 8; r++) for (let i = 0; i < 13 - r; i++) {
-      const l = -5 + (i + r / 2) * d, k = slot.length;
-      slot.push({ A: [x(-5.6 + (k % 3) * 0.12, l), z(-5.6 + (k % 3) * 0.12, l)], B: [x(-0.6 + (k % 4) * 0.1, l), z(-0.6 + (k % 4) * 0.1, l)] });
+    // superficie: il riporto del piazzale è la riva reale (terreno naturale), non l'impalcato del ponte
+    const riva = naturale(this.terra.bind(this)), ang = Math.atan2(uz, ux);
+    const area = { cx: x(-3.1, 0), cz: z(-3.1, 0), a: 2.5, b: 4.5, ang };
+    // [Ipotesi] la fascia centrale (l in ±0,7 m) è il passaggio verso l'asse del ponte: da verificare con i percorsi dei lavoratori
+    const passaggio = { cx: x(-3.1, 0), cz: z(-3.1, 0), a: 2.5, b: 0.7, ang };
+    const reg = { lunghezza: 3.2, diametro: d * 0.94, corridoioOgni: 16, corridoioM: 1.2, interdetti: [passaggio] };
+    let dep = nuovoDeposito(tot);
+    if (copre(riva, area)) {
+      const primo = generaDisposizione(riva, area, { ...reg, livello: 0 });
+      dep = sistema(dep, (X, Z) => this.terra(X, Z), primo.slot, raggio, { cerca: false });
+      const sopra = generaDisposizione(riva, area, { ...reg, livello: 1 }, dep.posati);
+      dep = sistema(dep, (X, Z) => this.terra(X, Z), sopra.slot, raggio, { cerca: false }, primo.slot.length);
     }
-    const dep = sistema(nuovoDeposito(tot), (X, Z) => this.terra(X, Z), slot, raggio, { cerca: true, lato: 0, lungo: 0.4, imbardata: 0.2 });
     for (const t of dep.posati) T(t.p[0], t.p[1], t.p[2], t.q[0], t.q[1], t.q[2], d * 0.94, D.toni(t.slot * 3));
     const base = new THREE.Matrix4(), sc = new THREE.Vector3(), p = new THREE.Vector3();
     base.makeBasis(new THREE.Vector3(ux, 0, uz), this.su, new THREE.Vector3(-uz, 0, ux)); this.q.setFromRotationMatrix(base);
