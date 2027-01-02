@@ -100,7 +100,7 @@ describe("salvataggio a delta", () => {
     const { bosco, ...resto } = s;
     // dal 2026-12-15 anche i posti "pascolo" (pastori) con la zona di ogni gregge
     // e le 40 capanne di partenza (thread casa)
-    // e dalla versione 30 il sostegno di ognuna sul pendio (circa 1 kB in tutto)
+    // e dalla versione 30 il sostegno di ognuna sul pendio: misurati 1.732 byte in tutto su questo scenario (50.790 con i sostegni, 49.058 senza)
     expect(JSON.stringify(resto).length).toBeLessThan(52_000);
     expect(bosco).toBeDefined();
   });
