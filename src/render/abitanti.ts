@@ -22,7 +22,7 @@ export type MsgAbitanti = {
   t: "abitanti"; n: number;
   id: Uint32Array;
   /** x, z in metri di scena, a coppie */
-  xz: Float32Array;
+  xz: Float32Array; /** quota sulla scala di casa, NaN = sul terreno */ y?: Float32Array;
   /** 0 fermo, 1 cammina, 2 lavora (campi, scavi, bosco), 3 corre, 4 cammina con un carico (fascio di legna),
    *  5 colpito (una volta), 6 caduto (resta a terra) */
   stato: Uint8Array;
@@ -132,7 +132,7 @@ type Figura = {
   attiva: string; libera: boolean; pari: boolean; fase: number; tinte: Tinte;
 };
 type Ab = {
-  id: number; px: number; pz: number; cx: number; cz: number; yp: number; yc: number;
+  id: number; /** quote sulla scala di casa (NaN = sul terreno) */ py: number; cy: number; px: number; pz: number; cx: number; cz: number; yp: number; yc: number;
   x: number; y: number; z: number; yaw: number; vel: number;
   stato: number; tipo: number; mestiere: number; lavoro: number; fig: Figura | null; visto: number;
 };
@@ -277,14 +277,14 @@ export class AbitantiRenderer {
       let a = this.ab.get(id);
       if (!a) {
         const d0 = Number.isFinite(msg.dir[i]) ? msg.dir[i] : ((id * 2654435761) >>> 0) / 4294967296 * 2 * Math.PI; // fermo: NaN dal nucleo
-        a = { id, px: x, pz: z, cx: x, cz: z, yp: d0, yc: d0, x, y: 0, z, yaw: d0, vel: 0, stato: 0, tipo: 0, mestiere: 0, lavoro: 0, fig: null, visto: 0 };
+        a = { id, py: NaN, cy: NaN, px: x, pz: z, cx: x, cz: z, yp: d0, yc: d0, x, y: msg.y && !Number.isNaN(msg.y[i]) ? msg.y[i] : this.quota(x, z), z, yaw: d0, vel: 0, stato: 0, tipo: 0, mestiere: 0, lavoro: 0, fig: null, visto: 0 };
         this.ab.set(id, a);
       } else {
         a.vel = Math.hypot(x - a.cx, z - a.cz) / PERIODO;
         if (Math.hypot(x - a.x, z - a.z) > 25) { a.x = x; a.z = z; a.vel = 0; } // salto di un viaggio lungo: compare di là, non attraversa la mappa scivolando
-        a.px = a.x; a.pz = a.z; a.yp = a.yaw;
+        a.px = a.x; a.pz = a.z; a.yp = a.yaw; a.py = Number.isNaN(a.cy) ? NaN : a.y;
       }
-      a.cx = x; a.cz = z;
+      a.cx = x; a.cz = z; a.cy = msg.y ? msg.y[i] : NaN;
       a.yc = Number.isFinite(msg.dir[i]) ? msg.dir[i] : a.yc;
       a.stato = msg.stato[i]; a.tipo = msg.tipo[i]; a.visto = this.giro;
       a.mestiere = msg.mestiere ? msg.mestiere[i] : 0;
@@ -315,7 +315,9 @@ export class AbitantiRenderer {
       a.x = a.px + (a.cx - a.px) * t; a.z = a.pz + (a.cz - a.pz) * t;
       a.yaw = a.yp + angolo(a.yc - a.yp) * Math.min(1, t * 2);
       const e = this.precisi?.get(a.id); if (e) { a.x = e.x; a.z = e.z; a.yaw = e.dir; if (e.vel !== undefined) a.vel = e.vel; }
-      a.y = this.quota(a.x, a.z);
+      // sulla scala di casa la quota la dà il thread dei percorsi; altrove si sta sul terreno
+      const suolo = Number.isNaN(a.cy) || Number.isNaN(a.py) ? this.quota(a.x, a.z) : 0;
+      a.y = Number.isNaN(a.cy) ? suolo : (Number.isNaN(a.py) ? suolo : a.py) * (1 - t) + a.cy * t;
     }
     if (this.tempo >= this.prossimaScelta) { this.scegli(camera); this.prossimaScelta = this.tempo + SCELTA_OGNI; }
 

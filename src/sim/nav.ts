@@ -4,6 +4,7 @@
 import { Crowd, CrowdAgent, init, NavMesh } from "recast-navigation";
 import { generateTiledNavMesh } from "recast-navigation/generators";
 import { Rng } from "../core/rng";
+import { fermata, mescola, lunga, PASSO_SCALA, sullaScala, vicinoA } from "./salita";
 
 export interface NavRegion { gx0: number; gy0: number; cells: number; step: number }
 
@@ -168,7 +169,7 @@ export interface MetaPersona { id: number; tipo: number; posto: number; lavora: 
   /** taglio con trasporto: dopo un po' di lavoro porta un carico di legna al villaggio e torna (il costo dei viaggi è già nel nucleo) */
   porta?: boolean;
   /** capanna della famiglia (metri di scena): ci si torna la sera e ci si dorme (thread casa, giorno e notte) */
-  casa?: { x: number; z: number } | null;
+  casa?: { x: number; z: number; /** scala di casa: x, y, z dal piede fin dentro la porta */ via?: number[] } | null;
   /** posto oltre il fiume: da dove si entra sul ponte (metri di scena); la strada fino lì non si mostra */
   ingresso?: { x: number; z: number } | null;
   /** ripara la capanna della famiglia: lavora lì intorno */
@@ -193,17 +194,13 @@ const LONTANO_M = 80, VISIBILE_M = 30;
 const VIAGGIO_MAX = 900;
 
 /** hash intero deterministico (id, contatore) → 0..2^32-1, per scegliere i punti senza toccare il generatore del nucleo */
-function mescola(a: number, b: number): number {
-  let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x632be5ab, 0xc2b2ae35);
-  h ^= h >>> 16; h = Math.imul(h, 0x7feb352d); h ^= h >>> 15; h = Math.imul(h, 0x846ca68b); h ^= h >>> 16;
-  return h >>> 0;
-}
 
 interface Persona { a: CrowdAgent; meta: MetaPersona; conta: number; attesa: number; arrivato: boolean; chiave: string;
   /** 0 lavora, 1 porta il carico al villaggio, 2 torna alla zona, 3 va a prendere la merce, 4 la porta */ carico: number; lavori: number; velocita: number;
   /** sera/notte: già partito per casa */ casaFatta?: boolean;
   /** è arrivato almeno una volta sul posto di lavoro (prima cammina o aspetta, non lavora) */ sulPosto: boolean;
-  /** passi dall'ultima partenza */ viaggio: number }
+  /** passi dall'ultima partenza */ viaggio: number;
+  /** metri fatti sulla scala di casa (0 = a terra) e verso: chi è sulla scala non segue la folla */ su: number; sale: boolean }
 
 /** Folla degli abitanti: ognuno va nel posto che gli dà il nucleo e lì si muove piano tra punti della zona.
  *  Le posizioni non entrano nel salvataggio: al caricamento ognuno riparte dal suo posto. */
@@ -224,7 +221,7 @@ export class Popolo {
       // è notte: chi era ancora lontano è rientrato
       if (buio) for (const p of this.persone.values()) if (p.meta.casa && !(p.casaFatta && p.arrivato)) {
         const s = this.snap(p.meta.casa.x, p.meta.casa.z, 15);
-        if (s) { p.a.teleport(s); p.a.resetMoveTarget(); p.casaFatta = true; p.arrivato = true; p.attesa = 300; }
+        if (s) { p.a.teleport(s); p.a.resetMoveTarget(); p.casaFatta = true; p.arrivato = true; p.attesa = 300; if (p.meta.casa.via) { p.su = lunga(p.meta.casa.via); p.sale = true; } }
       }
       return;
     }
@@ -252,6 +249,7 @@ export class Popolo {
   /** punto n-esimo per una persona: una cella della zona del posto, oppure vicino al villaggio */
   private punto(m: MetaPersona, n: number): { x: number; z: number } {
     const h = mescola(m.id, n), half = (this.size * this.cellM) / 2;
+    if (this.aCasa && m.casa?.via) return { x: m.casa.via[0], z: m.casa.via[2] }; // al piede della scala
     if (this.aCasa && m.casa) {
       // davanti alla capanna, entro pochi metri
       const r = 2 + 3 * (((h >>> 8) & 0xff) / 255), ang = ((h & 0xff) / 256) * Math.PI * 2;
@@ -326,14 +324,15 @@ export class Popolo {
         const v = mescola(m.id, 77) % 30;
         const a = this.crowd.addAgent(s, { radius: m.tipo === 3 ? 0.25 : 0.32, height: m.tipo === 3 ? 1.1 : 1.65, maxAcceleration: 4,
           maxSpeed: (m.tipo >= 2 ? 0.9 : 1.25) + v / 100, collisionQueryRange: 2.5, pathOptimizationRange: 12, separationWeight: 1.5 });
-        p = { a, meta: m, conta: 0, attesa: mescola(m.id, 5) % 200, arrivato: true, chiave, sulPosto: !da && !this.aCasa, viaggio: 0, carico: 0, lavori: mescola(m.id, 9) % LAVORI_PER_CARICO, velocita: (m.tipo >= 2 ? 0.9 : 1.25) + v / 100 };
+        p = { a, meta: m, conta: 0, attesa: mescola(m.id, 5) % 200, arrivato: true, chiave, sulPosto: !da && !this.aCasa, viaggio: 0, su: 0, sale: false, carico: 0, lavori: mescola(m.id, 9) % LAVORI_PER_CARICO, velocita: (m.tipo >= 2 ? 0.9 : 1.25) + v / 100 };
         this.persone.set(m.id, p);
         if (da) { p.attesa = 0; this.vai(p, false); }
         continue;
       }
       const cambio = p.chiave !== chiave;
       p.meta = m;
-      if (cambio) { p.chiave = chiave; p.attesa = 0; p.sulPosto = false; if (p.carico === 1 || p.carico === 4) p.a.updateParameters({ maxSpeed: p.velocita }); p.carico = 0; if (!(m.merce && !this.aCasa && this.versoMerce(p, 3))) this.vai(p, false); }
+      if (cambio && p.su > 0) { p.chiave = chiave; p.attesa = 0; p.arrivato = true; p.sulPosto = false; p.carico = 0; } // prima scende la scala, poi va
+      else if (cambio) { p.chiave = chiave; p.attesa = 0; p.sulPosto = false; if (p.carico === 1 || p.carico === 4) p.a.updateParameters({ maxSpeed: p.velocita }); p.carico = 0; if (!(m.merce && !this.aCasa && this.versoMerce(p, 3))) this.vai(p, false); }
     }
     for (const [id, p] of this.persone) if (!visti.has(id)) { this.crowd.removeAgent(p.a); this.persone.delete(id); }
   }
@@ -342,6 +341,9 @@ export class Popolo {
     const t0 = performance.now();
     this.crowd.update(dt);
     for (const p of this.persone.values()) {
+      const via = p.meta.casa?.via;
+      if (p.su > 0 && (!this.aCasa || !via)) { p.sale = false; p.su = via ? Math.max(0, p.su - dt * PASSO_SCALA) : 0; continue; } // scende, e solo dopo riparte
+      if (via && this.aCasa && p.casaFatta && p.arrivato && (p.su > 0 || vicinoA(p.a.position(), via))) { p.sale = true; p.su = Math.min(fermata(p.meta.id, via), p.su + dt * PASSO_SCALA); }
       if (!p.arrivato) {
         const q = p.a.position(), t = p.a.target();
         const bloccato = ++p.viaggio > VIAGGIO_MAX && !this.aCasa;
@@ -372,17 +374,23 @@ export class Popolo {
     const dentro = (p: Persona) => this.notte && !!p.meta.casa && !!p.casaFatta && p.arrivato;
     let n = 0;
     for (const p of this.persone.values()) if (!dentro(p)) n++;
-    const id = new Uint32Array(n), xz = new Float32Array(n * 2), y = new Float32Array(n), stato = new Uint8Array(n), tipo = new Uint8Array(n), dir = new Float32Array(n), mestiere = new Uint8Array(n), lavoro = new Uint8Array(n);
+    const id = new Uint32Array(n), xz = new Float32Array(n * 2), y = new Float32Array(n), stato = new Uint8Array(n), tipo = new Uint8Array(n), dir = new Float32Array(n), mestiere = new Uint8Array(n), lavoro = new Uint8Array(n), /** 1 = sulla scala di casa: vale y, non il terreno */ su = new Uint8Array(n);
     let i = 0;
     for (const p of this.persone.values()) {
       if (dentro(p)) continue;
+      const via = p.meta.casa?.via, s = p.su > 0 && via ? sullaScala(via, p.su, p.meta.id) : null;
+      if (s) {
+        const va = !p.sale || p.su < fermata(p.meta.id, via!) - 0.01;
+        id[i] = p.meta.id; xz[i * 2] = s.x; xz[i * 2 + 1] = s.z; y[i] = s.y; su[i] = 1; tipo[i] = p.meta.tipo; mestiere[i] = p.meta.mestiere ?? 0; stato[i] = va ? STATO_CAMMINA : STATO_FERMO;
+        dir[i] = va ? s.dir + (p.sale ? 0 : Math.PI) : NaN; i++; continue;
+      }
       const q = p.a.position(), v = p.a.velocity(), vel = Math.hypot(v.x, v.z);
       id[i] = p.meta.id; xz[i * 2] = q.x; xz[i * 2 + 1] = q.z; y[i] = q.y; tipo[i] = p.meta.tipo; mestiere[i] = p.meta.mestiere ?? 0; lavoro[i] = p.meta.gesto ?? 0;
       stato[i] = vel > 0.15 ? (p.carico === 1 || p.carico === 4 ? STATO_PORTA : STATO_CAMMINA) : p.arrivato && p.sulPosto && p.meta.lavora && p.carico === 0 ? STATO_LAVORA : STATO_FERMO;
       dir[i] = vel > 0.05 ? Math.atan2(v.x, v.z) : NaN;
       i++;
     }
-    return { n, id, xz, y, stato, tipo, dir, mestiere, lavoro };
+    return { n, id, xz, y, stato, tipo, dir, mestiere, lavoro, su };
   }
 
   /** posizioni attuali per ricreare la folla dopo una nuova navmesh */

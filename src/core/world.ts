@@ -55,7 +55,7 @@ export type Command =
   /** Posti di lavoro (economia): il giocatore decide dove e quante persone. */
   | { tick: number; kind: "lavoro"; op: ComandoLavoro }
   /** Edificio posato dal giocatore: (x, y) = cella toccata, centro dell'impronta; rot in quarti di giro. Diventa un cantiere. */
-  | { tick: number; kind: "edificio"; tipo: string; x: number; y: number; rot: number }
+  | { tick: number; kind: "edificio"; tipo: string; x: number; y: number; rot: number; /** sostegno scelto dal giocatore; assente = decidono gli abitanti */ sostegno?: import("./sostegni").Sostegno }
   | { tick: number; kind: "amplia"; id: number }
   | { tick: number; kind: "demolisci"; id: number }
   | { tick: number; kind: "fuoco"; id: number; acceso: boolean }
@@ -371,7 +371,8 @@ export class World {
   }
   /** una discesa al fiume si mette da sola sul punto di riva libero più vicino al tocco, girata verso l'acqua; gli altri edifici restano dove sono */
   aggancia(tipo: string, x: number, y: number, rot: Rotazione): { x: number; y: number; rot: Rotazione } {
-    const D = this.era.acquaBere?.discesa, E = this.edifici, S = this.size; if (!D || !E?.dati.edifici[tipo]?.funzione.discesaTevere) return { x, y, rot };
+    const D = this.era.acquaBere?.discesa, E = this.edifici, S = this.size; if (E?.dati.edifici[tipo]?.rupe) return E.versoRoccia(this.mondoEdifici(), tipo, x, y, rot);
+    if (!D || !E?.dati.edifici[tipo]?.funzione.discesaTevere) return { x, y, rot };
     const R = D.agganciaM / (this.cellCm / 100), fiume = this.waterSim.river, prove: { x: number; y: number; rot: Rotazione; d: number }[] = [], m = this.mondoEdifici();
     for (const i of this.rivaTevere) {
       const a = i % S, b = Math.floor(i / S); if (Math.hypot(a - x, b - y) > R) continue;
@@ -1755,7 +1756,7 @@ export class World {
     if (c.kind === "ponte") { this.ponti?.posa(this.mondoPonti(), [c.a[0] | 0, c.a[1] | 0], [c.b[0] | 0, c.b[1] | 0], { campate: c.campate, larghezzaCm: c.larghezzaCm, tipo: c.tipo }); return; }
     if (c.kind === "pianoPonte") { this.ponti?.piano(this, c.id | 0, !!c.togli, this.ponteInUso(c.id | 0)); return; }
     if (c.kind === "chiatta") { this.chiatte?.posa(this.mondoPonti(), [c.a[0] | 0, c.a[1] | 0], [c.b[0] | 0, c.b[1] | 0], c.barca === undefined ? undefined : String(c.barca)); return; }
-    if (c.kind === "edificio") { const q = this.aggancia(String(c.tipo), c.x | 0, c.y | 0, ((c.rot | 0) & 3) as Rotazione); this.edifici?.posa(this.mondoEdifici(), String(c.tipo), q.x, q.y, q.rot); return; }
+    if (c.kind === "edificio") { const q = this.aggancia(String(c.tipo), c.x | 0, c.y | 0, ((c.rot | 0) & 3) as Rotazione); this.edifici?.posa(this.mondoEdifici(), String(c.tipo), q.x, q.y, q.rot, undefined, c.sostegno); return; }
     if ((c.kind === "scava" || c.kind === "alza" || c.kind === "fossato" || c.kind === "opera") && this.cantieriAttivi && this.economia?.dati.lavoro.cantieri) { this.creaCantiere(c); return; }
     this.applyNow(c);
   }
@@ -1884,7 +1885,7 @@ export class World {
   mondoEdifici(): MondoPerEdifici {
     const w = this;
     return {
-      size: w.size, cellCm: w.cellCm, get tick() { return w.tick; }, height: w.height, water: w.water, veg: w.veg, opera: w.opera, base: w.base,
+      size: w.size, cellCm: w.cellCm, get tick() { return w.tick; }, height: w.height, water: w.water, soil: w.soil, veg: w.veg, opera: w.opera, base: w.base,
       economia: w.economia, dirty: w.dirty, registro: w.registro, waterSim: w.waterSim,
       celleOccupate: () => {
         const out: Int32Array[] = [];

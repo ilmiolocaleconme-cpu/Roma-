@@ -422,6 +422,7 @@ function sendEdifici(forza = false) {
   if (!world?.edifici) return;
   const lista = world.edifici.info(world.economia);
   dettagliCase(world, lista);
+  const scale = world.edifici.scale(world.mondoEdifici()); for (const q of lista) { const s = scale.get(q.id); if (s) q.scala = s; }
   dettagliMagazzini(world, lista);
   dettagliMercato(world, lista);
   dettagliAcqua(world, lista);
@@ -583,12 +584,12 @@ let zattereViste = false, paloVisto = "", viaggiOra: ReturnType<typeof trasporti
 /** merci in viaggio, comprese quelle per i piazzali dei ponti */
 function inViaggio(w: World) { const V = trasporti(w); V.push(...viaggiCantieri(w, new Set(V.map((v) => v.persona)))); V.push(...acquaioli(w)); return V; }
 /** chi porta le merci esce dalla folla: cammina sulla strada del suo viaggio */
-function conPortatori(w: World, s: ReturnType<Nav.Popolo["istantanea"]>) {
+function conPortatori(w: World, s: Omit<ReturnType<Nav.Popolo["istantanea"]>, "su">) {
   viaggiOra = inViaggio(w); const V = viaggiOra.filter((v) => !v.bestia);
   if (!V.length) return s;
   const via = new Set(V.map((v) => v.persona)), m = w.cellCm / 100, half = (w.size * m) / 2, tieni: number[] = [];
   for (let i = 0; i < s.n; i++) if (!via.has(s.id[i])) tieni.push(i);
-  const n = tieni.length + V.length, o = { n, id: new Uint32Array(n), xz: new Float32Array(n * 2), y: new Float32Array(n), stato: new Uint8Array(n), tipo: new Uint8Array(n), dir: new Float32Array(n), mestiere: new Uint8Array(n), lavoro: new Uint8Array(n) };
+  const n = tieni.length + V.length, o = { n, id: new Uint32Array(n), xz: new Float32Array(n * 2), y: new Float32Array(n).fill(NaN), stato: new Uint8Array(n), tipo: new Uint8Array(n), dir: new Float32Array(n), mestiere: new Uint8Array(n), lavoro: new Uint8Array(n) };
   tieni.forEach((i, k) => { o.id[k] = s.id[i]; o.xz[k * 2] = s.xz[i * 2]; o.xz[k * 2 + 1] = s.xz[i * 2 + 1]; o.y[k] = s.y[i]; o.stato[k] = s.stato[i]; o.tipo[k] = s.tipo[i]; o.dir[k] = s.dir[i]; o.mestiere[k] = s.mestiere[i]; o.lavoro[k] = s.lavoro[i]; });
   V.forEach((v, j) => { const k = tieni.length + j, lato = v.mezzo === "persona" ? 0 : 1.3; // con le bestie cammina di fianco
     o.id[k] = v.persona; o.xz[k * 2] = (v.x + 0.5) * m - half - v.dy * lato; o.xz[k * 2 + 1] = half - (v.y + 0.5) * m - v.dx * lato; o.stato[k] = v.gesto ? 2 : 1; o.lavoro[k] = v.gesto ?? 0; o.tipo[k] = v.tipo; o.dir[k] = Math.atan2(v.dx, -v.dy); });
@@ -596,7 +597,8 @@ function conPortatori(w: World, s: ReturnType<Nav.Popolo["istantanea"]>) {
 }
 function sendAbitanti() {
   if (!popolo) { if (world) post({ t: "trasporti", lista: inViaggio(world) }); return; }
-  const s = world ? conPortatori(world, popolo.istantanea()) : popolo.istantanea();
+  const { su, ...q } = popolo.istantanea(); for (let i = 0; i < q.n; i++) if (!su[i]) q.y[i] = NaN; // al disegno serve la quota solo di chi è sulla scala
+  const s = world ? conPortatori(world, q) : q;
   if (world) { const Z = cantieriPonte.muovi(world, s); if (Z.length || zattereViste) { zattereViste = Z.length > 0; post({ t: "zattereOpera", lista: Z }); }
     const pv = Z.map((z) => `${z.ponte}:${z.palo?.k}:${z.palo?.i}`).join(); if (pv !== paloVisto) { paloVisto = pv; sendPonti(); }
     // chi porta qualcosa dal piazzale all'opera lo ha in spalla
@@ -1096,10 +1098,10 @@ ctx.onmessage = (e) => {
       case "edificioProva": {
         if (!world?.edifici) { post({ t: "edificioEsito", prova: m.t === "edificioProva", tipo: String(m.tipo), x: m.x | 0, y: m.y | 0, rot: m.rot & 3, ok: false, motivo: "edifici non disponibili" }); return; }
         const tipo = String(m.tipo), x = m.x | 0, y = m.y | 0, rot = (m.rot | 0) & 3;
-        const q = world.aggancia(tipo, x, y, rot as 0 | 1 | 2 | 3), es = world.edifici.prova(world.mondoEdifici(), tipo, q.x, q.y, q.rot);
-        post({ t: "edificioEsito", prova: m.t === "edificioProva", tipo, x, y, rot, qui: q, ok: es.ok, ...(es.ok ? {} : { motivo: es.motivo }) });
+        const q = world.aggancia(tipo, x, y, rot as 0 | 1 | 2 | 3), es = world.edifici.prova(world.mondoEdifici(), tipo, q.x, q.y, q.rot, m.sostegno);
+        post({ t: "edificioEsito", prova: m.t === "edificioProva", tipo, x, y, rot, qui: q, ok: es.ok, ...(es.ok ? (es.sostegno ? { sostegno: es.sostegno } : {}) : { motivo: es.motivo }) });
         if (m.t === "edificio" && es.ok) {
-          world.enqueue({ tick: world.tick + 1, kind: "edificio", tipo, x, y, rot });
+          world.enqueue({ tick: world.tick + 1, kind: "edificio", tipo, x, y, rot, ...(m.sostegno ? { sostegno: m.sostegno } : {}) });
           if (paused) { world.step(); flushDirty(); }
           sincronizzaPopolo(); sendEdifici();
         }

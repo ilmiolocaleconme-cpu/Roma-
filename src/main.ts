@@ -10,6 +10,7 @@ import { ALTEZZE, altezzaDi, inquadraRegione, inquadraTutto, type Altezza } from
 import { Orizzonte } from "./render/orizzonte";
 import { MercatoRenderer } from "./render/mercato";
 import { PoderiRenderer } from "./render/poderi";
+import { RupiRenderer } from "./render/rupi";
 import { OfficineRenderer } from "./render/officine";
 import { TIPI_NUOVI } from "./render/officine_geo";
 import { Territorio, type PaccoLargo, type PaccoTerritorio } from "./core/territorio";
@@ -92,6 +93,7 @@ const quotaAcqua = (x: number, z: number) => { if (!terrain) return 0; const c =
 const pianoDi = (x: number, z: number) => (terrain ? Math.max(terrain.heightAt(x, z), ponti?.quota(x, z) ?? -Infinity, chiatte?.quota(x, z) ?? -Infinity) : 0);
 let officine: OfficineRenderer | null = null; // cave, botteghe e deposito un passo alla volta, merci in viaggio (src/render/officine.ts)
 let ultimeOfficine: import("./sim/officine").OfficinaInfo[] = [];
+let rupi: RupiRenderer | null = null; // case nella roccia (src/render/rupi.ts)
 let poderi: PoderiRenderer | null = null; // capanne finite, tutte diverse, e orti di casa (src/render/poderi.ts)
 let mercato: MercatoRenderer | null = null; // banchi del mercato comune con la merce che c'è davvero (src/render/mercato.ts)
 let basamenti: BasamentiRenderer | null = null; // pietre a secco ai bordi degli edifici spianati sui pendii
@@ -197,11 +199,16 @@ const riceviNucleo = (e: MessageEvent<FromWorker>) => {
       if (m.prova) {
         if (mode !== "edifici" || !posaEdificio || posaEdificio.x !== m.x || posaEdificio.y !== m.y || pannelloEdifici.scelta().tipo !== m.tipo || pannelloEdifici.scelta().rot !== m.rot) break;
         posaEdificio.ok = m.ok;
-        edifici?.anteprima(m.tipo, m.qui?.x ?? m.x, m.qui?.y ?? m.y, m.qui?.rot ?? m.rot, m.ok);
-        pannelloEdifici.esito(m.ok, m.motivo ?? "Si può costruire qui");
+        const s = m.sostegno, v = s?.voci.find((q) => q.tipo === s.scelto), so = v && { tipo: v.tipo, quota: v.quota, girata: v.scala?.verso === -1 };
+        // il sostegno voluto prima non regge nel punto nuovo: decidono di nuovo gli abitanti
+        if (!m.ok && pannelloEdifici.azzeraVoluto()) { provaEdificio(m.tipo, m.rot); break; }
+        edifici?.anteprima(m.tipo, m.qui?.x ?? m.x, m.qui?.y ?? m.y, m.qui?.rot ?? m.rot, m.ok, so);
+        basamenti?.anteprima(so ? { tipo: m.tipo, x: m.qui?.x ?? m.x, y: m.qui?.y ?? m.y, rot: m.qui?.rot ?? m.rot, sostegno: so, ...(v.scala ? { scala: v.scala } : {}) } : null);
+        pannelloEdifici.sostegni(s ?? null);
+        pannelloEdifici.esito(m.ok, m.motivo ?? (v ? `${v.nome}: ${s!.motivo}${v.altezzaCm >= 30 ? `, fino a ${(v.altezzaCm / 100).toLocaleString("it-IT", { maximumFractionDigits: 1 })} m da terra` : ""}` : "Si può costruire qui"));
       } else {
         pannelloEdifici.esito(m.ok, m.ok ? "Cantiere aperto: le persone ci vanno al prossimo passo di lavoro (tocca il cantiere per persone e animali)" : m.motivo ?? "Non si può costruire qui");
-        if (m.ok) { edifici?.anteprima(null); posaEdificio = null; }
+        if (m.ok) { togliAnteprima(); posaEdificio = null; pannelloEdifici.azzeraVoluto(); pannelloEdifici.sostegni(null); }
       }
       break;
     }
@@ -331,7 +338,7 @@ function liberaDiscese() {
 function mostraEdifici() {
   if (!edificiLista) return;
   const tutti = caseFuori.length ? [...edificiLista, ...caseFuori] : edificiLista;
-  edifici?.imposta(tutti); basamenti?.imposta(tutti.filter((e) => !TIPI_NUOVI.includes(e.tipo))); poderi?.imposta(tutti); mercato?.imposta(edificiLista); officine?.edifici(edificiLista); luci?.impostaCase(edificiLista);
+  edifici?.imposta(tutti); basamenti?.imposta(tutti.filter((e) => !TIPI_NUOVI.includes(e.tipo))); poderi?.imposta(tutti); rupi?.imposta(edificiLista ?? []); mercato?.imposta(edificiLista); officine?.edifici(edificiLista); luci?.impostaCase(edificiLista);
 }
 async function caricaTerritorio() {
   const prendi = async <T>(f: string) => { const r = await fetch(new URL(`./territorio/${f}.json`, document.baseURI).href); if (!r.ok) throw new Error(`${f} ${r.status}`); return (await r.json()) as T; };
@@ -460,9 +467,9 @@ function start(s: FullState) {
   basamenti = new BasamentiRenderer(terrain, new URL("./", document.baseURI).href);
   scene.add(basamenti.group);
   if (edificiLista) basamenti.imposta(edificiLista.filter((e) => !TIPI_NUOVI.includes(e.tipo)));
-  { const ed = edifici, p = poderi = new PoderiRenderer(terrain, new URL("./", document.baseURI).href, (o, e) => ed.posa(o, e.tipo, e.x, e.y, e.rot));
-    ed.rifatti = (t) => p.edificio(t); const m = mercato = new MercatoRenderer(terrain, p); ed.altrove = (e) => p.prende(e) || m.prende(e); scene.add(p.group, m.group); m.registra(ed); if (erba) { const e = erba, prima = e.escludi; e.escludi = (ix, iy) => p.coltivata(ix, iy) || !!prima?.(ix, iy); p.onCambio = () => e.rifai(); } }
-  if (edificiLista) { poderi.imposta(edificiLista); mercato!.imposta(edificiLista); }
+  { const ed = edifici, p = poderi = new PoderiRenderer(terrain, new URL("./", document.baseURI).href, (o, e) => ed.posa(o, e.tipo, e.x, e.y, e.rot, e.sostegno));
+    ed.rifatti = (t) => p.edificio(t); const m = mercato = new MercatoRenderer(terrain, p); const ru = rupi = new RupiRenderer(terrain, p); ed.altrove = (e) => p.prende(e) || m.prende(e) || ru.prende(e); scene.add(p.group, m.group, ru.group); m.registra(ed); ru.registra(ed); if (erba) { const e = erba, prima = e.escludi; e.escludi = (ix, iy) => p.coltivata(ix, iy) || !!prima?.(ix, iy); p.onCambio = () => e.rifai(); } }
+  if (edificiLista) { poderi.imposta(edificiLista); rupi!.imposta(edificiLista); mercato!.imposta(edificiLista); }
   { const p = poderi, ed = edifici; officine = new OfficineRenderer(terrain, p, abitanti, new URL("./", document.baseURI).href); scene.add(officine.group);
     const o = officine, prima = ed.altrove; ed.altrove = (e) => o.prende(e) || !!prima?.(e); ed.fattiDaCodice = (t) => o.modelloFinito(t) ?? (t === "discesa_fiume" ? p.edificio(t)![0] : null);
     if (edificiLista) o.edifici(edificiLista); o.imposta(ultimeOfficine);
@@ -634,7 +641,7 @@ function frame(now: number) {
     const [gx, gy] = terrain.toGrid(orbit.target.x, orbit.target.z); send({ t: "vista", x: gx, y: gy });
   }
   passo("animali");
-  edifici?.update(camera); poderi?.update(camera); mercato?.update(camera); basamenti?.update(camera.position); passo("edifici");
+  edifici?.update(camera); poderi?.update(camera); rupi?.update(camera); mercato?.update(camera); basamenti?.update(camera.position); passo("edifici");
   works?.update(); passo("opere");
   agents?.update(now); passo("soldati");
   abitanti.aggiorna(Math.min(0.1, (now - tAbitanti) / 1000), camera); tAbitanti = now; passo("abitanti");
@@ -1264,7 +1271,7 @@ const up = (e: PointerEvent) => {
     const g = tapStart ? groundAt(tapStart.x, tapStart.y) : null, sc = pannelloEdifici.scelta();
     if (!g) toast("Tocca il terreno");
     else if (!sc.tipo) toast("Scegli prima un edificio nel pannello");
-    else { posaEdificio = { x: g[0], y: g[1], ok: null }; edifici?.anteprima(sc.tipo, g[0], g[1], sc.rot, null); send({ t: "edificioProva", tipo: sc.tipo, x: g[0], y: g[1], rot: sc.rot }); }
+    else { posaEdificio = { x: g[0], y: g[1], ok: null }; edifici?.anteprima(sc.tipo, g[0], g[1], sc.rot, null); basamenti?.anteprima(null); provaEdificio(sc.tipo, sc.rot); }
   }
   if (wasTool && mode === "opere") {
     if (ditch.length >= 2) showWorkBar(true);
@@ -1343,7 +1350,7 @@ function setMode(m: Mode) {
     rive = []; ponti?.punti([]); ponti?.anteprima(null);
     if (m === "ponte" || m === "chiatta") pannelloPonti.apri(); else pannelloPonti.chiudi();
     if (m === "edifici") pannelloEdifici.apri();
-    else if (mode === "edifici") { pannelloEdifici.chiudi(); edifici?.anteprima(null); posaEdificio = null; }
+    else if (mode === "edifici") { pannelloEdifici.chiudi(); togliAnteprima(); posaEdificio = null; }
     mode = m;
     for (const o of document.querySelectorAll<HTMLButtonElement>("#modes button")) o.setAttribute("aria-pressed", String(o.dataset.mode === m));
     clearDitch(); clearHatch(); clearLav();
@@ -1372,14 +1379,16 @@ function setMode(m: Mode) {
 for (const b of document.querySelectorAll<HTMLButtonElement>("#modes button")) b.addEventListener("click", () => setMode(b.dataset.mode as Mode));
 // pannello di posa degli edifici (thread edifici): tipo, rotazione, Costruisci sulla cella toccata
 let posaEdificio: { x: number; y: number; ok: boolean | null } | null = null;
+function togliAnteprima() { edifici?.anteprima(null); basamenti?.anteprima(null); }
+function provaEdificio(tipo: string, rot: number) { const s = pannelloEdifici.voluto(); if (posaEdificio) send({ t: "edificioProva", tipo, x: posaEdificio.x, y: posaEdificio.y, rot, ...(s ? { sostegno: s } : {}) }); }
 const pannelloEdifici = creaPannelloEdifici((tipo, rot) => {
-  if (!posaEdificio || !tipo) { edifici?.anteprima(null); return; }
+  if (!posaEdificio || !tipo) { togliAnteprima(); return; }
   posaEdificio.ok = null;
   edifici?.anteprima(tipo, posaEdificio.x, posaEdificio.y, rot, null);
-  send({ t: "edificioProva", tipo, x: posaEdificio.x, y: posaEdificio.y, rot });
+  provaEdificio(tipo, rot);
 }, (tipo, rot) => {
   if (!posaEdificio) { pannelloEdifici.esito(false, "Tocca sulla mappa il punto dove costruire"); return; }
-  send({ t: "edificio", tipo, x: posaEdificio.x, y: posaEdificio.y, rot });
+  const s = pannelloEdifici.voluto(); send({ t: "edificio", tipo, x: posaEdificio.x, y: posaEdificio.y, rot, ...(s ? { sostegno: s } : {}) });
 }, {}, () => { barra.attivo({ mode: "guarda" }); setMode("guarda"); });
 // pulsanti laterali: Costruisci → Acqua / Terra / Strade (DECISO utente 2026-12-13)
 const barra = creaBarra((a) => {

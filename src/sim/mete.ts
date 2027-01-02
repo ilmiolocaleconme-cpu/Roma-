@@ -133,7 +133,9 @@ function celleBottega(w: World, p: Posto): Int32Array | null {
 export function meteAbitanti(w: World): MetaPersona[] {
   const e = w.economia!, posti = new Map(e.posti.map((p) => [p.id, p]));
   const half = (w.size * w.cellCm) / 200, cm = w.cellCm / 100;
-  const casaDi = (fam: number) => { const c = e.case.get(fam); return c ? { x: (c.x + 0.5) * cm - half, z: half - (c.y + 0.5) * cm } : null; };
+  const scale = w.edifici?.scale(w.mondoEdifici()), viaDi = new Map<number, number[]>(); // chi abita sopra il terreno sale dalla sua scala, chi abita nella roccia passa dal cortile
+  for (const b of w.edifici?.lista ?? []) { const s = b.famiglia !== undefined ? scale?.get(b.id) : undefined; if (s?.n || s?.tipo === "roccia") viaDi.set(b.famiglia!, s.via.flatMap(([x, y, q]) => [x * cm - half, q / 100, half - y * cm])); } // x, y interi = centro della cella, come nel disegno (terrain.toScene)
+  const casaDi = (fam: number) => { const c = e.case.get(fam), via = viaDi.get(fam); return c ? { x: (c.x + 0.5) * cm - half, z: half - (c.y + 0.5) * cm, ...(via ? { via } : {}) } : null; };
   const scena = (c: [number, number]) => ({ x: (c[0] + 0.5) * cm - half, z: half - (c[1] + 0.5) * cm });
   const ingressi = new Map<number, { x: number; z: number } | null>();
   const ingressoDi = (p: Posto) => {

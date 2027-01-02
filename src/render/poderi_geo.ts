@@ -341,4 +341,4 @@ export function fondi(mat: Modello, out: Pezzi = { p: [], n: [], u: [], c: [], i
 export const triangoli = (m: Modello): number => Object.values(m).reduce((t, q) => t + q.i.length / 3, 0);
 
 /** gli stessi attrezzi per chi modella altro nello stesso stile (src/render/officine_geo.ts) */
-export { Costruttore, recinto, tettoia, vaso, cesto, catasta, tavolo, rum, tono };
+export { Costruttore, recinto, tettoia, vaso, cesto, catasta, tavolo, rum, tono, panca };

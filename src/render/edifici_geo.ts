@@ -43,7 +43,7 @@ function tetto(K, x0, x1, prof, gronda, colmo, o = {}) {
   }
 }
 /** parete di rami e argilla fra due punti; alto(f) = altezza lungo la parete; dentro e fuori */
-function parete(K, x0, z0, x1, z1, alto, o = {}) {
+export function parete(K, x0, z0, x1, z1, alto, o = {}) {
   const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(L / (K.d > 0.4 ? 0.55 : 2.5))), H = typeof alto === "function" ? alto : () => alto, nx = -(z1 - z0) / L, nz = (x1 - x0) / L, y0 = o.y ?? 0, q = K.seme, vista = o.vista ?? 0, nj = K.d > 0.4 ? 3 : 1, c = o.col ?? ARGILLA;
   for (const s of [-1, 1]) for (const [a, b, mt] of vista && K.d > 0.4 ? [[0, 1 - vista, "argilla"], [1 - vista, 1, "graticcio"]] : [[0, 1, o.mat ?? "argilla"]]) {
     const P = Array.from({ length: n + 1 }, (_, i) => Array.from({ length: nj + 1 }, (_, j) => { const f = i / n, y = y0 + H(f) * (a + (b - a) * j / nj), g = 0.06 + (mt === "argilla" ? 0.03 : 0) + 0.035 * rum(f * L * 1.1 + q, y * 1.4, s) + 0.05 * Math.max(0, 1 - (y - y0) / 0.35); return [x0 + (x1 - x0) * f + nx * s * g, y, z0 + (z1 - z0) * f + nz * s * g]; }));
